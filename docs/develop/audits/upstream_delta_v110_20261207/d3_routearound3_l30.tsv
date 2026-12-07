@@ -1,0 +1,95 @@
+status	file	function	tag_hits	head_hits	tag_lines
+same	agentic_reference.go	fetchChunksByIDs	2	2	internal/service/agentic_reference.go:181 internal/service/agentic_reference.go:188
+same	agentic_search.go	(AgenticSearchTool)InvokableRun	1	1	internal/agent/tool/agentic_search.go:128
+same	bm25_service.go	(Bm25Adapter)SearchBm25	1	1	internal/agentic_rag/bm25_service.go:134
+same	chunk.go	(ChunkService)List	2	2	internal/service/chunk/chunk.go:1002 internal/service/chunk/chunk.go:1064
+same	chunk.go	(ChunkService)nextSourceChunkOrder	1	1	internal/service/chunk/chunk.go:1786
+same	compiled_evidence.go	readCompiledClaimsByChunk	1	1	internal/agentic_rag/compiled_evidence.go:297
+same	compiled_evidence.go	searchClaimRows	1	1	internal/agentic_rag/compiled_evidence.go:576
+same	compiled_evidence.go	searchClaimsForQuestion	1	1	internal/agentic_rag/compiled_evidence.go:516
+same	compiled_evidence.go	searchOriginalChunksForQuestion	1	1	internal/agentic_rag/compiled_evidence.go:249
+same	compiled_knowledge.go	datasetsHaveClaims	1	1	internal/agentic_rag/compiled_knowledge.go:134
+same	compiled_knowledge.go	datasetsHaveCompiledKnowledge	1	1	internal/agentic_rag/compiled_knowledge.go:74
+same	compiled_serve.go	fetchCompiledProducts	1	1	internal/agentic_rag/compiled_serve.go:163
+same	dataset.go	(DatasetsHandler)GetKnowledgeGraph	1	1	internal/handler/dataset.go:814
+same	dataset_navigation.go	(DatasetNavigationByTree)InvokableRun	2	2	internal/agent/tool/dataset_navigation.go:188 internal/agent/tool/dataset_navigation.go:215
+same	document_artifact.go	(DocumentService)imageDocumentID	1	1	internal/service/document/document_artifact.go:166
+same	document_parse.go	(DocumentService)deleteDocumentChunkImages	1	1	internal/service/document/document_parse.go:812
+same	embedding.go	(DatasetService)sampleRandomChunksWithVectors	2	2	internal/service/dataset/embedding.go:386 internal/service/dataset/embedding.go:431
+NEW	embedding.go	(DatasetService)storedVectorDimension	1	0	internal/service/dataset/embedding.go:345
+same	engine.go	(Engine)Execute	1	1	internal/cli/filesystem/engine.go:62
+same	engine.go	(Engine)Search	1	1	internal/cli/filesystem/engine.go:214
+same	engine_service.go	(engineWikiService)AvailableFor	1	1	internal/service/wikisearch/engine_service.go:55
+same	engine_service.go	(engineWikiService)QueryPages	2	2	internal/service/wikisearch/engine_service.go:81 internal/service/wikisearch/engine_service.go:105
+same	grep_service.go	(GrepAdapter)fetchScoped	1	1	internal/agentic_rag/grep_service.go:185
+same	imap.go	(imapPruneSession)ensureCurrentEmail	1	1	internal/syncer/connector/imap.go:515
+same	imap.go	(imapSyncSession)searchMailbox	1	1	internal/syncer/connector/imap.go:346
+same	kg_service.go	(KgAdapter)graphRowsExist	1	1	internal/agentic_rag/kg_service.go:410
+same	kg_service.go	(KgAdapter)kgSearchRaw	2	2	internal/agentic_rag/kg_service.go:436 internal/agentic_rag/kg_service.go:454
+same	kg_service.go	(KgAdapter)loadPassages	1	1	internal/agentic_rag/kg_service.go:536
+same	knowledge_compile_status.go	(DocumentService)documentKnowledgeCompileTypes	1	1	internal/service/document/knowledge_compile_status.go:66
+same	knowledge_compiler_wiring.go	(kcWikiPageStore)FindPagesBySourceChunks	2	2	internal/ingestion/task/knowledge_compiler_wiring.go:1260 internal/ingestion/task/knowledge_compiler_wiring.go:1272
+same	knowledge_compiler_wiring.go	(kcWikiPageStore)FindSimilarPages	2	2	internal/ingestion/task/knowledge_compiler_wiring.go:1183 internal/ingestion/task/knowledge_compiler_wiring.go:1202
+same	knowledge_compiler_wiring.go	(kcWikiPageStore)GetPageBySlug	2	2	internal/ingestion/task/knowledge_compiler_wiring.go:1236 internal/ingestion/task/knowledge_compiler_wiring.go:1248
+same	knowledge_compiler_wiring.go	loadActiveSourceChunks	1	1	internal/ingestion/task/knowledge_compiler_wiring.go:368
+NEW	knowledge_compiler_wiring.go	replaceLockedDirtyWikiProducts	1	0	internal/ingestion/task/knowledge_compiler_wiring.go:469
+same	locate_search.go	runLocateSearch	1	1	internal/agentic_rag/locate_search.go:158
+same	memory.go	(MemoryService)getRecentMessage	2	2	internal/service/memory.go:1652 internal/service/memory.go:1662
+same	memory.go	(MemoryService)listMemoryMessages	4	4	internal/service/memory.go:1949 internal/service/memory.go:1958 internal/service/memory.go:1986 internal/service/memory.go:1998
+same	memory.go	(MemoryService)queryMessage	2	2	internal/service/memory.go:1364 internal/service/memory.go:1374
+same	nav_service_router.go	(NavServiceRouter)Route	1	1	internal/service/nav/nav_service_router.go:74
+same	pipeline.go	(Pipeline)searchEntities	2	2	internal/service/graph/pipeline.go:197 internal/service/graph/pipeline.go:211
+same	pipeline.go	(Pipeline)searchEntityTypes	2	2	internal/service/graph/pipeline.go:229 internal/service/graph/pipeline.go:243
+same	pipeline.go	(Pipeline)searchRelations	2	2	internal/service/graph/pipeline.go:259 internal/service/graph/pipeline.go:273
+same	pipeline_executor.go	(PipelineExecutor)loadDocumentCompiledState	1	1	internal/ingestion/task/pipeline_executor.go:907
+same	reader.go	(engineReader)LoadDocProducts	1	1	internal/ingestion/knowledge_compile/reader.go:194
+same	reader.go	(engineReader)LoadDocumentWikiPagesBySlugs	1	1	internal/ingestion/knowledge_compile/reader.go:471
+same	reader.go	(engineReader)LoadMergedProduct	1	1	internal/ingestion/knowledge_compile/reader.go:404
+same	reader.go	(engineReader)LoadMergedWikiPages	1	1	internal/ingestion/knowledge_compile/reader.go:428
+same	reader.go	(engineReader)SearchSimilar	2	2	internal/ingestion/knowledge_compile/reader.go:686 internal/ingestion/knowledge_compile/reader.go:712
+NEW	reader.go	(engineReader)loadDocProductTypes	1	0	internal/ingestion/knowledge_compile/reader.go:249
+NEW	reader.go	(engineReader)loadDocProductsBatch	1	0	internal/ingestion/knowledge_compile/reader.go:339
+NEW	reader.go	pageThrough	1	0	internal/ingestion/knowledge_compile/reader.go:169
+same	retrieval.go	(RetrievalTool)InvokableRun	2	2	internal/agent/tool/retrieval.go:230 internal/agent/tool/retrieval.go:232
+same	retrieval.go	searchCommunityContent	2	2	internal/service/graph/retrieval.go:96 internal/service/graph/retrieval.go:111
+same	retrieval.go	searchTypeSamples	2	2	internal/service/graph/retrieval.go:59 internal/service/graph/retrieval.go:66
+same	runtime_adapter.go	(RuntimeAdapter)Search	1	1	internal/agent/retrievalbridge/runtime_adapter.go:73
+same	search.go	SearchCommunityReports	1	1	internal/service/graph/search.go:80
+same	search.go	SearchEntities	1	1	internal/service/graph/search.go:46
+same	search.go	SearchEntitiesByTypes	1	1	internal/service/graph/search.go:56
+same	search.go	SearchRelations	1	1	internal/service/graph/search.go:70
+same	search.go	SearchTypeSamples	1	1	internal/service/graph/search.go:90
+same	search.go	buildCommunitySearchRequest	1	1	internal/service/graph/search.go:190
+same	search.go	buildEntitySearchRequest	1	1	internal/service/graph/search.go:134
+same	search.go	buildEntityTypeSearchRequest	1	1	internal/service/graph/search.go:153
+same	search.go	buildRelationSearchRequest	1	1	internal/service/graph/search.go:171
+same	search.go	buildTypeSamplesSearchRequest	1	1	internal/service/graph/search.go:209
+NEW	service.go	(DatasetArtifactService)GetWikiAlteration	1	0	internal/service/datasetartifact/service.go:1444
+NEW	service.go	(DatasetArtifactService)ListWikiTopics	1	0	internal/service/datasetartifact/service.go:1005
+NEW	service.go	(DatasetArtifactService)SkillSourceDocGroups	1	0	internal/service/datasetartifact/service.go:1800
+NEW	service.go	(DatasetArtifactService)searchCompiledWithMatch	1	0	internal/service/datasetartifact/service.go:98
+NEW	service.go	(DatasetArtifactService)visitReadableSourceGroups	1	0	internal/service/datasetartifact/service.go:1139
+NEW	service.go	(DatasetArtifactService)walkCompiled	1	0	internal/service/datasetartifact/service.go:144
+same	skill_search.go	(SkillSearchHandler)Search	1	1	internal/handler/skill_search.go:117
+same	skill_search.go	(SkillSearchService)hybridSearch	2	2	internal/service/skill_search.go:577 internal/service/skill_search.go:584
+same	skill_search.go	(SkillSearchService)keywordSearch	2	2	internal/service/skill_search.go:397 internal/service/skill_search.go:405
+same	skill_search.go	(SkillSearchService)vectorSearch	2	2	internal/service/skill_search.go:473 internal/service/skill_search.go:480
+NEW	structure_graph.go	graphRowSearch	1	0	internal/service/datasetartifact/structure_graph.go:77
+NEW	structure_graph.go	visitGraphTemplateGroups	1	0	internal/service/datasetartifact/structure_graph.go:104
+same	tool_navigate_structure.go	(engineStructureReader)ReadStructure	2	2	internal/agentic_rag/tool_navigate_structure.go:204 internal/agentic_rag/tool_navigate_structure.go:212
+same	tool_navigate_structure.go	structureNodeLoader	2	2	internal/agentic_rag/tool_navigate_structure.go:760 internal/agentic_rag/tool_navigate_structure.go:766
+same	vector.go	FetchChunkVectors	1	1	internal/service/chunk/vector.go:78
+same	web_search_provider.go	retrieveYouComWebSearch	1	1	internal/service/web_search_provider.go:1493
+same	wiki_contribution.go	(engineWikiContributionStore)Get	1	1	internal/ingestion/knowledge_compile/wiki_contribution.go:99
+same	wiki_map_store.go	(wikiMapVersionStore)GetWikiMapActiveState	1	1	internal/ingestion/knowledge_compile/wiki_map_store.go:52
+same	wiki_map_store.go	(wikiMapVersionStore)GetWikiMapVersions	1	1	internal/ingestion/knowledge_compile/wiki_map_store.go:183
+same	wiki_refresh.go	(DocumentService)loadAvailabilityToggleChunkIDs	1	1	internal/service/document/wiki_refresh.go:72
+same	wiki_refresh.go	(DocumentService)loadSourceChunkIDs	1	1	internal/service/document/wiki_refresh.go:112
+same	writer.go	(engineWriter)DeleteStructureForDocs	2	2	internal/ingestion/knowledge_compile/writer.go:869 internal/ingestion/knowledge_compile/writer.go:931
+same	writer.go	(engineWriter)StripMergedSources	1	1	internal/ingestion/knowledge_compile/writer.go:1134
+NEW	writer.go	(engineWriter)datasetArtifactRows	1	0	internal/ingestion/knowledge_compile/writer.go:1557
+same	writer.go	(engineWriter)loadActiveDocumentWikiPages	1	1	internal/ingestion/knowledge_compile/writer.go:1631
+same	writer.go	(engineWriter)loadMergedWikiPages	1	1	internal/ingestion/knowledge_compile/writer.go:1838
+NEW	writer.go	(engineWriter)removeMergedWikiLinksToPages	1	0	internal/ingestion/knowledge_compile/writer.go:214
+same	writer.go	mergeExistingStructureBuckets	1	1	internal/ingestion/knowledge_compile/writer.go:689
+same	youcom.go	(YouComTool)InvokableRun	1	1	internal/agent/tool/youcom.go:138

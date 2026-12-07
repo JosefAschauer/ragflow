@@ -238,7 +238,7 @@ cites its evidence.
       the lead has not read, that the stored savers (chat create and update, `UpdateSearch`) are base-present and
       that HEAD's `RefuseMixed` sits in them.
       - Limit: the token grep was case-sensitive, and canvas DSL, Dify and memory stored sets were not enumerated
-        by guard host (open, D5).
+        by guard host. Settled in route-around result 3.
     - **L31: no new `yes`.**
       - **`af492ba97` U4 stays `no`.** The new startup migration `migrateIngestionLegacyConfigs` (target
         `v1.0.0.2`, `database.go:803`) converts and deletes the owned Python flat keys (`layout_recognize`,
@@ -269,14 +269,114 @@ cites its evidence.
       - the ingestion parser-config pair above.
 
       None of them is a table that L6, L24, L48, L31 (fork tables) or L87 guards. The grep is pattern-based.
-    - **L30 reopened (open).** New `agentic_rag` code builds `enginetypes.SearchRequest` and calls engine search
-      directly, for example `compiled_evidence.go` `claimSearchRows`. It does not call nlp `Search`, so "L30 is
-      covered by the callee guard" holds only for nlp entry points. These raw engine-search callers need their own
-      route-around read.
+    - **L30 reopened.** Code outside nlp builds `enginetypes.SearchRequest` and calls engine search directly. It
+      does not call nlp `Search`, so "L30 is covered by the callee guard" holds only for nlp entry points. Settled in
+      route-around result 3. The example named here, `compiled_evidence.go` `claimSearchRows`, is not new: HEAD has
+      it at `:511`.
 
     After result 2: still 35 `yes` rows, unchanged. `merge.py` (738/738, 145 overrides), `rescore_diff.py` (13
     flips, each with a cause), `d3_sweep_check.py` (64 sweep, 31 manual, 2 caused) and `d3_adjacency_check.py` exit
     0. All five packages are still **WAIT/ADOPT**.
+  - **Route-around result 3 (07y item 0): L30 raw engine-search callers, L87 by guard host.**
+    - **Tool.** `d3_routearound3.py l30|l87` → `d3_routearound3_l30.tsv`, `d3_routearound3_l87.tsv`.
+      - It lists the regex hits per enclosing function at the tag and at HEAD: `NEW` means no hit at HEAD,
+        `CHANGED` means a different count.
+      - Limits: a changed request shape inside a function with the same count is not seen; a call spelled outside
+        the regex is not seen; a function can be `NEW` because it moved to another file.
+      - L30 excludes `internal/service/nlp` (`guardFork` host) and `internal/engine`. The engine package's new
+        top-level helpers were read separately:
+        - `walk.go` `WalkRows` and `group.go` `VisitChunkGroups` call `Search`;
+        - `probe.go`, `stub.go` and the `backends_*` files do not;
+        - the new `metafilter` and `internal` subpackages have no `Search` call.
+    - **Premise: the router stays in front of every engine read.**
+      - The tag's `DocEngine` interface is unchanged against HEAD (`engine.go`).
+      - The tag builds the engine in `newDocEngine` (`backends_default.go:47`), from `f456ecc83`. Its
+        `d3_sweep.tsv` line is `re-seat`: the lab's qdrant case moves there with the switch. The desktop variant
+        (`backends_desktop.go`) builds Infinity only. This premise also underlies route-around results 1 and 2.
+      - No backend constructor is called outside `internal/engine/backends_*`. Services take `engine.Get()` or an
+        engine injected from it.
+      - The tag adds optional fast paths found by type assertion:
+        - `ChunkGrouper` (`group.go:33`);
+        - `types.RowWalker` (`walk.go:58`);
+        - `regexpSearchable` (`grep_service.go:267`);
+        - a `ScopeChatSQL` scoper (`chat_pipeline.go:4344`);
+        - `chunkPagerankAdjuster` (`chat_session.go:928`).
+
+        HEAD's `forkQdrantRouter` implements none of them, so each falls back to the interface's `Search` or
+        `RunSQL`, which the router decides.
+      - **D5 (trap):** a router that later implements `ChunkGrouper` or `RowWalker` must route them as `Search`
+        does. Otherwise the fallbacks below stop being refusals.
+    - **L30: no new `yes`.** After the merge, `forkQdrantRouter.Search` (HEAD `fork_qdrant_router.go:257`) decides
+      every raw search:
+      - a fork-only scope goes to the bounded engine;
+      - a mixed scope is refused (`surfaceOfScope`);
+      - a dataset index without `kb_ids` is refused.
+
+      The bounded engine (HEAD `docengine.go:355-367`) serves only one index, one dataset, a filter of exactly
+      `{doc_id}`, and no match, rank or order expressions. Each new site's shape against that:
+      - Refused, because the filter has more keys or no `doc_id`:
+        - `storedVectorDimension` (`dataset/embedding.go:345`): `kb_id`, `available_int`;
+        - `replaceLockedDirtyWikiProducts` (`knowledge_compiler_wiring.go:469`): `doc_id`, `type_kwd`,
+          `available_int`;
+        - `removeMergedWikiLinksToPages` (`writer.go:214`): four keys;
+        - `loadDocProductsBatch` (`reader.go:339`, through `pageThrough`): `doc_id`, `exists`;
+        - `walkCompiled` (`datasetartifact/service.go:144`) adds `kb_id`;
+        - `datasetArtifactRows` (`writer.go:1557`). Its callers pass `markerFilter`, `structureFilter`,
+          `navFilter`, `wikiGraphDeleteFilter` and the two `datasetArtifactClearIDs` predicates (`kb_id` plus
+          `type_kwd` or `scope_kwd`).
+      - Refused, because `VisitChunkGroups`' fallback always adds `kb_id` (`group.go:44`):
+        - `loadDocProductTypes`;
+        - `ListWikiTopics`, `visitReadableSourceGroups`, `GetWikiAlteration` and `SkillSourceDocGroups`;
+        - `visitGraphTemplateGroups`.
+      - Refused, because they carry match and order expressions and add `kb_id`: `searchCompiledWithMatch` and
+        `graphRowSearch`. Both are moved, not new; HEAD has them in `dataset_artifact_service.go:92` and
+        `dataset_structure_graph.go:75`.
+      - The only tag site with the served shape is `LoadDocProducts` (`reader.go:194`, filter `{doc_id}`). It is a
+        read, it is at HEAD (`reader.go:159`), and the compile path it serves is not reached by fork documents (HEAD
+        `ingestion_service.go:1386`).
+      - `pageThrough`'s other callers (`LoadMergedWikiPages`, the slug read at `reader.go:471`) have
+        multi-key filters.
+      - `locate_search.go:158` is not an engine caller. It calls `runtime.GetRetrievalService().Search`, which the
+        tag's `bootstrap/retrieval.go:87` wires to the NLP adapter. HEAD wires the same adapter
+        (`api/server.go:201`). The adapter refuses a mixed set (HEAD `retrieval_nlp.go:253`) and calls nlp
+        `Search` (`guardFork`). `simpleRetrievalService` is installed only by tests and demos.
+      - **D5:** the new compile, wiki, artifact and embedding-switch reads are refused for fork datasets. These are
+        capability limits, not bypasses.
+    - **L87: no new saver.** The three guard hosts are the only `RefuseMixed` callers at HEAD:
+      - `validateCreateDatasetIDs` (`chat.go:448`);
+      - `validateRESTDatasetIDs` (`:1219`);
+      - `UpdateSearch` (`search.go:584`).
+      - **Callers.** The validators' callers are the same at the tag: chat `Create` `:256` and `updateChatREST`
+        `:972`. The handler's `UpdateSearch` call is also unchanged.
+      - **Chat savers (lead read).** At the tag, `Create` and `updateChatREST` take `dataset_ids`, or `kb_ids` as
+        an alias, only through the validator, and store `req["kb_ids"]` from it (`:251-261`, `:967-977`).
+        `buildCreateChatEntity` reads only that key (`:602`). `buildDefaultCompletionDialog` stores an empty set.
+      - **Search savers (lead read).** `CreateSearch` stores an empty `search_config`. The tag's `UpdateSearch`
+        (`search.go:572`) has HEAD's flow: copy the stored config, merge `req.SearchConfig`, `UpdateByID`. HEAD's
+        guard goes before the merge again (merge cost, re-seat). The question path reads only
+        `search_config["kb_ids"]`, at both refs (tag `search.go:363`), so no alias key bypasses the guard.
+      - **Other hits (`d3_routearound3_l87.tsv`).** None stores a dataset set:
+        - `NEW`: CLI requests, `bot_completion` conversation rows, `listByScope`/`ListRecentApps` reads,
+          `migrateColumnWidths` (model-reference column widths), `GetAllConfigs`, `groupDatasetsByTenant`, and
+          `mcpRetrievalWithDocs`. The last is a retrieval request through `SearchDatasets`, whose mixed refusal
+          is HEAD `dataset/search.go:151`.
+        - `CHANGED`: `convertFiles` (local variables), `UpdateSearch` (HEAD has the guard's two extra hits), and
+          `deleteDatabaseRows` (deletes).
+      - **Canvas DSL, Dify, memory.** No save-time host exists at HEAD, so there is nothing to route around.
+        - Canvas retrieval and Dify are covered at retrieval time: the agent adapter (`retrieval_nlp.go:253`), nlp
+          `guardFork`, and the router's `surfaceOfScope`.
+        - Memory stores no dataset set. In the tag's `entity/`, the only `kb_ids` or `dataset_ids` column is
+          `dialog.kb_ids`; `search.search_config` is JSON. HEAD's `evaluation.kb_ids` (`entity/evaluation.go:27`)
+          is not at the tag and has no save-time host at HEAD.
+
+    After result 3, 35 `yes` rows (unchanged): P-DEPLOY 16, P-PARSERS 7, P-RFCHAT 16, P-SYNC 4, P-XLANG 2. All four
+    checks exit 0:
+    - `merge.py`: 738/738, 145 overrides, 0 errors;
+    - `rescore_diff.py`: 13 flips, all caused;
+    - `d3_sweep_check.py`;
+    - `d3_adjacency_check.py`: 22 rows, 0 failing blocks.
+
+    `merged.tsv` is byte-identical. All five packages are still **WAIT/ADOPT**.
   - **R1 for a v1.0.0 capability that leaves the community build (the R-del test).** Applies when a commit deletes a
     v1.0.0 capability or moves it to ee. The row is `yes` when both hold:
     - no community equivalent remains at the tag;
