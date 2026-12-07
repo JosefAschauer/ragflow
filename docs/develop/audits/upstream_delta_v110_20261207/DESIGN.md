@@ -722,7 +722,8 @@ cites its evidence.
           lines in their own unit and have no class; `64bc9f3f4` hid this way, keyed on U4 but carried by U1 and
           U5. `d3_rdel_check.py` now requires a class for each of them, so it **exits 1 with 37 open keys** until
           they are read. `60d466f44` comes first: it touches 173 files for cross-user access, only `memory.go`
-          was read, and its deleted permission lines are not in `d3_rdel_permlines.tsv`.
+          was read, and its deleted permission lines are not in `d3_rdel_permlines.tsv`. **Closed in 07zzzz
+          (below).**
         - **Commits outside the key set.** A capability that leaves CE through an in-place edit in a commit that
           adds or deletes no file, and has neither trigger kind, is still outside it. A per-sha count of
           `v100_present` > 0 does not discriminate, because any fix to v1.0.0 code deletes v1.0.0 lines. Instead
@@ -747,8 +748,30 @@ cites its evidence.
             `c556a5909`): 290 hunks, written to `d3_rdel_inplace_pairs.tsv`. That file has a
             `permission_or_scope` and a `stub_body` column, and it takes the place of extending
             `d3_rdel_permlines.tsv`.
-          - The explorers returned pairings, not verdicts. The lead read every "none" row, every stub that
-            returns nil, refuses or allows all, and every permission row that could flip a key.
+          - The explorers returned pairings, not verdicts.
+          - **Lead-verified at the tag** (after the close review):
+            - every "none" row that is a permission row or a stub row;
+            - the `085dc5e88` "none" rows `chunk.go` 590 and `chunk/chunk.go` 1269: message text only;
+            - the stub bodies `handler/stub.go:114`, `service/stub.go:82`, `transaction/stub.go:33`,
+              `stub.go:146-179` and `ingestion_permission_stub.go:11`;
+            - the `60d466f44` model rows:
+              - `owner` is the tenant owner on both sides (`tenantOwnerMembership`, v1.0.0 side :717, tag :856), and
+                the provider lookup uses `owner.UserID`, so a member still reaches the owner's provider through the
+                owner path with real checks;
+              - the removed `FilterResources` filtered only the caller's own provider rows.
+          - **Mechanical check.** 270 counterpart `file:line` citations exist at the tag. One explorer path was
+            stale: `server/admin/server.go`, renamed by `682b80f7d`. The lead fixed it in the file.
+          - **Explorer-only:** the rest of the 290 pairing rows, which are non-permission edits. Their mappings
+            are not each read by the lead; explorer A marks some as inferred by function context.
+        - **`0976cf30e` U5, the other deleted lines (D5 must-keep completeness).** Of the handlers, only
+          DeleteDocumentGraph loses its `datasetOwner` dataset check: `h.datasetOwner(c` occurs 18 times at the
+          parent and 17 at the commit and the tag; the difference is DeleteDocumentGraph alone.
+          - The new hooks only add filters, and each allows everything in CE
+            (`dataset_artifact_permission_stub.go:7-21`):
+            - `readableArtifactSources` returns all true;
+            - `checkArtifactWrite`, `checkDatasetArtifactWrite` and `wikiPageSourceReadable` return true.
+          - The service lines are struct fields and select lists, for the new `source_doc_ids`.
+          - The must-keep stays the single graph-delete check.
         - **Stub reads that could have been a `0976cf30e` case.** None is:
           - `d913e2dab`'s nil `readableIngestionLogDocuments`: the deleted v1.0.0 call was unscoped as well.
           - `d913e2dab`'s nil `documentOperatorPermissions`: it feeds a new field.
@@ -763,8 +786,10 @@ cites its evidence.
           - `0976cf30e` U5 `rdel-yes` → `new-hook`.
         - **Full gate.** Steps 1-7 all exit 0.
         - **D5 additions (access changes at the tag, named but not R-del).** Each is a narrowing or a reshape.
-          None leaves CE without a replacement, so by the 2205244c4/d913e2dab precedent each is `relocation` or
-          `new-hook`:
+          **Ruling by precedent, for the Neon round to confirm.** The 2205244c4 and d913e2dab rows put changes in
+          access semantics into D5, not into R-del `yes`, so each row below is `relocation` or `new-hook`. This is
+          not a finding that every path has a replacement: the OR→AND change has none for the creator who lacks
+          dataset access.
           - **`60d466f44` U5: `CheckDocumentAccess` goes from OR to AND.**
             - v1.0.0 (`db1cd5929` `document_permission.go:13-31`) let a document's owner (`CreatedBy`) in without
               dataset access; the tag (`:11-22`) needs both checks.
@@ -784,6 +809,8 @@ cites its evidence.
           - The lab web still sends `canvas_id` (`web/src/hooks/use-knowledge-request.ts:1008`,
             `web/src/services/knowledge-service.ts:356`).
           - It is the dataset twin of `60d466f44` U4's memory case. The three-item test is not applied yet.
+          - The tree-level difference must surface it: a fourth positive control, after `dps`, the Timeline kind
+            and `StartHeartbeat`.
     - **Causes of the other changes.** `d3_change_causes.py` writes `d3_change_causes.tsv`. It gives each change a
       cause by a coded predicate over the row, or from `d3_change_manual.tsv`, and exits 1 on a row that matches
       neither, or both. Its rules (each restated in the script):
