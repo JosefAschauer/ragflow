@@ -84,6 +84,11 @@ type Ingestor struct {
 	// task id, published once completeTask returned (fork_enrichment.go).
 	pendingEnrichment   map[string]string
 	pendingEnrichmentMu sync.Mutex
+	// pendingVisionStamp is the vision generation a fork run wrote its output
+	// in, by ingestion task id; runTask takes it for the DONE gate
+	// (completeTask). A task without an entry is not a fork run.
+	pendingVisionStamp   map[string]int32
+	pendingVisionStampMu sync.Mutex
 	// enrichmentPublisher publishes enrichment wake-ups (tasks.RAGFLOW); tests
 	// replace it.
 	enrichmentPublisher forkrun.TaskPublisher
@@ -223,7 +228,8 @@ func NewIngestor(name string, maxConcurrency int32, supportedTypes []string, dep
 		currentTasks:             make(map[string]struct{}),
 		pendingCompileEvents:     make(map[string]pendingDocumentCompileEvent),
 		pendingEnrichment:        make(map[string]string),
-		enrichmentPublisher:      servicepkg.NewMessageQueueTaskPublisher(),
+		pendingVisionStamp:       make(map[string]int32),
+		enrichmentPublisher:     servicepkg.NewMessageQueueTaskPublisher(),
 		activeLeases:             make(map[*Heartbeat]*activeLease),
 		workerQueue:              make(chan *worker, maxConcurrency),
 		ShutdownCh:               make(chan struct{}, 1),
@@ -944,6 +950,7 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 	if err := e.runDocumentTask(ctx, task); err != nil {
 		e.clearPendingCompileEvent(task.ID)
 		e.clearPendingEnrichment(task.ID)
+		e.clearPendingVisionStamp(task.ID)
 		if forkrun.LeaseLost(ctx, err) {
 			common.Info(fmt.Sprintf("Task %s lost its fork run lease, leaving for redelivery", task.ID))
 			return false
@@ -978,9 +985,13 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 		return ok
 	}
 
-	if err := e.completeTask(ctx, task.ID); err != nil {
+	if err := e.completeTask(ctx, task.ID, e.takePendingVisionStamp(task.ID)); err != nil {
+		if errors.Is(err, servicepkg.ErrVisionGenerationChanged) {
+			return e.failVisionGenerationChanged(ctx, task, err)
+		}
 		common.Error(fmt.Sprintf("Task %s update status failed", task.ID), err)
 		e.clearPendingEnrichment(task.ID)
+		e.clearPendingCompileEvent(task.ID)
 		return false
 	}
 	e.recordTerminalPipelineLog(ctx, task, string(entity.TaskStatusDone), "Task completed.")
@@ -989,6 +1000,57 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 
 	common.Info(fmt.Sprintf("Task %s completed", task.ID))
 	return true
+}
+
+// visionGenerationChangedMessage is the FAILED text of a fork run the DONE gate
+// refused (prod's text).
+const visionGenerationChangedMessage = "the dataset's vision settings changed during this parse; re-parse"
+
+// failVisionGenerationChanged ends a fork run whose dataset left the vision
+// generation the run wrote its output in (the DONE gate's refusal, P-RC267 U9
+// §3.3): nothing of it is published, and the task is FAILED unless the run's
+// lease was lost (a newer delivery may own the task). The purge sweep then
+// removes the run's output at every generation its ledger names. It reports
+// whether FAILED was written.
+func (e *Ingestor) failVisionGenerationChanged(ctx context.Context, task *entity.IngestionTask, err error) bool {
+	e.clearPendingCompileEvent(task.ID)
+	e.clearPendingEnrichment(task.ID)
+	if forkrun.LeaseLost(ctx, err) {
+		common.Info(fmt.Sprintf("Task %s lost its fork run lease at completion, leaving for redelivery", task.ID))
+		return false
+	}
+	common.Warn(fmt.Sprintf("Task %s: %v", task.ID, err))
+	e.markTerminalProgress(task)
+	ok := e.markFailed(ctx, task.ID, visionGenerationChangedMessage)
+	if ok {
+		e.recordTerminalPipelineLog(ctx, task, string(entity.TaskStatusFail), visionGenerationChangedMessage)
+	}
+	return ok
+}
+
+// takePendingVisionStamp returns and removes the task's vision stamp, nil
+// when the run left none.
+func (e *Ingestor) takePendingVisionStamp(taskID string) *int32 {
+	e.pendingVisionStampMu.Lock()
+	defer e.pendingVisionStampMu.Unlock()
+	stamp, ok := e.pendingVisionStamp[taskID]
+	if !ok {
+		return nil
+	}
+	delete(e.pendingVisionStamp, taskID)
+	return &stamp
+}
+
+func (e *Ingestor) setPendingVisionStamp(taskID string, stamp int32) {
+	e.pendingVisionStampMu.Lock()
+	e.pendingVisionStamp[taskID] = stamp
+	e.pendingVisionStampMu.Unlock()
+}
+
+func (e *Ingestor) clearPendingVisionStamp(taskID string) {
+	e.pendingVisionStampMu.Lock()
+	delete(e.pendingVisionStamp, taskID)
+	e.pendingVisionStampMu.Unlock()
 }
 
 // markTerminalProgress preserves the numeric document state used by existing
@@ -1010,10 +1072,13 @@ func (e *Ingestor) markTerminalProgress(task *entity.IngestionTask) {
 // terminal transition failure - the task is no longer RUNNING because a
 // concurrent stop (or another worker) moved it - is NOT retried: the pipeline
 // already did the work, so completeOrSettle settles the task to its actual
-// terminal state and the caller Acks instead of redelivering.
-func (e *Ingestor) completeTask(ctx context.Context, taskID string) error {
+// terminal state and the caller Acks instead of redelivering. stamp is the
+// vision generation a fork run wrote its output in (nil for any other task):
+// the DONE gate's mismatch is tried once and returned, matched by errors.Is
+// on every try (P-RC267 U9).
+func (e *Ingestor) completeTask(ctx context.Context, taskID string, stamp *int32) error {
 	_, err := backoff.Retry(ctx, func() (struct{}, error) {
-		return struct{}{}, e.completeOrSettle(ctx, taskID)
+		return struct{}{}, e.completeOrSettle(ctx, taskID, stamp)
 	}, backoff.WithMaxTries(3))
 	return err
 }
@@ -1022,7 +1087,28 @@ func (e *Ingestor) completeTask(ctx context.Context, taskID string) error {
 // terminally invalid because the task is no longer RUNNING - settles it to its
 // actual terminal state. Returns nil once the task is in any terminal state;
 // returns a non-terminal (transient) error only for retry-worthy DB failures.
-func (e *Ingestor) completeOrSettle(ctx context.Context, taskID string) error {
+// A stamped (fork) task completes through the DONE gate: a generation mismatch
+// is permanent, and so is an unstarted row (CREATED, SCHEDULED): a retry reset
+// the task after this run lost it, so neither another try nor
+// settleToTerminal may act on the replacement's row.
+func (e *Ingestor) completeOrSettle(ctx context.Context, taskID string, stamp *int32) error {
+	if stamp != nil {
+		err := e.ingestionTaskSvc.MarkCompletedIfGeneration(ctx, taskID, *stamp)
+		if err == nil {
+			return nil
+		}
+		if errors.Is(err, servicepkg.ErrVisionGenerationChanged) {
+			return backoff.Permanent(err)
+		}
+		var ite *servicepkg.InvalidTaskTransitionError
+		if errors.As(err, &ite) && (ite.From == common.CREATED || ite.From == common.SCHEDULED) {
+			return backoff.Permanent(err)
+		}
+		if isTerminalTransitionError(err) {
+			return e.settleToTerminal(ctx, taskID)
+		}
+		return err
+	}
 	if err := e.ingestionTaskSvc.MarkCompleted(ctx, taskID); err != nil {
 		if isTerminalTransitionError(err) {
 			return e.settleToTerminal(ctx, taskID)
@@ -1102,6 +1188,11 @@ func (e *Ingestor) settleMessage(ctx context.Context, taskCtx *taskpkg.TaskConte
 						common.Error(fmt.Sprintf("task %s: failure handler panicked: %v", taskID, r2), fmt.Errorf("%v", r2))
 					}
 				}()
+				// The run's slots go first: nothing of a panicked run is
+				// published, whatever the calls below do.
+				e.clearPendingCompileEvent(taskID)
+				e.clearPendingEnrichment(taskID)
+				e.clearPendingVisionStamp(taskID)
 				common.Error(fmt.Sprintf("task %s panicked: %v", taskID, r), fmt.Errorf("%v", r))
 				e.markFailed(ctx, taskID, fmt.Sprintf("Task panicked: %v", r))
 				e.recordTerminalPipelineLog(ctx, task, string(entity.TaskStatusFail), fmt.Sprintf("Task panicked: %v", r))

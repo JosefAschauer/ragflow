@@ -191,3 +191,113 @@ the import, and re-run.
 | `go-lab-test.sh ./internal/service/` | `ok` 11.2 s |
 | `go-lab-test.sh ./internal/dao/` | `ok` 2.3 s |
 | `go-lab-test.sh ./internal/ingestion/service/` | `ok` 10.6 s |
+
+Commit: `fd80d5073`.
+
+## S3: the ingestor's stamp slot, the gate call and the mismatch branch (§3.1, §3.3)
+
+### What changed
+
+- `ingestion_service.go`:
+  - `pendingVisionStamp map[string]int32` with its own mutex, made in `NewIngestor`; `setPendingVisionStamp`,
+    `takePendingVisionStamp` (read and delete; nil without an entry), `clearPendingVisionStamp`.
+  - `runTask`: the `runDocumentTask` failure branch also clears the stamp. After a nil run it takes the stamp and
+    calls `completeTask(ctx, id, stamp)`. On `errors.Is(err, ErrVisionGenerationChanged)` it goes to
+    `failVisionGenerationChanged`. The completion-failure branch now also clears `pendingCompileEvents` (the
+    pre-existing leak of enumeration §1.4).
+  - `completeTask(ctx, taskID, stamp *int32)`; `completeOrSettle(ctx, taskID, stamp)`. With a stamp it calls
+    `MarkCompletedIfGeneration`: a mismatch → `backoff.Permanent`; `InvalidTaskTransitionError` from CREATED or
+    SCHEDULED → `backoff.Permanent` (no `settleToTerminal`); other terminal transition errors → `settleToTerminal`;
+    anything else → returned (retried). Without a stamp it is `MarkCompleted`, unchanged.
+  - `failVisionGenerationChanged` (§3.3): clear compile and enrichment; `forkrun.LeaseLost(ctx, err)` → false;
+    `markTerminalProgress`; `markFailed` with `visionGenerationChangedMessage` ("the dataset's vision settings changed
+    during this parse; re-parse"); on success the FAIL pipeline log with the same text.
+  - `settleMessage`'s panic recovery clears the three slots first, inside its guarded block, before `markFailed`.
+- `fork_document.go` `runForkDocument`: clears the task's stamp at its start. After `runner.Run` it refuses `out ==
+  nil || out.VisionGeneration == nil` with `errNoVisionGeneration` before `createEnrichmentRow`, and sets the stamp
+  right before its nil return.
+- `fork_enrichment.go` `createEnrichmentRow(…, visionGeneration int32)`: the nil branch is gone (the comment of
+  `errNoVisionGeneration` now names the run-level refusal).
+- Tests: `complete_task_not_found_test.go` gains only the `nil` argument (P20 rule). The other four files of the
+  brief call `runTask`, not `completeTask` (impact delta above), and are untouched.
+  `TestCreateEnrichmentRowRefusesAnOutputWithoutAVisionGeneration` is deleted (§1: replaced by P13; see the P13 stop
+  below). New pins `ingestion/service/fork_done_gate_test.go`.
+
+Every existing test of `ingestion/service` passed unchanged behind the gate, the redelivery fixture's real fork runs
+included: run before any new pin was written (`s3_pre.log`, `ok` 8.0 s).
+
+### Stop report: P13
+
+- UNIT: U9 S3, cell P13 ("a fork run whose `Output` has no stamp → the task FAILED with the no-generation error,
+  the gate not called").
+- VERDICT: not implementable as written; the refusal is implemented, its pin is not.
+- REASON: the cell needs a successful `runner.Run` that returns an `Output` without `VisionGeneration`. `Run`'s only
+  success return sets it (`forkrun/runner.go:465`, `out := &Output{…, VisionGeneration: &visionGeneration}`).
+  `Ingestor.fork` is a concrete `*forkrun.Runner` (`ingestion_service.go`, field `fork`; `forkRunner()`
+  `fork_document.go:46`), so no test can substitute a runner. Reaching the cell needs a new production seam (a runner
+  interface or an extracted check function), which the design does not have.
+- EVIDENCE: mutant s3_m14 (the refusal deleted) survives the full pin set (`ok`, below).
+- SCOPE: a fix may add a seam to `runForkDocument` (for example `func runStamp(out *forkrun.Output) (int32, error)`
+  pinned directly) or a `Runner` interface on `Ingestor.fork`. Both are design changes, so they go to the lead.
+  `TestCreateEnrichmentRowRefusesAnOutputWithoutAVisionGeneration` was deleted with the nil branch it pinned, as §1
+  directs, so the no-stamp refusal has no pin today.
+
+### Shape table (S3 cells) and pins
+
+| Cell | Input shape | Pin |
+|---|---|---|
+| P13 | `Output` without a stamp | **stopped** (above) |
+| P14 | stamped (stand-in run), equal | `TestStampedRunCompletesAndPublishes` (COMPLETED, DONE log "Task completed.", one compile publish on `knowledge_compile.FakeScheduler`, one enrichment publish, slots empty) |
+| P14 / P15 real | real fork run (`newRedeliveryFixture`, enrichment on), dataset at 4: equal / bumped to 5 in the sidecar's index step | `TestForkRunThroughTheGate/{equal, bumped_during_the_run}` (Ack; COMPLETED + DONE + 1 publish / FAILED + re-parse terminal text + 0 publishes) |
+| P15 | stamp 3, dataset 4 | `TestMismatchFailsTheTaskOnce` (FAILED; FAIL log and terminal event with the re-parse text; the FAILED lifecycle event's `ErrorInfo` = the text; no compile or enrichment publish) |
+| P16 | same; a second gate try would find the row COMPLETED (written inside that try's transaction at its `FOR UPDATE` read) | `TestMismatchFailsTheTaskOnce` (exactly one gate read) |
+| P17 | stamp 3; the lease lapses in the gate after its knowledgebase read (callback; the held context observed cancelled) | `TestMismatchAfterALostLeaseLeavesTheTask` (false; RUNNING; no terminal log; nothing published; slots empty) |
+| P18 | `handleAndExecute`, stamp 3, the FAILED write refused; redelivery stamped 4 | `TestMismatchWithAFailedWriteIsRedelivered` (Nack + RUNNING + slots empty; then Ack + COMPLETED) |
+| P19 | run failure / completion failure (3 failed gate reads) / mismatch / panic (`handleAndExecute`) | `TestRunSlotsAreEmptyAfterEveryEnd/*` |
+| P20 | no stamp, dataset at 4 | `TestUnstampedTaskCompletesWithoutTheGate` (COMPLETED, 0 gate reads); plus `complete_task_not_found_test.go`, `run_task_test.go` unchanged and green |
+| P21 | stamped, task row absent | `TestStampedCompletionOfAMissingTaskRetries` (`ErrTaskNotFound` after 3 gate reads) |
+| P22 | stamp 3, ledger at 3, dataset 4, then the sweep with the real `EnginePurger` | `TestMismatchedRunIsSwept` (counts 0/0, points deleted at [4 3], ledger gone) |
+| P29 | gate fails twice transiently, refuses on try 3 | `TestMismatchOnTheLastTryFailsTheTask` |
+| P30 | row moved to STOPPING during the run; stamp 4 / 3; then the sweep | `TestStoppingRunSettlesStoppedAndIsSwept/{equal,different}` (STOPPED, Ack by status; points at [4] / [4 3]) |
+| P31 | row reset to CREATED / SCHEDULED during the run | `TestUnstartedRowAtCompletionIsLeftAlone/*` (false; 1 gate read, 0 plain task reads after the run; settle Nack; row unchanged; nothing published) |
+| P32 | stamp 3, document progress 1 | `TestMismatchMarksTheDocumentFailedFirst` (progress read inside the FAILED write = -1) |
+
+**Fixture note (P17):** the ingestion fixture's SQLite database is a shared-cache in-memory one with
+`MaxOpenConns(1)`. The lapse cancels the gate's transaction, and `database/sql` discards a cancelled transaction's
+connection, which dropped the database ("no such table: pipeline_operation_log" on the first run). P17 now holds a
+second, idle connection (`MaxOpenConns(2)`, `sqlDB.Conn`) for its duration. This is a test artifact; MySQL is
+unaffected.
+
+### Mutants (each a read-only overlay; run against the S3 pins plus `TestCompleteTaskRetriesThenReturnsNotFound` and `TestRunTask*`)
+
+| # | Mutant | Killed by |
+|---|---|---|
+| s3_m1 | the mismatch not `Permanent` (retried) | P16 |
+| s3_m2 | the CREATED/SCHEDULED `Permanent` arm removed | P31 (both) |
+| s3_m3 | `err == ErrVisionGenerationChanged` in `runTask` (§8 P29's mutant) | P15, P29, P32, P22, real P15 |
+| s3_m4 | the mismatch branch's `LeaseLost` check removed | P17 |
+| s3_m5 | `markTerminalProgress` removed from the mismatch branch | P32 |
+| s3_m6 | the mismatch branch's compile clear removed | P15, P17, P18, P19/mismatch |
+| s3_m7 | the mismatch branch's enrichment clear removed | P15, P17, P18, P19/mismatch |
+| s3_m8 | the completion-failure branch's new compile clear removed | P19/completion_failure |
+| s3_m9 | the run-failure branch's stamp clear removed | P19/run_failure |
+| s3_m10 | the panic recovery's three clears removed | P19/panic |
+| s3_m11 | take does not delete (peek) | P14, P15, P17, P18, P19 |
+| s3_m12 | take returns a zero stamp when there is none (a non-fork task gated at 0) | P20 |
+| s3_m13 | `runForkDocument` sets no stamp | real P15 (`TestForkRunThroughTheGate/bumped_during_the_run`) |
+| s3_m14 | `runForkDocument`'s no-stamp refusal removed | **survives** (P13 stopped) |
+| s3_m15 | `runForkDocument`'s start-of-run stamp clear removed | **survives**: equivalent under every current path. A stamp is set only on the nil return, right before `runTask` takes it; the run-failure branch and the panic recovery clear it. No delivery reaches `runForkDocument` with an entry left. Kept as the design's §3.1 step 2 |
+| s3_m16 | the `Permanent` arm for CREATED only (SCHEDULED dropped) | P31/SCHEDULED |
+| s3_m17 | the mismatch's FAIL pipeline log removed | P15, P29, real P15 |
+
+s3_m12 first failed to compile (`ok` unused); rebuilt with `_ = ok` and re-run.
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh ./internal/ingestion/service/` (code changed, no new pins) | `ok` 8.0 s |
+| `go-lab-test.sh -v -run '<S3 pins>' ./internal/ingestion/service/` | first `FAIL`: P17 only ("no such table", fixture note above); all others `PASS` |
+| `go-lab-test.sh -v -run TestMismatchAfterALostLease ./internal/ingestion/service/` | `ok` |
+| `go-lab-test.sh ./internal/ingestion/service/` (final pins) | `ok` 12.8 s |
+| 17 mutant runs | 15 `FAIL` as tabled; s3_m14 and s3_m15 `ok` (survivors, above) |

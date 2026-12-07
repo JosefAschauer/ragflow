@@ -24,20 +24,15 @@ import (
 // document, while the ingestion task is still RUNNING and the run lease held.
 // The row is published once completeTask returned (publishPendingEnrichment).
 // A failed create is logged by document and leaves the parse alone, as the
-// fork's queueing never fails the settle; so is a run that reported no vision
-// generation, whose row would carry a guessed one.
-func (e *Ingestor) createEnrichmentRow(ctx context.Context, task *entity.IngestionTask, docID string, out *forkrun.Output) {
+// fork's queueing never fails the settle. visionGeneration is the run's stamp
+// (runForkDocument refuses a run without one).
+func (e *Ingestor) createEnrichmentRow(ctx context.Context, task *entity.IngestionTask, docID string, out *forkrun.Output, visionGeneration int32) {
 	e.clearPendingEnrichment(task.ID)
 	if out == nil || !out.Enrichment.Enabled || dao.DB == nil {
 		return
 	}
-	if out.VisionGeneration == nil {
-		common.Warn("fork enrichment: the row was not created; the document is not enriched until a re-parse or a config change",
-			zap.String("doc_id", docID), zap.String("task_id", task.ID), zap.Error(errNoVisionGeneration))
-		return
-	}
 	verdict := forkrun.EnrichmentVerdict{Generation: *task.PipelineLogID, SettingsGeneration: out.SettingsGeneration,
-		VisionGeneration: *out.VisionGeneration, ExpectedVersion: out.Enrichment.ExpectedVersion, VLMModel: out.Enrichment.VLMModel,
+		VisionGeneration: visionGeneration, ExpectedVersion: out.Enrichment.ExpectedVersion, VLMModel: out.Enrichment.VLMModel,
 		VisionForDoc: out.Enrichment.VisionForDoc}
 	id, err := forkrun.EnrichmentRows{DB: dao.DB}.Create(ctx, docID, task.ID, verdict)
 	if err != nil {
@@ -53,8 +48,8 @@ func (e *Ingestor) createEnrichmentRow(ctx context.Context, task *entity.Ingesti
 	e.pendingEnrichmentMu.Unlock()
 }
 
-// errNoVisionGeneration is the create's refusal of a run output without a
-// vision generation.
+// errNoVisionGeneration fails a fork run whose output names no vision
+// generation: neither its enrichment row nor the DONE gate may guess one.
 var errNoVisionGeneration = errors.New("the fork run reported no vision generation")
 
 func (e *Ingestor) clearPendingEnrichment(taskID string) {

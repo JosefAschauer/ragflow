@@ -6,10 +6,6 @@ import (
 	"reflect"
 	"testing"
 
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
-	"go.uber.org/zap/zaptest/observer"
-
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
@@ -40,32 +36,6 @@ func TestForkParseStampsTheEnrichmentRowWithTheRunsVisionGeneration(t *testing.T
 	}
 	if v.VisionGeneration != 4 || rows[0].VisionGeneration != 4 {
 		t.Fatalf("verdict generation %d, stamp %d; want 4", v.VisionGeneration, rows[0].VisionGeneration)
-	}
-}
-
-// TestCreateEnrichmentRowRefusesAnOutputWithoutAVisionGeneration pins P4's
-// nil cell: an Output without a vision generation creates no row and logs
-// the row-not-created warning.
-func TestCreateEnrichmentRowRefusesAnOutputWithoutAVisionGeneration(t *testing.T) {
-	f := newRedeliveryFixture(t, &redeliverySidecar{canonical: recordedForkResult(t)})
-	prevLogger := common.Logger
-	defer func() { common.Logger = prevLogger }()
-	core, logs := observer.New(zapcore.WarnLevel)
-	common.Logger = zap.New(core)
-	var task entity.IngestionTask
-	if err := f.db.First(&task, "id = ?", f.taskID).Error; err != nil {
-		t.Fatal(err)
-	}
-	pipeline := "log-nil"
-	task.PipelineLogID = &pipeline
-	f.ingestor.createEnrichmentRow(t.Context(), &task, f.docID, &forkrun.Output{
-		Enrichment: visioncanonical.PlanEnrichment{Enabled: true, ExpectedVersion: "7"}})
-	if rows := enrichmentRowsOf(t, f.db, f.docID); len(rows) != 0 {
-		t.Fatalf("enrichment rows = %d, want none", len(rows))
-	}
-	warned := logs.FilterMessageSnippet("the row was not created").All()
-	if len(warned) != 1 || warned[0].ContextMap()["doc_id"] != f.docID {
-		t.Fatalf("warnings %+v; want one row-not-created warning for the document", logs.All())
 	}
 }
 

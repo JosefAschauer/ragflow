@@ -260,8 +260,11 @@ func (p forkProgress) Step(ctx context.Context, name, message string) {
 // runForkDocument runs a fork-profile document. Claim, lease, cancel polling,
 // terminal status, pipeline log and ack stay upstream; the result reaches the
 // document through upstream's docState.apply (rebase invariant L19). The
-// runner refuses a custom pipeline first (forkrun.refuseCustomPipeline).
+// runner refuses a custom pipeline first (forkrun.refuseCustomPipeline). A
+// successful run leaves the vision generation it wrote its output in for the
+// DONE gate (pendingVisionStamp); a run that reported none fails.
 func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.IngestionTask, docTaskCtx *taskpkg.TaskContext) error {
+	e.clearPendingVisionStamp(ingestionTask.ID)
 	runner, err := e.forkRunner()
 	if err != nil {
 		return err
@@ -280,7 +283,11 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	if err != nil {
 		return err
 	}
-	e.createEnrichmentRow(ctx, ingestionTask, docTaskCtx.Doc.ID, out)
+	if out == nil || out.VisionGeneration == nil {
+		return errNoVisionGeneration
+	}
+	stamp := *out.VisionGeneration
+	e.createEnrichmentRow(ctx, ingestionTask, docTaskCtx.Doc.ID, out, stamp)
 	// The fork's metadata writes are replayed by the run itself, with the fork's
 	// rule per writer (P-PARSERS T2 D4); upstream's merge is not used for them.
 	if err := replayForkMetadata(ctx, e.docState.docSvc, docTaskCtx.Doc.ID, out.MetadataWrites); err != nil {
@@ -289,6 +296,7 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	result := forkPipelineResult(docTaskCtx, out, start)
 	e.stagePendingCompileEvent(ingestionTask.ID, docTaskCtx.Tenant.ID, result)
 	e.docState.apply(ctx, result)
+	e.setPendingVisionStamp(ingestionTask.ID, stamp)
 	return nil
 }
 
