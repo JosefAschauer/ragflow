@@ -9838,6 +9838,11 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **B.** It rides along with P-RC267 U10 (`prc267/go`, `docs/develop/audits/prc267_go_plan_20261205/u10_design.md`
     r0): the export reads the row's generation, the import maps the column, and a manifest cross-check is added. Until
     U10 lands, a lab-data import from prod fails closed.
+  - Lab status (2026-12-07, U11): **landed on main and deployed with U12 (`dc7968e27`).** The lab main
+    `spike/go-qdrant-rc1` was fast-forwarded to `dc7968e27` in the U12 window, and binary `52c0f452…` runs in api,
+    admin and ingestor (`prc267_go_plan_20261205/u12_deploy/README.md`). No import from prod has run since.
+    Operator decision 2026-12-07: no tool rollback of the prod4 import is needed, so the consequence below stands.
+    The text below is the state before U12.
   - Lab status (2026-12-07): **fixed on `prc267/go`, not yet on the main checkout.**
     - The code is `38f456a08`, plus test-only fix round `dc237a4b4`. Records: `u10_design.md` r1, `u10_implementation.md`, `u10_design_neon_r1.md` and `u10_diff_neon_r1.md` (Neon SHIP).
     - Lead re-run: labdata 123/123. The mutants were killed; the lead re-ran M14 and M20 itself.
@@ -9846,6 +9851,36 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     - A read-only probe of every strict column map against prod's schema found no other column drift (`u10_design.md` §0a). Value formats were not checked, and no import from prod has been run yet.
     - Neon diff r2: SHIP. The manual-tagged files compile.
     - Consequence for U12: the lab's 2026-10-11 prod4 import (journal `/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4.state`, export without the column) can no longer be rolled back or resumed by the U10 tool. If a tool rollback is ever needed, it runs with the pre-U12 build. Recorded in `u10_diff_neon_r1.md`.
+- **RC-555 (upstream Go migration, pre-existing, Low, schema churn, no wrong data; lead-verified 2026-12-07):
+  `--migrate` changes `dialog.top_k` to `int` and AutoMigrate changes it back to `bigint` on every run.**
+  - Where (lab, upstream code from `e8fcc7b15`, upstream #19598):
+    - `modifyColumnTypes` (`internal/dao/migration.go:810-815`) holds the spec `int NOT NULL DEFAULT 1024` for
+      `dialog.top_k`. `applyColumnSpec` (`:1226-1258`) logs "Modifying column type" and runs the `ALTER`.
+    - `migrateSchema` runs `RunMigrations` first (`internal/dao/database.go:459`) and AutoMigrate after it (`:470`).
+    - The entity field is `TopK int64` with the tag `gorm:"column:top_k;type:int"` (`internal/entity/chat.go:54`).
+      In gorm v1.25.7, a `type:` value of `int` is the generic `schema.Int` kind (`schema/field.go:318-325`). The
+      size then comes from the Go type (`int64` → 64), and the MySQL driver v1.5.2 maps an `Int` of size 64 to
+      `bigint`. The tag declares no `not null` and no default, so AutoMigrate rewrites the column to
+      `bigint NULL` with no default.
+    - So the comment above the specs ("AutoMigrate converges on the same definition") is false for this column.
+  - Evidence:
+    - Migrate logs `d16_deploy/migrate_live.txt:5` (2026-11-08), `u5_dryrun_arm1_20261117/migrate_run2.txt:19`
+      and the U12 window (2026-12-07, `prc267_go_plan_20261205/u12_deploy/README.md` "Observation") all show
+      "Modifying column type … dialog.top_k from bigint to int". None of these logs has a "Failed to modify column"
+      warning, so the `ALTER` succeeded.
+    - Read-only probe of the lab after U12: `bigint`, `IS_NULLABLE` YES, default NULL. 29 rows, 0 NULL,
+      every value 1024.
+  - Effect: two `ALTER TABLE dialog` rebuilds on every `--migrate`, a false log line, and a lab column that
+    differs from Python's `IntegerField(default=1024)` (`int NOT NULL`). No row holds a NULL or a value outside the
+    `int` range, so no data is wrong today.
+  - Upstream fix: `05c239a8c` (upstream #22506, 2026-11-19, on `origin/main` `f038ee3be`). It drops the `type:`
+    tag and the `top_k` spec and keeps `bigint`, with the comment that the driver ignores the tag. Its entity
+    comment says the service layer supplies 1024 when the field is omitted (not checked in the lab tree). It is not in the lab base, and no local release tag
+    contains it.
+  - Production status: not a prod defect. Prod is Python and does not run this Go migration.
+  - Lab: **D**, because upstream replaces the code. It closes with the first upstream GA merge that contains
+    #22506 (WP17, `feedback_merge_only_on_releases`). Check at that merge: the `top_k` spec is gone and a second
+    `--migrate` logs no "Modifying column type" for `dialog`. No lab fix: the hunk would be rewritten by that merge.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
