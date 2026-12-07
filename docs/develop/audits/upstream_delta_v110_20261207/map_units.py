@@ -35,6 +35,14 @@ UNIT_RULES = [
     # Upstream moved service/dataset_artifact_service.go into this directory after f4ffbe063 (2026-12-07 design r3):
     # same unit as the flat file, before the name rules that would split it (stub, test_helpers).
     ("U5_INGEST", r"^internal/service/datasetartifact/"),
+    # Directories new after f4ffbe063 (D1 residual, 2026-12-07), each mapped like its nearest 12-01 precedent:
+    # the migration runner (18b1637b0) like dao/*migration*; ingestprogress (1b350c4c5) is internal/progressstore/
+    # relocated; license (1e3eba31d) is platform code like common/.
+    ("U4_DEPLOY", r"^internal/migration/"),
+    ("U5_INGEST", r"^internal/service/ingestprogress/"),
+    ("U4_DEPLOY", r"^internal/license/"),
+    ("OUT", r"^(plugins|sdk)/"),
+    ("OUT", r"^(pyproject\.toml|test/README\.md)$"),
     # Migration chain, seeds and DAO infrastructure (review r1 F2, F4): before OUT and the name rules.
     ("U4_DEPLOY", r"^internal/dao/[^/]*(migration|seed|transaction|order_by|sqlite|mysql_datetime|stub|database)[^/]*$"),
     ("U4_DEPLOY", r"^internal/dao/transaction/"),
@@ -109,7 +117,8 @@ PACKAGES = {
     "P-DEPLOY": [
         r"^(docker|cmd|conf|deps)/", r"^(build\.sh|go\.mod|go\.sum|Dockerfile[^/]*|\.dockerignore)$",
         r"^internal/(server|admin|storage|observability)/", r"^internal/entity/[^/]*$",
-        r"^internal/dao/[^/]*(migration|seed|database)", r"^internal/engine/(nats|kvrocks|qdrant)/",
+        r"^internal/dao/[^/]*(migration|seed|database)", r"^internal/migration/",
+        r"^internal/engine/(nats|kvrocks|qdrant)/",
         r"^internal/ingestion/knowledge_compile/(consumer|service|publisher|stub)\.go$",
         r"^internal/service/memory[^/]*\.go$",
     ],

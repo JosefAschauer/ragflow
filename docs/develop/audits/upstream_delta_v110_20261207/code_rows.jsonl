@@ -1,0 +1,170 @@
+{"sha": "33a3f1977", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "854171bd0", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "6f618f1e1", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "c47324844", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "f522aa499", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "3b3c40db5", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "18a0b0b4f", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "19bdd87c1", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "c08535b58", "unit": "U1_PARSERS", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "981920572", "unit": "U2_SYNC", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "fe55e0570", "unit": "U2_SYNC", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "9e73e0ce7", "unit": "U2_SYNC", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "4ac51b18d", "unit": "U2_SYNC", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "943cc4d71", "unit": "U2_SYNC", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "959eee116", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "854171bd0", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "6ee93cc6d", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "8f85f7b94", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "be637d6cd", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "5f108feb5", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "8b97e0a01", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "b1b7205d2", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e393e66f2", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "3b3c40db5", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "8109dbab5", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "da4a1556a", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "70bc1e6d1", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "0d202fac1", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "9fde70f56", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d3f50ff9a", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "a1c86bdd5", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "c556a5909", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "936d0d226", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "6330c71c4", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "9c976c6ce", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "5268b33a3", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "80f3d4759", "unit": "U3_CHAT", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "5d008556d", "unit": "U3_CHAT", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "89a423726", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "ddb37dcfb", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d72305f86", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "bd35f75b3", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "29eb6d3da", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "2dee817c3", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "854171bd0", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "2ce1fc789", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "50d335c48", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "270c86f57", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "4b605f2db", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "1e3eba31d", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "236e93e5b", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "9e73e0ce7", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "6f618f1e1", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "45ee88e5b", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e0977976f", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d0fc614ba", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "a4b05638c", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "89422d064", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "6b3b64324", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e22b9f4e9", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "50c63934d", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "b51d937a7", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "9c84b712b", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "796e5fda9", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "b1b7205d2", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "3c87fffda", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "de7d6bcc4", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e37978c1e", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "fc60ae8e7", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "ceefd3391", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "530fbd88c", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "ecef657b0", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "da4a1556a", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "391d21d99", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "2c00e1583", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "215ba0d44", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "4651debf1", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "652212ee3", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "4fa24271b", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e99136a1a", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "553bc322e", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "a44bf489e", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "2c2283707", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "2397cca90", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "9a6d6c7c3", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "ab4d959bf", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "35e83822f", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "5a0170af2", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d07fa9721", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "92d447448", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "54dc4f39b", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "a3aeeaf5a", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d5cef8388", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "3a0b43492", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "5cc37f896", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "a2da1c1a2", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "1bd11965e", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "170d18591", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "292e1717d", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "9c976c6ce", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "943cc4d71", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "d7d4dd0b7", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "49d1b629f", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "5268b33a3", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "9a81eddfd", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "91fbe64dc", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "005475fcf", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "2b4d628d5", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "d4ff41a57", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "ece911842", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e4bd0801d", "unit": "U4_DEPLOY", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "adc150a21", "unit": "U4_DEPLOY", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "966011e91", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e4b23d51c", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "a1189ef79", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "29ff3279c", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "682b80f7d", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "7c00f9c37", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "981920572", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "551ef9272", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "fa59060d2", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "dd7018cd8", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "fe90dfe7e", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "9e73e0ce7", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "ca7e712f7", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "079d05177", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "adc72e7d6", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d40d6a3cb", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "f456ecc83", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "1c66920c2", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "142d38fb5", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "940f0942c", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "bde3257ea", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "6b3b64324", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "d70093513", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "22ea6f46d", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "72860a2b2", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "e393e66f2", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "b9124f029", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "1f461db66", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "3b3c40db5", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "185d9cbbb", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "9b175b255", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "577036536", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "4651debf1", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "33e29d800", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "ffa33766b", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "5d67f79a2", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "0d202fac1", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "7b6505ccf", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "d3f50ff9a", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "eabd5a2a2", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "8327e7816", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "ff68e98c2", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "8f5c090bc", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "871411831", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "92d447448", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "73c4e1a29", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "2ca1ef62a", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "44a31fdcf", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "bf8d0dc8d", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "03b0c0ae0", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "77e864da8", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
+{"sha": "6330c71c4", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "0c5ff25a2", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "8f6843186", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "2b4d628d5", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "eeeda3604", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "5d008556d", "unit": "U5_INGEST", "read": "code", "kind": "test", "lab_conflict": "none", "replaces_lab_approach": "no", "effect": "tests/docs only"}
+{"sha": "adc150a21", "unit": "U5_INGEST", "read": "code", "kind": "no-package", "lab_conflict": "unknown", "replaces_lab_approach": "no", "effect": "no go-live package reads these files; merge cost only"}
