@@ -4,8 +4,8 @@ AUTH: handover `handover_20261207q_lab_next.md` "Next" item 1 (PLAN §3 U12 row;
 decision 2026-12-07, this session: no tool rollback of the `2026-10-11-prod4` import is needed, so deploy U12 (after
 U12 the tool refuses that rollback; the way back is a fresh export/import or a lab reset).
 
-**Status: the window and its checks passed. U12 is not declared done until U11b passes** (PLAN U11b row: the first
-step after U12's start). Rollback validity baseline below.
+**Status: DONE.** The window and its checks passed, and U11b (the first step after U12's start) passed on run 2
+(`../u11b/README.md`). Rollback validity baseline below; it still holds after U11b (`MAX(vision_generation)` 0).
 
 ## Build
 

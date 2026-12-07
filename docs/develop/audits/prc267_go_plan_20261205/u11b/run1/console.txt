@@ -1,0 +1,36 @@
+PASS 0 MAX(vision_generation) before is 0 max=0
+NOTE 16 collections before
+PASS 1 create id=91f0c6c4838440c8a67a2d4d934ebcd2 code=0 
+PASS 1 row at g0 row=['0', '0']
+PASS 1 upload doc=6101c1b5ff0447d6a262bdefea0bbbd8
+PASS 1 parse started success
+PASS 1 parse done run=COMPLETED progress=1 chunks=1 msg=
+PASS 1 g0 collection has points ragflow_18ae692a25c011f0b40b0242ac140007_91f0c6c4838440c8a67a2d4d934ebcd2_vision count=1
+PASS 1 no g1 collection 
+PASS 2 document deleted success
+PASS 2 g0 points 0 count=0 collection_present=True
+PASS 3 PUT quantization int8 accepted code=0 
+PASS 3 row bumped to g1 before=['0', '0'] after=['1', '1']
+PASS 3 settings_generation advanced before=['0', '0'] after=['1', '1']
+NOTE after bump: g0 present=True, g1 present=False
+PASS 4 upload doc=a9a41b163771412bbc039a51da0d5a4a
+PASS 4 parse started success
+PASS 4 parse done run=COMPLETED progress=1 chunks=1 msg=
+PASS 4 g1 collection has points ragflow_18ae692a25c011f0b40b0242ac140007_91f0c6c4838440c8a67a2d4d934ebcd2_g1_vision count=1
+PASS 4 g0 got no new writes ragflow_18ae692a25c011f0b40b0242ac140007_91f0c6c4838440c8a67a2d4d934ebcd2_vision count=0
+PASS 4 g1 collection carries int8 quantization {"params": {"vectors": {"vision_dense": {"size": 128, "distance": "Cosine", "hnsw_config": {"m": 0}, "quantization_config": {"scalar": {"type": "int8", "always_ram": true}}, "on_disk": true, "multivector_config": {"comparator": "max_sim"}}, "vision_late": {"size": 128, "distance": "Cosine", "hnsw_config": {"m": 0}, "quantization_config": {"scalar": {"type": "int8", "always_ram": true}}, "on_disk":
+PASS 7 dataset deleted success
+PASS 7 g0 dropped ragflow_18ae692a25c011f0b40b0242ac140007_91f0c6c4838440c8a67a2d4d934ebcd2_vision
+PASS 7 g1 dropped ragflow_18ae692a25c011f0b40b0242ac140007_91f0c6c4838440c8a67a2d4d934ebcd2_g1_vision
+PASS 7 no owned collection left []
+PASS 7 other collections untouched after the delete changed={}
+PASS 7 MAX(vision_generation) after is 0 max=0
+PASS 7 kb row gone 
+FAILS 0
+Traceback (most recent call last):
+  File "/home/jo/rf/ragflow_go/docs/develop/audits/prc267_go_plan_20261205/u11b/u11b_gn_e2e.py", line 234, in <module>
+    check("4 task rows stamped 1", bool(stamps) and all(s[1] == "1" for s in stamps), f"rows={stamps}")
+  File "/home/jo/rf/ragflow_go/docs/develop/audits/prc267_go_plan_20261205/u11b/u11b_gn_e2e.py", line 234, in <genexpr>
+    check("4 task rows stamped 1", bool(stamps) and all(s[1] == "1" for s in stamps), f"rows={stamps}")
+IndexError: list index out of range
+rc=1
