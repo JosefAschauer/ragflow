@@ -564,3 +564,36 @@ Counts are `git grep -o -h -w <name>` over `internal/**/*_test.go` (occurrences)
 - The classification of the `completeTask` test occurrences.
 - Anchors marked "located by grep".
 - No query was EXPLAINed and no test was run.
+
+## Review r1 corrections (Neon, 2026-12-07; record `u9_enum_neon_r1.md`; ACCEPT WITH CHANGES)
+
+These lines take precedence over the text above where they differ. The lead verified the load-bearing items in code.
+- **§3.5 cycle precondition (Neon F2.1; lead-verified):** admin user delete refuses only RUNNING or STOPPING
+  (`user_delete.go:819`), not CREATED or SCHEDULED. `createAndEnqueueWithKBCache` moves a FAILED or STOPPED row back to
+  CREATED (`ingestion_task_service.go:892-894`). A run that was moved out of RUNNING and then reused by a retry can
+  therefore meet user delete on a CREATED or SCHEDULED row, not only on a terminal one (INFERRED, W4-gated). This does
+  not change the conclusion: the gate must lock the task row first, then `knowledgebase` (L18; the canonical rank
+  table is `internal/dao/locktest/locktest.go:23-31`, enforced at `:166-172`).
+- **§3.5 / §5 route passes (F2.2, F6.2; lead-verified):** pass `fork_vision_settings.go:283` runs with `held = nil`. It
+  takes kb → profile → optional `MarkVisualGraphDue` (`fork_routes.go:628`), not `fork_document_config` or the
+  enrichment mark. Only pass `:293` runs `applyInTx`. The tenant lock (`:268`) covers both passes. When the vision
+  change disappears before pass 2, pass `:283` commits and runs the PageRank store call (`fork_routes.go:814`) and its
+  write-back (`:815`, `:840`) under the lock.
+- **§3.3 writers added (F1):** `ForkProfileDAO.Create` (`fork_profile.go:38`; via `fork_routes.go:357`,
+  `labdata/importer.go:657`); `UpdateConfig`'s update (`fork_profile.go:347`); the user delete deletes
+  (`user_delete.go:1199`, `:1208`, `:1211`); `DeleteByDataset` (`fork_profile.go:474`, via `crud.go:731`);
+  `DeleteDocumentConfigs` (`fork_profile.go:478`, via `document_crud.go:572`, `connector.go:380`); and the second
+  `task` → `fork_resource_hold` transaction `EnrichmentRows.Finish` (`enrichment_run.go:221-246`, `lockHolds` `:324`).
+  None takes `knowledgebase` or `ingestion_task` after these tables (Neon, INFERRED).
+- **§3.1 / §3.2 (F3):** K1 also re-locks the held kb row through `update.go:201` and `:221`. K5 adds `kbDAO.Create`
+  (`fork_routes.go:344`) and upstream `CreateDataset` (`crud.go:278`). `TaskDAO.DeleteIngestionTasksByDocIDs`
+  (`dao/task.go:99-105`) has no caller. The importer's task insert is `labdata/importer.go:710`.
+- **§3.6 / §8 residuals closed by Neon (F3.3, not re-verified by the lead):** `EnrichmentRows.Claim` opens no
+  transaction; `vgLease.acquire` is reached from `serveVisualGraphLease` with no open transaction; the gateway's SQL
+  under the tenant lock is autocommit and touches neither `knowledgebase` nor `ingestion_task`.
+- **§1.2 (F4):** once `markFailed` sets FAILED, `parseOutcome` (`forkrun/enrichment.go:434-443`) abandons an
+  unpublished enrichment row instead of publishing it.
+- **Anchors:** the §4 V1 hook call is `forkindex/visiongateway.go:241` (via `gateway.go:964`); `:234` is the nil
+  guard. The §5 upstream update starts at `update.go:354`.
+- Neon F7 (re-stamp the HEAD) is not applied: the file was written at `7d7c5a82d`, and `3fca0169e` only adds it. Neon
+  matched the anchors at `3fca0169e`.
