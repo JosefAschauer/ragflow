@@ -5,7 +5,11 @@ Diff `da2ed8eba..38f456a08`. Run: 507 s; default mode, read-only allowlist; 34 r
 Lead checks before and after the review:
 - Full package re-run by the lead: exit 0, `=== RUN` 123, `--- PASS` 123, `--- FAIL` 0.
 - Mutant M14 (I2(a) "at least one") re-run by the lead: RUN 123, FAIL 2 (`U12_two_vision_stores_of_the_dataset`), as the record says.
-- No `import_journal.jsonl` exists under /home/jo or /tmp outside scratchpads, so the implementer's resume/rollback risk has no live instance.
+- **Corrected, 2026-12-07 (advisor):** the first search for `import_journal.jsonl` covered only /home/jo and /tmp, so it missed the real state directories. Neon r1 was given the uncorrected claim as a hard fact. The journals are in `<export>.state` under `/mnt/backup/ragflow-go-lab/exports/`:
+  - `2026-10-10-prod3d.state`: the last entry is `rollback all done` (2026-10-11).
+  - `2026-10-11-prod4.state`: the last entry is `phase2 done` (2026-10-11). This import was never rolled back.
+  - Neither export's `sql/knowledgebase.json` carries `vision_generation` (grep count 0). So after U10, `plan()` refuses a rollback or a resume of the prod4 import ("column vision_generation missing").
+  - Decision recorded for U12 (lead): no compatibility branch is added, because that would be a dual path. If the prod4 import ever has to be rolled back with the tool, it runs with the pre-U12 build before the U12 deploy. After U12, the way back is a fresh export and import, or a lab reset.
 
 ## Lead validation
 
@@ -26,7 +30,10 @@ All findings valid; no false claims. Unique finds: the two multi-dataset survivi
 - Fix round 1 is test-only: `dc237a4b4` (pins) and `aa5486603` (record). `git diff --stat 38f456a08 HEAD -- internal/ ':!*_test.go'` is empty.
 - Lead re-run at `aa5486603`: exit 0, RUN 123 / PASS 123 / FAIL 0.
 - Lead re-run of mutant M20 (E4 settings lookup uses the first dataset): RUN 123, FAIL 1 (`TestExportKeepsEachDatasetsGeneration`). The implementer's M19 and M19e are in the record.
-- **No Neon r2.** r1 was SHIP. Every item of the fix round is a test or comment the lead verified by mutant or diff, and no production line changed. U10 is closed.
+- At the advisor's request, a Neon r2 was run after all on `38f456a08..dc237a4b4` (record `u10_diff_neon_r2.md`). Result: 202 s, SHIP, every r1 note resolved, no new findings, tree unchanged. The review cap is reached.
+- The `manual`-tagged files compile against the new signatures. Lead run: `BUILDER_EXTRA="-e RAGFLOW_GO_TAGS=manual" go-lab-test.sh -list '.*' ./internal/forkquery/labdata/` lists `TestManualExportProduction`, `TestManualImportLab` and `TestManualDeleteTextVectors`, then `ok ragflow/internal/forkquery/labdata`. The script exits 1 because of the known `deepdoc/native` manual testdata failures, which are unrelated.
+- The M06 kill is confirmed from its rerun log: RUN 123, FAIL 2.
+- U10 is closed.
 
 ## Neon report (verbatim)
 
