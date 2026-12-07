@@ -1290,22 +1290,33 @@ class Conn:
         self.vision = {pid: dict(p) for pid, p in spec.get("vision_points", {}).items()}
         self.vision_exists = spec.get("vision_collection", False)
         self.refuse_canonical = spec.get("refuse_canonical_insert", False)
-        self.strict_probe_fails = spec.get("strict_probe_fails")
+        self.first_read_fails = spec.get("first_read_fails")
         self.canonical_ids = {row["id"] for row in spec["chunks"]}
         self.log = log
 
     def _store(self, index):
         return self.vision if index == VISION_INDEX else self.text
 
+    def _read_fails(self, name):
+        # A transient store failure: the first existence read of `first_read_fails`, by either probe, fails;
+        # every later read answers.
+        if name == self.first_read_fails:
+            self.first_read_fails = None
+            return True
+        return False
+
     def index_exist(self, name, kb=None):
+        # A failed read answers False, as the store's non-raising probe does.
         self.log["index_exist"].append(name)
+        if self._read_fails(name):
+            return False
         return True if name == TEXT_INDEX else (self.vision_exists if name == VISION_INDEX else False)
 
     def index_exist_strict(self, name, kb=None):
         # Invariant 318: the loader and the GC probe with the raising existence read; journaled under its own
         # name with the collection it is asked, so a cell can tell which probe ran on which name.
         self.log["index_exist_strict"].append(name)
-        if name == self.strict_probe_fails:
+        if self._read_fails(name):
             raise ConnectionError("probe failed")
         return True if name == TEXT_INDEX else (self.vision_exists if name == VISION_INDEX else False)
 
@@ -1928,9 +1939,11 @@ class LabBatchFailureTests(unittest.TestCase):
         self.assertEqual(log["version"], [])
 
 
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
 class LabProbeFailureTests(unittest.TestCase):
-    """RC-489 (invariant 318): the loader's strict text probe raises. Read as "no index", a failed probe would
-    ungroup the document, and the GC would then delete every GROUP point. A stale GROUP point waits for the GC."""
+    """RC-489 (invariant 318): the loader's first read of the text index fails (transient). Read as "no index",
+    the failure would ungroup the document, and the GC, whose own probe then answers, would delete every GROUP
+    point. The strict probe raises instead. A stale GROUP point waits for the GC."""
     runs: dict
 
     @classmethod
@@ -1939,7 +1952,7 @@ class LabProbeFailureTests(unittest.TestCase):
         cls.chat = FakeChat({})
         with FakeEmbed() as embed, cls.chat as chat:
             cls.runs = run_lab([spec("text_probe_fails", with_chunks(enrich_request(), rows), extra_points=[stale_group_point()],
-                                     strict_probe_fails="ragflow_tenant")], chat, embed, timeout=240)
+                                     first_read_fails="ragflow_tenant")], chat, embed, timeout=240)
 
     def test_a_failed_text_probe_fails_the_run_before_any_delete_or_stamp(self):
         run = self.runs["text_probe_fails"]

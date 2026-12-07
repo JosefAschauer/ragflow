@@ -1,0 +1,19 @@
+fd2ae1d0f c18790310 feat(p-rc267 U1): vision_generation on knowledgebase and task, explicit migration and start gate
+57ad77b26 a71dd656b feat(p-rc267 U2): one vision collection name codec in internal/engine/qdrant
+9be53fa9b c68ba8c83 docs(p-rc267 U3): design r1 (snapshot + stamps; C1-C4 clarifications, G1 abstain export site), pre-review
+cfe7a8e6a 36b239827 docs(p-rc267 U3): design r2 (sol r1 F1-F9 applied) + PLAN §7 unit-reassignment amendment (C1, C4, G1, C3→U10)
+cf11b6476 38b0c6bda feat(p-rc267 U3): run snapshot and vision-generation stamps
+d73d0b889 d5e938fe4 test(p-rc267 U3): pin the R2, R3 and R5 read-error failure states
+582be5b0b 68c4e63dc test(p-rc267 U3): diff review r1 pin fixes (sol F1-F4, Neon F1-F3)
+877b2617d 92581c889 docs(p-rc267 U3): diff review r1 (sol + Neon SHIP WITH FIXES), fixes 582be5b0b, implementation record
+d14ee68bd 556710877 docs(p-rc267 U4): design r1 (slots D-U4-1..5, pins Q1-Q16) and the trial-vendor recipe, pre-review
+f71e3fd11 2077c7d85 docs(p-rc267 U4): design r2 (sol r1 APPROVE WITH CHANGES, F1-F10 applied)
+0436b6efe ad1b22250 docs(p-rc267 U4): §1.4 trial baseline (14 trial-only failures, 9 class a, 5+ class b); Go unit 168 ok on the trial
+07c7402df 75e6cfe19 docs(p-rc267 U4): builder enumeration (phase 1, pre-code)
+05d0c7f67 82038a8e2 feat(p-rc267 U4): carry the vision generation on every fork wire
+d1d3c624f 472a993e7 docs(p-rc267 U4): implementation record
+aa76c0d8a 59509a112 docs(p-rc267 U4): mutants for the remaining pinned cells
+75318b0d5 27b6f3965 test(p-rc267 U4): sol r1 fixes (F1-F3)
+009dd17a9 38cb31362 docs(p-rc267 U4): sol r2 SHIP (F1-F3 closed), lead rulings (RC-464 cell class b, deviations accepted); U4 closed
+b254a7e9f c4ad9cb39 docs(p-rc267 U4): design §1.4 S-QRY row: the RC-464 cell is class (b)
+bee07f00c 3521b1f4d docs(p-rc267): PLAN re-review of the U0-S CHANGED rows (R3, R20, U6); sol r1 APPROVE WITH CHANGES, F1-F4 applied
