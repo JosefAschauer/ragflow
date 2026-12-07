@@ -4,7 +4,7 @@ Implements `u9_design.md` r2b (§3, §4, §7, §8) on `prc267/go`, from tip `c98
 This record grows with each commit. Nothing was deployed. No lab data was written, the lab DB `ragflow_go` was not
 migrated, no lab container was restarted, and the main checkout and production were not touched. The MySQL cells ran
 through `docker/go-lab-mysql-it.sh`, which creates a throwaway database `goit_<UTC timestamp>_<pid>` (refused if it
-would be named `ragflow_go`, header `:21-23`) with its own user, and drops both on exit (`cleanup`, `:33-49`).
+would be named `ragflow_go`, `:23-25`, the refusal at `:25`) with its own user, and drops both on exit (`cleanup`, `:33-50`).
 
 ## Impact (before any edit, at `c98933be5`)
 
@@ -147,7 +147,7 @@ release closed by `defer` on every path.
 | P12(a) | route-shaped tx holds kb X, gate waits, route bumps and commits | `TestGateWaitsForARouteAndSeesItsBumpOnMySQL` |
 | P12(b) | tx holds task X, gate waits, tx then takes kb X and commits | `TestGateQueuesBehindTheTaskRowWithoutADeadlockOnMySQL` |
 | P12(c) | gate 1 paused after its kb read (callback on `tx.Statement.Table == "knowledgebase"` and a context marker), gate 2 on another task of the dataset | `TestGatesOfOneDatasetShareTheKnowledgebaseRowOnMySQL` |
-| P35 | `dao.DB == nil` | `TestGateToleratesANilDatabase` |
+| P35 | `dao.DB == nil` | `TestGateToleratesANilDatabase`. The design's stamped `TestRunTaskToleratesNilDatabase` clause was not added in S2/S3; added in review r1 as `TestRunTaskToleratesNilDatabaseWithAStamp` (`nil_database_guard_test.go`) |
 | §9 | EXPLAIN of both reads, row present and absent | `TestGateReadsExplainOnMySQL` |
 
 ### EXPLAIN (§9 binding; migrated throwaway database `goit_20261207120444_574992`, lab MySQL 8.4.5)
@@ -232,7 +232,7 @@ included: run before any new pin was written (`s3_pre.log`, `ok` 8.0 s).
   the gate not called").
 - VERDICT: not implementable as written; the refusal is implemented, its pin is not.
 - REASON: the cell needs a successful `runner.Run` that returns an `Output` without `VisionGeneration`. `Run`'s only
-  success return sets it (`forkrun/runner.go:465`, `out := &Output{…, VisionGeneration: &visionGeneration}`).
+  success return sets it (`forkrun/runner.go:468`, `out := &Output{…, VisionGeneration: &visionGeneration}`; the return at `:537`).
   `Ingestor.fork` is a concrete `*forkrun.Runner` (`ingestion_service.go`, field `fork`; `forkRunner()`
   `fork_document.go:46`), so no test can substitute a runner. Reaching the cell needs a new production seam (a runner
   interface or an extracted check function), which the design does not have.
@@ -247,8 +247,8 @@ included: run before any new pin was written (`s3_pre.log`, `ok` 8.0 s).
 | Cell | Input shape | Pin |
 |---|---|---|
 | P13 | `Output` without a stamp | **stopped** (above) |
-| P14 | stamped (stand-in run), equal | `TestStampedRunCompletesAndPublishes` (COMPLETED, DONE log "Task completed.", one compile publish on `knowledge_compile.FakeScheduler`, one enrichment publish, slots empty) |
-| P14 / P15 real | real fork run (`newRedeliveryFixture`, enrichment on), dataset at 4: equal / bumped to 5 in the sidecar's index step | `TestForkRunThroughTheGate/{equal, bumped_during_the_run}` (Ack; COMPLETED + DONE + 1 publish / FAILED + re-parse terminal text + 0 publishes) |
+| P14 | stamped (stand-in run), equal | `TestStampedRunCompletesAndPublishes` (COMPLETED; run log `pipeline_operation_log` DONE; terminal event "Task completed.", one compile publish on `knowledge_compile.FakeScheduler`, one enrichment publish, slots empty) |
+| P14 / P15 real | real fork run (`newRedeliveryFixture`, enrichment on), dataset at 4: equal / bumped to 5 in the sidecar's index step | `TestForkRunThroughTheGate/{equal, bumped_during_the_run}` (Ack; COMPLETED + terminal event "Task completed." + 1 publish / FAILED + re-parse terminal text + 0 publishes; the run log's `operation_status` is not read here) |
 | P15 | stamp 3, dataset 4 | `TestMismatchFailsTheTaskOnce` (FAILED; FAIL log and terminal event with the re-parse text; the FAILED lifecycle event's `ErrorInfo` = the text; no compile or enrichment publish) |
 | P16 | same; a second gate try would find the row COMPLETED (written inside that try's transaction at its `FOR UPDATE` read) | `TestMismatchFailsTheTaskOnce` (exactly one gate read) |
 | P17 | stamp 3; the lease lapses in the gate after its knowledgebase read (callback; the held context observed cancelled) | `TestMismatchAfterALostLeaseLeavesTheTask` (false; RUNNING; no terminal log; nothing published; slots empty) |
@@ -380,7 +380,7 @@ not fire: P25 passed on its first run.
   - VERDICT: implemented as written and green on both tiers, but it cannot kill its design-named mutant (s4_m4
     survives on MySQL too).
   - REASON: the cell assumes MySQL reports 0 affected rows for the unchanged value.
-    - `entity.BaseModel.BeforeUpdate` (`entity/base.go:103-120`) adds `update_date` and `update_time` (milliseconds)
+    - `entity.BaseModel.BeforeUpdate` (`entity/base.go:103-122`) adds `update_date` and `update_time` (milliseconds)
       to every model `Update`.
     - So the second record changes the row and affects 1 row, unless both writes land in the same millisecond.
   - EVIDENCE: a throwaway overlay probe in the MySQL tier, with the worktree unchanged.
@@ -424,8 +424,8 @@ not fire: P25 passed on its first run.
 | `go-lab-mysql-it.sh -run '^$' ./internal/ingestion/forkrun/` and `./internal/ingestion/service/` | `ok [no tests to run]` each (integration-tagged files compile); databases removed |
 | `gofmt -l` over every `.go` file changed since `c98933be5` | 4 files listed (`record_settings_generation_test.go`, `runner_test.go`, `fork_done_gate_test.go`, `ingestion_service.go`: an alignment from S3 and long lines); `gofmt -w`, then none |
 | `go-lab-test.sh ./internal/ingestion/forkrun/`, `./internal/ingestion/service/` after `gofmt` | `ok` 26.6 s, `ok` 13.4 s |
-| `go-lab-test.sh -count=20 -run 'P25|P26' ./internal/ingestion/forkrun/` | `ok` 1.9 s |
-| `go-lab-test.sh -count=20 -run 'P17|P15/P16' ./internal/ingestion/service/` | `ok` 1.1 s |
+| `go-lab-test.sh -count=20 -run '<P25, P26 names>' ./internal/ingestion/forkrun/` | `ok` 1.9 s; **not evidence**: the run was not `-v`, so its RUN count is unknown, and the regex this row first quoted (`P25\|P26`) matches no test name. Superseded by review r1 (below) |
+| `go-lab-test.sh -count=20 -run '<P15-P17 names>' ./internal/ingestion/service/` | `ok` 1.1 s; same caveat; superseded by review r1 |
 
 S3's commit was gated on `ingestion/service` alone; it changed no other package. The surrounding packages
 (`forkrun`, `service`, `dao`, `forkindex`, `labdata`) were run green at the S4 tip.
@@ -438,7 +438,7 @@ S3's commit was gated on `ingestion/service` alone; it changed no other package.
   - Pin: `TestRunStampRefusesAnOutputWithoutAVisionGeneration` (`fork_vision_generation_test.go`). Its cells: nil output, an output without a generation, g0 and g7.
   - Mutant `m_p13` (the no-generation branch returns `0, nil`): killed (`nil output: err = <nil>`).
   - `go-lab-test.sh ./internal/ingestion/service/`: `ok` 12.5 s.
-  - **Residual:** a mutant that bypasses `runStamp` in `runForkDocument` and dereferences directly is not pinned. No run-level fixture can produce an unstamped success, since `forkrun.Runner`'s only success return sets it (`runner.go:465`).
+  - **Residual:** a mutant that bypasses `runStamp` in `runForkDocument` and dereferences directly is not pinned. No run-level fixture can produce an unstamped success, since `forkrun.Runner`'s only success return sets it (`runner.go:468`, returned at `:537`). The residual also covers a non-panicking bypass in `runForkDocument` (for example a zero stamp when `out.VisionGeneration` is nil), which completes the task through the gate at generation 0 instead of failing it; no pin catches it.
   - The run-level form of P13 needs a `Runner` seam. That is not taken: the lab carries no interface only for a test.
 - **P23b (stop report): `s4_m4` is accepted as equivalent.**
   - `entity.BaseModel.BeforeUpdate` stamps `update_time` (ms) on every model `Update`, so a same-value write affects 1 row on MySQL too. The exception is two writes in the same millisecond.
@@ -450,3 +450,45 @@ S3's commit was gated on `ingestion/service` alone; it changed no other package.
   - U9 S4 only adds a refusal (a stale-generation record), so no row failed under 5 can pass now.
   - The re-recorded digest and its comment (`enrichment_recovery_test.go:93-100`) stand.
 - **S4 commit message:** it says "11 of 12 mutants killed"; the correct count is 10 of 11 (S4 mutants table). Not amended.
+
+## Review r1 (2026-12-07)
+
+Astra (S2/S3, narrow): no findings, SHIP. Neon: SHIP WITH CHANGES. The lead verified each finding against the code.
+The review records are copied in by the lead.
+
+| Finding | Severity | Disposition |
+|---|---|---|
+| 1, P13 pins only `runStamp`, not the run path | Medium | Accepted as a residual (lead decision on P13, widened above to a non-panicking bypass); no `Runner` seam |
+| 2, P35 lacks the stamped `runTask` case | Low | Fixed: `TestRunTaskToleratesNilDatabaseWithAStamp` |
+| 3, P11 checks lock strengths only on DAO calls outside the gate | Low | Fixed: `TestGateLockOrder` records the `clause.Locking` strength per table of the gate's own statements (`ingestion_task UPDATE`, `knowledgebase SHARE`) |
+| 4(1), an enrichment row's generation is overwritten in place | Low | Recorded as a residual of the W4 class, not fixed (below) |
+| 4(2), no cell with a repeated non-current generation | Low | Fixed: `TestPurgeReadsARepeatedLedgerGenerationOnce` |
+| 5, six record mismatches | Low | Fixed in this file: run regexes, `runner.go:468`/`:537`, `go-lab-mysql-it.sh` `:23-25`/`:33-50`, the `TestForkRunThroughTheGate` claim, `base.go:103-122`, the P35 note |
+
+**Residual (W4 class, Neon finding 4(1)).** `rearmRow`, `Finish` (on `Requeue`) and `release` overwrite the
+enrichment row's `vision_generation` in place; the row id is not keyed on the generation. If enrichment wrote group
+points at an intermediate generation under a W4 tenant-lock lapse and the row was then re-armed, requeued or released
+at a later generation, `documentVisionGenerations` no longer names the intermediate one and the purge misses its
+points. Closing it would need the history of an enrichment row's generations, beyond U9. It joins the W4 residual
+of design §3.2.
+
+### Mutants (review r1)
+
+| # | Mutant | Killed by |
+|---|---|---|
+| r1_m1 | the gate's task read `FOR SHARE` (an inline read in `MarkCompletedIfGeneration`) | P11 (`[ingestion_task SHARE knowledgebase SHARE]`) |
+| r1_m2 | `VisionGenerationForShare` reads `FOR UPDATE` | P11 (`[ingestion_task UPDATE knowledgebase UPDATE]`) |
+| r1_m3 | the gate's nil-database guard removed | `TestRunTaskToleratesNilDatabaseWithAStamp` (nil pointer panic) |
+| r1_m4 | `Distinct()` dropped from `documentVisionGenerations` | `TestPurgeReadsARepeatedLedgerGenerationOnce`, and P33 (its fault matches the DISTINCT statement) |
+
+### Commands (review r1)
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run TestGateLockOrder ./internal/service/` | `ok`, 1 RUN |
+| `go-lab-test.sh -v -run TestRunTaskToleratesNilDatabase ./internal/ingestion/service/` | `ok`, 2 RUN (unstamped and stamped) |
+| `go-lab-test.sh -v -run TestPurgeReadsARepeatedLedgerGenerationOnce ./internal/ingestion/forkrun/` | `ok`, 1 RUN |
+| 4 mutant runs | each `FAIL` as tabled (r1_m1 first failed to build: its anchor matched twice; re-anchored on the gate's signature) |
+| `go-lab-test.sh -v -count=20 -run '^(TestIndexRecordAtAStaleSettingsGenerationIsASettingsChange\|TestIndexRecordVerdictUnderALostLeaseIsTheLeaseError)$' ./internal/ingestion/forkrun/` | `ok` 1.7 s; 40 RUN (20 each), 40 PASS, 0 FAIL |
+| `go-lab-test.sh -v -count=20 -run '^(TestMismatchFailsTheTaskOnce\|TestMismatchAfterALostLeaseLeavesTheTask\|TestForkRunThroughTheGate)$' ./internal/ingestion/service/` | `ok` 2.0 s; 100 RUN (20 each, the two `TestForkRunThroughTheGate` subtests included), 0 FAIL |
+| `go-lab-test.sh` on `./internal/service/`, `./internal/ingestion/service/`, `./internal/ingestion/forkrun/`, `./internal/dao/` | `ok` 11.1 s, 14.0 s, 26.5 s, 2.5 s |
