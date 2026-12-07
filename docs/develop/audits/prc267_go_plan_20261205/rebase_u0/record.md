@@ -35,17 +35,21 @@ kernel's per-argument limit (`OSError: [Errno 7] Argument list too long`).
 ## 3. Gate (per-id outcomes; U0-X method)
 
 - **Sidecar:** all 48 discovered modules, one process each, in the lab image with the worktree mounted
-  (`run_suite.sh` and `parse_suite.py` from `u0x/` on `u0/revendor`; the parser's count check passes). They were run
-  at `f08e73deb`. "Before" is U0-X's `u0x/suite_after.json` (`u0/revendor`). Diff: `suite_diff_u0_vs_tip.tsv`
-  (`compare.py`, classes from `u0x/classes.tsv`).
-  - There is no pass → fail and no unclassed change; the module sets are equal.
-  - 83 of 84 class-(a) ids went to ok: S-ENR 26, S-PLAN 33, S-QRY 16, S-IDX 5, S-PRB 2, S-VG 1.
-  - The class-(b) "blocked by (a)" id went to ok after `f08e73deb`.
+  (`run_suite.sh` and `parse_suite.py` from `u0x/` on `u0/revendor`; the parser's count check passes). 46 modules
+  were run at `f08e73deb`. `test_canonical_enrich` and `test_retrieval_goldens` were re-run at `cd3cc3bad`'s bytes,
+  the only files that changed after `f08e73deb`. No other module reads the header key that changed:
+  `test_canonical_query.py`, `harness/q1_fake_gateway.py` and `internal/forkquery/route` read the golden but not
+  `vendored_source_head`. "Before" is U0-X's `u0x/suite_after.json` (`u0/revendor`). "After" is `suite_tip.json`
+  (the per-id outcomes; the "before" for U5-U10). Diff: `suite_diff_u0_vs_tip.tsv` (`compare.py`, classes from
+  `u0x/classes.tsv`).
+  - There is no pass → fail and no unclassed change; the module sets are equal (48/48).
+  - 84 of 84 class-(a) ids went to ok: S-ENR 26, S-PLAN 33, S-QRY 16, S-IDX 5, S-PRB 2, S-VG 1, fixture 1. The
+    class-(b) "blocked by (a)" id went to ok. No class-(a)/(b) id is open.
   - 18 new ids (the U3/U4 pins and this unit's cells): ok.
-  - The 84th class-(a) id, `test_retrieval_goldens…test_goldens_are_what_the_vendored_route_answers`, still failed at
+  - The fixture id `test_retrieval_goldens…test_goldens_are_what_the_vendored_route_answers` still failed at
     `f08e73deb`. Every case was equal; only the header's `vendored_source_head` differed (`22bb6433…` vs
-    `de13f98db…`). This was confirmed by regenerating the golden in the lab image: cases equal, one differing key. It
-    is a re-vendor header re-pin, so it is re-pinned in this commit. After the re-pin the module gives 13 ran, OK.
+    `de13f98db…`). This was confirmed by regenerating the golden in the lab image: cases equal, one differing key.
+    It is a re-vendor header re-pin, made in `cd3cc3bad`.
   - Still red, as classed by U0-X and unchanged by id:
     - `test_canonical_plan` `test_effective_config_mirrors_the_datasets_defaulted_keys` (c, RC-357/U8);
     - `test_canonical_validate` (c, U7/U8 route drift);
@@ -57,10 +61,20 @@ kernel's per-argument limit (`OSError: [Errno 7] Argument list too long`).
   - the class-(b) rows are U0's re-pins, which pass on `u0/revendor`, or U7/U8's (above).
 - **Go** (`docker/go-lab-test.sh`, `build-u2adm`, at `3521b1f4d`): the U0-X package set plus `entity`, `engine/qdrant`,
   `dao`, `cli`, `cmd` and `internal/admin`. Exit 0, 0 `FAIL` lines. At `f08e73deb`, `internal/visioncanonical`
-  (which reads `plan_enrichment_golden.json`) passes; it reads only the golden's cases.
+  (which reads `plan_enrichment_golden.json`) passes; it reads only the golden's cases. At `cd3cc3bad`,
+  `internal/forkquery/route` (reads `q1_retrieval_goldens.json`) and `internal/forkquery` pass.
+- **Go, all tags compile-only** (`-tags cgo,static,integration,manual,e2e,linux -run XXX_none ./internal/... ./cmd/...`
+  at `cd3cc3bad`): every package compiles except `internal/ingestion/task` (`pipeline_e2e_test.go:75,99`,
+  `NewEngine` without `ctx`). That is RC-497, pre-existing at `b20d77cfc`, unchanged here. U0's own Go changes since
+  `b20d77cfc` (think-tag, `service/chunk`, `service/document`, `storage`, …) are covered by this compile and by the
+  unit run of `./internal/service/...`. No real-service tier was re-run: prc267's integration pins (U1 migrate, U3)
+  read no file that U0 changed.
+- **Forktest (U0-X's vendored fork tests):** not re-run. `vision_sidecar/vendor`, `manifest.json` and
+  `harness/forktest.sh` are byte-identical to `u0/revendor` (`git diff --quiet`), and forktest copies only
+  `/sidecar/vendor`. So U0-X's result stands.
 - **`vendor_tool.py verify`:** `verified: true`, 1452 files. The two `missing_local_imports` (`deepdoc.vision.dla_cli`,
   `rag.svr.jina_server`) are identical on `u0/revendor`.
-- **pyright** `--project vision_sidecar/pyrightconfig.lab.json`: 0 errors.
+- **pyright** `--project vision_sidecar/pyrightconfig.lab.json` at `cd3cc3bad`: 0 errors.
 
 ## 4. Review
 
@@ -68,7 +82,11 @@ kernel's per-argument limit (`OSError: [Errno 7] Argument list too long`).
   - F1 and F2 were verified and applied as the reviewer's option (a). The mutant was re-run, and it now fails the cell
     on the defect's own effect (GC delete).
   - The line citation was corrected (§2).
-- No second round: the fixes follow the finding's stated option, and the mutant table above is their evidence.
+- `review_sol_r2.md` (round 2 of 2, the diff `f08e73deb..cd3cc3bad`): SHIP, no findings.
+  - `first_read_fails` changes no other spec.
+  - The golden change is byte-identical to a one-key replacement.
+  - Remaining risk, not a regression: the cell infers "the loader probed strictly" from the run failing; it has no
+    direct assertion. An earlier text read added later would turn it red, not pass silently.
 
 ## 5. Next
 
