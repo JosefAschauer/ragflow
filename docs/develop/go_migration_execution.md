@@ -1,5 +1,107 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0-X gate run on `u0/revendor`: no class (d) (sol r1 APPROVE WITH CHANGES, applied)
+
+- Commits on `u0/revendor`: `caf0b9cb7`, `6f9e03087`, `4f8278d8d`, `6e707ad8d`. Record
+  `u0_revendor_20261206/u0x_record.md`; per-id classes in `u0x/classes.tsv` (1084 rows). Not merged (PLAN D4).
+- Before = `411318905` (main checkout), after = `12169f1a9`, per id:
+  - sidecar suite (48 modules);
+  - forktest over the 649 `tests_required` (batches, lab-services files one by one, trigger alone-runs);
+  - Go: 18 sidecar-reading packages plus the 18 importers of `internal/service`;
+  - `verify`, `provenance` and pyright (0 errors on both sides).
+- Results:
+  - The only shared forktest id that changed is RC-270's pin (pass → fail). It is a stale fork pin, test-only:
+    `server.py` dropped `MODEL_KWARGS` but still passes the dtype. Relay it to prod.
+  - The sidecar changes are (a) U4 slots (counts equal the U4 trial's), (b) U0-P cells passing, and (c) U7/U8
+    (`test_canonical_validate`, `test_fork_settings_golden`, RC-357).
+  - 33 vanished ids are fork test edits. Each names its commit and owner: `6a21c9db9` RC-267 → prc267 D1 and U7/U8;
+    `5013a4380` and `73a32b6b2` inv 318.
+  - The 41 new-id failures are environment: unvendored fixtures, and `api.apps`/`manager` in the harness.
+- The record adds classes (r), (f) and environment to DESIGN §5; sol r1 accepted them. Gaps:
+  - the route modules cannot collect under `--lab-services` on either side (the same limit as R1);
+  - three missing fixtures were not predicted;
+  - the RC-189/378 prediction (fail → pass) was wrong, because both ids already pass before.
+- `CANONICAL.md` line-anchor sweep done: 32 anchors, numbers only (`u0x_anchor_sweep.md`). Stale anchors in
+  unchanged files and in Python comments are listed there and not fixed.
+- Fired triggers answered in `u0x_triggers.md`, with run outcomes in the record's §2.6. RC-296 and RC-95 are still
+  open. RC-489's lab pin is missing; it is binding on `prc267/go`.
+- Next: handover `audits/handover_20261206n_lab_next.md`.
+
+## 2026-12-06: U0-G (RC-369 D-A Go mirror) landed on `u0/revendor` (design and code sol r1 APPROVE WITH CHANGES, applied)
+
+- Commits on `u0/revendor`: `ddfc12973` (code, pins, rebase prompt L100 amended + L106), `12169f1a9` (code-review
+  record). Record `u0_revendor_20261206/u0g_design.md`. Not merged (PLAN D4).
+- `NextThinkDelta` treats every chunk as a delta. The cumulative-prefix check and `lastModelFull` are gone, as is
+  the reasoning-tag bookkeeping that existed only for that check.
+- Pins C1 (`The`,`There` → `TheThere`) and C2 (`1`,`1` → `11`) cover 12 cells: the unit, the chat sequence on both
+  plain paths, and the Ask/AsyncChat/AsyncChatSolo finals. All 12 fail under the restored-prefix mutant. The
+  `internal/service` unit run is green.
+- Register queue additions: RC-369's lab status (Go mirror landed on `u0/revendor`, live only after U12). Also
+  design F3, pre-existing: Go comments credit the deferred `</think>` and the partial-tag carry to the fork, which
+  has neither (`think_tag.go:62-65,305-313`, `chat_pipeline.go:5092-5093`).
+- Next: handover `audits/handover_20261206m_lab_next.md`.
+
+## 2026-12-06: U0-P (class-(b) re-pins) landed on `u0/revendor` (sol r1 APPROVE WITH CHANGES, applied); U0-G producer list reviewed
+
+- Commits on `u0/revendor`: `a5dd3cb07` (re-pins), `4b5196361` (sol r1 fixes), `8946b2f4c` (U0-G producer list r2).
+  The record is `u0_revendor_20261206/u0p_record.md` on that branch. Not merged (PLAN D4).
+- Re-pinned and passing in the lab image:
+  - `test_vendor`, recorded from the manifest;
+  - `test_fork_embedding_check` (only the digest moved);
+  - `test_q1e_prod` (`llm_service.py:416` → `:421`, same text);
+  - `test_canonical_abstain` (the double answers `index_exist_strict`, plus a strict-failure cell);
+  - `test_canonical_answer` (route copy re-reviewed). The worker now refuses RC-258 `client_tools` at the
+    fork's position; Go already refused it at `chat_fork.go:355`;
+  - the RC-464 cell, split into `test_backend_failure_at_the_text_exists_raises_as_in_the_fork`.
+- Every new cell is mutation-checked.
+- **Deferred, binding on the `prc267/go` rebase:** the enrichment golden digest (`plan_enrichment_golden.json`,
+  `vision_rag.py`). Run `test_canonical_plan.py:986` there first, and refresh only if it passes. Its plan half
+  needs the S-PLAN slot. The fork's four verdict functions match all 16 golden cases on the U0 vendor.
+- DESIGN §3 now classes the two ids that stay red, for the U0-X gate.
+- U0-G: the producer list was reviewed by sol r1 (APPROVE WITH CHANGES; F1-F5 applied). No cumulative producer
+  was found, so D-A is unblocked. E2 has no production path (every canvas Agent node is deferred or suppressed),
+  so the `agent.go:463` side finding is not a production finding. The Google reasoning duplicate stays a register
+  candidate.
+- Next: handover `audits/handover_20261206l_lab_next.md`.
+
+## 2026-12-06: U0-B (`update --all` at fork `de13f98db`) landed on `u0/revendor` (sol r1 REVISE → r2 APPROVE WITH CHANGES, applied)
+
+- Commits `57ca88bd9` (recipe, merges, records), `ab9f14455` (r1 fixes), `9e30ccf8e` (r2 fixes), `e7dde84b8`
+  (the vendor run). Record: `u0_revendor_20261206/u0_recipe.py` and `u0b/` in that branch. Not merged; U0 never
+  reaches this branch before U12 (PLAN D4).
+- The merges match DESIGN §2.2. Three files retire to the fork blob. Five are re-ported with new records:
+  `dataset_api_service.py` (RC-119), `task_handler.py`, `task_executor.py`, `test_task_executor.py` (RC-49; the test
+  also RC-267) and `cv_model.py` (RC-154). `test_rc410_chunk_order.py` is retired unmoved, and the two §2.4 keys
+  are accepted.
+- Checks:
+  - `verify`: true, 1452 files, `source_head` `de13f98db`. The real result equals the staged scratch-copy run.
+  - forktest `test_task_executor.py` on the staged copy: 94 passed.
+  - `test_vendor.py`: pin 21a (closure residue) passes. The source_head, per-file-commit and lab-change pins
+    fail until U0-P re-pins them.
+- Next: U0-P / U0-X (handover `audits/handover_20261206k_lab_next.md`).
+
+## 2026-12-06: U0-T (`vendor_tool.py` decisions) implemented and reviewed (sol r1 APPROVE WITH CHANGES, applied)
+
+- Branch `u0/revendor`, commits `864b2bba7` and `24b8ab5ad`; record `u0_revendor_20261206/U0T.md` in that branch.
+  It is not merged.
+- New flags: `--re-port PATH=FILE` with `--re-port-records`, `--retire-unmoved-lab-change`, and
+  `--accept-closure KEY=COUNT`. Each closure refusal now ends with `[key: KEY=COUNT]`.
+- Checks:
+  - `test_vendor.py`: 70 tests OK (1 skip, there before the change).
+  - Mutation check: 28/28 mutants killed.
+  - Read-only dry run at `de13f98db` (8 retires, 2 accepted §2.4 keys): it refuses with exactly refusal 1.
+- Next: U0-B (handover `audits/handover_20261206j_lab_next.md`).
+
+## 2026-12-06: U0 (R2 `--all` re-vendor at `de13f98db`) designed; sol r1 REVISE → r2 SHIP WITH FIXES, applied (r3)
+
+- Branch `u0/revendor` (worktree `ragflow_go-u0`, `572450e8f`); record `u0_revendor_20261206/DESIGN.md` in that
+  branch. Not merged; it lands with P-RC267 at U12 (PLAN D4).
+- The `--all` dry run refuses (8 decisions, 3 closure refusals). U0-T adds three narrow flags to `vendor_tool.py`
+  first.
+- U0-S: 3 CHANGED slot rows, so PLAN goes back to review for them before the `prc267/go` rebase. U0-R: no Go item;
+  RC-489, RC-488 G and RC-498 fire.
+- Next: U0-T (handover `audits/handover_20261206i_lab_next.md`).
+
 ## 2026-12-06: R1 re-vendor deployed; RC-389 T1 oracle re-run PASS on the deployed lab
 
 - R1 (prod `de13f98db`) merged and deployed at 14:46Z, smoke 12/12. Record: `audits/r1_revendor_20261206/README.md`.
