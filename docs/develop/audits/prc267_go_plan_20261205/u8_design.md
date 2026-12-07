@@ -725,3 +725,56 @@ rest of U8-G → U8-b → U8-c → U8-d.
 ### Register
 
 - **RC-545** (new, this session): prod's unconditional PageRank write-back can overwrite a concurrent save (Q4).
+
+## 7. sol r1 (`u8_sol_r1_findings.md`, gpt-6.2-sol; SHIP WITH FIXES after the reviewer's own checks). Applied in r1c
+
+The lead re-read F1, F3, F4, F5 and F6 in code (`fork_routes.go:686-700`, `codegraph callers installVisionFakes`,
+`vision_name.go:28-53,118-120`, `update.go:615-631`). Binding over §1-§6 where they differ.
+
+- **F1 (U8-d, Medium): the compare-and-set does not catch a value that goes away and comes back (A8 residual,
+  recorded).** Saves A (0 → 5, store fails), B (5 → 7, applied) and C (7 → 5, applied) all overlap A's store call.
+  A's write-back then finds 5 and writes 0, and C has already answered success. No column of `knowledgebase`
+  changes on every commit (`settings_generation` is on the profile and moves only on vision changes), so a commit
+  token would need a new column. U8 does not add one: the case needs three overlapping saves inside one failed
+  30 s store call on the direct path, a resend of 5 repairs it, and it is strictly narrower than prod's
+  unconditional form. A8 records it as its residual, and RC-545's fix shape names it. Pin d9 stays the two-save
+  case. No pin covers the A-B-A case; it is a recorded residual, not intended behaviour.
+- **F2 (U8-c, Medium): c1 and R10's spy are reworded.** R2 submits before the PageRank step and the response read,
+  which still run under the tenant lock on the vision path, so a converge entry can precede `unlock`. c1 and R10
+  assert instead:
+  - (a) the commit is before the first `converge` entry (no store write and no converge read before the commit);
+  - (b) `unlock` is before the join returns.
+- **F3 (U8-c, Medium): the drain moves into the fakes.** `installVisionFakes` (callers `visionFixture`,
+  `fork_routes_test.go:652` `TestUpdateForkDatasetReverifiesTheVisionReference`, and
+  `fork_routes_integration_test.go:184`) registers the drain as a cleanup, and so do the real-client fixtures (B13
+  and the two integration tests). A test that blocks a fake releases it in a cleanup registered after the drain,
+  so it runs first (cleanups run last-in, first-out). The `TestMain` drain stays as the backstop.
+- **F4 (U8-a, Low): no `ParseVisionName` check in the converge's reader and writer.** Prod sends the GET for any
+  name, and `VisionName` does not check the id shape (`vision_name.go:40-53`), so a strict parse would end UNKNOWN
+  where prod ends CONVERGED (404). The reader and the writer refuse only a name that `IsVisionCollection`
+  (`vision_name.go:118`, the `_vision` suffix) rejects, before any request. The converge builds its name only with
+  `VisionName` and a non-empty dataset id, so it never names the legacy collection. a13's "a legacy … name" becomes
+  "a non-vision name". c13's `httptest` fixtures may keep non-hex ids.
+- **F5 (U8-c, Low, pre-existing): the post-commit budget leaves out the syncer publish.** `publishDatasetSyncerTasks`
+  (`update.go:615-631`) publishes one task at a time, each publish on its own contexts (5 s, and 10 s in
+  `InitSyncerStream`, `engine/nats/syncer.go:218-232`), not tied to the request. §6's "at most 35 s" is
+  therefore the budget of U8's own steps, after the publish. With many newly linked connectors and a slow NATS, the
+  route can pass the lifted 30 s write margin today, without U8. Registered as RC-546 (lab C). U8 adds at most the
+  5 s write-back and the remainder of the join.
+- **F6 (U8-c, Low, pre-existing): §6 Q2's "row gone has no Go path" is wrong.** A dataset delete that commits between
+  the update's commit and `forkDatasetResponse` removes both rows. `ProfileConfig` then reads "not a fork dataset",
+  and Go answers success with the copy of the row it holds in memory; prod reads the row again and answers 102
+  "Dataset updated failed" (`dataset_api_service.py:1115-1117`). This exists today, without U8, so it is registered
+  as RC-547 (lab C) and not fixed in U8. U8's Q2 ruling covers only the database-error exit.
+- **F7 (Low): three cells are added.**
+  - **a15:** dense carries an explicit int8 config with `on_disk: false`, and late has no own config with a non-null
+    collection-level config → `unknown-collection-level`. Prod checks both vectors' collection-level fallback
+    before any mode (`qdrant_conn.py:1265-1280`).
+  - **d10:** the write-back fails and the converge did not end CONVERGED → "Database operation failed", then the
+    converge text, after the join.
+  - **e6:** an absent `vision_quantization` key (stored and in the request) → admitted, read as `none`, the same as
+    e1/e2's explicit null.
+
+Remaining risk after r1: F1's A-B-A residual (recorded). F5 and F6 are pre-existing and registered. No finding
+reverses a decision. Review round 1 of 2; the lead takes the design to implementation without a design r2 (the
+fixes are local and checked in code), and the diff review covers them.
