@@ -730,6 +730,60 @@ cites its evidence.
           non-stub tree. Compare routes (method and path), top-level function names, and per-file string literals
           in case labels and lists. Attribute each hit with `git log -S`, then apply the three-item test. Positive
           controls: it must surface `dps`, the Timeline kind and `StartHeartbeat`.
+      - **The 37 in-place keys, classed (07zzzz).** `d3_rdel_check.py` exits 0: 115 keys, 115 classed. There is
+        **no new `yes`**, so the counts stay at 26 `yes`, and `merged.tsv` and `d3_sites.tsv` are unchanged.
+        - **Two new classes.**
+          - `in-place-edit` (8): the v1.0.0 lines are rewritten in place (signature, error return,
+            instrumentation) and the job stays in CE.
+          - `r1-yes` (1): `5e5589ddb` U4 is already `yes` by R1, from the model_type bit collision. Like `r3-yes`,
+            it pulls in no siblings.
+        - **The three keys already `yes`.** Each kept its basis:
+          - `0976cf30e` U5 is `rdel-yes`. Its siblings add no key.
+          - `530fbd88c` U3 is `r3-yes`.
+          - `5e5589ddb` U4 is `r1-yes`.
+        - **Method.**
+          - The lead read 25 keys hunk by hunk at the tag.
+          - Three explorers paired the five large shas (`085dc5e88`, `60d466f44`, `d913e2dab`, `2c15dfcda`,
+            `c556a5909`): 290 hunks, written to `d3_rdel_inplace_pairs.tsv`. That file has a
+            `permission_or_scope` and a `stub_body` column, and it takes the place of extending
+            `d3_rdel_permlines.tsv`.
+          - The explorers returned pairings, not verdicts. The lead read every "none" row, every stub that
+            returns nil, refuses or allows all, and every permission row that could flip a key.
+        - **Stub reads that could have been a `0976cf30e` case.** None is:
+          - `d913e2dab`'s nil `readableIngestionLogDocuments`: the deleted v1.0.0 call was unscoped as well.
+          - `d913e2dab`'s nil `documentOperatorPermissions`: it feeds a new field.
+          - `fc60ae8e7`'s license hooks: `checkWPSLicense` returns nil, and no CE file path produces
+            `ErrFeatureDisabled`.
+          - `60d466f44`'s refusing `authorizeNonOwnerModelConfiguration`: v1.0.0 refused non-owner providers
+            too.
+          - `6b3b64324`'s `checkSearchUpdatePermission`: its CE body runs the same check.
+        - **Mutation controls.** Each exits 1:
+          - dropping the `60d466f44` U3 line;
+          - `5e5589ddb` U4 `r1-yes` → `relocation`;
+          - `0976cf30e` U5 `rdel-yes` → `new-hook`.
+        - **Full gate.** Steps 1-7 all exit 0.
+        - **D5 additions (access changes at the tag, named but not R-del).** Each is a narrowing or a reshape.
+          None leaves CE without a replacement, so by the 2205244c4/d913e2dab precedent each is `relocation` or
+          `new-hook`:
+          - **`60d466f44` U5: `CheckDocumentAccess` goes from OR to AND.**
+            - v1.0.0 (`db1cd5929` `document_permission.go:13-31`) let a document's owner (`CreatedBy`) in without
+              dataset access; the tag (`:11-22`) needs both checks.
+            - The permission resources drop `status = valid`, and the search list drops the `owner_id` query
+              alias.
+          - **`60d466f44` U2: the connector list narrows.** It was tenant-wide; now it lists the caller's own
+            connectors, or another user's through `access_user_id`, within the current tenant.
+          - **`60d466f44` U3: the resource owner moves from tenant to user** (dataset, chat, memory, search,
+            connector).
+          - **`2205244c4` U4: UpdateMemory's check changes.** CheckResource Update becomes CheckFeature memory
+            write plus Manage or Owner.
+          - **`085dc5e88` (U2-U5): error bodies carry the wrapped internal cause.** Examples: "get connector:
+            %w" and "Database operation failed: %w". This reverses v1.0.0's no-leak sentinels.
+        - **Found for Next 2 (outside the key set):**
+          - `6a449a876` (all four rows `no`) removes the canvas-scoped dataset list (the `canvasID` parameter and
+            the `CheckDependency` entry branch of `ListDatasets`).
+          - The lab web still sends `canvas_id` (`web/src/hooks/use-knowledge-request.ts:1008`,
+            `web/src/services/knowledge-service.ts:356`).
+          - It is the dataset twin of `60d466f44` U4's memory case. The three-item test is not applied yet.
     - **Causes of the other changes.** `d3_change_causes.py` writes `d3_change_causes.tsv`. It gives each change a
       cause by a coded predicate over the row, or from `d3_change_manual.tsv`, and exits 1 on a row that matches
       neither, or both. Its rules (each restated in the script):

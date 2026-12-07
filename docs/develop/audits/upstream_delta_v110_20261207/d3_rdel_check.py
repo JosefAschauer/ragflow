@@ -1,6 +1,8 @@
 """Coverage check for R-del (D2b): every R-del key has exactly one class line in rdel_classes.tsv, and the class
-agrees with merged.tsv (classes in YES must be replaces=yes; every other class must not be yes, except 'r3-yes',
-which records rows already yes by R3).
+agrees with merged.tsv (classes in YES must be replaces=yes; every other class must not be yes, except 'r3-yes'
+and 'r1-yes', which record rows already yes by R3 or R1 and pull in no siblings).
+Class 'in-place-edit' (07zzzz): the row's deleted v1.0.0 lines are rewritten in place (signature, error return,
+instrumentation, realignment) and the job stays in CE at the tag.
 
 The R-del keys are (07zzz item 3):
 - the rdel_candidates.tsv keys (commits that add or delete files, plus the 12-01 override rows);
@@ -19,7 +21,8 @@ out = sys.argv[1]
 OLD_MERGED = f"{out}/../upstream_delta_20261201/merged.tsv"
 TRIGGER_KINDS = {"delete", "move-to-ee"}
 YES = {"rdel-yes"}
-CLASSES = YES | {"r3-yes", "new-hook", "relocation", "no-ce-capability", "test-only",
+OTHER_YES = {"r3-yes", "r1-yes"}
+CLASSES = YES | OTHER_YES | {"new-hook", "in-place-edit", "relocation", "no-ce-capability", "test-only",
                  "no-lab-reference", "package-free", "cond2-fails", "1201-override", "unit",
                  "cond3-excluded", "carrier-no-package"}
 rows = {(r["unit"], r["sha"]): r for r in csv.DictReader(open(f"{out}/merged.tsv"), delimiter="\t")}
@@ -58,9 +61,9 @@ for k, c in seen.items():
     if k not in cand:
         errors.append(f"class for a non-candidate {k}")
     v = merged.get(k, "-")
-    if c in YES | {"r3-yes"} and v != "yes":
+    if c in YES | OTHER_YES and v != "yes":
         errors.append(f"{k} class {c} but replaces={v}")
-    if c not in YES | {"r3-yes"} and v == "yes":
+    if c not in YES | OTHER_YES and v == "yes":
         errors.append(f"{k} class {c} but replaces=yes")
 counts = {}
 for c in seen.values():
