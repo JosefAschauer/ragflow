@@ -9766,6 +9766,21 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     (`internal/service/ingestion_task_service.go:330`), is a GORM `Transaction` closure, which commits or rolls
     back and returns the connection to the `database/sql` pool on every return; that pool has no thread-bound
     connection, so the defect class does not exist in Go.
+- **RC-551 (lab Go, pre-existing, Low, read from code: a parse settled to STOPPED at completion still gets the
+  DONE pipeline log "Task completed." and its completion events; P-RC267 U9 design O1,
+  `audits/prc267_go_plan_20261205/u9_design.md` §6 on `prc267/go`):**
+  - Where (`prc267/go` `1001a4d0b`): `completeOrSettle` (`internal/ingestion/service/ingestion_service.go:1025`)
+    turns a terminal transition error into `settleToTerminal`. That moves STOPPING to STOPPED, or accepts a row that
+    is already COMPLETED, STOPPED or FAILED, and returns nil (`:1051-1066`). `runTask` treats every nil from
+    `completeTask` as success. It writes the DONE pipeline log "Task completed." and publishes the compile and
+    enrichment events (`:986-988`).
+  - Effect: a user stop that lands between the end of the pipeline and the completion leaves the task STOPPED (and
+    Acked) next to a DONE run log line. The enrichment row is published; its claim sees a STOPPED task (INFERRED: it
+    is abandoned, as for FAILED, `forkrun/enrichment.go:434-443`). Whether any reader shows the log over the task
+    status is UNVERIFIED.
+  - Lab: **C, Low.** Trigger: a report of a DONE log on a stopped task, or a change to `completeOrSettle`. Fix shape:
+    `settleToTerminal` reports which status it settled to, and `runTask` writes the log and publishes only for
+    COMPLETED. P-RC267 U9 keeps the behaviour (its STOPPING cell is "as today").
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
