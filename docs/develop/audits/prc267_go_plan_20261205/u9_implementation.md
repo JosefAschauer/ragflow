@@ -492,3 +492,18 @@ of design §3.2.
 | `go-lab-test.sh -v -count=20 -run '^(TestIndexRecordAtAStaleSettingsGenerationIsASettingsChange\|TestIndexRecordVerdictUnderALostLeaseIsTheLeaseError)$' ./internal/ingestion/forkrun/` | `ok` 1.7 s; 40 RUN (20 each), 40 PASS, 0 FAIL |
 | `go-lab-test.sh -v -count=20 -run '^(TestMismatchFailsTheTaskOnce\|TestMismatchAfterALostLeaseLeavesTheTask\|TestForkRunThroughTheGate)$' ./internal/ingestion/service/` | `ok` 2.0 s; 100 RUN (20 each, the two `TestForkRunThroughTheGate` subtests included), 0 FAIL |
 | `go-lab-test.sh` on `./internal/service/`, `./internal/ingestion/service/`, `./internal/ingestion/forkrun/`, `./internal/dao/` | `ok` 11.1 s, 14.0 s, 26.5 s, 2.5 s |
+
+## Review r2 and close (lead, 2026-12-07)
+
+- **Neon r2** (`u9_diff_neon_r2.md`, 218 s): **SHIP**, no findings. Of the r1 findings, 4 are resolved and 2 are accepted with recorded residuals (P13 run-level bypass; W4-class enrichment-generation overwrite). Each of the three new pins kills its mutant.
+- **Lead re-run at `928f65d7e`** (go-lab-test, `-v`):
+  - `-count=20` of P25/P26 + the P1 dedup cell: 60 RUN / 60 PASS.
+  - `-count=20` of P15/P16/P17 (`TestMismatchFailsTheTaskOnce|TestMismatchAfterALostLeaseLeavesTheTask|TestForkRunThroughTheGate`) + `TestRunTaskToleratesNilDatabaseWithAStamp`: 120 RUN / 0 FAIL.
+  - Packages `service`, `dao`, `forkrun`, `ingestion/service`, `forkindex`, `forkquery/labdata`: all `ok`.
+- **U9 is closed** at the review cap (Neon r1 + r2, one astra pass).
+- **Not deployed.** Per PLAN D4, the deploy is U12, and the live lab schema has no `vision_generation` until U12's `--migrate`.
+- **Residuals carried to U11's records:**
+  - the P13 run-level bypass;
+  - the W4-class enrichment-generation overwrite;
+  - the §3.2 W4 residual;
+  - RC-493 (decided in handover 07o).
