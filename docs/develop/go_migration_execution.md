@@ -1,5 +1,38 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-07: P-RC267 closed: U0-U10 deployed in U12, U11b gN e2e PASS, U11 records (U8 converge smoke PASS)
+
+- Plan `audits/prc267_go_plan_20261205/PLAN.md`. Its §7 holds the per-unit review record, amendments and residuals.
+- Commits: `u0/revendor` (U0, prod `de13f98db`) and `prc267/go` (U1-U10), merged as `dc7968e27`, which is now
+  the lab main (`spike/go-qdrant-rc1`).
+- Deploy (U12, `u12_deploy/README.md`): window 16:46:45Z-16:47:15Z.
+  - MySQL backup `ragflow_go_20261207T164634Z_pre_u12.sql.gz`; binary `52c0f452…` (LLD 20.1.8, help for all four
+    modes); `--migrate` added `vision_generation` to `knowledgebase` and `task`.
+  - api, admin and ingestor were recreated, retrieval smoke 3/3 (counts only), and the logs are clean.
+  - Rollback (the old binary and the `fcb435cd2` sidecar bytes) stays valid while `MAX(vision_generation)` is 0;
+    it is 0 now.
+- Live checks:
+  - U11b (`u11b/README.md`): a 0-point V7 change bumps g0→g1, g1 takes the ingest, g0 gets no write, retrieval reads
+    the g1 point (`vision_hit`), and the dataset delete drops every generation.
+  - U11 (`u11/README.md`): a quantization change with points converges in place to int8 at g0, with `vision_hit`
+    retrieval and no `RC-357` log line.
+  - Every other cell is pinned only.
+- Register (main `ca76b4a5e`, `bab860360`):
+  - P-RC267 and P-RC267/U0 B entries move to DONE, as do RC-544 and RC-554;
+  - RC-267 carries the corrected writer list;
+  - new RC-555 (`dialog.top_k` migrate churn, upstream, D), RC-556 (batch delete, C) and RC-557 (U9 W4-class
+    residuals, C).
+- The 12-06 entries' open items:
+  - "Not merged (PLAN D4)": merged and deployed with U12.
+  - RC-489's lab pin: on the branch (`rebase_u0/record.md` §5), deployed.
+  - The deferred enrichment golden digest: moved to the U0 bytes on the `prc267/go` rebase (`f08e73deb`), after the
+    verdict test passed there (`rebase_u0/record.md`).
+  - The RC-270 relay: listed in the U0-X record and not re-checked here.
+- Open:
+  - the relay to prod of RC-332/333's lab rule and of RC-545's amendment (both wait for the operator);
+  - prod commits awaited for RC-535, RC-534's rename half, RC-543, RC-545 and RC-553.
+- Next: the handover of this session.
+
 ## 2026-12-06: U0-X gate run on `u0/revendor`: no class (d) (sol r1 APPROVE WITH CHANGES, applied)
 
 - Commits on `u0/revendor`: `caf0b9cb7`, `6f9e03087`, `4f8278d8d`, `6e707ad8d`. Record

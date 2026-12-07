@@ -1736,13 +1736,15 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
 ## L27 — Purge, dataset delete, user delete and status toggle cover vision (Gate V slice 4b, 2026-10-07)
 
 The single fork purge (L24) also removes a document's vision output: it reads the `img_id` and
-`display_img_id` refs of the document's points in the per-dataset collection
-`ragflow_<tenant>_<kb>_vision` and the legacy `ragflow_<tenant>_vision`, removes those objects
+`display_img_id` refs of the document's points in the per-dataset collection (named by
+`qdrant.VisionName` at each generation of the document's ledger and enrichment rows since P-RC267 U9; g0 is
+`ragflow_<tenant>_<kb>_vision`, L107) and the legacy `ragflow_<tenant>_vision`, removes those objects
 with the inventoried ones, deletes the text rows, then the vision points (per-dataset by scope,
 legacy by `doc_id` alone, a superset of the fork's kb-filtered try plus kb-less retry), each delete
 verified by read-back, metadata, and the ledger last. A survivor fails the purge, so the ledger
-stays and the purge retries. Dataset delete and admin user delete drop each fork-profile dataset's
-own vision collection and delete its legacy points by `kb_id` (as the fork; legacy points without
+stays and the purge retries. Dataset delete and admin user delete drop every vision collection
+each dataset owns, of any generation, by a listing after the row transaction (P-RC267 U6/D7, L107), and
+delete its legacy points by `kb_id` (as the fork; legacy points without
 `kb_id` survive); the shared legacy collection is never dropped. The document status toggle
 writes `available_int` on the document's vision points (per-dataset and legacy, payload only,
 waited) after the text update, inside the fork's `chunk_num > 0` guard on the batch path and
@@ -1771,7 +1773,8 @@ dataset's visual graph (L39).
   sequentially and earlier batches may already carry the new value; the batch path does the same.
   A rebase must keep this revert.
 - Anchors: `internal/engine/qdrant/vision_lifecycle.go`; `internal/ingestion/forkrun/purge.go`
-  (`EnginePurger`, `DropDatasetVision`, `SetVisionDocAvailability`); `internal/service/dataset/crud.go`
+  (`EnginePurger`, `DropDatasetVisionCollections` (every owned generation, after the row transaction; P-RC267 U6,
+  L107), `SetVisionDocAvailability`); `internal/service/dataset/crud.go`
   (`deleteDataset`); `internal/admin/user_delete.go`; `internal/service/document/`
   (`document_dataset_update.go`, `document_parse.go`).
 - Pins: `TestDeleteVisionDocumentPointsCoversBothCollections`,
@@ -2212,16 +2215,14 @@ Storage and lock order are L18's.
   of the dataset has an active ingestion task (`CountActiveByDatasetID`: CREATED, SCHEDULED, RUNNING, STOPPING;
   V22-8); a try-acquire of the tenant index lock for `forkrun.SettingsLockWait` (5 s; contention:
   `fork_vision_settings_busy`); V22-8 again under the lock; the first pass again under the lock (every refusal
-  answers on the state the steps act on); the store steps; a second pass under the lock that
-  re-plans on the locked rows and refuses when the vision decision or the chunk count's zero-ness differs
-  (`fork_vision_settings_concurrent`), then stores the config, the reconciled record, generation + 1 and the
-  propagation in one transaction; a refusal of the second pass after a store step names the steps that ran. Store
-  steps, each decided by `CollectionExists` (absent = done): chunk count 0, an existing per-dataset collection whose
-  record differs from the new settings (or vision off) and no point of the dataset in it (one scroll; the chunk
-  count is written best-effort) → drop it and clear the record; with points it is a populated collection;
-  otherwise the fork's steps (sparse wipe in the per-dataset, then the legacy collection, on a sparse
-  mode/model change of a vision dataset; quantization in place on the per-dataset collection). A failing step
-  refuses with nothing stored (`fork_vision_store`). Record after the steps: cleared without a per-dataset
+  answers on the state the steps act on); the plan, which counts the dataset's vision points when a
+  V7 input changes and decides none, a generation bump, in place or a refusal (`forksettings.VisionChangeDecision`,
+  L107); and one transaction that re-plans on the locked rows (`fork_vision_settings_concurrent` when the decision
+  differs), moves `knowledgebase.vision_generation` by compare-and-set on a bump, and stores the config, the vision
+  record, settings generation + 1 and the propagation. No vision store request writes before the commit. The
+  P-RC267 U7 change (2026-12-07) removed the empty-collection drop, the stage drop and the sparse wipe. An in-place
+  quantization change converges after the commit (U8, L107). `fork_vision_store` now names only a missing vision
+  store or a name the codec refuses. Record (the C7 change of U7, L107: the absent-collection arm is the bump arm): cleared without a per-dataset
   collection; the new settings (`forksettings.VisionAdmission`, the sidecar's `vision_admission` values) when it
   stays and vision is on; kept when vision stays off (recorded or not); while vision stays on, refused when the
   collection has no record
@@ -4149,10 +4150,10 @@ Record: `audits/rc247_lab_port_20261126/` (plan, reviews, evidence).
   `vision_pool_max_rows`, `vision_autocrop`, `vision_autocrop_threshold`, `vision_search_stages`) like the fork's
   `VISION_PARSER_CONFIG_KEYS`; the shared `fork_settings_golden.json` pins both sets. Ingest needs no Go overlay: the
   task's `kb_parser_config` is the profile, and the sidecar overlays with the vendored set.
-- `planForkVisionSteps`: on an effective-stages raise to 3 with vision on, the owner's per-dataset collection is read
-  with `VisionCollectionState` (exact whole-collection count): read error refuse, absent allow, `vision_global` allow,
-  empty drop, points refuse. The empty-dataset drop uses the same whole-collection count. Keep both on any change of
-  the settings route; the stage raise is part of the locked re-plan equality.
+- The stage raise (amended by P-RC267 U7, 2026-12-07; L107): a raise of the effective stages to 3 while the dataset's
+  current generation or its legacy points hold any point is refused whatever the collection schema (lab rule
+  RC-333). An empty current generation bumps. There is no schema read and no drop; `planForkVisionSteps` and
+  `VisionCollectionState` are gone. The stage raise is still part of the locked re-plan equality.
 - Gateway S23s (`checkSplitStage1`): exactly the fork's split stage 1 (cascade `must:[base, has_vector]`, plain
   `must:[base] must_not:[has_vector]`, equal bases, the final query on both branches, equal stage-1 limits, global limit
   ≥ it); the single-cascade S23 is refused. Shared golden `internal/forkquery/testdata/rc247_stages3_requests.json`
@@ -4517,6 +4518,11 @@ Record: `audits/r1_revendor_20261206/README.md`; plan `audits/revendor_enum_2026
   `test_rc417_sideways_detector.py` against `testdata/rc417/rc408_wraps.pdf`.
 - `scripts/backfill_vision_frames.py` (RC-417's refusal, `cbc680fa2`) and its pin wait for R2. The script carries
   RC-267 step 4.
+- Resolved by R2 (P-RC267 U0, deployed with U12 on 2026-12-07; L107):
+  - `vision_rag.py` is the `de13f98db` blob.
+  - `task_executor.py` is at `de13f98db` with its recorded lab change (manifest `lab_change`).
+  - `scripts/backfill_vision_frames.py` is vendored at `de13f98db`.
+  - `test_rc410_chunk_order.py`'s resync case now patches `KnowledgebaseService.get_vision_generation` (`:472`).
 
 ## L106 — The think parser treats every chunk as a delta (register RC-369, fork invariant 294; U0-G; 2026-12-06)
 
@@ -4530,3 +4536,52 @@ Record: `audits/r1_revendor_20261206/README.md`; plan `audits/revendor_enum_2026
   (`TestNextThinkDeltaEveryChunkIsADelta`), `rc352_think_routing_test.go` (`TestPlainStreamThinkSequence`, both plain
   paths) and `fork_visible_answer_test.go` (Ask, AsyncChat and AsyncChatSolo finals). Record
   `audits/u0_revendor_20261206/u0g_design.md` (sol r1 `review_sol_u0g_design_r1.md`).
+
+## L107 — The vision collection generation (register RC-267 lab half, RC-332, RC-333, RC-357, RC-376, RC-377, RC-479 delete half, RC-544, RC-554; fork invariant 291; P-RC267 U0-U10; deployed 2026-12-07)
+
+Plan and records: `audits/prc267_go_plan_20261205/PLAN.md` (its §7 has the per-unit amendments) and the `u*_design.md`
+and `u*_implementation.md` files beside it. R2 (U0): `audits/u0_revendor_20261206/`, at prod `de13f98db`. Deployed
+in U12 (`dc7968e27`, binary `52c0f452…`).
+
+- **Names.** One codec, `internal/engine/qdrant/vision_name.go`: `VisionName(tenant, kb, gen)`, `ParseVisionName`,
+  `OwnsVisionCollection`; g0 is `ragflow_<tenant>_<kb>_vision`, gN is `…_g<N>_vision`. It is bound to prod's
+  name golden v2, vendored byte-equal (`vision_name_test.go`, `rc267_vision_collection_name_golden.json`). A rebase
+  never adds a second name builder. A new site calls the codec with an explicit generation, never a gen-0 literal.
+- **Schema.** `knowledgebase.vision_generation` and `task.vision_generation` are `int NOT NULL DEFAULT 0`. They are
+  added by `--migrate`, and a server start refuses an unmigrated database (`requireVisionGeneration`).
+- **The run stamp.** The run reads `vision_generation` in the same statement as the settings generation (U3). It
+  stamps the ledger and enrichment rows and carries the stamp across the sidecar boundary in the task dict and the
+  frames (U4, cross-boundary goldens on both sides). Query admission and the chat frames read it from one row read
+  (U5). A missing key is refused by name on both sides, with no default.
+- **The settings route bumps; no store write before the commit** (U7, invariant 291 as ported, L31). The decision
+  is `forksettings.VisionChangeDecision`:
+  - no V7 change: nothing happens;
+  - a model change with points: refused (full id, RC-332);
+  - a sparse change from a mode other than off, with points: refused;
+  - an empty current generation: a bump. It is a compare-and-set `vision_generation + 1` in the save transaction,
+    together with `settings_generation + 1`;
+  - a stage raise to 3 with points: refused whatever the schema (lab rule RC-333, stricter than prod);
+  - otherwise in place.
+
+  "Points" counts the current generation and the dataset's legacy points. The empty-collection drop, the stage drop
+  and the sparse wipe are gone, and a rebase must not bring them back.
+- **The quantization converge** (U8, RC-357): a strict reader, then a detached worker after the commit
+  (`fork_vision_converge.go`, rule `forksettings.ConvergeVisionQuantization`, four slots). The route waits up to
+  `ConvergeDeadline` and answers with D3's texts. Only an end other than CONVERGED is logged (`RC-357: …`).
+  `vision_quantization` is not in the lab's null rule (Binding 5).
+- **PageRank** (U8, RC-377): on the fork route only, a strict store write after the save, with a compare-and-set
+  write-back on failure. The upstream `UpdateDataset` is unchanged.
+- **The DONE gate** (U9): a fork run completes only through `MarkCompletedIfGeneration`
+  (`ingestion_task_service.go:616`). It locks the task row first, then `knowledgebase` (L18), and completes only
+  when the stamp equals the row's generation. A mismatch marks the run FAILED, purges the stamped generation and
+  publishes no event. `RecordVisionSettingsAt` compares the run's settings generation under the profile row's
+  `FOR UPDATE` (RC-544).
+- **Lifecycle** (U6, U9 S1): the document purge deletes at every distinct generation of the document's ledger and
+  enrichment rows. Dataset and user delete list and drop every owned generation after the row transaction
+  (`forkrun.DropDatasetVisionCollections`, L27).
+- **Lab data** (U10, RC-554): the export names collections from the row's generation. The import requires and maps
+  the column, and checks the manifest before any write.
+- Not in the lab (PLAN §5): a Go sweep of stale generations, chunk-edit sync of vision points, and storage GC.
+  Residuals are RC-536, RC-557, RC-493, and the A-B-A and two-failure cases under RC-545.
+- Pins: each unit's record lists its cells and killed mutants. The live checks are `u11b/README.md` (the gN path)
+  and `u11/README.md` (the converge with points).

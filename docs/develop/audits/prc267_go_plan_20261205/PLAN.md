@@ -601,3 +601,71 @@ observed deploy and the gN e2e (sol r2 R2-6).
     - the single astra pass (`u7_diff_astra.md`), RC-544 recorded, W4 and R5 text corrected.
   - **Register entries done:** RC-534 to RC-544, with RC-544 binding on the U9 design. Disposition:
     `u7_implementation.md`, "Sol r2 and the astra pass".
+- **U0-U6 (2026-12-06 to 2026-12-07).**
+  - U0, the R2 vendor pass at prod `de13f98db`: records in `audits/u0_revendor_20261206/` (gate `u0x_record.md`, sol
+    r1 APPROVE WITH CHANGES). `prc267/go` was rebased onto it (`rebase_u0/record.md`, sol r1 APPROVE WITH CHANGES, sol
+    r2 SHIP; id map `rebase_u0/idmap.txt`).
+  - U1 and U2 have no review record of their own. Their pins and mutants are in `handover_20261206_lab_next.md`
+    (U1: 10 killed; U2: 38 killed). Their code is reviewed only through the later unit diffs that build on it.
+    This is a recorded gap.
+  - U3 (`u3_design.md` §6): sol and Neon diff r1, both SHIP WITH FIXES.
+  - U4 (`u4_implementation.md`): sol r2 SHIP.
+  - U5 (`u5_implementation.md`): sol r1 SHIP WITH FIXES.
+  - U6 (`u6_implementation.md`): sol SHIP WITH FIXES, plus U6-DIFF-01 SHIP. Its G1 residuals are RC-536 and RC-556.
+- **U8 design amendments (lead, 2026-12-07; `u8_design.md` A1-A9, Q1-Q6).** These change no decision D1-D7:
+  - the fork route's PageRank store write is split out of the shared helper, and the upstream `UpdateDataset` is
+    unchanged (A3);
+  - the converge rule and the texts are Go functions pinned by the fork-settings golden (A4, U8-G);
+  - Binding 5: `vision_quantization` leaves the lab's null rule (A5);
+  - a PageRank failure after the commit answers 102, following prod (A6). The response read's failure answers
+    "Database operation failed" with the converge text (A9);
+  - Q6 (a failed write-back is not repaired by a same-value retry) is accepted as a recorded gap, as in prod.
+  - Review: sol design r1; Neon diff r1 SHIP WITH CHANGES, astra SHIP WITH FIXES (RC-545's two-failure residual),
+    Neon r2 SHIP. The deploy was deferred to U12 (`u8_implementation.md`, "Deploy: deferred to U12").
+- **U9 design amendments (`u9_design.md` §2, C1-C5).** They change D7 only:
+  - no stamped purge in the ingestor; `purgeDocumentAt` deletes at every ledger and enrichment generation (C1);
+  - the task row is locked before `knowledgebase` (C2);
+  - the dataset id comes from the locked task row (C3);
+  - added cells for an absent row and CREATED/SCHEDULED (C4);
+  - the lost compare-and-set cell is dropped (C5).
+
+  RC-544 is taken (§4). RC-545's two-failure residual is not (§5).
+
+  Review: Neon design r1 REVISE, then r2 APPROVE WITH CHANGES. Diff: astra on S2/S3 found nothing; Neon r1 SHIP WITH
+  CHANGES; Neon r2 SHIP (`u9_implementation.md`). The residuals are RC-557 and the P13 run-level bypass below.
+- **U10 (`u10_design.md` r1, `u10_implementation.md`).** Neon design r1 APPROVE WITH CHANGES. Neon diff r1 and r2
+  both SHIP. It closes RC-554 and binds the export name to the row's generation. U3's C3 needs no action: U10
+  imports no `task` rows.
+- **U12 deploy (2026-12-07, `u12_deploy/README.md`): DONE.**
+  - Operator decision the same day: no tool rollback of the 2026-10-11 prod4 import is needed. After U12 the U10
+    tool refuses that rollback; the way back is a fresh export and import, or a lab reset.
+  - `dc7968e27` was merged and fast-forwarded into the lab main. Binary `52c0f452…` (LLD 20.1.8) was deployed with
+    `--migrate`.
+  - The U12 rollback (the old binary and the `fcb435cd2` sidecar bytes) stays valid while
+    `MAX(knowledgebase.vision_generation)` is 0. It is 0 after U11b and after the U11 smoke.
+- **U11b (`u11b/README.md`): PASS on run 2.** Every gN behaviour of the row was observed live. Its step-6 FAIL is a
+  check-design error, not re-run: the shared tenant text collection held the throwaway's chunk.
+- **U11 records (2026-12-07, `u11/README.md`).**
+  - U8's deferred smoke item ran live and PASSED: an in-place int8 converge with points, the dataset kept at g0,
+    `vision_hit` retrieval, and no `RC-357` log line.
+  - Register (main `bab860360`):
+    - the U12 deploy moves;
+    - per-entry statuses for RC-267 (with the corrected writer list), 332/333, 357, 376, 377, 479, 430, 493, 536,
+      544 and 545;
+    - new entries RC-555 (D), RC-556 (C) and RC-557 (C).
+  - Ledger checkpoint and rebase-prompt entries: see the same U11 commit series.
+  - **Residuals carried, with where each now lives:**
+    - Q6 and the A-B-A case: RC-377 and RC-545 (C).
+    - RC-545's two-failure residual: RC-545 (C). The relay of its amendment to prod still waits for the operator.
+    - The §3.2 W4 residual and the W4-class enrichment-generation overwrite: RC-557 (C).
+    - RC-493: its trigger fired. It stays C with a new trigger.
+    - **P13 run-level bypass** (test gap, not a defect): a mutant that bypasses `runStamp` in `runForkDocument` is
+      not pinned, because there is no `Runner` seam (`u9_implementation.md`, lead decision). Recorded here only.
+    - **U10 E4 lax-parse mutant**: equivalent at the `Exporter.run` level (`u10_implementation.md` row 3). This is a
+      note, not an action.
+    - **U12 smoke gap**: no g0 vision read on the existing datasets is shown after U12, since U12's smoke recorded
+      counts only. The U11 smoke shows a g0 vision read on a throwaway dataset after U12 (`vision_hit` at g0), on
+      the same code path.
+    - The PLAN §5 gaps stand as listed there.
+  - The RC-333 and RC-332 relay to prod (§2, line 129) waits for the operator's OK, with the RC-545 amendment.
+  - PLAN D8's RC-333 row ("schema read") is superseded by U7 C3: no schema read is made.
