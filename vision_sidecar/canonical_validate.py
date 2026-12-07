@@ -68,10 +68,10 @@ ROUTE_FUNCTIONS = {
         "3fb133d1203c7083e4789976a72073e77ecfa303fb63577219e998ccfa9a9ebf",
     ("api/apps/restful_apis/dataset_api.py", "update"):
         "1507c26445104539586df7bd975a25d63e67ae5740bb49fddf66e9f934636449",
-    # r36 (fork 22bb64331): RC-59's stop-additive check and RC-67's `if not reparse_needed` both follow
-    # `UpdateDocumentReq(**req)`, so the validated statements are unchanged (revendor_r36.md).
+    # P-RC267 U7: prod's RC-120 reorder (the resets before meta_fields, the rename and the config write) follows
+    # `UpdateDocumentReq(**req)`, so the validated statements are unchanged (prc267_go_plan_20261205/u7_design.md C1).
     ("api/apps/restful_apis/document_api.py", "update_document"):
-        "9542bc5905d528a467c164c1d475ea7980ae46ff413a0f361fb00a88ddd6683f",
+        "ae97ba30765f26ed609baab72ff3a29b2d7c085d0e5f8474f707e61613204858",
 }
 # The module-scope names the pinned routes and helpers resolve at call time and the worker hard-wires (its
 # `self.vu.<model>`, the exec'd helpers, the helpers' `request`): each must have exactly one binding in its module,
