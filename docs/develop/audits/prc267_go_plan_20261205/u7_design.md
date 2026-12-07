@@ -1,10 +1,11 @@
-# P-RC267 U7 design: the route bump (2026-12-07, r1c, sol r1 applied)
+# P-RC267 U7 design: the route bump (2026-12-07, r1d, sol r1 and r2 applied)
 
 Written by a Fable planner (read-only, at `prc267/go` `f5a203a88`, with U6 in flight in the same tree). This file is
 the lead's condensation of the planner's returned text (tables and binding sentences kept; prose shortened). It implements PLAN.md (r3c) §2 D1, §3 row U7 and §4 row U7. The enumeration is `u7_enum.md`; §0 closes its
 UNVERIFIED items. r1b (lead, 2026-12-07) folds in the C1/C2 rulings: the evidence stays in the record below §0, the
 rulings and bindings are in the body (R9, §2, §3, §4, §5). §0's line references are refreshed at `71081c24f` (U6 landed). r1c applies sol r1 (`u7_sol_r1_findings.md`, F1-F7):
-the recorder shape is the measured generator-side shape (evidence record, "Recorder shape, measured").
+the recorder shape is the measured generator-side shape (evidence record, "Recorder shape, measured"). r1d applies
+sol r2 (`u7_sol_r2_findings.md`, F1-F10; review closed at two rounds, remaining risk in §7).
 
 ## 0. Impact (CodeGraph `callers`, confirmed by grep; code read at `f5a203a88`, line references refreshed at `71081c24f`)
 
@@ -352,25 +353,41 @@ and `updateForkDatasetPass` comments.
       `_vision_change_decision` helper (inputs `old_cfg, new_cfg, current_points, legacy_points, has_global` →
       `[decision, message]`; cases: each V7 input × {0/0, 0/legacy, current > 0}, the inert cells, S2 off→on, the
       stage raise with `has_global` true and false; prod's `in_place` on a stage raise with points declared as
-      `lab_output` deviations);
-    - add the route case for the two-reset branch (same method plus a config reset: `carry_config=False`, then a
-      carrying reset);
-    - drive the `update_chunk_method` helper cases with the route's argument forms (`remove_keys`, `carry_config`, as
-      `document_api.py:379` passes them);
+      `lab_output` deviations, and prod's own refusal text on a stage raise with points and `has_global=False`
+      declared as the same stage-rule deviation, since Go answers the lab text, R2; sol r2 F4); the decision
+      helper's case names are a fixed list asserted by the sidecar test (G10, sol r2 F10);
+    - add the route case for the two-reset branch: a document on a pipeline, the same method, and an
+      `ocr_override` or template-group change (`carry_config=False` on the helper's pipeline reset, then a carrying
+      config reset; without a pipeline the helper does not reset, `document_api_service.py:128-139`; sol r2 F6);
+    - add the route case "method switch without `parser_config`, refused by `reparse_blocked`": prod returns at
+      `restful_apis/document_api.py:353` before `get_parser_config`; Go computed the defaults at plan time, so its
+      journal has one more `get_parser_config`. Declared `lab_output` (pure call, equal effects; sol r2 F1);
+    - add the route case "`pipeline_id` with `parser_config: {}` over a stored `{}`" (the empty carry, sol r2 F5);
+    - drive the `update_chunk_method` helper cases with the route's `remove_keys` and `carry_config` forms
+      (`document_api.py:378-380`), with `deferred_defaults=None` (the route's flush of the list, `:415-417`, is
+      covered by the PATCH family; sol r2 F3). Where prod's helper then carries a write that Go plans in
+      `PlanDocumentPatch` rather than `chunkMethodSteps` (the 2 known residues: the route passes `carry_config=True`
+      there, `document.go:552-553`), the helper case is a declared `lab_output` deviation of the port boundary, never
+      class (c): the route family is the parity gate (sol r2 F2);
     - update the three texts the scratch patch left stale: the module docstring, the vision-guard helper note, and
       the `update_chunk_method` `CUTS` reason.
   - Run: `u7_c2_discriminator/gen.sh` on a `git archive` copy of the commit's `vision_sidecar`, never the
     live-mounted checkout; the control first (§4 G1).
   - Shape (measured, evidence record): the generator's reset stub records the write it applies as its own
     argument-less `DocumentService.update_parser_config` call right after the reset record, which carries no
-    arguments; a refused reset records nothing more. This is `shape_b_delta.patch` on top of the scratch patch, and it
+    arguments, under the condition prod applies it (`parser_config or remove_keys` truthy, `_write_reset_fields`); an
+    empty carry and a refused reset record nothing more. r1c measured the `is not None` condition; the change
+    matters only for an empty carry (sol r2 F5), and G5 re-measures it. This is `shape_b_delta.patch` on top of the scratch patch, and it
     is the one recording convention of the generator, stated in its module docstring (not a `DEVIATIONS` entry: the
     calls and their effects are prod's, the write is recorded where it happens inside the reset).
   - Go recorder: `docRecorder` (`internal/forksettings/golden_test.go:362-415`, test-only) keeps recording Go's own
     calls; it models nothing of prod's argument building. One change: the runners emit the `get_parser_config`
     record when the plan computed method defaults (a `StepWriteConfig` with `DefaultsFor`, computed in
-    `PlanDocumentPatch` / `planChunkMethodUpdate` at plan time, `document.go:620`), not at the write, so a plan
-    whose reset is refused still records it, as prod does.
+    `PlanDocumentPatch` / `planChunkMethodUpdate` at plan time, `document.go:620`), not at the write: truthful for
+    Go on every path (sol r2 answer 1). The helper's refused reset then matches prod; the PATCH refused by
+    `reparse_blocked` does not (the F1 case above). Known, pre-existing: `GetParserConfig("")` computes the naive
+    defaults while `DefaultsFor: ""` reads as unset, so no record; only the helper reaches it and no case uses an
+    empty method (sol r2 F9).
   - Comparison: `TestGoldenCases` compares a `calls` list with the effectful records in strict order and the
     `get_parser_config` records as a multiset (same arguments, any position). Ground: `get_parser_config`
     (`vendor/api/utils/api_utils.py:442`) is pure, its arguments and two environment reads. No other call is
@@ -433,8 +450,8 @@ and `updateForkDatasetPass` comments.
     `fork_rc120_test.go:99`; prod's is read from the code only.
   - Operator information (not a gate), recomputed on the measured shape: at U7-G the RC-120 deviation retires (its 21
     route cases' `output` becomes their former `lab_output`); 6 route and 6 helper cases move the pure
-    `get_parser_config` call; the 2 default-argument helper cases change `stored_after` unless G4's route arguments
-    remove them. The writes and final states on the route are unchanged.
+    `get_parser_config` call; the 2 known helper residues become declared `lab_output` cases of Go's port boundary (the
+    route's equivalent cases are equal). The writes and final states on the route are unchanged.
 - **C3.** D8's RC-333 row says "schema read for the stage raise"; D1 and §4 say "whatever the schema". This design
   follows D1/§4: no schema read; `VisionCollectionState` is deleted.
 - **C4.** The RC-377 suffix dies in U7 with `ran()` (no store step before the commit); U8 keeps only the
@@ -474,7 +491,8 @@ U7-G (harness work; a failure stops the commit, nothing is committed):
 | the control (unmodified generator at the golden's last regeneration) does not reproduce the committed golden | stop: the generation environment drifted; no regeneration until it does |
 | a rerun of the regenerated golden is not byte-identical | stop: nondeterminism in the generator |
 | the two-reset route case fails G3's direct assertion | escalate as class (c): its own enumeration, a register entry, a PLAN §7 amendment, a flag to the operator (U12's critical path) |
-| an `update_chunk_method` residue remains under the route's arguments | enumerate each: a route-reachable one is (c) as above; one reachable only by prod's unit tests is recorded as such |
+| an `update_chunk_method` residue remains under the route's arguments | the route family decides: if the matching route case is equal or (b), the helper case is a declared `lab_output` of the port boundary (R9); class (c) only when the route family differs |
+| a `get_parser_config` count or argument difference (a pure call) with equal effects | a declared `lab_output` under its register id (the F1 case) |
 | a route case whose effectful calls differ from Go's beyond the measured shape (G5, G8) | enumerate it: equal effects → a declared `lab_output` deviation under its register id; different effects → class (c) as above. No recorder rule for it |
 | a family other than the document PATCH, `update_chunk_method`, the vision guard and the vision decision differs | stop: a re-anchor is unfaithful |
 
@@ -515,13 +533,13 @@ U7-G cells (§1 R9; run with `gen.sh` on `git archive` copies):
 | G1 | control: the unmodified generator at the golden's last regeneration reproduces the committed golden byte for byte | `cmp` |
 | G2 | the regenerated golden is reproducible: a rerun is byte-identical | sha256 |
 | G3 | the two-reset route case (same method plus a config reset) exists, and is asserted directly: the first reset carries no write, the write follows the last successful reset, `stored_after` as prod's (sol F6: `check_b.py` only sees committed cases) | sidecar test + G7 |
-| G4 | the `update_chunk_method` helper cases use the route's argument forms; the two default-argument `stored_after` residues vanish, or each is enumerated (§3) | G5, the case inputs |
-| G5 | `diff_cases.py` on the regenerated golden against the committed one: the RC-120 cases equal their former `lab_output`; the remaining route and helper differences only the `get_parser_config` position, or enumerated; vision guard exactly 1 non-(b), the RC-332 flip; the 17 store cases reported missing and the `_vision_change_decision` cases reported new; every other family equal | script output in the implementation record |
+| G4 | the `update_chunk_method` helper cases use the route's argument forms; `deferred_defaults=None`; the 2 known residues are declared `lab_output` of the port boundary (R9, sol r2 F2), any other residue is handled by §3 | G5, the case inputs |
+| G5 | a full per-case listing with call arguments (not `diff_cases.py`, which prints 3 cases per family and stops at a call-name mismatch; sol r2 F7) of the regenerated golden against the committed one: the RC-120 cases equal their former `lab_output`; the remaining route and helper differences only the `get_parser_config` position, or enumerated; vision guard exactly 1 non-(b), the RC-332 flip; the 17 store cases reported missing and the `_vision_change_decision` cases reported new; every other family equal | script output in the implementation record |
 | G6 | the reset stub's write record and applied write bite | mutants below |
 | G7 | `TestGoldenCases` green both ways on the regenerated golden, with the plan-time `get_parser_config` record, `runVisionDecision` and the route-argument `runUpdateChunkMethod` | `--test ./internal/forksettings/...` |
 | G8 | the probe of sol F3 item 4 (stored `{}`, a method switch with `parser_config: {}`) is a generator case; Go's records against prod's are enumerated (§3) | G7 + the implementation record |
-| G9 | the calls comparator: a moved `get_parser_config` compares equal; a swapped reset and write, a missing or extra `get_parser_config`, and a changed `get_parser_config` argument compare unequal | unit (forksettings) |
-| G10 | the sidecar's own assertions migrated with their intent (sol F7): the declared deviation set (`test_fork_settings_golden.py:129-139`) becomes the measured set (RC-120 gone, the stage-rule deviation, any G8 entry); the refused `update_chunk_method` journal (`:251-252`) becomes `get_parser_config`, then the refused reset; the anchor-mutation test (`:399-405`) expects the re-anchored diagnostic | `test_fork_settings_golden` |
+| G9 | the calls comparator: a moved `get_parser_config` compares equal; a swapped reset and write, a missing `get_parser_config`, a duplicate of an identical `get_parser_config` record (multiset, not set; sol r2 F8), and a changed `get_parser_config` argument compare unequal | unit (forksettings) |
+| G10 | the sidecar's own assertions migrated with their intent (sol F7): the declared deviation set (`test_fork_settings_golden.py:129-139`) becomes the measured set (RC-120 gone, the stage-rule deviation, any G8 entry); the refused `update_chunk_method` journal (`:251-252`) becomes `get_parser_config`, then the refused reset; the `_vision_change_decision` case names equal the fixed list of R9; the anchor-mutation test (`:399-405`) expects the re-anchored diagnostic | `test_fork_settings_golden` |
 
 | Mutant | Killed by |
 |---|---|
@@ -578,7 +596,8 @@ U7-G cells (§1 R9; run with `gen.sh` on `git archive` copies):
   `test_canonical_plan` RC-357 row stays for U8. The generator runs only on `git archive` copies (`gen.sh`), never on
   the live-mounted checkout.
 - On close: C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did. The register entry of
-  §2 C2 goes in the lab's batch.
+  §2 C2 goes in the lab's batch, with the ids the U7-G `lab_output` declarations name (G8, the F1 case, the empty
+  carry if Go differs, the helper port-boundary cases).
 
 ## 6. Review
 
@@ -589,3 +608,17 @@ U7-G cells (§1 R9; run with `gen.sh` on `git archive` copies):
   of scope. Findings to `u7_sol_r1_findings.md`.
 - **The diff:** sol (`u7_diff_sol_r1.md`), then the astra pass of PLAN §6 on U7: the count-to-commit window under the
   tenant lock, the W4 row of §3, the fence relation of R5.
+
+## 7. Review record and remaining risk (sol r1 + r2, closed at two rounds)
+
+- r1 (`u7_sol_r1_findings.md`): F1-F7 applied in r1c; F3 settled by measurement (`u7_c2_discriminator/shape_b_*`).
+- r2 (`u7_sol_r2_findings.md`): SHIP-WITH-FIXES; F1-F10 applied in r1d as text and cell changes, verified against
+  `restful_apis/document_api.py:346-380`, `document_api_service.py:119-143`, `dataset_api_service.py:445-452`.
+- Remaining risk, binding on the implementer and the diff review:
+  - Regression class (introduced by this design, caught by its gates): the U7-G fixtures (F1, F2, F3, F4, F6
+    fixes) are text only, not yet run; each fails G7, G3 or G10 visibly if wrong. The empty-carry condition (F5)
+    changes the measured shape for an empty carry only; G5 re-measures.
+  - Pre-existing: F9 (`DefaultsFor: ""`); G8's no-op write record; Go's config write after `BeforeWrites` on a
+    partial failure (§2 C2, register entry pending).
+  - Not verified by a run: Go's journal for G8 and the F1 case (read from code by sol); they become declared cases
+    at U7-G.
