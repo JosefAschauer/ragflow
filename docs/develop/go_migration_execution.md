@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 5 round 3a (wiring) staged; next is round 3b
+
+- **All four wiring items are staged**, each pinned and each brief mutant red. Tree `f7dd760d8`, snapshot
+  `refs/wp17/u3-l5r3a` = `c5e410839`; 15 paths, +576/−16 against `fdab4acb0`.
+  - **C46:** HEAD's four file-commit route groups and `server.go` wiring are back; the pin runs on the real router.
+  - **F-1:** agent tools and the agentic-RAG bridge get the fork retrieval on the one adapter bootstrap registers
+    (`AgentServices.RetrievalAdapter`, `wireForkRetrievalEntries`). The ingestor stays fail-closed.
+  - **D1-H:** the handler's best-effort page-edit commit is back, with three cells.
+  - **D1-KC:** `recordWikiPageCommits` is back beside the tag's recorder. `knowledge_compile` and `server/api`
+    compile and pass, with no probe overlay.
+- **Lead re-ran** the no-tag compile and the five pins.
+  - The only FAIL is `cmd/fork_abstain_test.go:41`: the tag's `HelpFlag *bool`, pre-existing, now a layer-6 item.
+- **Recorded gaps:**
+  - `f1-c`, the `NewAgentServices` assignment, is unpinned. The U3-end API smoke covers it with one agent retrieval of
+    a fork dataset.
+  - A collision in an `ee` build cannot be shown in CE.
+  - The binary `--help` check needs the app image, because host glibc is too old.
+- **New routed items:**
+  - `server/bootstrap` `TestWorkflowRetrievalUsesSharedDatasetEmbedding` goes to 3b's Q-TT.
+  - The chatter mode registers no retrieval adapter: a layer-6 finding.
+- **Record:** `inputs/u3/report_layer5_r3a.md`, with the lead rulings.
+
 ## 2026-12-08: WP17 step 2, U3 layer 5 unit R3-7 (read-only); next is round 3a
 
 - **The read-only unit compared HEAD `72032afa8` with the snapshot `96aef0d42`.** It covered the production callers of
