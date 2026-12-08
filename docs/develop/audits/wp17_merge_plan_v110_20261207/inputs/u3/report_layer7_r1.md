@@ -187,3 +187,10 @@ implementer's logs and scripts: `l7/r1/`. Worktree confirmed unchanged (`git wri
 - **Disk:** the 19 mutant copies of about 87 MB each, plus `bundle/` and `replay/`, remain under `l7/r2c/`. Delete
   them at U3 end.
 - **Next:** the layer-7 Neon review of `d2e4d21b2..2e9e2e0ae`, then C46.
+
+## Layer-7 Neon review r1 (lead, 2026-12-08; record `review_l7_neon_r1.md`)
+- `d2e4d21b2..2e9e2e0ae`, 719 s, 0 denials, 0 `search_web`, tree unchanged. SHIP WITH FIXES: every production
+  change passes (1a-1e; 1b, 1c, 1e re-checked by the lead). 3 test findings: F1 (Go golden not exhaustive over
+  bits) and F2 (hook pin: single-type fixture, computed expected value) valid; F3 (create-dialog cells) partly valid.
+- Round 2d (test-only) is briefed: `l7/brief_r2d.md` (F1, F2, F3(1) fix; F3(2) accepted; F3(3) check-then-word).
+  Then Neon r2 on the 2d diff, the last round of the cap.
