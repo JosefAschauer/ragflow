@@ -24,3 +24,16 @@ runner `wp17run.sh`. Results:
   user row. Post-commit cleanup reports the failure. Fork documents are still refused before the commit, through
   `guardForkDocuments`, which requires both an engine and storage.
 - C10's other half, `file_delete.go`, kept the lab form at layer 4b. C10 is closed.
+
+## Web lockfile: the U2 regeneration dropped the peer deps (layer-7 item)
+- **The staged `web/package-lock.json`** (md5 `c0f3a751…`, U2 layer 7) fails `npm ci --legacy-peer-deps=false` with
+  EUSAGE: "Missing: yjs@13.6.33, monaco-editor@0.58.0, redux@5.0.1, eslint@10.16.0 …". The host's npm config has
+  `legacy-peer-deps=true`, so the U2 `--package-lock-only` run pruned the peer deps.
+- **U2's "126 tag-lock extraneous incl. eslint" was this artifact, not drift in the tag's lock.**
+- **Regenerated** in `scratchpad/lockregen/web`: the tag's lock plus the staged `package.json`, then
+  `npm install --package-lock-only --legacy-peer-deps=false`. md5 `e0aeecf4…`.
+  - Against the tag's lock: 147 entries removed (the `esbuild-jest` subtree), 0 added, 0 version changes.
+  - Against the U2 lock: 126 added (the peers), 0 removed.
+- **Complete install:** `/home/jo/rf/ragflow-go-lab/web/deps-e0aeecf4/node_modules` (`npm ci --legacy-peer-deps=false`,
+  rc 0).
+- **Layer 7 stages this lock** in place of the U2 one. The durable copy is `/home/jo/rf/ragflow-go-lab/web/deps-e0aeecf4/package-lock.json`.
