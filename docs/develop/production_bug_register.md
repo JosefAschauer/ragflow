@@ -220,6 +220,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-562 (C). They are not counted in the tally below.
 - **New, later on 2026-12-07 (lab, WP17 step 2 U1, EXPLAIN on lab MySQL):** RC-563 (C). It is not counted in the
   tally below.
+- **New, 2026-12-08 (lab, WP17 U3 layer 4 Q7; class settled the same day):** RC-564 (C). It is not counted in the
+  tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10161,7 +10163,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `get_document_metadata` → `settings.docStoreConn.get(doc_id, index_name, [])` (a by-id get, `:875-918`). Its comment
     names this exact hazard: "the bulk search above may be stale … re-read INSIDE the lock". So the Go code lost a
     fork fix (FORK-LOST).
-  - Lab: **class A, provisional.** It reaches a live lab route (`handler/document.go:2079`
+  - **Lab: class C (A provisional → C, 2026-12-08, lab lead with the advisor, against the triage rubric
+    `audits/register_triage_20261201/facts.md:80-86,117-119`).**
+    - Census: no row. The census counts no metadata use (`readiness_20261107/prod_usage_census.md` has no metadata
+      line), and rf-chat never calls the batch route. A needs census-shown use. Precedent: RC-123 (a metadata/document
+      PATCH race, "not a census path", C; `table.md:144`).
+    - Trigger on the lab engine: none for a finished write. The read runs inside the metadata lock (merge
+      `document_metadata.go:879-880`). Lab Qdrant writes with `wait=true` (`engine/qdrant/docengine.go:725,886`), and
+      `SearchMetadata` scrolls the applied points (`:1028`), so a completed write is never read stale. The window
+      left: a writer that does not hold the document's metadata lock, caught between `UpdateMetadata`'s delete and its
+      insert (`:760-770`). It is not shown that such a writer exists.
+    - Triggers (any one): the operator puts document metadata editing in go-live scope; a client or the census shows
+      batch metadata updates; a lab engine or write mode with read-after-write lag (ES/OpenSearch/Infinity refresh) is
+      deployed; a metadata writer outside the lock is found.
+    - Fix unit when a trigger fires (TIER complex, after the WP17 merge commit): enumerate first, every `Engine`
+      implementer of a by-id metadata read, `fork_qdrant_router.go`, the fakes, and every other metadata writer that
+      reads by search and replaces wholesale. The pin uses a fake that replaces, as the tag's does.
+  - Lab (superseded by the line above): **class A, provisional.** It reaches a live lab route (`handler/document.go:2079`
     `handleBatchUpdateDocumentMetadatas`), loses data, and leaves the lab worse than prod today. The prod census
     (`audits/readiness_20261107/prod_usage_census.md`) does not record metadata batch-update use, so the A/C boundary
     is open. The size of the trigger depends on the read-after-write visibility of metadata search on lab Qdrant/ES,
