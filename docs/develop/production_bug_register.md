@@ -234,6 +234,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   C46). It is not counted in the tally below.
 - **New, later on 2026-12-08 (prod relay from its RC-575 Neon r1 review, `eedf25de4`; lab Go-twin check):** RC-577 (D).
   It is not counted in the tally below.
+- **New, later on 2026-12-08 (prod relay from its RC-573 U3 design r1, `54421cb77`; light lab check):** RC-578 (D).
+  It is not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10557,6 +10559,30 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     after a run with no failed batch, and write the batch error to `sync_logs`. Planned together with RC-575 (same
     loop).
   - Trigger: a Go change that commits `WindowEnd` outside `CompleteSync`, or saves a checkpoint after an error.
+- **RC-578 (fork Python, pre-existing, not observed; found by Neon r1 on prod's RC-573 U3 design, validated by the
+  prod lead, `54421cb77`): an unlocked purge deletes a newer parse's task rows by `doc_id`, which can leave a
+  document RUNNING with no rows and no exit but a user action.**
+  - Where (prod): both paths decide on an unlocked task snapshot, then `_purge_document_chunks` →
+    `TaskService.filter_delete([Task.doc_id == doc.id])` (`document_service.py:1943`) runs after slow store deletes.
+    - W6, the settle: `_sync_progress` snapshot at `:1994`; purge callers at `:2084` and `:2301`.
+    - W7, `remove_document`: unlocked task read at `:818`, purge at `:830`. A thumbnail storage error
+      (`:833-839`) then returns False before the document delete (`:842`), so the document stays alive with no
+      rows.
+  - How it sticks: a start that swaps rows in between loses all of them. The connector refresh
+    (`file_service.py:1105-1130`) has no `run` guard, so the start can come from there. `begin2parse` (`:1673`) can
+    turn the settle's FAIL back to RUNNING, and the settle skips row-less documents forever (`:1995-1996`).
+  - Production status: open. Today `_fail_after_swap` heals it by luck when it runs in the window. U3 r1 keeps that
+    heal (`_stamp_fail_if_rowless`) but does not fix the unlocked purge. Severity (prod): Medium. Records:
+    `aftermath_cleanup_20261204/design_rc573_u3.md` (W6/W7 rows) and `design_rc573_u3_neon_r1.md`.
+  - Lab: **D (light check, no new trace).**
+    - Vendored: INFERRED D. The settle and `remove_document` are prod service paths; vendored reach was not traced.
+    - Go twin, **guarded by state:** Go's cleanup decides on the task's status, not on an unlocked snapshot.
+      `PrepareDocumentTaskForCleanup` (`ingestion_task_service.go:499`) refuses RUNNING/STOPPING and supersedes
+      CREATED/SCHEDULED through a CAS transition (`:509`, `:469`). There is one task row per document, deleted in
+      its own statement (RC-570 entry).
+    - Not read: whether Go's document delete can return between the row delete and the document delete.
+  - Trigger: a lab document left RUNNING or row-less after a delete or a settle, or a port of the Python settle to
+    Go.
 - **Lab note on the R3 consumer rule (same relay; not an entry):** the Go ingest run=1 without delete
   (`document_ingest.go:169-182`, `RerunWithDelete` false at `:143`) wipes nothing; `createAndEnqueueWithKBCache`
   refuses RUNNING/STOPPING/SCHEDULED/COMPLETED (`ingestion_task_service.go:946-1000`). A row-less document with stale
