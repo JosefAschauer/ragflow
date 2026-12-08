@@ -23,6 +23,10 @@
   - diff: Neon r1, SHIP WITH CHANGES, 4/4 valid;
   - fix diff: Neon r2, SHIP. The cap is reached. The test-only pin gaps N1-N3 must be closed before the U3 diff
     review.
+- **N1-N3 closed (unit d, test-only):** `u3-c46d` = `cbe352275`, tree `a8806fc13`.
+  - Pins: F2d-f, R2 strengthened, L1 with two documents, D1/D2.
+  - 27 mutants, each red on a named test; every c46c kill still holds.
+  - Lead gate: jest red set == the known 32; tsc lines identical to c46c's.
 - **Register:** RC-576 (B, lab FIXED, production carry-over written). The numbering split with the other lab session
   is in handover 08u.
 - **Records:** `audits/wp17_merge_plan_v110_20261207/inputs/u3/report_c46.md`, `review_c46_*`. Briefs and logs:

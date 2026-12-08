@@ -217,3 +217,36 @@ The pins also stub tag UI that is not under test: the Lexical `markdown-editor` 
 ## For the browser smoke, added
 - F2c's editor text after Back to a cached page (Q-1).
 - The F2 paths in the real browser: no frame with the new page and the old version badge.
+
+# Unit d: N1-N3 pin gaps from `../../review_c46_diff_neon_r2.md` (test-only; brief `l7/brief_c46d.md`; logs `l7/c46d/`, lead gate `l7/c46d_lead/`)
+
+## Result
+- **N1-N3 closed.** Start tree `ddc7d3a6d` (checked). Staged tree **`a8806fc13`**, snapshot **`refs/wp17/u3-c46d` =
+  `cbe352275`**. The only change is `M .../wiki-history/__tests__/wiki-history-detail-content.test.tsx` (+189/-5).
+  There is no production edit, and no new pin was red on the unmutated tree.
+- **Test ids.** The new tests are not named N1-N3, because `describe('N1: navigation…')` already exists:
+  - Neon N1 → **F2d** (same-`page_type` slug switch by wiki link), **F2e** (same-slug `page_type` switch by wiki
+    link) and **F2f** (same-page left-panel re-select). They run under the `Profiler`; each changes exactly one key.
+    Commits are recorded from the action on, and the set of `page#selectCount` keys must be exactly the new key.
+    The at-least-one-commit guard is kept.
+  - Neon N2 → **R2 strengthened**. After B's save, B's dialog closes and Commit/Cancel disappear, and the editor
+    keeps the saved text. B's refetch, which serves unchanged content, is awaited first, so the clear can only come
+    from the save.
+  - Neon N3 → **L1** (two documents; the exact id set `[['doc-1','doc-2']]`, read from the URL), plus new **D1**
+    (`source_doc_ids` absent; the page fake gained an `omitDocs` option, and existing pages keep their served shape)
+    and **D2** (`[]`). Both assert zero `/documents` reads and no reference document.
+- **Mutants** (`c46d/mut/`, 27 rows; every log on tree `a8806fc1`; no load error or timeout). Each new mutant fails
+  its own named pin:
+  - N1m1, N1m2 and N1m3 (one key moved into an effect each) fail F2d, F2e and F2f respectively, each alone.
+  - N2m1 (the cleared-ref cleanup) and N2m2 (a one-shot latch) fail R2 on the dialog.
+  - RS1m9 now fails R2 too, on the Commit button, so that half is not masked.
+  - N3m1 (`slice(0,1)`) and N3m2 (a stray id) fail L1; N3m3 (`?? ['doc-1']`) fails D1; F4m1b still fails L1.
+  - Every c46c mutant re-ran and is still a named failure.
+  - Identity controls Wid5 and Wid6: 6 suites, 50/50 green.
+- **Lead gate on `a8806fc13`** (`l7/c46d_lead/`):
+  - full jest: 32 failed / 2584, and the suite›test red set equals the known 32 (no extra, none now green);
+  - all 6 C46 suites pass (the detail-content suite went from 30 to 35 tests);
+  - tsc: the error lines are identical to the c46c lead log's (69), so the new lines are still root A's 5.
+- **Implementer gates:** oxfmt `--check` and oxlint clean; ee-stub unchanged; `internal` unchanged.
+- **Implementer note, not investigated:** jest code frames in the mutant logs point at the wrong `it.each` body. The
+  test names and messages are correct.
