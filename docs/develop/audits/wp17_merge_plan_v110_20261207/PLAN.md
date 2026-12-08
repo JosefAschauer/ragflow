@@ -105,6 +105,17 @@ files only as minimal stubs. Such a stub returns a zero value or an error, for a
 | stale names | L18, L19, L33, L38, L53 | U0 maps every stale pin name in `wp17s2_pins.md:36-44` to the current test, two of them already identified, and corrects `go_lab_rebase_prompt.md` in U0's commit. |
 | existing | L6, L24 (19 tests), L48 (`TestUpload_UP4_ParentGoneUnderTheLock` "folder create"/"upload into a new subfolder", R6), L83 unit order pins, M6 (chat fork guards, dataset delete purge, vision and VG, server flags), `ErrFileLinked` | Run each one green on HEAD, and mutation-check the must-keep ones, one mutant per guard. |
 
+**U0 pin names (written 2026-12-08, `4cb5c984b`; part of the deploy gate):**
+- P-M1: `TestDeleteDocumentGraphRefusesACallerWithoutReadAccess` (`internal/handler`).
+- P-M5: `TestUpdateDatasetLocksTheDatasetBeforeItsUpdate` and `TestUpdateForkDatasetLocksTheDatasetBeforeItsUpdate`
+  (`internal/service/dataset`).
+- P-M2b (MySQL tier): `TestDAOAddFileFromKBWaitsForTheFolderLockOnMySQL` (`internal/dao`) and
+  `TestServiceAddFileFromKBWaitsForTheFolderLockOnMySQL` (`internal/service/document`).
+- P-L6b: `TestBatchMetadataUpdateWritesNothingAfterALostLease` (`internal/service/document`).
+- P-M6c (MySQL tier): `TestInitDBMigrateWaitsForTheMigrateLockOnMySQL` (`internal/dao`). Re-targeted after the
+  merge.
+- M6 purge: `TestDeleteDatasetPurgesForkDocumentsBeforeTheRows` (`internal/service/dataset`).
+
 **Post-merge pins**, written in the units that change the code (§7). Each line names its guard.
 
 - **Leases and contexts**
@@ -631,7 +642,7 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
 - It is already recorded as an accepted inverse in the RC-158/171/172 entry (register line 4333). Its lock
   footprint is RC-563.
 
-**U0 done (2026-12-08; `4cb5c984b` on `wp17/merge-v110`).** Records: `inputs/u0/` (brief, report with the cell ×
+**U0 done (2026-12-08; `4cb5c984b` + `72032afa8` on `wp17/merge-v110`).** Records: `inputs/u0/` (brief, report with the cell ×
 mutant tables, stale-name mapping) and `review_u0_diff_neon_r1.md`.
 - **Branch base:** `wp17/merge-v110` stays at the code base `5df5bd9ce` plus U0's commit. The later spike commits are
   docs only and do not touch `go_lab_rebase_prompt.md`. Until U15, edits to that file go on `wp17/merge-v110` only.
@@ -651,9 +662,22 @@ mutant tables, stale-name mapping) and `review_u0_diff_neon_r1.md`.
   - Existing-pin row (L6, L24, L48, L83, M6, `ErrFileLinked`): all green on HEAD, and each guard mutant red.
   - No named pin was red on HEAD (failure state a did not occur). The integration tier was available (c did not
     occur).
+- **M6 sibling guards** (advisor close check): the vision drop (before and after the commit), the VG wipe (before and
+  after), fork-mode-off, and the two cmd flag guards each got one mutant. All 7 went red with no new pin. Records:
+  "Round 3" in `inputs/u0/u0_report.md`. Gap: the flag registration and mode mapping in `ragflow_server.go` have no
+  mutant of their own.
 - **Neon diff r1:** SHIP WITH CHANGES, 9 items, all lead-verified or mutant-confirmed. The 12 surviving mutants it
-  named were fixed in the implementer's round 2. Its doc items were applied by the lead. Round cap: this was round 1
-  of the review; the fix round was not re-reviewed.
+  named were fixed in the implementer's round 2. Its doc items were applied by the lead.
+- **Neon diff r2** (`review_u0_diff_neon_r2.md`, narrow, on the fix-round mechanisms): SHIP. All six code findings
+  are resolved (P-M5 partly). The review cap is reached; the remaining Low items are recorded gaps, not fixed:
+  - the cleanup paths of P-M6c and P-M2b on an early setup `t.Fatal`;
+  - M6 purge: a `Release()` moved to right after `Purge()` survives;
+  - P-M5: only the first `knowledgebase` update is inspected;
+  - P-M6c: `DB` passed instead of `conn` survives (the lock-loss watcher is pinned elsewhere).
+- **Compile:** all tags (`integration,manual,e2e`) compile on `handler`, `service/dataset`, `service/document` and
+  `dao`.
+- **L13** (`72032afa8`): the vendored tokenizer language is already per context (the F-Q-15 fix). The paragraph's
+  adapter sentences are stale; U14 rewrites it and decides whether the adapter stays.
 - **Doc corrections** (`go_lab_rebase_prompt.md`):
   - Stale pin names mapped for L5, L8, L13, L18, L19, L21, L25, L28, L33 and L41. L38 and L53 already carried
     their notes; the input's L53 candidate was wrong, and the right one is
@@ -666,6 +690,7 @@ mutant tables, stale-name mapping) and `review_u0_diff_neon_r1.md`.
   - `InitDB()` loses its arguments, and `migrateLockName`/`withMigrateLock` are gone: P-M6c is re-targeted (§2).
 - **For U14:**
   - Rewrite L5's body: fork outlines go through the run's own replay (M9), not upstream's merge.
+  - Rewrite L13's adapter paragraph (`72032afa8` note).
   - Re-check whether F-T-2 still shows, given the TOC stamp refusal.
   - Coverage gaps, test-only and not a production defect:
     - L21: the fold order is not caught, because both ranges write the same outline.

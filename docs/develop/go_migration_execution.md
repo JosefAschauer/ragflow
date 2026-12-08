@@ -10,7 +10,9 @@
   - The lead re-ran every pin (MySQL 3/3) and two mutants independently.
   - The existing-pin row is green on HEAD.
 - **Review:** Neon diff r1 returned SHIP WITH CHANGES. All items were applied: surviving mutants fixed, and the doc
-  contradictions corrected.
+  contradictions corrected. Neon r2, on the fix round, returned SHIP; its Low items are recorded gaps. The advisor
+  close check added mutants for the 7 M6 sibling guards: all red, no new pin needed. An L13 note is committed in
+  `72032afa8`.
 - **`go_lab_rebase_prompt.md`:** stale pin names mapped. Invariant text corrected for L13, L18, L28 and L33.
 - **Items for later units:** the U3 compile breaks of the integration pins, and the U14 items (L5 body, F-T-2,
   coverage gaps for L21 and L28). Details: plan §8 "U0 done".

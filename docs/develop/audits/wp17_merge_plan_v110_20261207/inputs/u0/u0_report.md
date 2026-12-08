@@ -406,3 +406,26 @@ ragflow/internal/service/document` (438 PASS, 2 SKIP). Every MySQL-tier script r
 
 Note (non-code): the DumpLockState output of the two SHARE-mutant runs lists the whole server process list, including
 idle `golab` sessions of the lab app database `ragflow_go` (read-only probe, lab MySQL; nothing touched).
+
+## Round 3: M6 sibling guards
+
+Impact checked (codegraph callers): `deleteDataset` (crud.go:540; 20 callers, all tests in internal/service/dataset plus the service entry); `dropVisionCollectionsAfterDelete` (sole caller deleteDataset crud.go:756); `wipeVisualGraphAfterDelete` (sole caller crud.go:758); `forkAbstainArgs` and `repairLinkedFilesArgs` (sole caller parseArgsFrom, cmd/ragflow_server.go:249/246). Guard lines are at HEAD 4cb5c984b. Every mutant is a read-only BUILDER_EXTRA overlay (copies in scratchpad/mut/r3_*), run by runmut.sh through docker/go-lab-test.sh under flock. The worktree was never mutated, nothing was committed, and no new file was written.
+
+| id | guard (file:line, HEAD) | mutation | pin run | result (quoted) |
+|---|---|---|---|---|
+| r3_a1 | (a) post-commit vision collection drop, crud.go:756 `messages := d.dropVisionCollectionsAfterDelete(ctx, kb)` | `var messages []string` | TestDeleteDatasetDropsVisionData | RED: `crud_vision_delete_test.go:224: drops []; want [..._g3_vision gone ..._vision gone] (after the commit)` / `--- FAIL: TestDeleteDatasetDropsVisionData (0.02s)` |
+| r3_a2 | (a) pre-commit legacy vision points delete, crud.go:619 `forkrun.DeleteDatasetLegacyVision(...)` | `if err := error(nil); err != nil {` | TestDeleteDatasetDropsVisionData | RED: `crud_vision_delete_test.go:228: the legacy points delete must run before the row transaction: [...]` / `--- FAIL: TestDeleteDatasetDropsVisionData (0.02s)` |
+| r3_b1 | (b) pre-commit visual-graph wipe, crud.go:624 `ok && forkProfile != nil` | `ok && false` | TestDeleteDatasetRetiresTheVisualGraph | RED: `crud_visual_graph_delete_test.go:252: wipes [[ragflow_tenant-1 kb-1]]; want two of ragflow_tenant-1/kb-1` / `--- FAIL: .../with_documents (0.02s)` / `--- FAIL: .../with_no_documents (0.02s)` |
+| r3_b2 | (b) post-commit fenced wipe, crud.go:757 `if forkProfile != nil { d.wipeVisualGraphAfterDelete` | `if false {` | TestDeleteDatasetRetiresTheVisualGraph | RED: `crud_visual_graph_delete_test.go:244: fence [kb-1], marker committed at release [true]; want the bump and the post-commit wipe of kb-1` / `--- FAIL: .../with_documents (0.02s)` / `--- FAIL: .../with_no_documents (0.02s)` |
+| r3_c | (c) fork-mode-off branch, crud.go:730 `if forkmode.Enabled() {` (fork profile row delete) | `if forkmode.Enabled() \|\| true {` (keeps the import used) | TestDeleteDatasetOffForkModeTouchesNoForkTable | RED: `forkmode_off_test.go:142: deleteDataset = delete dataset kb-1: delete the fork profile: forkmodetest: fork-table statement with fork mode off; want the upstream delete` / `--- FAIL: TestDeleteDatasetOffForkModeTouchesNoForkTable (0.02s)` |
+| r3_d1 | (d) --fork-abstain standalone guard, cmd/ragflow_server.go:300 `case modeSet:` | `case false:` | TestParseArgsForkAbstain, TestParseArgsRepairLinkedFiles | RED: `fork_abstain_test.go:65: [--ingestor --fork-abstain=export --dataset kb1]: <nil>, want "combines with no mode flag"` / `--- FAIL: TestParseArgsForkAbstain (0.00s)` (repair test `--- PASS`, as expected) |
+| r3_d2 | (d) --repair-linked-files standalone guard, cmd/ragflow_server.go:335 `if modeSet \|\| args.ForkAbstain != nil {` | `if false {` | same two | RED: `repair_linked_files_test.go:60: [--migrate --repair-linked-files --report r.jsonl]: <nil>, want "combines with no mode flag"` / `--- FAIL: TestParseArgsRepairLinkedFiles (0.00s)` (abstain test `--- PASS`) |
+
+Survivors: none (failure state b did not occur), so no new pin file was written.
+
+Whole unit tier, unmutated, after the mutants:
+- `./cmd/`: rc=0, 85 PASS, 0 FAIL, 0 SKIP, `ok  	ragflow/cmd	0.079s` (log scratchpad/r3_whole_cmd.log)
+- `./internal/service/dataset/`: rc=0, 659 PASS, 0 FAIL, 1 SKIP, `ok  	ragflow/internal/service/dataset	14.075s` (log scratchpad/r3_whole_dataset.log)
+- `git status --short` afterwards: only the lead's `M docs/develop/go_lab_rebase_prompt.md` and `?? .codegraph/`.
+
+Scope note: (d) covers the two standalone-mode guards, the only branches in parseArgsFrom that are specific to these commands and also refuse input. These cases were not mutated: the flag registration at ragflow_server.go:155-156, the mode mapping at :209-212, and the other forkAbstainArgs/repairLinkedFilesArgs cases. Many of those other cases also have rows in the same parse tables.

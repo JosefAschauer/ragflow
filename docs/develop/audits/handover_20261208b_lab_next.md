@@ -1,7 +1,9 @@
 # Handover 2026-12-08b (lab session): WP17 step 2 U0 done; next is U2
 
 ## State
-- **U0 is done**, committed as `4cb5c984b` on `wp17/merge-v110` (worktree `/home/jo/rf/ragflow_go-wp17`).
+- **U0 is done**, committed as `4cb5c984b` + `72032afa8` (L13 note) on `wp17/merge-v110` (worktree
+  `/home/jo/rf/ragflow_go-wp17`). Neon diff r1 returned SHIP WITH CHANGES, applied; r2 returned SHIP. The review cap is
+  reached, and the Low gaps are listed in §8.
   - The trial merge is aborted. The branch is the code base `5df5bd9ce` plus U0. Spike's later commits are docs
     only.
   - The plan record is in §8 "U0 done" (`docs/develop/audits/wp17_merge_plan_v110_20261207/PLAN.md`).
@@ -15,7 +17,7 @@
 - **`go_lab_rebase_prompt.md`:** changed on `wp17/merge-v110` only. Until U15, edit it there, not on spike.
 
 ## Next, in order
-1. **U2** (plan §7): `git merge --no-commit --no-ff v1.1.0` on top of `4cb5c984b` in the worktree.
+1. **U2** (plan §7): `git merge --no-commit --no-ff v1.1.0` on top of `72032afa8` in the worktree.
    - Rerun `inputs/hunks.py` and compare with `inputs/hunks.tsv`. U0's files must add no conflicts.
    - Resolve bottom-up by layer per §3, `res_G*.md` and §1.
    - Refresh the worktree's CodeGraph index after the merge (`codegraph init`).
@@ -30,7 +32,7 @@
 ## Binding carried forward
 - Everything in the previous two handovers' "Binding carried forward" and "Operator items" sections.
 - The U14 items from U0:
-  - the L5 body rewrite;
+  - the L5 body rewrite, and the L13 adapter paragraph rewrite (whether the adapter stays);
   - the F-T-2 re-check;
   - the L21 and L28 coverage gaps (test gaps, not production defects; no register entry).
 
