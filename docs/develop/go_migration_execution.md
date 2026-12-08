@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U0 pre-merge pins done; next is U2
+
+- **Trial merge aborted** in `ragflow_go-wp17`. U0 is committed as `4cb5c984b` on `wp17/merge-v110`, on top of the
+  code base `5df5bd9ce`.
+- **Pins:** seven lab-only test files cover P-M1, P-M5, P-M2b (MySQL), P-L6b, P-M6c (MySQL) and a new M6 purge pin.
+  The M6 purge guard had none: the package stayed green without it.
+  - 32 mutants are red on the final set.
+  - The lead re-ran every pin (MySQL 3/3) and two mutants independently.
+  - The existing-pin row is green on HEAD.
+- **Review:** Neon diff r1 returned SHIP WITH CHANGES. All items were applied: surviving mutants fixed, and the doc
+  contradictions corrected.
+- **`go_lab_rebase_prompt.md`:** stale pin names mapped. Invariant text corrected for L13, L18, L28 and L33.
+- **Items for later units:** the U3 compile breaks of the integration pins, and the U14 items (L5 body, F-T-2,
+  coverage gaps for L21 and L28). Details: plan §8 "U0 done".
+
 ## 2026-12-08: WP17 step 2, RV rows reviewed and closed; next is U0
 
 - **Neon r1** on RV-1 to RV-4 (`audits/wp17_merge_plan_v110_20261207/review_rv_neon_r1.md`). The lead verified each

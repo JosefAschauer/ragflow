@@ -2,7 +2,7 @@
 
 **Status: approved with changes, changes applied.** Neon r2 approved with changes (`review_plan_neon_r2.md`: 22 of
 the 24 r1 items resolved, F3 and F10 partly; N1-N5 applied, §9). The review cap is reached: two Neon rounds and one
-astra pass. U1 is done (§8 "U1 answers"). Rows RV-1 to RV-4 had a Neon review (§8 "RV review r1"): RV-2 flipped, and RV-1, RV-3 and RV-4 were accepted with changes. The rulings are applied to §1 D8, §1 L34 and §7 U4. U0 follows. r1 had two reviews:
+astra pass. U1 is done (§8 "U1 answers"). Rows RV-1 to RV-4 had a Neon review (§8 "RV review r1"): RV-2 flipped, and RV-1, RV-3 and RV-4 were accepted with changes. The rulings are applied to §1 D8, §1 L34 and §7 U4. U0 is done (§8 "U0 done", `4cb5c984b`); U2 follows. r1 had two reviews:
 - **Neon r1, REVISE** (`review_plan_neon_r1.md`): 19 findings. The lead verified at the code F1, F2 and F3
   (DingTalk), the F12.6 response contract and F17. The other findings, and N1-N5, are reviewer claims that were
   applied as stated; U2/U3 confirm them at the code and must report any that turn out wrong.
@@ -98,7 +98,7 @@ files only as minimal stubs. Such a stub returns a zero value or an error, for a
 | Pin | Guards | What U0 writes or does |
 |---|---|---|
 | P-M1 | Must-keep 1, graph-delete permission | Handler test: a caller without dataset read access gets **HEAD's actual contract**. That contract is `respondPermissionError(c, err, false)` → `common.RespondError` with the permission code in the JSON body (`dataset_artifact.go:71-74`, `handler/common.go:37-39`), not HTTP 403. |
-| P-M5 | Must-keep 5 | Locking read on `knowledgebase` before the writes in the same transaction, at both `lockAccessibleDatasetForUpdate` sites (`update.go:187`, `:641`). |
+| P-M5 | Must-keep 5 | Locking read on `knowledgebase` before the writes in the same transaction, at both `lockAccessibleDatasetForUpdate` call sites: `update.go:187` (upstream `UpdateDataset`, new pin) and `fork_routes.go:582` (pinned by `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock`). `update.go:641` is the helper's definition (U0 correction, 2026-12-08). |
 | P-M2b | Must-keep 2, real row-lock blocking | MySQL integration test: `addFileFromKB` blocks while another transaction holds the folder `FOR UPDATE`. **Required.** If the integration tier is unavailable, U0 stops (failure state). |
 | P-L6b | Must-keep 3 / L6, lease loss | `loseLease = true` on the batch metadata path, `ErrMetadataLeaseLost` refused. A post-merge twin covers `patchDocumentMetadata`. |
 | P-M6c | Must-keep 3, migrate lock wiring | `--migrate` runs through the lock (HEAD: `InitDB` → `withMigrateLock`). Re-targeted after the merge to `runServer --migrate` → `migration.Migrate`. |
@@ -630,6 +630,46 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
   dataset delete locks document → knowledgebase. The lead verified this at HEAD.
 - It is already recorded as an accepted inverse in the RC-158/171/172 entry (register line 4333). Its lock
   footprint is RC-563.
+
+**U0 done (2026-12-08; `4cb5c984b` on `wp17/merge-v110`).** Records: `inputs/u0/` (brief, report with the cell ×
+mutant tables, stale-name mapping) and `review_u0_diff_neon_r1.md`.
+- **Branch base:** `wp17/merge-v110` stays at the code base `5df5bd9ce` plus U0's commit. The later spike commits are
+  docs only and do not touch `go_lab_rebase_prompt.md`. Until U15, edits to that file go on `wp17/merge-v110` only.
+- **Pins:** seven lab-only test files, each absent at the tag:
+  - P-M1: outsider, same-tenant member, owner control.
+  - P-M5: `UpdateDataset` plus the fork twin. The first `knowledgebase` statement is the FOR UPDATE read, with no
+    lock options.
+  - P-M2b: DAO and service. Integration tier: an X-lock wait in `data_lock_waits`, and the lock plus both creates on
+    one transaction.
+  - P-L6b: update, key delete and last-key delete × lease lost or absent; held controls.
+  - P-M6c: integration tier, behavioural. `InitDB` waits on the lock and migrates while it holds the lock.
+  - M6 purge: added under failure state (b). With `forkGuard.Purge()` removed, the whole package stayed green.
+- **Mutation and runs:**
+  - 32 mutants, each red on the final pin set. The lead independently re-ran the P-M2b service mutant and the
+    P-M6c unlocked-migrate mutant: both red.
+  - The lead re-ran all pins green, the MySQL pins 3/3.
+  - Existing-pin row (L6, L24, L48, L83, M6, `ErrFileLinked`): all green on HEAD, and each guard mutant red.
+  - No named pin was red on HEAD (failure state a did not occur). The integration tier was available (c did not
+    occur).
+- **Neon diff r1:** SHIP WITH CHANGES, 9 items, all lead-verified or mutant-confirmed. The 12 surviving mutants it
+  named were fixed in the implementer's round 2. Its doc items were applied by the lead. Round cap: this was round 1
+  of the review; the fix round was not re-reviewed.
+- **Doc corrections** (`go_lab_rebase_prompt.md`):
+  - Stale pin names mapped for L5, L8, L13, L18, L19, L21, L25, L28, L33 and L41. L38 and L53 already carried
+    their notes; the input's L53 candidate was wrong, and the right one is
+    `TestLinkDatasetFileWritesNothingWhenAStepFails`.
+  - Invariant text that the code contradicts, corrected: L13 (query language), L18 (`audio`), L28 (TOC provenance,
+    toggle, F-T-1), L33 (a failed write refuses; the file is written before the commit). The L33 refusal comes from
+    `ce73d16d7` (inv-179a).
+- **For U3:** these integration-tagged pins stop compiling at the merge, and only the MySQL tier shows it.
+  - Both `addFileFromKB` gain `ownerUserID`: P-M2b and the existing `TestAddFileFromKBRequiresTheDatasetFolder`.
+  - `InitDB()` loses its arguments, and `migrateLockName`/`withMigrateLock` are gone: P-M6c is re-targeted (§2).
+- **For U14:**
+  - Rewrite L5's body: fork outlines go through the run's own replay (M9), not upstream's merge.
+  - Re-check whether F-T-2 still shows, given the TOC stamp refusal.
+  - Coverage gaps, test-only and not a production defect:
+    - L21: the fold order is not caught, because both ranges write the same outline.
+    - L28: no pin covers the region stamps of a refused body.
 
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
