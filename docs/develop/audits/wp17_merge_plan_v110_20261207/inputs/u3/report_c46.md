@@ -150,8 +150,10 @@ The pins also stub tag UI that is not under test: the Lexical `markdown-editor` 
   - Residual: input landing between the lag commit and the reset commit was not observed, and the browser was not
     shown never to paint between them. Recorded as unpinned by equivalence.
 - **Q-4: (a) keep the `Profiler` L1 pin.** It is test-only and kills RL6a.
-- **Q-5: (a) accept for C46.** Full-argument assertions cover every request that carries a body or query: V3, R2, S1,
-  W2, TH and TS. E1-E3, L1-L3, N1, R3/R3e and V4 assert counts, URLs or rendered results. Recorded as a known gap for
+- **Q-5: (a) accept for C46.** Full-argument assertions cover the save and the lab's commit-history requests: V3, R2,
+  S1, W2, TH and TS. *Correction (Neon diff r1 F4, 2026-12-08):* not every request that carries a body or query. The
+  `/documents` read (`use-wiki-detail-content.ts:194`) was answered by a fake that ignores its ids, so a wrong-ids
+  mutant could survive the whole suite. Round 3 pins it (`review_c46_diff_neon_r1.md`). E1-E3, L1-L3, N1, R3/R3e and V4 assert counts, URLs or rendered results. Recorded as a known gap for
   the U3 diff review.
 - **F-a:** for one commit, a left-panel switch to a cached page shows the previous title over the new body. This is
   base behaviour, unchanged here. Whether it paints is for the browser smoke.
