@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 4 green (`service/*`); next is U3 layer 5
+
+- **Layer 4 ran in six implementer rounds:**
+  - an enumeration round first;
+  - 4a: dataset, nlp, chunk, and the document production unblockers;
+  - document and file, which needed a stop, a failure enumeration and two fix rounds.
+- **The lead re-ran:**
+  - `service/...` unit tier: 16 `ok`, 5500 PASS, 0 FAIL;
+  - MySQL tier for `dataset`, `document` and `file`: `ok`, P-M2b and P3 included;
+  - tagged compiles (`integration`, `manual`, `e2e`): clean.
+- **Every new pin has a killed mutant.** One survivor is recorded (C45-init, the global query builder).
+- **Merge breaks found and fixed:**
+  - the DX lock order in `deleteDataset` (documents are deleted before the task lock, L18);
+  - DK: both folder-row updates now leave the knowledgebase transaction;
+  - C12-b's lock in the mapped branch;
+  - the tag's shared SQLite test DSN, which truncates `user` on a re-migrate. The lab's `setupServiceTestDB` gets a
+    per-call counter.
+- **New register entry RC-564** (pre-existing in lab Go and upstream Go): a batch metadata update reads by search and
+  replaces wholesale, so a stale search drops keys. HEAD's pin passed only because of its merging fake engine.
+- **Snapshots:** `refs/wp17/u3-l4a`, `u3-l4b-pre`, `u3-l4b-unit` and `u3-l4` (= `1d6344cd9`, the current one). The
+  merge is still uncommitted.
+- **Records:** `inputs/u3/report_layer4_r1.md`, `report_layer4a.md`, and `report_layer4b_r3.md` to `report_layer4b_r6.md`.
+  Each holds the rulings and the U14 behaviour changes.
+
 ## 2026-12-08: WP17 step 2, U3 layers 1-3 green; next is U3 layer 4
 
 - **The merged tree did not build in the old environment.** It needs Go 1.27.4, office_oxide 0.1.17 and pdf_oxide
