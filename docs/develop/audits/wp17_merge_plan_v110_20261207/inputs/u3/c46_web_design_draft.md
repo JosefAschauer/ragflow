@@ -47,6 +47,19 @@ refs below after 2c, because 2c stages changes.
      the commits in `git log 72032afa8..753c8f94e^` over those paths. Named so far: `0976cf30e` (`canEdit`;
      enforce permissions for compilation resources), `bd1ea9daf`, `a4b05638c`, `3b0e4d04e`. For each web hunk, name
      the Go reader or writer in the tree, or exclude the hunk the same way.
+   - **Result (lead read, 2026-12-08):** of the 12 deleted wiki-history files, only `0976cf30e` and `b305b6561`
+     changed them between HEAD and `753c8f94e^`. The other commits in that range touch tag-kept files (nav tree,
+     constants, view-mode nav) and are not part of the port.
+     - The `0976cf30e` web half (`canEdit` in `use-wiki-detail-content.ts`, `wiki-detail-content.tsx`, the editor
+       panel and the toolbar) reads `useArtifactPermissions` from the ee-stub. The tree has the stub, so the web
+       needs nothing from Go.
+     - Its Go half also adds a source-read check to `handler/file_commit.go`: `canReadWikiPage` before
+       `ListPageCommits` (`ListCommits`) and after `GetCommit` loads the detail, plus a test injection. The tree
+       keeps HEAD's `file_commit.go`, which has neither. In CE the check is `wikiPageSourceReadable`, a stub that
+       returns `true` (`dataset_artifact_permission_stub.go:21`), so leaving it out changes no CE behaviour today.
+       Lead lean: carry the two call sites and the checker field (+17/-3, test +4) as C46 Go, so the lab handler
+       keeps upstream's seam. A pin is possible only with the injected checker (deny → no list/detail body). To
+       settle in the design review.
    - Pin the list and detail shape from a Go-side fixture (the Q-6/Q-11 method).
 4. **Re-added code goes in lab-named modules**, not tag files: hooks (old `use-knowledge-request.ts` −67), the
    `IWikiCommit`/`IWikiCommitDetail`/`IWikiCommitListResponse` types (old `dataset.ts` −25), services
