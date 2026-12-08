@@ -30,10 +30,23 @@ refs below after 2c, because 2c stages changes.
      `RespondSuccess` (tree `handler/file_commit.go:305-315`).
    - TODO: check that the tree's `WikiPageCommitDetail` (`:149-164`) matches the base's.
    - TODO: check what the web path unwraps after `b1366ee70`.
-   - **Lead decision needed before review:** (a) carry `b305b6561`'s Go numbering (`ListPageCommits` reading the
-     chain; the version-restore part separately) as C46 Go in U3, with a Go pin; or (b) port the web without the
-     number and record the gap. Lean (a): the scope is upstream features plus fork, and the base web expects it.
-     Check `b305b6561`'s full diff (the restore half may touch more than D1) before ruling.
+   - **Lead ruling (2026-12-08, advisor consulted): (b), no numbering.** The port excludes `b305b6561`'s web hunk
+     (`dataset.ts` `version?: number` +5 lines and `version-history-item.tsx` +9 lines). It does not port an optional
+     field that Go never emits. Evidence:
+     - PLAN D1 restores what the merge deleted from HEAD because production has it. Neither has numbering.
+       `IWikiCommit` has no `version` in ragflow_p1 (`web/src/interfaces/database/dataset.ts:371-379`) or at HEAD
+       `72032afa8` (`:347-355`). The tree's Go is HEAD's (U2 overrides: "Keep the HEAD versions").
+     - Upstream added the numbering in `b305b6561` and moved it to enterprise in `753c8f94e`, both before the tag.
+       So the tag's CE has no numbering, and the scope rule (upstream features plus fork) does not reach it.
+     - Carrying it would be a re-port with its own design, pins and Neon round, not part of C46. `b305b6561` touches
+       `writer.go`, `dataset_artifact_service.go`, `file_commit{,_page}.go` and the DAO, about 1.8k lines, and adds
+       a restore-from-dataset-version half.
+     - Record the non-carry in U14's L-section: "wiki edit numbering (`b305b6561`, ee at the tag) not carried".
+   - **New TODO from the ruling:** every other web addition between HEAD and `753c8f94e^` needs its Go half in the
+     tree, or it is the same silent gap. Check `git diff 72032afa8 753c8f94e^` over the 12 wiki-history web files and
+     the commits in `git log 72032afa8..753c8f94e^` over those paths. Named so far: `0976cf30e` (`canEdit`;
+     enforce permissions for compilation resources), `bd1ea9daf`, `a4b05638c`, `3b0e4d04e`. For each web hunk, name
+     the Go reader or writer in the tree, or exclude the hunk the same way.
    - Pin the list and detail shape from a Go-side fixture (the Q-6/Q-11 method).
 4. **Re-added code goes in lab-named modules**, not tag files: hooks (old `use-knowledge-request.ts` −67), the
    `IWikiCommit`/`IWikiCommitDetail`/`IWikiCommitListResponse` types (old `dataset.ts` −25), services
@@ -46,7 +59,7 @@ refs below after 2c, because 2c stages changes.
 5. **Files that go dead:** `wiki-detail-content-basic.tsx` and the ee-stub re-export become unreferenced in the lab
    bundle. Lean: keep both byte-identical (upstream-owned); record the ruling.
 6. **Pin table before the brief** (no tests at HEAD). One cell each:
-   - version present and version absent in the list;
+   - the list renders without a version number (the "version present" cell is dropped by item 3's ruling);
    - version view is read-only;
    - save sends `comments` and invalidates the commits key;
    - the call site renders the lab component (mutant: revert the import);
