@@ -10431,11 +10431,27 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       reproduced).
   - Trigger: a STOPPED run whose log reads FAIL or "Task publish failed.".
 - **RC-573 (fork Python, pre-existing, read from code by prod; relay of R3 LIVE, finding L2 of
-  `aftermath_cleanup_20261204/diff_r3_neon_r1.md`): `_fail_after_swap` has no `@retry_deadlock_operation()`. A 1213
-  there leaves the new row at 0.0 and `run` unchanged (unpurged).**
-  - Where (prod): `task_service.py` `_fail_after_swap`. Not in the C3-F5b A2 deadlock enumeration. Since R3 it is
-    also reached from `_queue_dataflow_swap`; before R3 the same shape followed every `queue_product` False.
-  - Production status: open, pre-existing (prod's next units: U5, then RC-521).
+  `aftermath_cleanup_20261204/diff_r3_neon_r1.md`; restated after prod's enumeration): when `_fail_after_swap`'s
+  write fails for ANY reason, not only a 1213, the document stays stuck until a manual DB or API action. No user
+  action clears it.**
+  - Where (prod): `task_service.py` `_fail_after_swap`, reached from `_queue_tasks` and, since R3, from
+    `_queue_dataflow_swap`. Before R3 the same shape followed every `queue_product` False.
+  - The stuck state (prod enumeration, reviewed Neon r1; ragflow_p1
+    `audits/aftermath_cleanup_20261204/enumeration_rc573_574_fail_after_swap.md` and `…_neon_r1.md`, `54e5c3c87`):
+    - The rows stay at 0.0 and are never queued. The document stays RUNNING, or keeps its prior `run` for the
+      canvas and agent reruns.
+    - A user stop sets CANCEL but keeps the 0.0 ingestion rows. `_sync_progress` then never finishes, and reparse
+      and delete are both refused.
+    - No sweeper sees never-queued rows.
+  - Deadlock part (same enumeration):
+    - The non-VIRTUAL `_fail_after_swap`, `_fail_unqueued_rows` and the inline `:1047` update have no deadlock
+      partner. Two independent sweeps agree; no locker takes the document first and the task rows second.
+      Throwaway-MySQL race R0: 0/300.
+    - The VIRTUAL branch's 1213 is RC-574.
+    - The original "no `@retry_deadlock_operation()`" finding is therefore not the defect. The unguarded tail is.
+  - Production status: open, pre-existing. Prod is writing the plan; hardening the tail needs the operator's OK,
+    since it touches the live `_queue_tasks`. Severity (prod, lab judgment on the relayed facts): Medium. The state
+    is rare, but it is a stuck document with no user-side recovery.
   - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap` (RC-572 entry). Go twin,
     **guarded:**
     - `settlePublishFailure` (`ingestion_task_service.go:1098`) logs and returns when `markFailed` errors, which
@@ -10443,12 +10459,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - `ScheduleCreatedTasks` republishes CREATED tasks at the next startup or the next explicit parse request
       (`:1064-1085`, lab read). So a lost FAIL write heals by republish instead of staying stuck.
     - The window until then is the residual.
-  - Trigger: a CREATED task that outlives a publish failure without a restart, or a 1213 logged by
+    - Prod's stuck case does not exist in Go. A user stop on a CREATED or SCHEDULED task goes straight to STOPPED
+      and closes the open log as CANCEL (`stopActiveTask`, `ingestion_task_service.go:401-414`). Cleanup supersedes
+      a CREATED or SCHEDULED task instead of refusing it (`PrepareDocumentTaskForCleanup` → `supersedeUnstartedTask`,
+      `:508-509`, `:469`). Lab read, 2026-12-08.
+  - Trigger: a CREATED task that outlives a publish failure without a restart, or an error logged by
     `mark task … failed after publish failure`.
 - **RC-574 (fork Python, pre-existing, INFERRED by prod; same relay and record as RC-573): `_fail_after_swap`'s
   VIRTUAL branch deletes task rows by primary key without first locking through the `doc_id` index. That is the
   reverse of the order `_lock_task_rows` takes, so it can deadlock with a `doc_id`-index locker.**
   - Where (prod): `task_service.py` `_fail_after_swap`, VIRTUAL branch. Prod has 0 VIRTUAL documents (prod relay).
+  - Mechanism (prod enumeration, the RC-573 record; reachable in principle, unobserved):
+    - A primary-key DELETE takes the primary-key X lock in its read phase and delete-marks the `task_doc_id`
+      entry later. A `doc_id`-index locker can lock that entry in between and then wait on the primary key, giving
+      a 1213.
+    - Partners: the 5 `_lock_task_rows` holders, plus the autocommit `doc_id` deleters (`document_service.py:1777`,
+      `:1943`, `file_service.py:1058`, `task_service.py:671`).
+    - A symmetric race gave 0/300 × 20 rows: release MySQL cannot force the window.
+    - A 1213 here ends in RC-573's stuck state.
   - Production status: open, pre-existing, no members.
   - Lab: **D.** Vendored: D (no `_fail_after_swap` in the vendor). Go twin: none. A search of
     `ingestion_task_service.go` for `virtual` finds nothing; Go keeps one task row per document and deletes it in
@@ -10456,8 +10484,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Trigger: a VIRTUAL document in prod, or a port of the VIRTUAL branch to Go.
 - **RC-575 (fork Python, pre-existing, found by the prod R3 implementer; same relay and record as RC-573):
   `rag/svr/sync_data_source.py:283` ignores the error flag `e` returned by `KnowledgebaseService.get_by_id`.**
-  - Where (prod): `sync_data_source.py:283`.
-  - Production status: open, pre-existing.
+  - Where (prod): `sync_data_source.py:283`. Per the prod enumeration (ragflow_p1
+    `audits/aftermath_cleanup_20261204/enumeration_rc575_sync_kb_lookup.md`, `c86aac473`, not yet reviewed): the
+    sync worker is LIVE in prod, and `get_by_id` also swallows DB errors.
+  - Production status: open, pre-existing; prod is writing the plan.
   - Lab: **D.** Vendored: D. The sync worker is reached only from its own worker entry (`sync_data_source.py:284` ←
     `:232`), and no canonical mode reaches it (RC-569 entry). Go twin, **handled:** the syncer worker checks the
     error from `GetTaskContext` (`internal/syncer/task_worker.go:118-127`): it reschedules on shutdown and otherwise
