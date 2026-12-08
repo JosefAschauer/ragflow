@@ -514,10 +514,17 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
   identity:
   - (a) An empty `document_ids`: `ListReadableDocumentIDs(ctx, kbIDs, nil)` (nil means "all readable"; `[]string{}`
     means none, `query_scope.go:73-75`).
-    - If the result equals the count of the datasets' valid documents, `Documents` stays nil.
-    - If it is 0, the answer is the route's empty 200 (`route.go:474` shape), and no delegation is sent.
-    - Only a partial set is sent as an explicit list. Its zero-hit scroll and the 10000 cap are recorded L29 edges,
-      each with a pin.
+    - Checked in this order (r2 F2):
+      1. If the result is empty (an empty dataset included), the answer is the route's empty 200 (`route.go:474`
+         shape), and no delegation is sent.
+      2. Else, if it equals the count of **all** the datasets' documents, with no status filter (r2 F1/F3; the
+         tag's whole-dataset test counts the same way, `v1.1.0:handler/dify_retrieval_handler.go:342-347` with
+         `:104-114`), `Documents` stays nil.
+      3. Else the readable set goes as an explicit list. A dataset with a non-valid document therefore leaves the
+         nil path, which closes the worker's status-blind paths (visual-neighbour expansion, `available_int`) for
+         non-valid documents. Its zero-hit scroll and the 10000 cap are recorded L29 edges, each with a pin.
+    - Placement: the empty-200 return runs just before `s.retrieve` (HEAD `route.go:678`), after every
+      validation and named refusal at `:504-677`, so malformed or refused requests keep their answers.
   - (b) A caller-supplied id that is unreadable is refused through the existing document error path
     (`route.go:494-496`).
 
@@ -538,12 +545,37 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
 
     The fork branch of `search.go` returns before the tag's `ListReadableDocumentIDs` (U1 A-SKIP), so this check is
     the only one on that path; no double filtering.
-  - (d) **Disabled documents.** `ListReadableDocumentIDs` keeps only `status = valid` documents; the fork's ownership
-    check (`route/store.go:153-157`) has no status filter. Ruling: an explicit id of an owned **non-valid** document
-    keeps today's answer (it stays in the list), and only an owned **valid** document the caller cannot read is
-    refused. For (a), the comparison is against the datasets' valid documents, which matches the tag's whole-dataset
-    test (`v1.1.0:handler/dify_retrieval_handler.go:104-114`, count equality) on its status filter. Lab data: 116 of 116 documents are
-    valid, so nothing changes today. Pin: a disabled owned id is accepted as before.
+  - (d) **Disabled documents** (r2 F1). `ListReadableDocumentIDs` keeps only `status = valid` documents; the fork's
+    ownership check (`route/store.go:153-157`) has no status filter, and the worker does not check status either.
+    Ruling for an explicit id:
+    - an owned valid id the caller cannot read is refused, as in (b);
+    - an owned non-valid id goes through `CheckResource(Document, Read)`, which does not filter status. If the caller
+      cannot read it, it is refused. If they can, it is **dropped** from the list, as the tag's routes drop it
+      through the intersection.
+    - If no id remains, the answer is the (a)1 empty 200.
+
+    No non-valid document ever reaches the worker. Lab data: 116 of 116 documents are valid, so nothing changes
+    today. Pins:
+    - a foreign-created disabled id in a private dataset is refused;
+    - a readable disabled id is dropped;
+    - a dataset with one disabled document takes the explicit-list path.
+  - (e) **Implementation notes** (r2 F4):
+    - The readable-set and document-count queries go through `route.Store`: `DBStore` calls
+      `permission.ListReadableDocumentIDs(ctx, s.DB, …)`, never the `service.` wrapper (global `dao.DB`), so the
+      route's SQLite tests keep their DB.
+    - `DBStore.JoinedTenant(ctx, userID, tenantID)` is called with `kb.TenantID` as `userID` (HEAD `models.go:216-217`).
+      When it moves onto the checker, it binds its own `userID` argument into `WithIdentity`. It must not inherit the
+      caller identity that `Shell.serve` attaches.
+- **RV-1 r2 (Neon, final round; `review_rv1_neon_r2.md`):** 533 s, 0 denials (12 tool errors, all reads of files that
+  do not exist), tree unchanged.
+  - ACCEPT WITH CHANGES. Entrant table confirmed exhaustive at HEAD and in wt (MCP retrieval and the search bot are
+    covered by the adapter rows).
+  - F1-F4 all lead-verified and applied above:
+    - F1: the disabled-document leak through (a) and (d);
+    - F2: branch order and placement;
+    - F3: my citation of the dify count's status filter was wrong (it has none);
+    - F4: the `JoinedTenant` identity and the `dao.DB` wrapper.
+  - Cap reached: RV-1 is closed.
 - **RV-3: ACCEPT WITH CHANGES.** The two sites are complete **if the `resolveResourceForUser` check is limited to the
   dataset and document kinds**. That function serves every kind, and the CE model scope (`policy.go:240-256`) also has
   an owner arm with no membership check. Both sites use the `TenantMember` predicate, because `ListDatasets`

@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, RV rows reviewed and closed; next is U0
+
+- **Neon r1** on RV-1 to RV-4 (`audits/wp17_merge_plan_v110_20261207/review_rv_neon_r1.md`). The lead verified each
+  finding at the code; the outcomes are in plan §8 "RV review r1".
+  - **RV-2 flipped:** the fork route's API-token identity becomes `api_token.user_id`. In CE, every writer gives
+    `user_id = tenant_id`. On a divergent row, the old identity let the fork route escalate after upstream denied.
+  - **RV-1, RV-3 and RV-4** were accepted with changes:
+    - RV-3: M3 is gated to the dataset and document kinds;
+    - RV-4: `naive` passes the registry alias;
+    - RV-1: KG is deleted.
+  - Cross-row: U4 attaches `WithIdentity` in `Upstream` and `Shell.serve`.
+- **Neon r2 on RV-1 alone** (final, `review_rv1_neon_r2.md`):
+  - branch order and placement of the empty 200;
+  - an all-documents denominator;
+  - disabled documents go through `CheckResource`, then are dropped or refused;
+  - `DBStore` queries;
+  - `JoinedTenant` binds its own identity.
+- The plan's §1 D8, the new §1 L34 row and §7 U4 carry the rulings. The trial merge in `ragflow_go-wp17` is still in
+  progress; U0 aborts it.
+
 ## 2026-12-07: WP17 step 2, U1 fact checks done; 4 rows go back to review
 
 - **Answers:** in plan §8, "U1 answers". Reports are in `audits/wp17_merge_plan_v110_20261207/inputs/u1/`, from
