@@ -46,6 +46,9 @@
      - the 5a items: the DZ (a)/(b), DL, C20 and DR pins with mutants; E-e;
      - DR (`removeDroppedChunks`, `ingestion/service/doc_state.go`);
      - RV-4's fork PATCH pin (`handler/document.go` early return; the fork value outside the set is still refused).
+   - **This list is not exhaustive.** The binding C-row table (`inputs/u2/report_u2_done.md`, "§4 C-row status after
+     U2") governs layer 5's enumeration. For example, C6 (`vision_replay_manual_test.go:315`) and C32 (reword
+     `errForkSettingsNotBackfilled`) are open there.
    - **New from layer 4:** expect latent failures in lab tests that call without an identity
      (`documentTestContext`-style), or on fixtures whose files or documents lack `UserID`/`CreatedBy`. These come from
      the tag's D4/D8 permission path. Enumerate before fixing.
@@ -63,10 +66,18 @@
    - help for each mode and `ld.lld`;
    - `dropped_lines.py` with the `splitlines` fix;
    - the `go_lab_rebase_prompt.md` updates;
+   - **C45-init pin:** retrieval (`nlp/retrieval.go:584,939,1024`), `citation.go:65` and `chunk.go:1063` use the
+     global `GetQueryBuilder()`, so the unpinned `InitQueryBuilder` site is the one retrieval relies on. Add a pin
+     that reads the global's field boosts (`^10`/`^5`) or a source-shape pin, with the C45-init mutant;
    - the merge commit.
 5. **Diff review** (§8 binding): Neon on `git show --remerge-diff`, plus one astra pass on the lock and transaction
    files. Layer 4 adds `dataset/crud.go` (DX order), `document/document_upload.go` (DK, C12-b) and
-   `document/document_metadata.go` (C13-b).
+   `document/document_metadata.go` (C13-b). **Named question for Neon:** the Q3 ruling
+   (`report_layer4_r1.md`) keeps `document_dataset_update_test.go:156` in the lab's form, which deviates from the
+   reviewed RV-4 row ("the tag's test passes unmodified").
+6. **RC-564 (register, class A provisional):** the batch metadata update reads by search and replaces wholesale. Prod
+   re-reads by id inside the lock, so this is FORK-LOST in Go. Decide the class with the advisor or operator and name
+   the fix unit (a by-id metadata read on the Go `Engine`). It is not part of the merge commit.
 
 ## For U14 (collected in layer 4; also in the round reports)
 - **D4:** the fork dataset update no longer re-reads the KB or locks `user_tenant` (upstream `6a449a876`).
@@ -87,8 +98,9 @@
   - docToRawMap `:580` (web upload) has no pin;
   - the C21 and sync-version pins are source-shape only (CE stubs are no-ops);
   - R4's EXPLAIN (`PLAN.md:272`) is still open;
-  - documents with neither `user_id` nor `created_by` answer 500 on permission checks (sync sets `CreatedBy` only
-    when `kb.CreatedBy` is set). Not checked against lab data.
+  - documents with neither `user_id` nor `created_by` answer 500 on permission checks. Lab data has none
+    (`inputs/u1/u1_lead_db_and_verification.md:50`: 116 document rows, `created_by` empty 0). The remaining risk is
+    the sync writer, which sets `CreatedBy` only when `kb.CreatedBy` is set.
 
 ## Binding carried forward
 - Everything in the earlier handovers' "Binding carried forward" sections.

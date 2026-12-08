@@ -82,3 +82,12 @@ No production function changed. Callers of the functions the pins cover (`codegr
   2 skips are the fork-validator tests. rc 1 comes only from `deepdoc/native` (`TestDLA*`, known)
   (`u3-work/l4/lead_r6_mysql.log`).
 - **Snapshot:** `refs/wp17/u3-l4` = `1d6344cd9` (tree `d31e6c512`). **Layer 4 is done.**
+- **Final lead runs at `d31e6c512`:**
+  - Compile-only `./internal/service/...` under `integration`, `manual` and `e2e`: 14 service packages `ok` each. The
+    only FAIL is `deepdoc/native` (fixtures) (`lead_final_tag_*.log`).
+  - `mysql -v ./internal/service/dataset/`: `ok` 19.1 s, P3 `TestDatasetDeleteRacingAnEventWriterLeavesNoLogOnMySQL`
+    PASS. The skips are the real-validator and Qdrant tests (`lead_final_mysql_dataset.log`).
+  - `gofmt -l` on the 31 `.go` blobs changed since `u3-l4a`: none.
+- **§2 post-merge pins in `service/*`, ticked:** Must-keep 2 (service; DAO @L2), DK, DA, L6 twin (P-L6b + D-c), DC, DB
+  (`NewQueryBuilder`; the `InitQueryBuilder` pin is a named U3 item), C21, `docToRawMap` (2 of 3 sites), and the U0 pins
+  P-M5 ×2, M6 purge, P-L6b and P-M2b (service): all PASS. The D8/M3/RV cells are U4's (PLAN §7 U4).

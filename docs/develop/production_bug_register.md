@@ -10153,13 +10153,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     Real engines replace, and so does the tag's fake. Upstream deleted the test (`3d9a070f8`). Ported to the merge with
     the tag's fake, it fails: `author should be preserved, got {"category":"paper"}` (WP17 U3 layer 4 round 4,
     `inputs/u3/report_layer4b_r4.md`).
-  - Fix shape (not chosen): a by-id metadata read. The `Engine` interface has none, so it needs a new method on 9
-    engines, `fork_qdrant_router.go` and the fakes. Alternatives: a consistency option on `SearchMetadataRequest`, or a
-    merge write that does not depend on the read.
-  - Production status: not checked. Prod's Python `batch_update_metadata` path was not read.
-  - Lab: **class provisional, severity open.** It depends on the engine's read-after-write visibility for metadata
-    search, which was not measured on lab Qdrant or ES. The WP17 merge neither introduces nor fixes it. The ported
-    test was removed, because it pinned the fake, not the code.
+  - Fix shape (not chosen): follow prod, a by-id metadata read inside the metadata lock. The Go `Engine` interface has
+    none, so it needs a new method on 9 engines, `fork_qdrant_router.go` and the fakes. Alternatives: a consistency
+    option on `SearchMetadataRequest`, or a merge write that does not depend on the read.
+  - **Production status: not affected (read in prod on 2026-12-08, read-only).** Prod's `batch_update_metadata`
+    (`api/db/services/doc_metadata_service.py:1385`) takes `document_metadata_lock(doc_id)`, then re-reads with
+    `get_document_metadata` → `settings.docStoreConn.get(doc_id, index_name, [])` (a by-id get, `:875-918`). Its comment
+    names this exact hazard: "the bulk search above may be stale … re-read INSIDE the lock". So the Go code lost a
+    fork fix (FORK-LOST).
+  - Lab: **class A, provisional.** It reaches a live lab route (`handler/document.go:2079`
+    `handleBatchUpdateDocumentMetadatas`), loses data, and leaves the lab worse than prod today. The prod census
+    (`audits/readiness_20261107/prod_usage_census.md`) does not record metadata batch-update use, so the A/C boundary
+    is open. The size of the trigger depends on the read-after-write visibility of metadata search on lab Qdrant/ES,
+    which was not measured. The WP17 merge neither introduces nor fixes it. The ported test was removed, because it
+    pinned the fake, not the code. **Next:** decide the class (operator or advisor) and the fix unit; the WP17 U3
+    handover `audits/handover_20261208e_lab_next.md` names it.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
