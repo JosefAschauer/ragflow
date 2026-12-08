@@ -10608,6 +10608,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `handleContentChange`), and a commit modal opened there closes. No content is lost by the flip itself. The cache
     writes are correct: they target the saved page (`useUpdateArtifactPage` keys on its params).
   - Same code at lab HEAD `72032afa8` and at upstream `753c8f94e^`. Severity Low.
+  - Production status: open; queued as a prod fix in prod's approved plan (`afa103fa8`, prod relay 2026-12-08).
   - Lab: **B, in C46** (WP17 U3). C46 ports this hook to `wiki-history/hooks/use-commit-artifact.ts`; the fix round
     guards both writes on the page that is current after the `await`. Record:
     `audits/wp17_merge_plan_v110_20261207/review_c46_diff_neon_r1.md`.
