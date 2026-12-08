@@ -1,5 +1,35 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 6 (`cmd`, `server`, repo-level) staged; next is layer 7 (web)
+
+- **Layer 6 is staged.** Every pin has a red mutant. `./cmd/...` now compiles and is green.
+  - Tree `f0db0968d`, snapshot `refs/wp17/u3-l6` = `4831542d0`; 15 files, +572/−213 against `974747904`.
+  - The items:
+    - C2 (test half);
+    - C4, with the `main` pins re-targeted to `runServer`;
+    - P-M6c (cmd half, a source-shape pin);
+    - `ServerTypeStandalone` in `checkForkMode`;
+    - the dead enrichment-verdict files deleted;
+    - the C5 readiness pins through `NeedsMigration`;
+    - the heartbeat starter `StartAdminHeartbeat` at the four sites (HEAD's body; Warn + nil instead of Fatal on a
+      failed address lookup);
+    - C8 `--init-superuser` dropped from compose, with a flag sweep.
+- **Gate (lead re-run on `f0db0968d`):** no-tag compile 165 ok, no FAIL. Unit `-v` of `cmd`, `server`, `migration`,
+  `syncer` and `buildguard` all ok.
+- **Review:**
+  - agy Neon r1: SHIP WITH FIXES (pin robustness and the heartbeat doc). Fixed in round 3.
+  - Neon r2: SHIP WITH FIXES. Its Low residuals are recorded as gaps binding on the U3 diff review (the cap was
+    reached).
+  - Records: `review_l6_neon_r1.md`, `review_l6_neon_r2.md`.
+- **Ruled:**
+  - Chatter needs no retrieval adapter (it forwards over REST; agent channels use the API's fork adapter).
+  - The repo-level dropped-line rows are explained.
+  - `--port` is G1-d (U11).
+  - 3e (b): no defect. 3e (a): RC-565.
+- **Register this session:** RC-565; RC-566 (C), RC-567 (C), RC-568 (D) from prod's R3 relay; prod C3-F5 Phase B
+  LIVE (on RC-488); RC-484 extended (P9); RC-566 M0 counts.
+- **Record:** `inputs/u3/report_layer6.md`.
+
 ## 2026-12-08: WP17 step 2, U3 layer 5 round 3e (BG-PY) staged; next is layer 6
 
 - **3e is staged.** The 14 comments flagged by `tools/buildguard` are reworded to name the module, symbol or role
