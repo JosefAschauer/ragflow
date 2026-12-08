@@ -1,9 +1,9 @@
 layer	file	kind	hunks	group	res	status	note
-0	AGENTS.md	content	2	G1	res_G1.md		
-0	build.sh	content	1	G1	res_G1.md		
-0	docker/entrypoint.sh	content	1	G1	res_G1.md		
-0	docker/launch_backend_service.sh	no-markers	0	G1	res_G1.md		
-0	go.mod	content	1	G1	res_G1.md		
+0	AGENTS.md	content	2	G1	res_G1.md	resolved	combined: tag single-process text, no Python sentence, lab clause (one mode per container, --migrate first, standalone refused under fork mode); cmd/ragflow-cli.go path. Main checkout uncommitted M AGENTS.md (Review instructions section, line ~163) not in worktree, untouched
+0	build.sh	content	1	G1	res_G1.md	resolved	take-tag
+0	docker/entrypoint.sh	content	1	G1	res_G1.md	resolved	take-tag
+0	docker/launch_backend_service.sh	no-markers	0	G1	res_G1.md	resolved	git rm (C32; error-text reword U3)
+0	go.mod	content	1	G1	res_G1.md	resolved	tag x/exp line, no indirect x/sys (direct require at :98 stays); module check in U3 build
 1	internal/common/metadata_utils.go	content	5	G3	res_G3.md	resolved	res keep-lab x5; also dropped the clean-merged "fmt" import (its only use was the tag helper in hunk 4; res gap)
 1	internal/common/metadata_utils_test.go	content	1	G3	res_G3.md	resolved	
 1	internal/common/status_message.go	content	1	G1	res_G1.md	resolved	
@@ -90,9 +90,9 @@ layer	file	kind	hunks	group	res	status	note
 5	internal/ingestion/service/doc_state_test.go	content	1	G2a	res_G2a.md	resolved	lab lock stub + tag recordingChunkDeleter/RemoveDropped test; PreservesTyped dropped; DR pin added; stub Set is full overwrite
 5	internal/ingestion/service/ingestion_service.go	content	9	G2a	res_G2a.md	resolved	DL lease on taskRootCtx, attempt from leaseCtx; completeTask/completeOrSettle stamp + settled; DZ finalize under lease + sweep; default return; C19 placement ok, C20 taken
 5	internal/syncer/connector/rest_api.go	content	2	G2b	res_G2b.md	resolved	keep-lab x2 (restAPIPyFloat, pyvalue)
-6	cmd/ragflow_server.go	content	7	G1	res_G1.md		
-6	internal/server/api/server.go	content	1	G1	res_G1.md		
-6	internal/server/syncer/server.go	no-markers	0	G1	res_G1.md		
+6	cmd/ragflow_server.go	content	7	G1	res_G1.md	resolved	h1 import union; h2 tag kingpin + 8 lab flags (IsSetByUser); h3/h4/h6/h7 tag; h5 printHelpTo(w) tag text + lab lines + 3 lab sections; outside hunks: lab arg checks before help return, runServer order (initForkMode, standalone refusal, InitDB, Migrate unconditional for --migrate, checkForkMode, InitProviderManager, lab commands, InitializePublisher after InitMessageQueue). U3 C2: wiring tests parse main, TestReportArgsError pins stdlib flag texts, fork_abstain_test HelpFlag bool
+6	internal/server/api/server.go	content	1	G1	res_G1.md	resolved	imports: keep forkeval, drop task and wire; hunk does not touch the heartbeat starter (tag bootstrap.StartHeartbeat at :379)
+6	internal/server/syncer/server.go	no-markers	0	G1	res_G1.md	resolved	git rm (take-tag); L32 Admitters comment re-seated before NewSyncer in internal/syncer/server.go Run
 7	web/AGENTS.md	content	1	G4	res_G4.md		
 7	web/package-lock.json	content	8	G4	res_G4.md		
 7	web/src/components/compilation-template-group/utils.test.ts	content	1	G4	res_G4.md		
