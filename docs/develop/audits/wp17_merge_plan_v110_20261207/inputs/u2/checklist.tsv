@@ -4,23 +4,23 @@ layer	file	kind	hunks	group	res	status	note
 0	docker/entrypoint.sh	content	1	G1	res_G1.md		
 0	docker/launch_backend_service.sh	no-markers	0	G1	res_G1.md		
 0	go.mod	content	1	G1	res_G1.md		
-1	internal/common/metadata_utils.go	content	5	G3	res_G3.md		
-1	internal/common/metadata_utils_test.go	content	1	G3	res_G3.md		
-1	internal/common/status_message.go	content	1	G1	res_G1.md		
-1	internal/entity/document.go	content	1	G1	res_G1.md		
-1	internal/entity/file_commit.go	no-markers	0	G2b	res_G2b.md		
-1	internal/entity/types.go	content	1	G1	res_G1.md		
-1	internal/server/bootstrap/args.go	content	2	G1	res_G1.md		
-1	internal/server/config.go	content	1	G1	res_G1.md		
-1	internal/server/config/doc_engine_config.go	content	2	G1	res_G1.md		
-1	internal/server/config/environments.go	content	1	G1	res_G1.md		
-1	internal/server/config/ingestor_config.go	content	1	G1	res_G1.md		
-1	internal/server/config_getallconfigs_test.go	content	2	G1	res_G1.md		
-1	internal/storage/gcs_test.go	content	1	G1	res_G1.md		
-1	internal/storage/s3base.go	content	1	G1	res_G1.md		
-1	internal/storage/storage_common.go	content	1	G1	res_G1.md		
-1	internal/storage/storage_common_test.go	content	1	G1	res_G1.md		
-1	internal/utility/metadata.go	content	1	G3	res_G3.md		
+1	internal/common/metadata_utils.go	content	5	G3	res_G3.md	resolved	res keep-lab x5; also dropped the clean-merged "fmt" import (its only use was the tag helper in hunk 4; res gap)
+1	internal/common/metadata_utils_test.go	content	1	G3	res_G3.md	resolved	
+1	internal/common/status_message.go	content	1	G1	res_G1.md	resolved	
+1	internal/entity/document.go	content	1	G1	res_G1.md	resolved	
+1	internal/entity/file_commit.go	no-markers	0	G2b	res_G2b.md	kept-HEAD	byte-identical to HEAD (D1)
+1	internal/entity/types.go	content	1	G1	res_G1.md	resolved	U3 C35: clean-merged ModelTypeScoring doc comment still says (1 << 8); iota value is already 1<<10
+1	internal/server/bootstrap/args.go	content	2	G1	res_G1.md	resolved	U3: clean-merged cmd/fork_abstain_test.go:41,43 reads args.HelpFlag as bool (now *bool); cmd/ragflow_server.go:898,959 read EnablePProf as bool (layer 6 file)
+1	internal/server/config.go	content	1	G1	res_G1.md	resolved	
+1	internal/server/config/doc_engine_config.go	content	2	G1	res_G1.md	resolved	
+1	internal/server/config/environments.go	content	1	G1	res_G1.md	resolved	
+1	internal/server/config/ingestor_config.go	content	1	G1	res_G1.md	resolved	
+1	internal/server/config_getallconfigs_test.go	content	2	G1	res_G1.md	stopped	D6 row premise wrong: TestPrintAllMasksCredentials is not in the merged file (lab deletion clean-merged) and asserts the tag masking ("******", empty/null masked, maskConfigCredentials) that the merged PrintAll (lab redactSettings, "<redacted>", "" and nil kept) does not have; ruling needed
+1	internal/storage/gcs_test.go	content	1	G1	res_G1.md	resolved	
+1	internal/storage/s3base.go	content	1	G1	res_G1.md	resolved	
+1	internal/storage/storage_common.go	content	1	G1	res_G1.md	resolved	
+1	internal/storage/storage_common_test.go	content	1	G1	res_G1.md	resolved	
+1	internal/utility/metadata.go	content	1	G3	res_G3.md	resolved	
 2	internal/dao/connector.go	content	1	G2b	res_G2b.md		
 2	internal/dao/database.go	content	6	G1	res_G1.md		
 2	internal/dao/file.go	content	1	G2b	res_G2b.md		
