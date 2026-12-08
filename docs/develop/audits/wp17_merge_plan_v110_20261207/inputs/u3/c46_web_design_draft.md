@@ -21,11 +21,20 @@ refs below after 2c, because 2c stages changes.
    after `753c8f94e` (`WikiPageSkeleton`, `isPageLoading`, `aria-busy`; commits `9076d0b87`, `b1366ee70`,
    `2caf41445` in the range touch the basic page, hooks or `use-knowledge-request.ts`). TODO: list each delta and
    either carry it into the lab files or rule it out by name.
-3. **Go↔web wire (OPEN, may change the design).** TODO: check that the tree's `file_commit.go` emits `version`
-   (`b305b6561`, "number each edit"). The tree's file was restored from HEAD, and HEAD vs `753c8f94e^` shows large
-   diffs (`file_commit_page.go` gone at HEAD). A grep of `internal/service/file/file_commit*.go` for a `version`
-   JSON field found nothing. Also check that the commits handlers' envelope matches what the web path unwraps after
-   `b1366ee70`. Pin the list and detail shape from a Go-side fixture (the Q-6/Q-11 method).
+3. **Go↔web wire: GAP CONFIRMED (lead read, 2026-12-08).** The tree's `entity.WikiPageCommit`
+   (`internal/entity/file_commit.go:136-144`, identical to HEAD's) has **no `Version` field**. At `753c8f94e^` the
+   same struct carries `Version *int json:"version,omitempty"` (`:139`), added by `b305b6561` ("restore wiki pages
+   from a dataset version and number each edit"). HEAD predates `b305b6561`, so the tree's Go never numbers an edit.
+   A web port from `753c8f94e^` would show no version numbers, silently (the TS field is optional).
+   - The list envelope matches: base and tree both return `{total, page, page_size, commits}` through
+     `RespondSuccess` (tree `handler/file_commit.go:305-315`).
+   - TODO: check that the tree's `WikiPageCommitDetail` (`:149-164`) matches the base's.
+   - TODO: check what the web path unwraps after `b1366ee70`.
+   - **Lead decision needed before review:** (a) carry `b305b6561`'s Go numbering (`ListPageCommits` reading the
+     chain; the version-restore part separately) as C46 Go in U3, with a Go pin; or (b) port the web without the
+     number and record the gap. Lean (a): the scope is upstream features plus fork, and the base web expects it.
+     Check `b305b6561`'s full diff (the restore half may touch more than D1) before ruling.
+   - Pin the list and detail shape from a Go-side fixture (the Q-6/Q-11 method).
 4. **Re-added code goes in lab-named modules**, not tag files: hooks (old `use-knowledge-request.ts` −67), the
    `IWikiCommit`/`IWikiCommitDetail`/`IWikiCommitListResponse` types (old `dataset.ts` −25), services
    `listWikiCommits`/`getWikiCommit` (old `knowledge-service.ts` −16, legacy `request`), and the two endpoints (old
