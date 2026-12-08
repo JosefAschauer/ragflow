@@ -162,3 +162,58 @@ The pins also stub tag UI that is not under test: the Lexical `markdown-editor` 
 - `build-wp17/tmp/c46wire/` and the round-1 and round-2 mutant scratch trees are removed. Every log is kept, and the
   Go mutant logs were moved to `c46/mut/go_logs/`. The shared `deps-e0aeecf4/node_modules` is intact (1088 entries).
 - U14: the "re-select deviation" entry is void (Q-3 restores HEAD's and prod's behaviour).
+
+# Round 3 (fix round from `../../review_c46_diff_neon_r1.md`; brief `l7/brief_c46c.md`; logs `l7/c46c/`, lead gate `l7/c46c_lead/`)
+
+## Result
+- Start tree `adcfc2d9d`, checked before any edit. Staged tree **`ddc7d3a6d`**, snapshot **`refs/wp17/u3-c46c` =
+  `25d86a3b0`**. Diff against `0b0731e38`: 3 lab files (+275/-26): the detail-content test, `use-commit-artifact.ts`
+  and `wiki-history-detail-content.tsx`. `llm-wiki-view.tsx` is unchanged since round 2.
+- **F2 (version reset at render time).**
+  - The effect is gone. The component keeps the last seen `{slug, pageType, selectCount}` in state, compares it
+    during render, and on a change sets it and calls `clearVersion()`.
+  - Pins F2a (left-panel select of an uncached page with the sheet open; includes "no `/commits` read for it"), F2b
+    (a wiki-link click from the version view) and F2c (Back from the version view). They use L1's `Profiler`, which
+    records every commit.
+  - All three were red on `adcfc2d9d` (`f2_red.log`: the version badge and diff panel in the first commits, and F2a's
+    `/commits` read for the new page). This turns Neon's INFERRED consequences into observed ones.
+  - F2c pins the badge and diff only, see Q-1.
+- **F4.** F4m1 (wrong document ids) survived all 6 suites on `adcfc2d9d` (40/40). The `/documents` fake now answers
+  only the ids it is sent. F4m1b is red in L1.
+- **RC-576.**
+  - `use-commit-artifact.ts` keeps the page on screen in a ref, refreshed by a no-deps `useLayoutEffect`.
+  - After a successful save, `invalidateWikiCommits(pageType, slug)` always runs. `onSuccess` and `setIsOpen(false)`
+    run only when the ref still equals the saved `(pageType, slug)`.
+  - Pin RS1 has two cases: another slug, and the same slug with another `page_type`. V3 is strengthened to be the
+    control: on the same page the dialog closes and Commit/Cancel disappear.
+- **Mutants**: 17 non-identity, all red on a named test (`c46c/mut/run_all*.out`); identity control Wid5 green.
+  - Re-expressed round-2 mutants: Q3m2c, Q3m4c, RL3c, Rm2b4, Rm4c.
+  - New: F2m1/F2m2 and RS1m1-9.
+  - The lead spot-checked RS1m4, F2m2 and RS1m2: each log names the pin's tests, with no load error and no timeout.
+
+## Lead gate (re-run on `ddc7d3a6d`, logs `l7/c46c_lead/`)
+- Full jest: 15 failed suites, 32 failed / 2547 passed tests. The red set equals the known-red list at suite›test level
+  (both `comm` differences empty, LC_ALL=C). All 6 C46 suites PASS.
+- tsc: the lines not in HEAD ∪ tag are root A's 5, identical to round 2's.
+- ee-stub gate rc 0, handler-file gate rc 0, `git diff --cached --stat adcfc2d9d -- internal` empty, name-status
+  against `99d12454f` 30 `A` + 1 `M`, and `llm-wiki-view.tsx` is unchanged against `0b0731e38`.
+- The implementer's oxfmt and oxlint runs on the 3 files are clean (`c46c/oxfmt_final.log`, `oxlint_final.log`). The
+  lead did not re-run them.
+
+## Lead rulings, round 3
+- **Q-1 (F2c editor text): (a) accept as tag behaviour.**
+  - The tag's `hooks/use-wiki-editor.ts` copies `content` into state in an effect. So after Back to a cached page,
+    the first two commits show the previous page's text in the live editor, with no version state.
+  - The file is byte-identical at `72032afa8`, `753c8f94e^` and `43ee1ef65` (md5, implementer), and outside C46's
+    files.
+  - Effects from a discrete event flush before paint, so whether it ever paints goes to the browser smoke beside F-a.
+  - If it paints, it is a register entry.
+- **Q-2 (ref refresh): (a) keep the no-deps `useLayoutEffect`.** oxlint rejects a ref write during render, and a
+  discarded render never moves the ref. This deviation from the brief is accepted.
+- **Residual (A→B→A):** a late save that resolves after the user is back on the saved page, with newer edits, still
+  clears that page's dirty flag and closes its modal. The guard compares the page only. Low; the next keystroke
+  restores `isDirty`. Recorded under RC-576.
+
+## For the browser smoke, added
+- F2c's editor text after Back to a cached page (Q-1).
+- The F2 paths in the real browser: no frame with the new page and the old version badge.

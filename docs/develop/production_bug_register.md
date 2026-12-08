@@ -10579,7 +10579,27 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **B, in C46** (WP17 U3). C46 ports this hook to `wiki-history/hooks/use-commit-artifact.ts`; the fix round
     guards both writes on the page that is current after the `await`. Record:
     `audits/wp17_merge_plan_v110_20261207/review_c46_diff_neon_r1.md`.
-  - Production fix (to carry over): added when the lab fix lands (fork file:line, the change, the pin).
+  - **Lab: FIXED in C46 round 3** (staged in the uncommitted WP17 merge, snapshot `refs/wp17/u3-c46c` = `25d86a3b0`,
+    tree `ddc7d3a6d`; lead gate green; record `inputs/u3/report_c46.md` "Round 3").
+    - `wiki-history/hooks/use-commit-artifact.ts` keeps the page on screen in a ref, refreshed by a no-deps
+      `useLayoutEffect`.
+    - After `code === 0`, `invalidateWikiCommits` always runs. `onSuccess?.()` and `setIsOpen(false)` run only when
+      the ref still equals the saved `(pageType, slug)`.
+    - Pin RS1 (two cases: another slug, and the same slug with another `page_type`), with V3 as the same-page
+      control. Mutants RS1m1-9 are red.
+    - Residual, Low: on A→B→A with newer edits on A, the late save still clears A's dirty flag. The guard compares the
+      page only.
+  - Production fix (to carry over):
+    - Where: `ragflow_p1` `web/src/pages/dataset/compilation/hooks/use-commit-artifact.ts:60-63`
+      (`if (result?.code === 0) { onSuccess?.(); setIsOpen(false); }`). The caller passes
+      `currentEntry ?? selectedArtifact` (`use-wiki-detail-content.ts:156-161`).
+    - The change: the same `shownPage` ref plus a no-deps `useLayoutEffect`, and wrap both calls in the
+      `(pageType, slug)` comparison.
+    - How it differs from the lab: prod's hook has no history-list invalidation, so nothing stays outside the guard
+      and there is no RS1m4 counterpart.
+    - Pins to port: RS1 (both cases) and V3's close-and-clear lines as the control. Prod has no test harness for this
+      component, so it needs one (transport stubs as in the lab's `wiki-history-detail-content.test.tsx`). Mutants to
+      port: RS1m1, m2, m7, m8 and m9.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
