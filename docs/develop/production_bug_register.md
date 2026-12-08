@@ -8774,6 +8774,38 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         C3, C3-F5 Phase A and RC-472.
       - **B2, partial:** U3's S8 makes `_delete_image_objects` collect per-id failures and raise once at the end.
         The MinIO `obj_missing`-after-`rm` half stays in B2/U5, so the new raise does almost nothing on prod until U5.
+    - **Phase B LIVE in `ragflow_test`, 2026-12-07 (prod relay 2026-12-08; invariant 318; everything except U5/B2).**
+      Operator OK 2026-12-07; `git merge --ff-only c3f5/phase-b` (`9a0ee78d2..e527f9095`, 24 files), start 20:04:44Z,
+      healthz 200, `visual_graph` started by hand 20:05:04Z; the md5s of the 9 changed code files match HEAD in the
+      container; 0 ERROR and 0 Traceback in 7 logs since the restart; main-tree gate EXIT=0 (144 blocks, block 318:
+      204 passed). Prod audit entries "C3-F5 Phase B / invariant 318" and "C3-F5 Phase B LIVE in `ragflow_test`"
+      (`633706c92`); plan `aftermath_cleanup_20261204/plan_c3f5_phase_b.md` r2; prod HEAD at the relay `5278f39bd`.
+      - Change: F20 `delete_vision_points_by_doc_id` probes with `index_exist_strict` inside the per-collection try (an
+        error joins `errors`, the other collections still run, raises only under `raise_on_error`). F16
+        `delete_document_metadata` probes strictly inside its outer try (logs, returns False). F1 `rerun`, F2
+        `rerun_agent`, F3/F6 `_delete_document_indexes_for_reparse`, F11 `reset_document_for_reparse` (the raise
+        propagates) and F84 `audit_vision_image_refs.py` `--requeue` swap to `index_exist_strict`. F9: on a probe
+        failure the purge returns False, keeps its task rows, and the settle retries.
+      - F-11, the F16 callers that ignored False: `delete_user_data` (`user_account_service.py`, owned- and
+        joined-tenant paths) counts and logs False results, one `done_msg` count line per path, and continues;
+        `update_document_metadata` (`doc_metadata_service.py:675`, `:690`) logs a False at error level and still
+        inserts.
+      - F-11 reach outside the closed plan's list (corrected wording, prod relay 2026-12-08): `batch_update_metadata`
+        (`doc_metadata_service.py:1385`, the `delete_document_metadata` call at `:1547` on an empty meta) is unchanged.
+        Before Phase B a swallowed probe failure made F16 return True, so the document was counted as updated, which
+        was wrong. Now F16 can return False, and `if wrote is False` (`:1550`) no longer counts it, which is correct.
+        Callers: `document_api.py:557`, `:1597`. Source: the plan's rows 74 and 118.
+      - Pins: `test_c3f5_phase_b_u{1,2,3,4}_inv318.py` (27, 30, 3, 3), mutants killed; gate block 318 asserts
+        `index_exist_strict` and no `index_exist` in the eight functions.
+      - Remaining (pre-existing, unchanged): the purge's text delete has no probe (RC-558); `_fail_stale_generation` on
+        a VIRTUAL document is never retried (RC-559, now with a second trigger); F11's raise reaches the caller as
+        `server_error_response`; `update_document_metadata`'s fallback can insert over a row that was not deleted
+        after a failed probe; non-Qdrant engines are stub-tested only; U5 (B2, `blob_exists` in `--requeue`) is its
+        own unit, not done.
+      - UNVERIFIED live: no strict-probe failure has been exercised (it needs a store outage), and no Phase B site has
+        been observed running since the cutover.
+      - Lab: no class change. The Phase B sites are in the vendored "not reached: D" units below (A, B, C, D, the reset
+        order, F84), and the Go Qdrant twin is none. The vendored copy takes Phase B at the next re-vendor.
   - Lab, per unit (`twin_c3f5_class.md`):
     - **Vendored, reached through canonical enrich only:**
       - G, the enrichment GC: **C.** Stale GROUP points are kept, which affects ranking only. Trigger: prod's fix taken
@@ -10063,7 +10095,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (`api/db/services/document_service.py:1849`) has no existence probe, and Qdrant REST `delete` raises on a
     missing collection. A CANCEL document whose text collection is gone fails `cleanup_ok` on every settle tick.
   - Phase B adds no trigger: its strict probe reads "absent" as False and raises nothing.
-  - Production status: open, pre-existing; prod's Phase B is built on `c3f5/phase-b` and not live (relay).
+  - Production status: open, pre-existing; unchanged by Phase B, which is LIVE since 2026-12-07 (see RC-488).
   - Lab: **D, no lab reach** (call path, lab lead read 2026-12-07). The vendored copy has the same method
     (`vision_sidecar/vendor/api/db/services/document_service.py:1722`). Its callers are `remove_document` (`:828`)
     and the settle loop `update_progress`/`update_progress_immediately` → `_sync_progress` (`:1806`, `:1817`).
@@ -10081,8 +10113,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - `_unfinished_docs_query` excludes VIRTUAL documents (`:1150`), so nothing retries one.
   - Phase B adds a trigger: it makes the purge's vision (F20) and metadata (F16) probes strict, so a probe error
     now fails the purge, where a swallowed probe used to pass.
-  - Production status: open, pre-existing. Prod has 0 VIRTUAL documents (register line 9374, as relayed). Phase B is
-    not live.
+  - Production status: open, pre-existing. Prod has 0 VIRTUAL documents (register line 9374, as relayed). Phase B, and
+    with it the second trigger, is LIVE since 2026-12-07 (see RC-488).
   - Lab: **D, no lab reach**, by the same call path as RC-558: the vendored `_fail_stale_generation`
     (`document_service.py:2127`) is reached only through `_settle_into_done` (`:2075`) from `_sync_progress`, which
     no canonical mode calls.
