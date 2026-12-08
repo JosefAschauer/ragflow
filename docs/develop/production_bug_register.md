@@ -222,6 +222,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   tally below.
 - **New, 2026-12-08 (lab, WP17 U3 layer 4 Q7; class settled the same day):** RC-564 (C). It is not counted in the
   tally below.
+- **New, later on 2026-12-08 (lab, WP17 U3 layer 5 round 3e review lead, read at HEAD and in prod):** RC-565 (C). It
+  is not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10186,6 +10188,29 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     which was not measured. The WP17 merge neither introduces nor fixes it. The ported test was removed, because it
     pinned the fake, not the code. **Next:** decide the class (operator or advisor) and the fix unit; the WP17 U3
     handover `audits/handover_20261208e_lab_next.md` names it.
+- **RC-565 (lab Go, pre-existing, Low, parity, read from code by the lab lead on 2026-12-08, not run; a lead from the
+  WP17 U3 layer 5 round 3e sol review, `wp17_merge_plan_v110_20261207/inputs/u3/report_layer5_r3e.md` "Review"): the
+  session delete looks up a non-str id by its `str()`, where the fork now refuses it as an invalid id.**
+  - Fork (prod `9ed4d71fa`, `api/apps/restful_apis/chat_api.py:1347-1352`; the vendored copy is identical,
+    `vision_sidecar/vendor/api/apps/restful_apis/chat_api.py:1347-1352`): `delete_sessions` answers
+    `Invalid session id {sid!r}` for every id that is not a str or is blank, and deletes nothing for it (F-Q-17: the old
+    query dropped a None filter).
+  - Lab (HEAD `72032afa8`, same in the WP17 merge index): `ChatSessionService.DeleteSessions`
+    (`internal/service/chat_session.go:288`, ids from `sessionIDsFromValue`) looks each element up as its `str()`
+    among the chat's sessions. Pinned as the lab's behaviour by `TestDeleteSessionsLooksUpNonStrIDsByTheirStr` and
+    `TestDeleteSessionsNonStrIDDeviations` (`internal/service/chat_duplicate_ids_test.go`; their comments still describe
+    the fork before its F-Q-17 fix).
+  - Differences: for `7`, `true`, `1.5` and `null` the lab answers `The chat doesn't own the session …` where the fork
+    answers `Invalid session id …`. When a session's id equals the element's `str()` (id `7` and a session `"7"` in the
+    chat), the lab deletes that session and the fork deletes nothing. A blank string id is probably the same class
+    (unchecked).
+  - Reach: only a client that sends non-str or blank ids. rf-chat and the web send string ids. The caller deletes only
+    sessions of a chat it owns, so no cross-tenant effect.
+  - **Production status: not affected** (prod is the reference behaviour).
+  - **Lab: class C, Low.** No census use: the triage rubric's A needs census-shown use. Fix shape when it is taken up:
+    refuse a non-str or blank element with the fork's text before the lookup, and re-pin both tests on the fork's
+    outcome (the per-id error order stays the lab's first-occurrence choice). Trigger: any change to
+    `DeleteSessions`, or a client that sends non-str ids. Not part of the WP17 merge commit.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
