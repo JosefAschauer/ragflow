@@ -50,8 +50,8 @@ the index danger, the web gates).
 
 ## Open with prod
 - RC-576 is live in prod (`ragflow_p1` `use-commit-artifact.ts:60-63`). The production carry-over is in the register
-  entry. The prod session has not been notified by message: the protocol only requires prod → lab relays. Mention
-  it at the next exchange with prod.
+  entry. The prod session was notified by message (2026-12-08), together with the memory notice for
+  `reference_agy_neon_headless_review.md`. The prod fix is for prod and the operator to decide.
 
 ## Notes
 - `AGENTS.md` in the main checkout has an uncommitted modification that predates these sessions and is not ours.
