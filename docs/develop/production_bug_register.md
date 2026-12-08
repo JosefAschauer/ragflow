@@ -10137,6 +10137,29 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C, Low.** Fix shape: force or prefer `idx_document_kb_id` (for example
     `WHERE kb_id = ? AND id > ?` with an index hint), or collect the ids first and lock by `id IN`. Trigger: a lock
     wait seen around a parser-config apply, or the next change to this function. The WP17 merge does not change it.
+- **RC-564 (lab Go and upstream Go, pre-existing, severity open, metadata loss, read from code by the lab lead on
+  2026-12-08, not reproduced on a real engine; WP17 U3 layer 4 Q7): a batch metadata update reads the current record
+  by search and writes the full map, so a search that has not caught up drops the keys it did not return.**
+  - Where (HEAD `72032afa8`, same shape in the WP17 merge index):
+    - `BatchUpdateDocumentMetadatas` reads with `GetDocumentMetadataByID` → `MetadataService.SearchMetadata` →
+      `docEngine.SearchMetadata` (HEAD `document_metadata.go:150-173`, `service/metadata.go:99-120`).
+    - `patchDocumentMetadata` sends the complete `after` map (HEAD `:605-607`), and `UpdateMetadata` replaces the stored
+      `meta_fields` wholesale (the code's own comment; at the merge `writeDocumentMetadataStore`).
+  - Scenario: a record holds `{author: alice}`, and the search returns nothing for it (an index that has not
+    refreshed). A batch update adding `category` builds `after = {category}` and replaces the record, so `author` is
+    lost.
+  - Evidence: HEAD's `TestBatchUpdateDocumentMetadatasDoesNotReplaceWhenCurrentSearchIsStale` passed only because
+    HEAD's fake `metadataDocEngine.UpdateMetadata` merged into the stored record (HEAD `document_test.go:455-468`).
+    Real engines replace, and so does the tag's fake. Upstream deleted the test (`3d9a070f8`). Ported to the merge with
+    the tag's fake, it fails: `author should be preserved, got {"category":"paper"}` (WP17 U3 layer 4 round 4,
+    `inputs/u3/report_layer4b_r4.md`).
+  - Fix shape (not chosen): a by-id metadata read. The `Engine` interface has none, so it needs a new method on 9
+    engines, `fork_qdrant_router.go` and the fakes. Alternatives: a consistency option on `SearchMetadataRequest`, or a
+    merge write that does not depend on the read.
+  - Production status: not checked. Prod's Python `batch_update_metadata` path was not read.
+  - Lab: **class provisional, severity open.** It depends on the engine's read-after-write visibility for metadata
+    search, which was not measured on lab Qdrant or ES. The WP17 merge neither introduces nor fixes it. The ported
+    test was removed, because it pinned the fake, not the code.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
