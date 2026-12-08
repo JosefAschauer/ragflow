@@ -1,7 +1,8 @@
 # C46 web (D1 wiki history): seating design, DRAFT (lead, 2026-12-08)
 
-Status: Neon design r1 APPROVE WITH CHANGES (`../../review_c46_design_neon_r1.md`); r1 fixes applied (items 1, 4, 6,
-line refs). Neon r2 (last round of the cap) on the r1 fixes is next, then an implementer. The implementer hold is lifted (round 2d gated, snapshot `u3-l7r2d`, Neon r2
+Status: **design review closed** (cap of two rounds). Neon r1 APPROVE WITH CHANGES (`../../review_c46_design_neon_r1.md`),
+fixes applied. Neon r2 APPROVE WITH CHANGES (`../../review_c46_design_neon_r2.md`); its test-mechanics holes are binding
+implementer constraints in item 7. No open design rulings. Next: brief an implementer from items 1-7. The implementer hold is lifted (round 2d gated, snapshot `u3-l7r2d`, Neon r2
 SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f` over every path cited here is empty
 (2d touched three test files only).
 
@@ -22,14 +23,15 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
      the nav stack only when `currentEntry?.slug !== selectedArtifact.slug`, and `editorKey` (`:101-103`) omits
      `page_type`. A change of `page_type` alone (same slug) therefore keeps `currentEntry.pageType`, and with it the
      save target (`:95`, `:159`), on the old page. The port compares and keys on `(slug, page_type)` everywhere it
-     compares identity: the reset effect, `editorKey` and the version reset. The link-click guard (`:107`) already
+     compares identity: the reset effect, `editorKey`, the version reset, and the two title-sync checks (`:52`, `:116`;
+     Neon r2). The link-click guard (`:107`) already
      compares both.
    - **Recorded deviation (lead, 2026-12-08).** The base clears the version on every select
-     (`use-compilation-artifact.ts:11-16`, `handleSelectArtifact`), including a re-select of the page already open.
+     (`use-compilation-artifact.ts:11-17`, `handleSelectArtifact`), including a re-select of the page already open.
      The seam passes only the `selectedArtifact` prop into the lab component, and the tag's `llm-wiki-view.tsx` owns
      the select handler. So the lab component sees identity changes, not select calls, and a re-select of the open
      page keeps the version view. Wiki-link clicks and Back go through `onSelectArtifact` with a different identity
-     (`use-wiki-detail-content.ts:119-123`, `:128-136`) and still clear it. Accepted: changing this would need a
+     (`use-wiki-detail-content.ts:122-123`, `:128-136`) and still clear it. Accepted: changing this would need a
      second tag-file edit in `llm-wiki-view.tsx`. Pin R3 holds the accepted behaviour.
 2. **The port base `753c8f94e^` is stale against the tag's basic page.** `wiki-detail-content-basic.tsx` changed
    after `753c8f94e` (`WikiPageSkeleton`, `isPageLoading`, `aria-busy`; commits `9076d0b87`, `b1366ee70`,
@@ -244,6 +246,44 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
    - **Locales (closed, no cell):** `753c8f94e` touched no locale file. The 14 keys the deleted files use (`common.back`,
      `common.cancel`, `common.confirm`, and 11 `knowledgeCompilation.*` keys) are present in the tree's `en.ts`
      (`knowledgeCompilation` block at `:2905`).
+
+7. **Binding implementer constraints from Neon r2** (`../../review_c46_design_neon_r2.md`, lead-verified; the
+   review cap is closed, so these bind the brief instead of a third round). Where one conflicts with a cell in item
+   6, this item wins.
+   - **Harness.** Stub the real axios instance with `request.defaults.adapter`, so the `next-request` interceptors
+     run (precedent: `services/__tests__/fork-dataset-service.test.ts:17-26`). Never `jest.mock` the `next-request`
+     module. The tag's page fetch and save (`getArtifactPage`, `updateArtifactPage`, `knowledge-service.ts:608-612`,
+     `:634-639`) use legacy `@/utils/request`, so view pins stub that transport too.
+   - **L1/L2 stale data under a real `QueryClient`.** Seed the destination key with the previous data
+     (`queryClient.setQueryData(nextKey, prev)`) and hold the fetch pending, so `loading` is true while stale data is
+     present. Without that, the mutants `loading && !pageData` and `commitLoading && !commitDetail` cannot fail.
+   - **L3.** Trigger the commit-detail refetch with `queryClient.refetchQueries` on the same key while the answer is
+     pending. A save never refetches a commit detail.
+   - **E3.** Build the `QueryClient` as the app does (`retry: 2`) with `retryDelay: 0`. A test helper with
+     `retry: false` makes the mutant invisible. Cover both the list and the detail query. Use a non-401 business code
+     (401 redirects once through `isRedirecting`, `next-request.ts:149-159`).
+   - **Error text.** Show `message` when present. Otherwise fall back to the error's `message`, or to an existing
+     locale key. Never render an empty error state. A 401 is excepted: it redirects.
+   - **V2.** The base panel passes `readOnly={isVersionView || !canEdit}` (`wiki-detail-editor-panel.tsx:56`), so the
+     mutant "stop passing `isVersionView`" is invisible there. Port `readOnly={!canEdit}` (the tag's basic page does
+     the same, `wiki-detail-content-basic.tsx:265`), or assert `canEdit` directly. The live-view control makes an
+     edit first: the toolbar shows Cancel and Commit only when `isDirty && canEdit` (`wiki-detail-toolbar.tsx:37`).
+   - **V3.** Mount a sibling commits-list observer on the same `QueryClient`. The toolbar unmounts the sheet while
+     the page is dirty, and the base list query uses `gcTime: 0`, so re-opening the sheet refetches whatever key was
+     invalidated.
+   - **R2, live subcase.** Make an edit on `(slug, A)`, then switch to `(slug, B)` with identical content. The edit is
+     discarded and `isDirty` resets. This kills "drop `page_type` from `editorKey`"; a cell that starts in the
+     version view cannot.
+   - **W1.** Assert `total` through the hook's return value; the sheet does not render it. Mutant: drop `total`.
+   - **W2.** Assert that the unwrapped detail keeps `id`. Mutant: rename `id` in the unwrap. The loading-identity
+     mutant belongs to L2 alone.
+   - **D1.** Assert no context rows (mutant: drop the added/removed filter, `parse-wiki-diff.ts:52`). The header-skip
+     mutant is equivalent for Go diffs (headers precede the first `@@`), so it is dropped. The `comments`→`title`
+     fallback is the diff-panel heading (`wiki-detail-editor-panel.tsx:77`): add a `comments: ''` case, with the
+     mutant "drop the fallback".
+   - **M1.** Cancel means the toolbar's Cancel (`handleCancelEdit`). The modal's Cancel only closes the modal.
+   - **N1.** Use a stateful parent, or the real `LlmWikiView`, that feeds `onSelectArtifact` back into
+     `selectedArtifact`.
 
 ## Evidence
 - The deleted web files are listed by `git show --stat 753c8f94e -- web` (21 files, −1117/+259). The old
