@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 5 round 3d (parser D3b, ingestion/task fixture) staged; next is round 3e
+
+- **3d is staged**, each pin with a red mutant. Tree `ff6a7d605`, snapshot `refs/wp17/u3-l5r3d` = `6e39f64a6`;
+  9 paths, +144/−1 against `df1d2922e`.
+  - **Production:** D3b restores `deprecatedHTML4Excel` and its three spreadsheet call sites, plus the migration
+    comment. Pins: a 12-cell log-capture test and HEAD's two wire tests.
+  - **Tests:** the wiki-vectorless pin gets one valid active plan, and its store-refusal mutant is red with the
+    store's 404.
+- **Lead rulings:**
+  - Q-HL is closed as take-upstream. The migration's tables never feed the fork parse's config
+    (`forkrun.PlanConfigs`), so the hyperlink keys stay out.
+  - G1 is accepted: the wire tests have no killing mutant without new production code.
+- **Lead checks:** re-ran the unit tier of `parser/parser`, `ingestion/task` and `dao` (all ok), and one mutant (red
+  on its own cell only).
+- **Still red, owned elsewhere:** `cmd` `HelpFlag` (layer 6); `tools/buildguard` 14 rows (3e).
+- **Record:** `inputs/u3/report_layer5_r3d.md`, with the lead rulings.
+
 ## 2026-12-08: WP17 step 2, U3 layer 5 round 3c (handler, agent, admin) staged; next is round 3d
 
 - **3c is staged**, each item pinned and each mutant red. Tree `df1d2922e`, snapshot `refs/wp17/u3-l5r3c` =
