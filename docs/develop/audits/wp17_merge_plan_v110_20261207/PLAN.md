@@ -715,7 +715,29 @@ brief, the nine layer reports, `report_u2_done.md`).
   - The sync insert writes its version after the hash commit (the tag's order).
   - `RenameDocumentForRestore` may return `errRenameIndexed`.
   - The two migrate lock names do not exclude each other at cut-over; the deploy stops the app first.
+  - A storage outage during a user delete no longer keeps the user row. The cause is DX-u, which runs post-commit
+    cleanup; the cleanup warns. C10's h5 probe drop is L104-consistent (U3 `inputs/u3/lead_log.md`).
 - **Risk:** the edits outside the hunks live only in the index. U3 must never abort, reset or checkout.
+
+**U3 environment (2026-12-08, lead).** The merged tree does not build with `build-u2adm` or the plain builder image:
+- **Go:** the merged `go.mod` says `go 1.27.4`; the builder image ships 1.27.1 and runs with `GOTOOLCHAIN=local`.
+  The `golang.org/toolchain@v0.0.1-go1.27.4.linux-amd64` module was downloaded into the shared `build/go-mod` cache
+  (host `go`, sumdb-verified). The runner puts its `bin` first on `PATH` with `GOTOOLCHAIN=local`. A cached toolchain
+  under `GOTOOLCHAIN=go1.27.4` does not work offline: Go re-verifies it against sum.golang.org. lld stays 20.1.8.
+- **Modules:** `go mod download all` plus `go list -deps -test` (no tags, and `cgo,static,integration,manual,e2e,linux`)
+  ran on the host against a `git archive` of `refs/wp17/u2-snapshot` in the scratchpad, never against the worktree.
+  Offline in the builder: `go list -m all` and the all-tags `go list -deps -test ./...` both return rc 0.
+- **Native root `build-wp17`** (own `native`, `cpp`, `bin`, `script-cache`, `tmp`, `deps`; `go-mod`, `go-cache` and
+  `wordnet` symlinked to `build/`, as in `build-u2adm`). The merged `build.sh` reads version-keyed dirs
+  (`<lib>/v<version>`) and deletes nothing on a mismatch.
+  - office_oxide v0.1.17: `…/office_oxide/releases/download/v0.1.17/native-linux-x86_64.tar.gz`, sha256
+    `ab5da674565a61fc0d97405feab692897518fcd00569f6a2bf609adf79d30eab`.
+  - pdf_oxide v0.3.78: `…/pdf_oxide/releases/download/v0.3.78/pdf_oxide-go-ffi-linux-amd64.tar.gz`, sha256
+    `7c5e8ffc5c2e38ba16d51e5c626ad8bea21e0e920f7f662b31bb9cd1a7a47a73`.
+  - pdfium 7809 and ORT 1.29.0 are unchanged; they were copied from `build-u2adm`. The BPE table was copied too.
+- **Runner:** `inputs/u3/wp17run.sh build <build.sh args>` or `test <go-lab-test.sh args>`. Every run is under
+  `flock build-wp17/.unit.lock`. `--cpp` was built once in `build-wp17/cpp`. The first `--go` run reached the compiler.
+- **U13a** builds the deploy binary with the same runner and root.
 
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
