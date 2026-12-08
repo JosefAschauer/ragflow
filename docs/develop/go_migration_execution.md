@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 5 unit R3-7 (read-only); next is round 3a
+
+- **The read-only unit compared HEAD `72032afa8` with the snapshot `96aef0d42`.** It covered the production callers of
+  the kept capabilities (D1, D3b, and the D7 heartbeat), 133 symbols over a fixed diff spine. Its control rediscovered
+  all three known rows (D1-H, D1-KC, the D3b comment).
+  - **Lost:** one comment only, no behaviour. The tag's wording stays (AGENTS: no history wording).
+  - **Every other dropped reference** is covered by Q-D1H, D1-KC, Q-C46, Q-D3b/-2 or G1, or moved.
+  - **All 128 pattern-only sweep lines were read**, and none is unexplained.
+- **Outside the symbol set**, each removed by upstream (lead-verified with `git log -S`/`grep`):
+  - `materializeDetachedMerges` (`46a8dfe41`): take upstream;
+  - the `analyze_hyperlink`/`hyperlink_urls` migration keys (`64bc9f3f4`): take upstream, since nothing reads them;
+  - `TestBatchUpdateDocumentStatusRetainsPartialFailure` (`60d466f44`): D8.
+- **Binding on C46 (layer 6):** the lab heartbeat starter builds a local `AdminClient`, because
+  `service.AdminServiceClient` no longer exists in the tree.
+- **No new restore item.** Round 3a stays as ruled: F-1, C46, D1-H, D1-KC.
+- **Record:** `inputs/u3/report_layer5_r3_7.md`, with the lead rulings.
+
 ## 2026-12-08: WP17 step 2, U3 layer 5 rounds 1-2 (enumeration, compile fixes); next is R3-7, then round 3
 
 - **Round 1 (enumeration only):** 10 layer-5 packages did not build, one of them in production code
