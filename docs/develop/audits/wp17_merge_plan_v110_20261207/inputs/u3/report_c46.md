@@ -103,3 +103,60 @@ The pins also stub tag UI that is not under test: the Lexical `markdown-editor` 
 - Save, then the modal, then a new history entry.
 - A left-panel re-select of the open page from the version view and from the detail error state.
 - The smoke bundle is built from the final tree (2c's `vite build` predates C46).
+
+# Round 2 (brief `l7/brief_c46b.md` plus the relocation addendum; logs `l7/c46b/`, lead gate `l7/c46b_lead/`)
+
+## Result
+- Start tree `60f338632`, checked before any edit. Staged tree **`adcfc2d9d`**, snapshot **`refs/wp17/u3-c46b` =
+  `0b0731e38`**.
+- **Q-3 select signal.**
+  - `llm-wiki-view.tsx` adds a counter `leftPanelSelectCount`. A `useCallback` wrapper `handleLeftPanelSelect` goes to
+    `WikiLeftPanel` only; the lab component's `onSelectArtifact` stays the bare handler. The counter is passed as a
+    new prop. The full diff against `99d12454f` was lead-read: the import line, `IArtifact`/`useCallback` imports,
+    the counter and wrapper, and the two prop lines.
+  - The lab component adds the counter to the deps of its version-reset effect.
+- **Pins.** The new suite `llm-wiki-view-reselect.test.tsx` holds:
+  - **R3:** a left-panel re-select of the open page, with the same object, returns to the live view.
+  - **R3e:** the same re-select from the detail error state.
+
+  Both run through the real `LlmWikiView` and the real `WikiLeftPanel`. Only the canvas `artifact-force-graph` is
+  stubbed, because it is ESM only. The round-1 R3 is renamed R3c, the control. The fakes now record every request
+  argument, and V3 (both cases) and R2 assert the whole save with `toStrictEqual`: method, URL with page_type and
+  slug, params, and the body `{content_md, comments}`.
+- **Mutants.** 26 in all: 22 red, the identity controls green, and Tm1b/Tm2b green, which is the Q-1 proof below.
+  - The table covers Q3m1-5, RL1-RL6, Rm2a3/Rm2b3/Rm3b/Rm4b, N1m1b/N1m2b and S1m1c/S1m2c.
+  - Relocation mutant RL6a (the loading guard compares against `currentEntry`) first survived. L1 was strengthened to
+    record every commit after the switch (a React `Profiler`), and RL6a2 then went red.
+  - RL1 (wrapper moved to the lab prop) is killed by R3/R3e, so it is not equivalent.
+  - Lead spot-check: the RL1, RL6a2 and Q3m4 logs each show the expected tree and a named test failure, with no
+    "suite failed to run" and no timeout.
+
+## Lead gate (re-run on `adcfc2d9d`)
+- ee-stub gate rc 0; handler-file gate rc 0; `git diff --cached --stat 60f338632 -- internal` is empty (Go is
+  unchanged). Name-status against `99d12454f`: 30 `A` and 1 `M` (`llm-wiki-view.tsx`).
+- Full jest: 15 failed suites (344 passed). The red set equals the known-red list at suite›test level (both
+  differences empty, LC_ALL=C). All 6 C46 suites PASS.
+- tsc: the lines not in HEAD ∪ tag are root A's 5.
+- Go wire tests: unchanged since round 1, so the round-1 lead run stands.
+
+## Lead rulings, round 2
+- **Q-1: accepted as a proof, no pin.**
+  - The header fallback `?? displayedArtifact?.title` is dead because `title` always ends in `|| ''`
+    (`use-wiki-detail-content.ts:112`).
+  - A same-slug `page_type` mismatch between `pageData` and `currentEntry` needs a left-panel select. Its reset effect
+    runs in the same flush after the title-sync effect and overrides it. `GetWikiPage` keys on `page_type/slug`, so a
+    cached `pageData` cannot carry a foreign `page_type`.
+  - The per-commit traces are byte-identical across the code and both mutants (`c46b/q1/*.trace`).
+  - Residual: input landing between the lag commit and the reset commit was not observed, and the browser was not
+    shown never to paint between them. Recorded as unpinned by equivalence.
+- **Q-4: (a) keep the `Profiler` L1 pin.** It is test-only and kills RL6a.
+- **Q-5: (a) accept for C46.** Full-argument assertions cover every request that carries a body or query: V3, R2, S1,
+  W2, TH and TS. E1-E3, L1-L3, N1, R3/R3e and V4 assert counts, URLs or rendered results. Recorded as a known gap for
+  the U3 diff review.
+- **F-a:** for one commit, a left-panel switch to a cached page shows the previous title over the new body. This is
+  base behaviour, unchanged here. Whether it paints is for the browser smoke.
+
+## Cleanup
+- `build-wp17/tmp/c46wire/` and the round-1 and round-2 mutant scratch trees are removed. Every log is kept, and the
+  Go mutant logs were moved to `c46/mut/go_logs/`. The shared `deps-e0aeecf4/node_modules` is intact (1088 entries).
+- U14: the "re-select deviation" entry is void (Q-3 restores HEAD's and prod's behaviour).
