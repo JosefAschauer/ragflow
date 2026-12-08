@@ -76,15 +76,15 @@ layer	file	kind	hunks	group	res	status	note
 5	internal/agent/tool/retrieval_nlp_test.go	content	1	G3	res_G3.md	resolved	lab first-missing test + tag multi-tenant test; v1.0.0 rejection test dropped
 5	internal/agentic_rag/grep_service.go	content	2	G3	res_G3.md	resolved	tag filter path + IndexNamesFor + sortFields inside lab paging loop; tag conversion over raws (C25)
 5	internal/agentic_rag/tool_navigate_structure.go	content	3	G3	res_G3.md	resolved	structureNodeLoader(ctx, de, datasetIDs, ids); IndexNamesFor + KbIDs
-5	internal/handler/chat_session.go	content	1	G3	res_G3.md		
-5	internal/handler/dataset.go	content	2	G2a	res_G2a.md		
-5	internal/handler/dify_retrieval_handler.go	content	1	G3	res_G3.md		
-5	internal/handler/document.go	content	2	G2b	res_G2b.md		
-5	internal/handler/document_apply_parser_config_test.go	content	1	G2b	res_G2b.md		
-5	internal/handler/error.go	content	1	G3	res_G3.md		
-5	internal/handler/file.go	content	4	G2b	res_G2b.md		
-5	internal/handler/file_commit.go	no-markers	0	G2b	res_G2b.md		
-5	internal/handler/file_commit_test.go	no-markers	0	G2b	res_G2b.md		
+5	internal/handler/chat_session.go	content	1	G3	res_G3.md	resolved	tag oplog lines then lab raw-body read; :254 CodeArgumentError mapping intact; forkBody=nil for channel_context not adjacent -> U3 C23
+5	internal/handler/dataset.go	content	2	G2a	res_G2a.md	resolved	lab dataset_kind/fork create + single quota helper, operationLog stripped in hunks; helper signature + :544 left for U3 C16
+5	internal/handler/dify_retrieval_handler.go	content	1	G3	res_G3.md	resolved	keep-lab difyRecords return; filterDifyRecords added at both JSON sites
+5	internal/handler/document.go	content	2	G2b	res_G2b.md	resolved	lab enrichmentVersions + tag documentOperatorPermissions; tag item operator_permission + lab projectForkDocumentList
+5	internal/handler/document_apply_parser_config_test.go	content	1	G2b	res_G2b.md	resolved	keep strconv; reparseRequiredService 3-arg signature
+5	internal/handler/error.go	content	1	G3	res_G3.md	resolved	imports union (regexp, license)
+5	internal/handler/file.go	content	4	G2b	res_G2b.md	resolved	D6: RespondError(fileWriteErrorCode(err), err.Error()) x4; operationLog dropped
+5	internal/handler/file_commit.go	no-markers	0	G2b	res_G2b.md	resolved	D1 keep HEAD (git add); router has no lab routes -> U3 C46
+5	internal/handler/file_commit_test.go	no-markers	0	G2b	res_G2b.md	resolved	D1 keep HEAD (git add)
 5	internal/ingestion/pipeline/builtin_registry_test.go	content	2	G2a	res_G2a.md	resolved	imports union; all four tests kept
 5	internal/ingestion/service/doc_state.go	content	4	G2a	res_G2a.md	resolved	imports union; mergeDocMetadata managedKeys under L6 lock, UpdateMetadataTo L7, empty-map target (C18); replay/builtIn keep-lab; DR fork refusal in removeDroppedChunks
 5	internal/ingestion/service/doc_state_test.go	content	1	G2a	res_G2a.md	resolved	lab lock stub + tag recordingChunkDeleter/RemoveDropped test; PreservesTyped dropped; DR pin added; stub Set is full overwrite
