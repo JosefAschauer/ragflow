@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 5 round 3c (handler, agent, admin) staged; next is round 3d
+
+- **3c is staged**, each item pinned and each mutant red. Tree `df1d2922e`, snapshot `refs/wp17/u3-l5r3c` =
+  `ea5dcfec0`; 7 paths, +193/−58 against `8f4b32441`.
+  - **Production:** C1 (`DeleteDocumentGraph` reads the dataset through `datasetOwner` again, so P-M1 passes) and
+    C23 (`forkBody` is nil on a channel turn, at both completion calls; go/ast pin).
+  - **Tests:** R3-2 (Dify subtests), R3-3 (`Sys["tenant_id"]`), Q-TN (U+2018 in the tag test), RV-4 (b)
+    real-validator cell (integration, never run yet), R3-6 mutant (tripwire reach shown).
+- **Lead ruling:** RV-4 (a) closed as covered by the existing dispatch and raw-request tests (two return mutants red).
+- **Lead re-ran** the three packages' unit tier (all ok) and one C23 mutant (red on its own cell only).
+- **Still red, owned elsewhere:** `cmd` `HelpFlag` (layer 6); `ingestion/task` (3d); `tools/buildguard` 14 rows (3e).
+- **Record:** `inputs/u3/report_layer5_r3c.md`, with the lead rulings.
+
 ## 2026-12-08: WP17 step 2, U3 layer 5 round 3b (`ingestion/service`) staged; next is round 3c
 
 - **All 3b items are staged**, each pinned and each brief mutant red. Tree `8f4b32441`, snapshot
