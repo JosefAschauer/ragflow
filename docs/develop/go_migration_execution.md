@@ -1,5 +1,31 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 7 (web) rounds 1, 2a and 2b staged; next is round 2c, then C46 web
+
+- **Lock:** the reviewed `web/package-lock.json` (`e0aeecf4…`) is staged (snapshot `u3-l7a` = `a37eb0f5e`, tree
+  `d2e4d21b2`).
+- **Round 1** (enumeration, read-only): found five merge regressions that jest missed or masked:
+  - the `buildModelValue` import was lost;
+  - duplicate Save in the upstream create dialog;
+  - empty VLM picker;
+  - raw locale keys on the fork settings page;
+  - the slider `disabled` precedence.
+
+  It also found the tag's tenant-hook rename in fork-profile and the C46 wiki-history enumeration. The 11 web
+  dropped-line rows are explained, and the three "lost fork UI" rows are not lost.
+- **Round 2a** (harness changes and tag renames; `u3-l7r2a` = `2e68808b8`) unmasked the lab suites. The D1-D4 and
+  enrichment cases pass. The 14 tag-red suites are STALE-TEST.
+- **Round 2b** (`u3-l7r2b` = `446714245`, tree `b19816d79`) fixes the five regressions. Each fix has pins red before
+  the fix and scratch-copy mutants. There is a new Go golden `internal/entity/testdata/model_type_names.json`
+  (`TestModelTypeHumanReadableGolden`) that the web tests read. C28, C43 and C44 close; C29 had nothing left.
+- **Lead gate on `b19816d79`:** jest 32 red, all on `inputs/u3/web_known_red_tag_v110.txt` (32 tag-stale tests;
+  HEAD was 237/237 green, so this is an operator gap for the U3 DONE). tsc lines not in HEAD ∪ tag: only the tag's own
+  remark TS2322 (Q-4). The Go golden passes.
+- **Register this session:** RC-569 (D), RC-570 (C), RC-571 (D), RC-572 (C; to be fixed by prod R3) from prod's R3
+  plan relay (`9cdaddb01`).
+- **Record:** `inputs/u3/report_layer7_r1.md` (rounds 1, 2a, 2b, rulings). Briefs and logs:
+  `/home/jo/rf/ragflow-go-lab/build-wp17/u3-work/l7/`.
+
 ## 2026-12-08: WP17 step 2, U3 layer 6 (`cmd`, `server`, repo-level) staged; next is layer 7 (web)
 
 - **Layer 6 is staged.** Every pin has a red mutant. `./cmd/...` now compiles and is green.
