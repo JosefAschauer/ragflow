@@ -228,6 +228,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-567 (C) and RC-568 (D). They are not counted in the tally below.
 - **New, later on 2026-12-08 (prod relay from its R3 plan r3, `31c32f9d0`; lab Go-twin check):** RC-569 (D),
   RC-570 (C), RC-571 (D) and RC-572 (C; to be fixed by prod R3). They are not counted in the tally below.
+- **Later on 2026-12-08 (prod relay: R3 LIVE, `e72fa6c91`, audit `d3e722410`; lab Go-twin check):** RC-572 is FIXED in
+  prod. New: RC-573 (C), RC-574 (D) and RC-575 (D). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10411,8 +10413,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   `_fail_after_swap` writes FAIL with no `run != CANCEL` guard, so a post-swap failure in `_queue_tasks` overwrites a
   concurrent CANCEL.**
   - Where (prod): `task_service.py:712-723` (the FAIL write at `:723`).
-  - Production status: open, pre-existing. **To be fixed by R3 in passing** (both callers pinned): mark it fixed when
-    prod reports R3 live.
+  - Production status: **FIXED, live 2026-12-08 13:11Z** (prod R3, main `e72fa6c91`, invariant 321, audit "R3 LIVE"
+    `d3e722410`; prod relay, not re-read by the lab). `_fail_after_swap` now updates or deletes the rows, takes
+    `_lock_document_run` (FOR UPDATE), returns on CANCEL and only then writes the document. This covers both callers
+    (`_queue_tasks` and the new `_queue_dataflow_swap`); gate block 319 checks it. The lab class below is unchanged:
+    the Go run-log residual is Go's own.
   - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap`; its pre-rows FAIL stamp
     (`:686-692`) is unguarded but reached only by canonical plan mode, whose adapters deny DB writes
     (`canonical_plan.py:232-262`). Go twin, **partial:**
@@ -10425,11 +10430,52 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (`:1210-1212`). If the stop's advance failed, an open log flips to FAIL on a STOPPED task (INFERRED, not
       reproduced).
   - Trigger: a STOPPED run whose log reads FAIL or "Task publish failed.".
+- **RC-573 (fork Python, pre-existing, read from code by prod; relay of R3 LIVE, finding L2 of
+  `aftermath_cleanup_20261204/diff_r3_neon_r1.md`): `_fail_after_swap` has no `@retry_deadlock_operation()`. A 1213
+  there leaves the new row at 0.0 and `run` unchanged (unpurged).**
+  - Where (prod): `task_service.py` `_fail_after_swap`. Not in the C3-F5b A2 deadlock enumeration. Since R3 it is
+    also reached from `_queue_dataflow_swap`; before R3 the same shape followed every `queue_product` False.
+  - Production status: open, pre-existing (prod's next units: U5, then RC-521).
+  - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap` (RC-572 entry). Go twin,
+    **guarded:**
+    - `settlePublishFailure` (`ingestion_task_service.go:1098`) logs and returns when `markFailed` errors, which
+      includes a 1213 (`:1102-1105`). There is no retry, and the task stays CREATED.
+    - `ScheduleCreatedTasks` republishes CREATED tasks at the next startup or the next explicit parse request
+      (`:1064-1085`, lab read). So a lost FAIL write heals by republish instead of staying stuck.
+    - The window until then is the residual.
+  - Trigger: a CREATED task that outlives a publish failure without a restart, or a 1213 logged by
+    `mark task … failed after publish failure`.
+- **RC-574 (fork Python, pre-existing, INFERRED by prod; same relay and record as RC-573): `_fail_after_swap`'s
+  VIRTUAL branch deletes task rows by primary key without first locking through the `doc_id` index. That is the
+  reverse of the order `_lock_task_rows` takes, so it can deadlock with a `doc_id`-index locker.**
+  - Where (prod): `task_service.py` `_fail_after_swap`, VIRTUAL branch. Prod has 0 VIRTUAL documents (prod relay).
+  - Production status: open, pre-existing, no members.
+  - Lab: **D.** Vendored: D (no `_fail_after_swap` in the vendor). Go twin: none. A search of
+    `ingestion_task_service.go` for `virtual` finds nothing; Go keeps one task row per document and deletes it in
+    its own statement (RC-570 entry).
+  - Trigger: a VIRTUAL document in prod, or a port of the VIRTUAL branch to Go.
+- **RC-575 (fork Python, pre-existing, found by the prod R3 implementer; same relay and record as RC-573):
+  `rag/svr/sync_data_source.py:283` ignores the error flag `e` returned by `KnowledgebaseService.get_by_id`.**
+  - Where (prod): `sync_data_source.py:283`.
+  - Production status: open, pre-existing.
+  - Lab: **D.** Vendored: D. The sync worker is reached only from its own worker entry (`sync_data_source.py:284` ←
+    `:232`), and no canonical mode reaches it (RC-569 entry). Go twin, **handled:** the syncer worker checks the
+    error from `GetTaskContext` (`internal/syncer/task_worker.go:118-127`): it reschedules on shutdown and otherwise
+    fails the task. `GetTaskContext` loads the dataset and returns its error (`internal/dao/sync_task.go:248`,
+    lab read).
+  - Trigger: none in the lab; prod fixes it.
 - **Lab note on the R3 consumer rule (same relay; not an entry):** the Go ingest run=1 without delete
   (`document_ingest.go:169-182`, `RerunWithDelete` false at `:143`) wipes nothing; `createAndEnqueueWithKBCache`
   refuses RUNNING/STOPPING/SCHEDULED/COMPLETED (`ingestion_task_service.go:946-1000`). A row-less document with stale
   stores (reachable via RC-570's Go shape) would be parsed on top (INFERRED); that stays under RC-570's trigger. The
   connector's changed-hash path always clears with delete (`sync_document.go:273-279`), so it needs no wipe rule.
+  - **Addendum after R3 LIVE (prod invariant 321, lab read 2026-12-08):**
+    - Prod's dataflow route (`queue_dataflow` → `_queue_dataflow_swap`) has no separate Go twin. Go keeps no swap: a
+      document's pipeline id is carried on the same task row and through `CreateAndEnqueue`
+      (`ingestion_task_service.go:939`; pipeline id read at `:1312` in `buildOpenLogInput`). So the row-less
+      stale-store cell is the same one as above, and no Go twin of the wipe rule is opened. INFERRED: the pipeline
+      enqueue was not traced to the parse write.
+    - The trigger stays RC-570's.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
