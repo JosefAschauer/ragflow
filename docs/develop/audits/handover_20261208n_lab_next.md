@@ -27,16 +27,30 @@
 1. **Round 2c**: launch a fresh `implementer` on `l7/brief_r2c.md`. Before launching, check its start values against
    `git write-tree` (`b19816d79`) and `refs/wp17/u3-l7r2b`. Then re-run the lead gate (full jest, tsc set, the Go
    golden) and snapshot.
-2. **C46 web (D1 wiki history), a design sub-round.** The enumeration is in the record ("C46 web").
+   - **The jest gate is suite›test level:** the full red set's `● suite › test` lines ⊆ `web_known_red_tag_v110.txt`.
+     A suite-name match is not enough. The lead's 2b re-run compared suite names only; the implementer's test-level
+     diff was empty and the counts match (32), so 2b stands. 08m's "tsc (baseline 66)" is superseded by the tsc set
+     gate.
+   - 2c's brief carries the Go gates for 2b's new Go files: buildguard and the `internal/entity` compile at all four
+     tag sets.
+2. **Layer-7 code review (Neon, regular tier).** Diff `d2e4d21b2..<2c tree>` (production web: create dialog, slider,
+   `use-llm-request`, fork-profile renames, locale keys; and the new Go golden test). Run it after 2c and before C46,
+   the same as layer 6's r1/r2 (cap two rounds). If it is deferred to the U3 diff review instead, record that as a gap.
+3. **C46 web (D1 wiki history), a design sub-round.** The enumeration is in the record ("C46 web").
    - The lead designs the seating. The options are the `@/ee` overlay seam at `llm-wiki-view.tsx:22`, or a direct
      import of a lab component with the ee-stub left byte-identical (the heartbeat precedent). Weigh both against
      `web/AGENTS.md` "Enterprise Overlays".
    - The port base is `753c8f94e^` (it carries `canEdit` and the version number). The port follows the tag's hook →
      service → `next-request` layering and a query-key factory.
    - Advisor first, then a review of the design (Neon), then an implementer with pins and mutants.
-3. **The rest of U3**, as in 08m "Next" item 2. Layer 7 is done except C46 web, the layer-end `vite build` (in 2c) and
-   the symlink removal.
-4. **The diff review**, as in 08m "Next" item 3.
+4. **The rest of U3**, as in 08m "Next" item 2. Layer 7 is done except C46 web, the layer-end `vite build` (in 2c) and
+   the symlink removal. Additions to the U3-end checks:
+   - one browser smoke on the lab web of the VLM picker, the fork settings headings, and the single Save in the
+     upstream create dialog (jest mocks the select);
+   - the chat save body now carries `vlm` where HEAD saved `vision`. Grep the Go code and the vendored sidecar for
+     readers of a saved chat `model_type` that compare against `'vision'`, unless the U1 "`vlm` consumers" item
+     already covers that path.
+5. **The diff review**, as in 08m "Next" item 3.
 
 ## Done this session
 - Layer 7 rounds 1, 2a and 2b (see the ledger checkpoint).
