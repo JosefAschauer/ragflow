@@ -147,6 +147,12 @@ files only as minimal stubs. Such a stub returns a zero value or an error, for a
   - Admin `Bootstrap` returns its error (L33).
   - `docToRawMap(doc, forkConfig)` in `document_upload.go`.
 
+**RV pins (U4/U3, post-merge; listed in §8 "RV review r1", part of this section's deploy gate):**
+- RV-2's seeded-token pin and the `retrievalByKind` upstream-profile pin;
+- RV-1's (a)-(d) pins, plus the L29 edge pins;
+- the M3 pins at both sites;
+- RV-4's fork PATCH pin.
+
 ## 3. Conflict resolution tables
 
 The per-hunk tables are the five `inputs/res_G*.md` files. They apply as written, **except for the overrides below**,
@@ -517,12 +523,23 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
     - Checked in this order (r2 F2):
       1. If the result is empty (an empty dataset included), the answer is the route's empty 200 (`route.go:474`
          shape), and no delegation is sent.
-      2. Else, if it equals the count of **all** the datasets' documents, with no status filter (r2 F1/F3; the
-         tag's whole-dataset test counts the same way, `v1.1.0:handler/dify_retrieval_handler.go:342-347` with
-         `:104-114`), `Documents` stays nil.
-      3. Else the readable set goes as an explicit list. A dataset with a non-valid document therefore leaves the
-         nil path, which closes the worker's status-blind paths (visual-neighbour expansion, `available_int`) for
-         non-valid documents. Its zero-hit scroll and the 10000 cap are recorded L29 edges, each with a pin.
+      2. Else, if the caller can read **every** document of the datasets, status-blind, `Documents` stays nil
+         (r2 F1/F3). "Every document" means both of these hold:
+         - the readable set equals the count of the valid documents;
+         - `CheckResource(Document, Read)` passes for each non-valid document. It is status-blind: `documentResource`
+           takes `Active` from the dataset (`v1.1.0:permission/database_source.go:1028-1045`).
+
+         The tag's whole-dataset test also counts all documents (`v1.1.0:handler/dify_retrieval_handler.go:342-347`
+         with `:104-114`). A caller who may read everything therefore keeps today's nil path even when a document is
+         disabled.
+
+         Remaining risk, recorded in L29 and pre-existing fork behaviour: the worker's visual-neighbour expansion
+         fetches neighbours by id without `available_int` (lead-read, `search.py:822-841`). So a disabled document's
+         neighbour chunks can reach a caller **who may read that document**, as in production today. The tag never
+         shows them.
+      3. Else the readable set goes as an explicit list. Its zero-hit scroll and the 10000 cap are recorded L29 edges,
+         each with a pin. The trigger is a caller who cannot read some document of the dataset, disabled ones
+         included.
     - Placement: the empty-200 return runs just before `s.retrieve` (HEAD `route.go:678`), after every
       validation and named refusal at `:504-677`, so malformed or refused requests keep their answers.
   - (b) A caller-supplied id that is unreadable is refused through the existing document error path
@@ -570,7 +587,15 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
   do not exist), tree unchanged.
   - ACCEPT WITH CHANGES. Entrant table confirmed exhaustive at HEAD and in wt (MCP retrieval and the search bot are
     covered by the adapter rows).
-  - F1-F4 all lead-verified and applied above:
+  - F1-F4 all lead-verified and applied above. Lead reads:
+    - `route.go:504-678`, the placement;
+    - `search.py:786-848`, the neighbour expansion;
+    - `models.go:216-217`, `store.go:240-242`;
+    - the dify count.
+
+    Not lead-read, Neon's claim: the `BatchUpdateDocumentStatus` `ChunkNum == 0` skip and `retrieval_by_children`.
+    F1's (a) fix was refined: the status-blind readability test replaces the bare all-documents count, so that
+    disabling a document does not push full readers onto the explicit-list path. The findings:
     - F1: the disabled-document leak through (a) and (d);
     - F2: branch order and placement;
     - F3: my citation of the dify count's status filter was wrong (it has none);
@@ -592,7 +617,8 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
   - unique beyond the lead's parallel checks: the RV-2 fall-through escalation, the three RV-1 boundary breaks, the
     wrong KG clause, the `Upstream` ctx identity, and the model-scope owner arm;
   - shared with the lead: the CE writer proof, the `naive` alias, the kind gating;
-  - no false claims found.
+  - one false claim, found in r2: RV-1's "`documentResource` marks `status != '1'` inactive (`:1032`)". `Active`
+    comes from the dataset (`database_source.go:1044`).
 
 *Recorded deviation, not a flip* (A-Q4):
 - The fork route resolves `rerank_id` in the first dataset's tenant (`route.go:623`).

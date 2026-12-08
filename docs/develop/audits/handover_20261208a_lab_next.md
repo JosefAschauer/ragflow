@@ -21,8 +21,11 @@
 
 ## Binding carried forward
 - Everything in the previous handover's "Binding carried forward" and "Operator items" sections.
-- RV-1's L29 edges: the zero-hit scroll and the 10000 cap on a partial readable set. Each gets a pin and an L29 line
-  in U4's commit.
+- RV-1's L29 edges. Each gets a pin and an L29 line in U4's commit.
+  - The zero-hit scroll and the 10000 cap. Trigger: a caller who cannot read some document of the dataset, disabled
+    ones included. Callers who can read everything keep the nil path, using the status-blind test in §8 RV-1 (a)2.
+  - Pre-existing: a disabled document's visual-neighbour chunks can reach a caller who may read that document.
+- The RV pins are part of §2's deploy gate (the pointer at the end of §2).
 
 ## Process notes
 - Use `/usr/bin/git` and `/usr/bin/grep` for evidence. `AGENTS.md` in the working tree is not ours: stage named
