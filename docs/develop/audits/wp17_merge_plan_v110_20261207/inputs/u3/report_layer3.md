@@ -103,3 +103,29 @@ stopped (F1 and F2), and the lead rulings are below. The follow-up round results
   - the C23 handler half;
   - admin compile and run, including the edited `admin/user_delete_test.go`;
   - `handler/chat_session.go:254` keeps mapping the channel refusal.
+
+## Follow-up round (after the rulings)
+- **F1 applied.** `guardForkDocuments(ctx, db, …)`; the residual is in the function comment. Mutant M31 (back to
+  `dao.DB`, `-timeout 60s`) is killed: the tag's `TestDeleteUserTxDefersExternalCleanupUntilCommit` times out.
+- **F2 applied.** The log checks use `key=own.pdf bucket=own-folder` and `bucket=own-folder`.
+- **`ChatPipelineService.SetForkGuard` is deleted**, and the `chat_fork.go` comment is fixed. K1 has an import-cycle
+  comment.
+- **`ingestion_task_gate_test.go`:** `assertNoEvent` sends a barrier event through the same async path, waits for it
+  plus 50 ms, then fails on any other event.
+  - M29: killed in `generation_bumped`; `dataset_row_absent` is a path the mutant does not touch.
+  - M30: killed in all 6 cells.
+  - Residual: the barrier assumes ordering. It is not a strict guarantee.
+- **M32** (drop the VG row delete) is killed by `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`.
+- **Runs (implementer):**
+  - unit over `service`, `datasetartifact` and `dao`, no `-skip`: rc 0, 1927 PASS;
+  - MySQL P17: 4/4;
+  - `TestCommitAdmissionDuringUserDeleteOnMySQL`: PASS;
+  - the two CREATE DATABASE pins still skip.
+
+## Lead check (2026-12-08)
+- `git diff` is empty. Index tree `56df6f025`; its delta from `u3-l3pre` is 6 files, as reported.
+- `wp17run.sh test` over `service`, `service/datasetartifact`, `dao`, `migration`, `engine/...` and `common/...`:
+  rc 0, 21 `ok`.
+- **Snapshot:** `refs/wp17/u3-l3` = `6ae905cb6`.
+- **Evidence:** logs and mutant copies for layers 1-3 are copied to `/home/jo/rf/ragflow-go-lab/build-wp17/u3-evidence/`
+  (the scratchpad is not durable). `mutate.sh` is there too.

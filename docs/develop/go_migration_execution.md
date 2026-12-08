@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layers 1-3 green; next is U3 layer 4
+
+- **The merged tree did not build in the old environment.** It needs Go 1.27.4, office_oxide 0.1.17 and pdf_oxide
+  0.3.78. The new root is `build-wp17`, and the cached toolchain sits on `PATH`. The runner is
+  `inputs/u3/wp17run.sh` (`build`, `test`, `mysql`). Digests and method: plan §8 "U3 environment".
+- **C10 is closed.** The h5 probe drop stands. HEAD's storage-check test became obsolete because of DX-u (post-commit
+  cleanup), not because of h5.
+- **The web lockfile staged in U2 lacked the peer deps** (the host's `legacy-peer-deps=true`). It was regenerated as
+  `e0aeecf4`, with the install in `ragflow-go-lab/web/deps-e0aeecf4`. Layer 7 stages it.
+- **Layers 1-3** (entity…storage; dao, engine, migration; top-level service) are green. The lead re-ran each, and the
+  MySQL tier ran for the migration, P17 and user-delete pins. Every new pin has a killed mutant.
+- **Snapshots:** `refs/wp17/u3-l1`, `u3-l2`, `u3-l3pre` and `u3-l3`. The merge is still uncommitted.
+- **Records:** `inputs/u3/lead_log.md` and `report_layer{1,2,3}.md`. New behaviour changes are listed in plan §8 "U2
+  done".
+
 ## 2026-12-08: WP17 step 2, U2 conflict resolution done; next is U3
 
 - **The re-merge reproduced the trial exactly** (`git merge --no-commit --no-ff v1.1.0` on `72032afa8` in
