@@ -232,6 +232,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   prod. New: RC-573 (C), RC-574 (D) and RC-575 (D). They are not counted in the tally below.
 - **New, later on 2026-12-08 (lab, WP17 U3 C46 diff review, Neon r1 F1; read at HEAD and in prod):** RC-576 (B, in
   C46). It is not counted in the tally below.
+- **New, later on 2026-12-08 (prod relay from its RC-575 Neon r1 review, `eedf25de4`; lab Go-twin check):** RC-577 (D).
+  It is not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10465,6 +10467,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       shape. It is enumerated first, as U1 E1-E6.
     - (b1), a retry, is dropped.
     - U3: S1/S2 re-raise the original queue error.
+    - **Plan r1** (`f1df040cc`, Neon APPROVE WITH CHANGES):
+      - E5 is statically reachable. The connector refresh has no `run` guard, so `_fail_after_swap` can stamp FAIL
+        over a second, live parse; U3 adds a matched-row guard.
+      - The stop exit covers all 5 stop routes; the UI uses `ingest` with `run=2`.
+      - The receipt UPDATE is keyed by id only (`task_service.py:402-406`), so a receipt can overwrite a stop's -1
+        (E1). The delivered-but-not-received window (lab point) is folded in as E1 and pin P16.
   - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap` (RC-572 entry). Go twin,
     **guarded:**
     - `settlePublishFailure` (`ingestion_task_service.go:1098`) logs and returns when `markFailed` errors, which
@@ -10509,7 +10517,40 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     error from `GetTaskContext` (`internal/syncer/task_worker.go:118-127`): it reschedules on shutdown and otherwise
     fails the task. `GetTaskContext` loads the dataset and returns its error (`internal/dao/sync_task.go:248`,
     lab read).
+  - Prod enumeration r1 (Neon, `eedf25de4`):
+    - C1 is reached only by a dispatched or running task; the due-task query inner-joins `Connector2Kb` and
+      `Knowledgebase`.
+    - A DB error that persists past `get_by_id` raises earlier, in `upload_document`.
+    - No twin sites. The prune path's `cleanup_stale_documents_for_task:259` checks `e`, but a DB error swallowed
+      there still lets the prune stamp DONE.
+    - The review raised RC-577.
   - Trigger: none in the lab; prod fixes it.
+- **RC-577 (fork Python, likely upstream code, pre-existing; found by prod's RC-575 Neon r1 review, `eedf25de4`):
+  on time-windowed connectors a failed sync batch is lost for good. The poll window moves past it, the run ends DONE,
+  and no error is recorded.**
+  - Where (prod):
+    - `rag/svr/sync_data_source.py:261-262` advances `next_update` past every batch before the `try`, failed
+      batches included.
+    - `:320` sets `task["poll_range_start"] = next_update`.
+    - `SyncBase.__call__` (`:212-219`) stores that value as the next SCHEDULE log's `poll_range_start`
+      (`connector_service.py:478-490`).
+    - A document in the failed batch returns only if it changes at the source, or on a manual rebuild or reindex.
+  - Any batch error does it: RC-575's `None` dataset, Redis down, a DB blip, a parse exception.
+    `sync_logs.error_count`/`error_msg` are never written, because `increase_docs` (`:287`) is bypassed.
+  - Exempt: `_CursorPersistingSyncBase` (keeps its cursor, `:317-318`) and `_BlobLikeBase` (S3/R2/OCI/GCS compare
+    fingerprints, `:392-518`).
+  - Production status: open, pre-existing; the sync worker is live in prod (RC-575 enumeration). Severity (prod, lab
+    judgment): Medium. It silently loses documents with no error trace, but source edits and rebuilds recover them.
+  - Lab: **D.** Vendored: D. The sync worker is reached only from its own worker entry, and no canonical mode reaches
+    it (RC-569, RC-575). Go twin, **guarded:**
+    - A per-document failure continues the batch but returns the first error (`internal/syncer/sync_runner.go:340-362`).
+    - `collectResults` saves the checkpoint only while no error has been seen, and returns the error
+      (`:233-258`).
+    - The run returns before `CompleteSync` (`:166-175`), which is the only commit of `WindowEnd`. So the window
+      does not advance, and the kept checkpoint lets the retry resume.
+    - INFERRED, not traced: after the worker's last retry, the next scheduled task starts from the last completed
+      window end.
+  - Trigger: a Go change that commits `WindowEnd` outside `CompleteSync`, or saves a checkpoint after an error.
 - **Lab note on the R3 consumer rule (same relay; not an entry):** the Go ingest run=1 without delete
   (`document_ingest.go:169-182`, `RerunWithDelete` false at `:143`) wipes nothing; `createAndEnqueueWithKBCache`
   refuses RUNNING/STOPPING/SCHEDULED/COMPLETED (`ingestion_task_service.go:946-1000`). A row-less document with stale
