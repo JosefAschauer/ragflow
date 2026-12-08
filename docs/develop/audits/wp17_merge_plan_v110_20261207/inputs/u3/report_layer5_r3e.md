@@ -4,8 +4,10 @@ Logs, diff and gate script: `/home/jo/rf/ragflow-go-lab/build-wp17/u3-work/l5/r3
 directly (14 comment lines, ruling Q-BG in `report_layer5_r1.md`), after an advisor pass.
 
 **Outcome.** `tools/buildguard` is green (`TestNoStalePythonTreeReferencesInGoComments` PASS, package rc 0). Tree
-`970356eb5`; 13 files, +20/−18 against `ff6a7d605`, every changed line a `//` comment. The guard file is
-byte-identical. Snapshot `refs/wp17/u3-l5r3e` = `632851f08` (tree `970356eb5`, parents `72032afa8`, `43ee1ef65` =
+`974747904`; 13 files, +20/−18 against `ff6a7d605`, every changed line a `//` comment. The guard file is
+byte-identical to `v1.1.0` (`git diff --quiet 43ee1ef65 974747904 -- tools/buildguard/python_ref_guard_test.go`
+rc 0). Snapshot `refs/wp17/u3-l5r3e` = `5083d9d7a` (tree `974747904`; it supersedes `632851f08`, tree
+`970356eb5`, from before the Neon note; parents `72032afa8`, `43ee1ef65` =
 `v1.1.0`).
 
 ## Impact checked
@@ -25,7 +27,7 @@ Comment-only, no symbol changed. `git diff -U0` has 0 added or removed lines tha
 - `forksettings/forksettings.go:55`: → "the fork's FileType enum".
 - `handler/error.go:65`: → "in the fork's API app setup".
 - `ingestion/forkindex/enrichment.go:18`: → "the refactored task executor's artifact_enrichment.py".
-- `service/citation_text.go:27`: → "the sidecar's reference_payload.py service" (line locator dropped).
+- `service/citation_text.go:27`: → "the sidecar's reference_payload.py helpers" (line locator dropped).
 
 ## Checks
 - Guard regexes (case-insensitive) over comment lines of `internal` and `cmd` (vendor, node_modules, testdata
@@ -52,3 +54,14 @@ Comment-only, no symbol changed. `git diff -U0` has 0 added or removed lines tha
     `chat_api.py` now rejects a non-str or blank `sid` with `Invalid session id …` before the query (F-Q-17). The
     comment is stale against the vendor. Whether the test's assertions still match the fork is unchecked.
   Both go to the rest-of-U3 list (handover 08l).
+
+## Review (agy Neon, the default reviewer; record `../../review_l5r3e_neon_r1.md`)
+- **Run:** same narrow question, post-fix diff `6e39f64a6..970356eb5`. 198 s; 0 denials (2 `read_file` errors);
+  tree unchanged.
+- **Verdict:** SHIP, 13 files PASS. Each fact was checked against a vendored file:line.
+- **Note 1** (Low, valid): `reference_payload.py` is a helpers module, not a service. Fixed ("helpers"). Then:
+  - re-staged by path: tree `974747904`, `git diff --quiet` rc 0;
+  - `g5_final.log`: buildguard `TestNoStalePythonTreeReferencesInGoComments` PASS, `service` compiles, rc 0;
+  - gofmt clean.
+- **Quality:** 1/1 valid, no false claims. It did not raise the two pre-existing stale comments sol found; the
+  question did not ask for them.

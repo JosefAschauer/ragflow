@@ -4,11 +4,15 @@
 
 - **3e is staged.** The 14 comments flagged by `tools/buildguard` are reworded to name the module, symbol or role
   instead of a Python-tree path (ruling Q-BG). The guard file is unchanged, and buildguard is green.
-  - Tree `970356eb5`, snapshot `refs/wp17/u3-l5r3e` = `632851f08`.
+  - Tree `974747904`, snapshot `refs/wp17/u3-l5r3e` = `5083d9d7a`. This snapshot supersedes `632851f08`
+    (tree `970356eb5`); the change is the Neon wording note.
   - 13 files, +20/−18 against `ff6a7d605`, comment lines only.
 - **Gate:** no-tag compile 164 ok plus the known `cmd` `HelpFlag` FAIL; integration-tag compile of `forkquery/route`
   ok; buildguard rc 0.
-- **Review** (regular tier): one Low finding, fixed (`file_commit.go:42`).
+- **Review:**
+  - codex sol, regular tier: one Low finding, fixed (`file_commit.go:42`).
+  - agy Neon (the default reviewer): SHIP, with one Low note, fixed (`citation_text.go:27`). Its record is
+    `review_l5r3e_neon_r1.md`.
   - Two comments were stale before this round and are carried unchanged: the `auth.go` beta branch, and the
     `chat_duplicate_ids_test.go` non-str ids that the vendored `chat_api.py` now rejects.
   - Both are on the rest-of-U3 list.
