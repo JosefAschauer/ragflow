@@ -251,3 +251,89 @@ The pins also stub tag UI that is not under test: the Lexical `markdown-editor` 
 - **Implementer gates:** oxfmt `--check` and oxlint clean; ee-stub unchanged; `internal` unchanged.
 - **Implementer note, not investigated:** jest code frames in the mutant logs point at the wrong `it.each` body. The
   test names and messages are correct.
+
+# Browser smoke (U3 end, 2026-12-08; scripts and outputs `build-wp17/u3-work/l7/smoke_browser/`)
+
+## Setup
+- **Bundle and server:** the bundle is `l7/smoke/src/web/dist`, built from tree `a8806fc13` (write-tree re-checked
+  equal; it carries `wiki-version-badge`). It was served by a throwaway nginx on `127.0.0.1:13001`, the `:13000`
+  compose settings with the dist mounted directly. That container is now removed, and `:13000` was untouched.
+- **API:** the running lab API is the pre-merge binary.
+- **Driver and fixture:** headless Chrome 145 through Playwright, with real clicks. The fixture is the 08x scripted
+  wiki: dataset `74bc304c…`, with 2 kestrel-labs commits whose text differs (the API Save added a paragraph).
+
+## C46 checklist (`s1_functional.py`, 10 checks; every API response 2xx, no console error)
+- PASS: live view; the sheet lists both commits; the version view shows the badge, the diff panel and the old text.
+- PASS: **the version view is not editable**. It has `contenteditable="false"`. Typing into the paragraph text
+  leaves it unchanged, and no Commit button appears.
+- PASS: **a wiki-link click from the version view** opens the new page live, with no badge and no diff panel.
+- PASS: **Back** returns to the cached page live, with the live text.
+- PASS: **a left-panel re-select of the open page from the version view** returns to the live view.
+- PASS: **the same from the detail error state.** The commit detail was answered with `{code:102,"Commit not
+  found"}` by `page.route`, as in pin R3e, and the error alert showed. The route was removed before the re-select.
+- PASS: **Save → modal → new history entry** (`s6_save.py`, the one write).
+  - Typing shows Commit and Cancel. Commit opens the modal; the comment "browser smoke save 2" was filled in and
+    Confirm sent `PUT` 200.
+  - The modal closed, Commit and Cancel went, and the editor kept the saved text.
+  - The sheet lists the new entry first; the API `/commits?slug=entity/org/kestrel-labs` total went from 2 to 3.
+  - The stub count stayed at 4 (about 20 s after the save).
+
+## Paint questions
+- **Instruments.**
+  - `s2_paint.py`: MutationObserver plus a rAF sampler with a post-frame MessageChannel check.
+  - `s3_trace.py`: a Chrome trace, counting a Paint between the bad state's SET and CLEAR marks.
+  - Both ran 10 reps at CPU throttle 1, 4 and 6. Both validated their controls at every rate: a two-frame change
+    reads as painted, and a microtask-only change reads as seen but not painted.
+- **Correction to my own instrument:** s2's "painted" rule (still bad at the post-frame check, no mutation in
+  between) under-counts. A task that runs after the paint can clear the state first. The trace is the authority
+  for "painted"; s2's `moBad = 0` still proves "never in the DOM".
+- **F2 (no frame with the new page and the old version badge): PASS.** F2a (left-panel select), F2b (link) and F2c
+  (Back) never held the badge together with the new title or body in the DOM: 0 in 90 runs.
+  - Not covered in the browser: F2a ran with the sheet closed, and only its first rep was uncached. The pin's
+    variant (an uncached page with the sheet open) was not reproduced.
+- **F-a (the previous title over the new body): PASS.** Never in the DOM (0 of 30).
+- **Q-1 (F2c's editor text after Back to a cached page): it PAINTS → RC-581 (C).**
+  - After Back, from the version view or from the live view, the frame shows the new title over the previous page's
+    text.
+  - The primary evidence is solo: the trace dry run (6 of 6 painted, controls passing) and the screencast frames in
+    `out/s4_*`.
+  - The 10-rep trace run (`out/s3/summary.json`): 21 of 21 and 24 of 24 completed reps painted, with intervals of
+    13.5-235 ms. That run was not solo (see the run notes), so it corroborates only.
+  - A left-panel switch to a cached page holds the same state in the DOM only (24 of 27 reps, 0.7-7.6 ms) and
+    never paints.
+  - Cause: the tag's `use-wiki-editor.ts` effect, md5-identical in prod.
+- **Run notes.**
+  - The first full runs overlapped (a run I thought I had stopped kept going). Both logged in as tcm-copy, so each
+    login sent the other to `/login`.
+  - Those runs' errored reps are setup failures, excluded and listed in the logs. The final s2 run is clean (0
+    errors).
+  - The s3 runs also wrote same-named trace files into one directory, so a rep may have analysed the other run's
+    trace. Both summary blocks agree.
+
+## Layer-7 items (`s5_layer7.py`, read-only)
+- PASS: **fork settings headings** (music dataset): h1 "Configuration" and the "Parsing mode" heading render, with
+  no raw locale key on the page.
+- PASS: **a single Save in the create dialog** for both kinds: exactly one Save button inside "Create dataset".
+  - The tenant has no default embedding model, so a "Warn" modal overlays the dialog; its Confirm navigates to the
+    model settings.
+  - The check counts buttons by CSS under the warning and switches the kind by a DOM click. Nothing was submitted.
+- **UNVERIFIED, waits for U13: the VLM picker.**
+  - The "Vision Grounding Model" field renders (chat `966f337e…`, Advanced settings › Naive) with its saved value.
+    Its list shows "No data available".
+  - Cause: chat settings feed `ModelResourceAccessUserIdContext` from the chat detail's `user_id`. The pre-merge
+    binary sends no `user_id` (merge-new: wp17 `internal/handler/chat.go:346`; absent at HEAD). So
+    `useFetchAllAddedModels` waits and never sends its request.
+  - Same class, also waits for U13: the datasets list shows "Total 0", because the binary answers `total_datasets`
+    and the merged web reads `total`.
+  - **Deferred to the U13 post-deploy smoke (part of U3's DONE):** the VLM picker lists the `vlm` models, and the
+    datasets total is correct.
+
+## Cleanup
+- Stub run `c46wiki3` ended: 4 requests, 4 hits, 0 misses (the compile's only), so no Save triggered a model call.
+- The fixture is deleted: dataset `74bc304c…`, canvas `52f1f38c…` and group `e20c84fd…` (all `code 0`).
+- Leftover rows, checked:
+  - empty: `wiki_document_dirty`, `knowledge_compile_docs_backlog`, `knowledge_compile_docs_inflight`;
+  - left behind: 5 `file_commit` rows (folder_id = the dataset), 5 `file_commit_item` rows and 1
+    `knowledge_compile_docs` row → **RC-582 (C)**. Observed at HEAD; v1.1.0 by code search only. Left in place as
+    evidence.
+  - `/artifacts` answers 404.

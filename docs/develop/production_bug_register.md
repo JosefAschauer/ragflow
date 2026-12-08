@@ -238,6 +238,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   It is not counted in the tally below.
 - **New, later on 2026-12-08 (lab, U3 smoke wiki fixture, live lab probes):** RC-579 (C) and RC-580 (D). They are not
   counted in the tally below.
+- **New, later on 2026-12-08 (lab, U3 browser smoke and its cleanup):** RC-581 (C) and RC-582 (C). RC-577 gained
+  prod's reach answer (light treatment, class unchanged). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10561,6 +10563,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     after a run with no failed batch, and write the batch error to `sync_logs`. Planned together with RC-575 (same
     loop).
   - Trigger: a Go change that commits `WindowEnd` outside `CompleteSync`, or saves a checkpoint after an error.
+  - Prod reach (prod relay, 2026-12-08, read at prod HEAD `1e78a85f7`): the census connectors are on the lossy path.
+    - `class WebDAV(SyncBase)` (`:1459`) and `class GoogleDrive(SyncBase)` (`:861`) subclass `SyncBase` directly, not
+      `_CursorPersistingSyncBase` (`:2127`, whose only subclasses are the RDBMS/BigQuery family via `_RDBMSBase`
+      `:2137`).
+    - Both poll from `task["poll_range_start"]`: WebDAV at `:1480-1489` unless reindex or no start; Google Drive in
+      the `:896-900` region.
+    - So every scheduled sync of the census's 5 WebDAV (4 active) and 1 Google Drive connectors
+      (`readiness_20261107/prod_usage_census.md:122-130`) skips a failed batch's documents until a reindex or a later
+      mtime change.
+    - NOT READ (prod): whether `increase_docs` (`:286`) persists `poll_range_start` itself.
+    - Lab class unchanged (D). Prod plans RC-575, RC-577 and RC-578 together after its U3/U1.
 - **RC-578 (fork Python, pre-existing, not observed; found by Neon r1 on prod's RC-573 U3 design, validated by the
   prod lead, `54421cb77`): an unlocked purge deletes a newer parse's task rows by `doc_id`, which can leave a
   document RUNNING with no rows and no exit but a user action.**
@@ -10629,6 +10642,62 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     There is no lab compile use outside this fixture.
   - Lab: **D, upstream replaces the code** at the WP17 merge (U13 deploy). Trigger: after U13, a wiki compile on a
     dataset whose template carries no `embedding_model` must pass (re-check in the post-deploy smoke).
+- **RC-581 (fork web, upstream code, pre-existing; found by the lab's U3 browser smoke, 2026-12-08): after Back to a
+  cached wiki page, one painted frame shows the new page's title over the previous page's text.**
+  - Where: `web/src/pages/dataset/compilation/hooks/use-wiki-editor.ts` copies `content` into `editedContent` in a
+    `useEffect` keyed on `[content, artifactSlug]`.
+    - The file is md5-identical in prod (`ragflow_p1`, `e3cf0bfa…`) and in wp17.
+    - The C46 record found it byte-identical at `72032afa8`, `753c8f94e^` and `43ee1ef65` (`report_c46.md`, round 3,
+      Q-1).
+    - The trigger is the wiki-link Back navigation (`hooks/use-wiki-link-navigation.ts`, also present in prod):
+      the header renders the target page in the same commit, and the editor lags by one passive effect.
+    - On a left-panel switch, the same hook does not paint (below).
+  - Observed on the lab web (wp17 bundle, tree `a8806fc13`; `build-wp17/u3-work/l7/smoke_browser/`):
+    - **Chrome trace (`s3_trace.py`):** the renderer ran Paint between the MutationObserver marks of the bad state's
+      set and clear.
+      - Solo dry run: 6 of 6 painted, controls passing.
+      - The 10-rep run (`out/s3/summary.json`; CPU throttle 1, 4 and 6): Back from the version view painted 21 of
+        21 completed reps, and Back from the live view 24 of 24. The bad-state interval was 13.5-235 ms.
+      - The 10-rep runs were not solo: two overlapping runs logged in as the same user, which caused the errored
+        reps, and wrote trace files with the same names. They corroborate the dry run and the screencasts; they are
+        not the primary evidence.
+      - Controls: a two-frame change reads as painted, and a microtask-only change reads as seen but not painted.
+    - **Screencast frames:** `out/s4_live_r1/frame_001_*.png` (unthrottled) and `out/s4_f2c_r6/frame_001_*.png` show
+      "Kestrel Labs" over Mirelle Engine's body.
+    - **Left-panel switch to a cached page:** 24 of 27 completed reps held the bad state in the DOM for 0.7-7.6 ms.
+      None painted (trace), and it was never present at a frame start (`s2_paint.py`).
+  - Effect: a one-frame flash of the wrong body under the right title. No data path. A keystroke inside the window
+    was not tested.
+  - Production status: the hook and the Back navigation are identical in prod, but prod's paint was NOT OBSERVED.
+    Prod wiki use is 0 (`readiness_20261107/prod_usage_census.md:38`). Severity: Low.
+  - Lab: **C.** Wiki compilation has no census use. The hook is a tag file that WP17 does not rewrite (identical at
+    base and tag), so it is not B. 08w also made the U3 smoke the last C46 effort before the measurement. Fix direction (not designed): reset the editor state during
+    render on a page change, the way C46 resets the version (`wiki-history-detail-content.tsx`, round 3 F2), or key
+    the editor on the page.
+  - Trigger: the first prod wiki use, or the next change to `use-wiki-editor.ts` or the wiki editor panel.
+- **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
+  2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
+  - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
+    in wp17) deletes only:
+    - `File`, `Document`, `Knowledgebase` and `Task` rows;
+    - in wp17, also `IngestionTaskLog` and `IngestionTask`.
+  - It does not touch `file_commit` (wiki commits use `folder_id` = the dataset id), `file_commit_item` or
+    `knowledge_compile_docs`. The only cleaners of these rows are:
+    - the file-manager folder delete, for commits (`internal/service/file/file_delete.go:318-340`);
+    - user deletion, for compile records (wp17 `internal/service/user_delete.go:1188`);
+    - the enterprise hook `deleteFileCommitsEE` (wp17 `internal/service/stub.go:463`), for commits.
+  - Observed after `DELETE /api/v1/datasets` of the smoke dataset `74bc304c…`:
+    - left behind: 5 `file_commit` rows, 5 `file_commit_item` rows (no storage blobs) and 1 `knowledge_compile_docs`
+      row (state completed);
+    - empty: `_backlog`, `_inflight` and `wiki_document_dirty`. `/artifacts` answers 404 "dataset not found", which is
+      the dataset gate, not proof that the stored pages are gone.
+    - The rows are left in place as evidence.
+    - Lab HEAD is observed. The wp17 claim comes from a code search only.
+  - Effect: orphan rows only; no reader was found that reaches them once the dataset is gone (NOT READ in full).
+    Production status: NOT READ (prod's Python delete path). Severity (lab): Low.
+  - Lab: **C.** No census use of wiki or compilation.
+  - Trigger: the first lab or prod wiki use, or a later upstream tag that changes `deleteDataset`. Check upstream
+    first. The fix would delete those rows in the same row transaction; no schema change.
 - **RC-576 (fork web, pre-existing; found by the lab's C46 diff review, Neon r1 F1, lead-verified 2026-12-08): a wiki
   page save that resolves after the user switched page clears the new page's dirty flag and closes its commit
   modal.**
