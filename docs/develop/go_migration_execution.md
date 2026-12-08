@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 5 round 3b (`ingestion/service`) staged; next is round 3c
+
+- **All 3b items are staged**, each pinned and each brief mutant red. Tree `8f4b32441`, snapshot
+  `refs/wp17/u3-l5r3b` = `47846d666`; 9 paths, +442/−23 against `f7dd760d8`.
+  - **Production:** C17 only. `runForkDocument` returns `apply`'s error before the vision stamp; a go/ast pin
+    guards it.
+  - **Tests:**
+    - Q-TT: `forkmodetest.Off` in three tag tests.
+    - DR: two lab cells, for "no profile" and "unreadable profile".
+    - R3-4: an owner on the test's own kb.
+    - R3-5: the done-gate counter is narrowed to the gate's lock. The trace shows that the extra lock is
+      `insertEventOnDB`.
+    - DZ-a/b, DL-1 and C20: new pins, with C20's four cells made branch-deterministic. DL-2 is covered by a tag test.
+- **Lead decisions:**
+  - The DR nil-DB panic is a finding only, because CE's `OpenChunkIDs` stub leaves `dropped` empty.
+  - Q-C17 is re-keyed: the error ends the task FAILED and the sweep purges it; it is not redelivered.
+- **Lead re-ran** the three packages' unit tier (all ok) and one C20 mutant (red on its branch cell only).
+- **Still red, owned elsewhere:**
+  - `cmd` `HelpFlag` (layer 6);
+  - `handler` Dify ×2 and P-M1, plus `admin` and `agent/retrievalbridge` (3c);
+  - `ingestion/task` (3d);
+  - `tools/buildguard` 14 rows (3e).
+- **Record:** `inputs/u3/report_layer5_r3b.md`, with the lead rulings.
+
 ## 2026-12-08: WP17 step 2, U3 layer 5 round 3a (wiring) staged; next is round 3b
 
 - **All four wiring items are staged**, each pinned and each brief mutant red. Tree `f7dd760d8`, snapshot
