@@ -30,7 +30,8 @@ RC-576. That matches the lead's own reading of the diff (`report_c46.md` "Round 
 - **Production code:** no open finding. The F3 toast and the A→B→A residual under RC-576 are accepted and recorded.
 - **Remaining risk:** N1-N3 are pin gaps added in this round, not production regressions. The code they guard is
   correct as read and as gated. The risk is that a later edit to those three spots goes undetected.
-- **Binding on the next step:** the U3 diff review's fix round, before the merge commit, closes N1-N3 (test-only):
+- **Binding on the next step:** a test-only unit closes N1-N3 before the U3 diff review starts, so that review's first
+  round covers the new pins. U3 DONE must state "N1-N3 closed" or "N1-N3 waived by the operator". The unit covers:
   - N1: profiled single-key cases, one per key;
   - N2: R2 asserts that the dialog closes and Commit/Cancel go away after B's save;
   - N3: two documents, an exact `ids` assertion, and no `/documents` read for a page without `source_doc_ids`;

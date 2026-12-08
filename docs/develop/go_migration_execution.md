@@ -1,5 +1,33 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 7 C46 web (D1 wiki history) staged and reviewed; next is the rest of U3
+
+- **C46** re-adds the wiki page version history in the lab. Upstream `753c8f94e` moved it to enterprise; C46 ports
+  it from `753c8f94e^` into lab-named modules and seats it by a direct import in `llm-wiki-view.tsx`. The ee-stub is
+  byte-identical to the tag. Go gets wire-fixture goldens.
+- Rounds, all staged in the uncommitted merge:
+  - Round 1 (`u3-c46` = `6d3fa0737`): the port.
+  - Round 2 (`u3-c46b` = `0b0731e38`): a left-panel select counter, which restores HEAD's and prod's
+    clear-on-select.
+  - Round 3 (`u3-c46c` = `25d86a3b0`, tree `ddc7d3a6d`): fixes from the Neon diff review r1.
+    - The version is cleared during render, not in an effect. This was a C46 regression; its pins were red first.
+    - The `/documents` pin.
+    - RC-576 (B): the late-save guard.
+  - Every round has pins and scratch-copy mutants, and every mutant is red on a named test.
+- **Lead gate on `ddc7d3a6d`:**
+  - jest: the red set == the known 32 tag-stale tests, and all 6 C46 suites pass;
+  - tsc: only root A's 5 lines are new;
+  - the ee-stub, handler, Go and `llm-wiki-view.tsx` gates hold (raw `/usr/bin/git`, `l7/c46c_lead/gates_git_raw.log`).
+- **Reviews:**
+  - design: Neon r1 and r2;
+  - diff: Neon r1, SHIP WITH CHANGES, 4/4 valid;
+  - fix diff: Neon r2, SHIP. The cap is reached. The test-only pin gaps N1-N3 must be closed before the U3 diff
+    review.
+- **Register:** RC-576 (B, lab FIXED, production carry-over written). The numbering split with the other lab session
+  is in handover 08u.
+- **Records:** `audits/wp17_merge_plan_v110_20261207/inputs/u3/report_c46.md`, `review_c46_*`. Briefs and logs:
+  `/home/jo/rf/ragflow-go-lab/build-wp17/u3-work/l7/`.
+
 ## 2026-12-08: WP17 step 2, U3 layer 7 (web) rounds 1, 2a and 2b staged; next is round 2c, then C46 web
 
 - **Lock:** the reviewed `web/package-lock.json` (`e0aeecf4…`) is staged (snapshot `u3-l7a` = `a37eb0f5e`, tree

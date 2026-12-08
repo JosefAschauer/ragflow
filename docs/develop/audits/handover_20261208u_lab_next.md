@@ -31,6 +31,13 @@ the index danger, the web gates).
   - The first r1 run hit a Neon 429 quota error after 60 s; a rerun after the reset worked.
 
 ## Next, in order
+0. **Close N1-N3** (`review_c46_diff_neon_r2.md` "End of the review cap"). This is test-only, for an implementer,
+   in `wiki-history-detail-content.test.tsx`; each mutant must go red. Do it before the U3 diff review, so that
+   review's first round sees the new pins.
+   - N1: profiled single-key reset cases (slug, `page_type`, counter);
+   - N2: R2 asserts that the dialog closes and Commit/Cancel disappear after B's save, plus the cleared-ref mutant;
+   - N3: two documents, exact `ids`, and no `/documents` read without `source_doc_ids`.
+   Snapshot it as `u3-c46d`. U3 DONE must state "N1-N3 closed" or "operator-waived".
 1. **The rest of U3**, as in 08s item 2:
    - **The browser smoke**, from a fresh bundle of the final tree. Its checks are in `report_c46.md`: "For the browser
      smoke" (round 1), F-a's paint question, and round 3's additions: F2c's editor text after Back to a cached page
@@ -40,12 +47,11 @@ the index danger, the web gates).
      (deviation 8).
    - Remove the `web/node_modules` symlink before the merge commit.
    - Then the U3 diff review.
-2. **Binding on the U3 diff review's fix round** (`review_c46_diff_neon_r2.md` "End of the review cap"): close the
-   test-only pin gaps N1-N3, each with its mutant run red:
-   - N1: profiled single-key reset cases;
-   - N2: R2 asserts that the dialog closes and Commit/Cancel disappear after B's save;
-   - N3: two documents, exact `ids`, and no `/documents` read without `source_doc_ids`.
-   The operator may instead choose to merge with these gaps recorded.
+
+## Open with prod
+- RC-576 is live in prod (`ragflow_p1` `use-commit-artifact.ts:60-63`). The production carry-over is in the register
+  entry. The prod session has not been notified by message: the protocol only requires prod → lab relays. Mention
+  it at the next exchange with prod.
 
 ## Notes
 - `AGENTS.md` in the main checkout has an uncommitted modification that predates these sessions and is not ours.
