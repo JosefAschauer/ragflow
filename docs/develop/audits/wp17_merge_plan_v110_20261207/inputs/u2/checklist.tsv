@@ -38,14 +38,14 @@ layer	file	kind	hunks	group	res	status	note
 3	internal/service/chunk_types_test.go	content	1	G3	res_G3.md	resolved	strings only
 3	internal/service/citation.go	content	1	G3	res_G3.md	resolved	tag helpers + lab InsertCitations doc
 3	internal/service/user_delete.go	content	10	G3	res_G3.md	resolved	DX-u: preStage (refuseBlockedTasks, qdrant memory refusal, fork leases+Purge, legacy vision, qdrant per-dataset DropChunkStore, survivingFileLinks pre-read) before RetryLockConflicts(db tx); CleanupUserExternal: deleteExternalData (qdrant drops skipped), re-drop, vision drops, logKeptFiles, releaseFileObjects (now returns warnings), PublishDeleted; D1 commitIDs restored + lab commit deletion; servicepkg/deleteEngine fixed; C24 tests = U3
-4	internal/service/chunk/chunk.go	content	18	G3	res_G3.md		
-4	internal/service/chunk/chunk_test.go	content	5	G3	res_G3.md		
-4	internal/service/dataset/crud.go	content	17	G2a	res_G2a.md		
-4	internal/service/dataset/crud_delete_test.go	content	5	G2a	res_G2a.md		
-4	internal/service/dataset/search.go	content	1	G2a	res_G2a.md		
-4	internal/service/dataset/service.go	content	1	G2a	res_G2a.md		
-4	internal/service/dataset/setup_test.go	content	1	G2a	res_G2a.md		
-4	internal/service/datasetartifact/service.go	content	2	G3	res_G3.md		
+4	internal/service/chunk/chunk.go	content	18	G3	res_G3.md	resolved	imports union; fork RetrievalTest kept; content keys + storeChunkImage(...)(key, existed, err) with fail-closed ObjectExists; restoreChunkImage = unprobed removal of own new key unless existed (inv-198); DC: refuseForkChunkWrite in PrecheckAdd/PrecheckUpdate/UpdateChunk (AddChunk via its precheck); old picture removed after the update lands when key differs; removeChunkImage unprobed; markWikiDirty 5-arg = U3
+4	internal/service/chunk/chunk_test.go	content	5	G3	res_G3.md	resolved	take-tag signatures with the existed result discarded; forkrun import kept, models dropped
+4	internal/service/dataset/crud.go	content	17	G2a	res_G2a.md	resolved	DX default: lab boundary; Of moved first; DY: stop phase only without fork profile, before storage check; snapshot projected id,name,location ORDER BY id after stop; ingestion_task FOR UPDATE + log/task delete after the document locking read (stepErr); deleteDatasetVersionsTxEE (stepErr) after DeleteDatasetRows; deleteDatasetMetadataStatesEE post-commit (detached 5 min); DeleteDatasetTx/CleanupDatasetExternal/DatasetCleanupPlan dropped (incl. clean-merged body)
+4	internal/service/dataset/crud_delete_test.go	content	5	G2a	res_G2a.md	resolved	imports union; keep-lab calls; log assertion back to document; clean-merged CleanupDatasetExternal line removed; kept RemovesIngestionTasks, AbortsWhenStoppingTasksFails, countingDeleteEngine, CleanupAfterCommit renamed TestDeleteDatasetsRemovesRowsObjectsAndEngineData; dropped TxUsesCallerDB/Idempotent/Detaches/ctxAwareEngine; P1-P3 and C38 = U3
+4	internal/service/dataset/search.go	content	1	G2a	res_G2a.md	resolved	lab fork block (returns before ListReadableDocumentIDs, A-SKIP) + tag filterChatRef
+4	internal/service/dataset/service.go	content	1	G2a	res_G2a.md	resolved	fields union (fork fields + progressReader)
+4	internal/service/dataset/setup_test.go	content	1	G2a	res_G2a.md	resolved	lab shape; installDatasetTestChunkHistory(t) after AutoMigrate in setupServiceTestDB
+4	internal/service/datasetartifact/service.go	content	2	G3	res_G3.md	resolved	take-tag compiledSearchEngine; lab feature-gate caller renamed (:1305)
 4	internal/service/document/document_apply_parser_config.go	content	2	G2b	res_G2b.md		
 4	internal/service/document/document_apply_parser_config_test.go	content	2	G2b	res_G2b.md		
 4	internal/service/document/document_crud.go	content	3	G2b	res_G2b.md		
@@ -65,9 +65,9 @@ layer	file	kind	hunks	group	res	status	note
 4	internal/service/file/file_delete_test.go	content	1	G2b	res_G2b.md		
 4	internal/service/file/file_folder.go	content	5	G2b	res_G2b.md		
 4	internal/service/file/file_upload.go	content	1	G2b	res_G2b.md		
-4	internal/service/nlp/retrieval.go	content	3	G3	res_G3.md		
-4	internal/service/nlp/retrieval_score_test.go	content	1	G3	res_G3.md		
-4	internal/service/nlp/synonym.go	content	1	G3	res_G3.md		
+4	internal/service/nlp/retrieval.go	content	3	G3	res_G3.md	resolved	imports union; selectsVectorColumn kept, predicate extended with OpenSearch and OpenGauss; tag highlight helpers
+4	internal/service/nlp/retrieval_score_test.go	content	1	G3	res_G3.md	resolved	both tests kept
+4	internal/service/nlp/synonym.go	content	1	G3	res_G3.md	resolved	alphaOnlyRe + lab ordered body (F-Q-20)
 5	internal/admin/server.go	content	2	G1	res_G1.md		
 5	internal/admin/service.go	content	4	G1	res_G1.md		
 5	internal/admin/user_delete_test.go	content	4	G3	res_G3.md		
