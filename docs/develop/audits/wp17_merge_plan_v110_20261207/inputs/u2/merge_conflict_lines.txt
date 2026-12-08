@@ -1,0 +1,116 @@
+CONFLICT (content): Merge conflict in AGENTS.md
+CONFLICT (content): Merge conflict in build.sh
+CONFLICT (content): Merge conflict in cmd/ragflow_server.go
+CONFLICT (content): Merge conflict in docker/entrypoint.sh
+CONFLICT (modify/delete): docker/launch_backend_service.sh deleted in v1.1.0 and modified in HEAD.  Version HEAD of docker/launch_backend_service.sh left in tree.
+CONFLICT (content): Merge conflict in go.mod
+CONFLICT (content): Merge conflict in internal/admin/server.go
+CONFLICT (content): Merge conflict in internal/admin/service.go
+CONFLICT (content): Merge conflict in internal/admin/user_delete_test.go
+CONFLICT (content): Merge conflict in internal/agent/tool/agentic_search.go
+CONFLICT (content): Merge conflict in internal/agent/tool/retrieval.go
+CONFLICT (content): Merge conflict in internal/agent/tool/retrieval_nlp_test.go
+CONFLICT (content): Merge conflict in internal/agentic_rag/grep_service.go
+CONFLICT (content): Merge conflict in internal/agentic_rag/tool_navigate_structure.go
+CONFLICT (content): Merge conflict in internal/common/metadata_utils.go
+CONFLICT (content): Merge conflict in internal/common/metadata_utils_test.go
+CONFLICT (content): Merge conflict in internal/common/status_message.go
+CONFLICT (content): Merge conflict in internal/dao/connector.go
+CONFLICT (content): Merge conflict in internal/dao/database.go
+CONFLICT (content): Merge conflict in internal/dao/file.go
+CONFLICT (modify/delete): internal/dao/mysql_session.go deleted in HEAD and modified in v1.1.0.  Version v1.1.0 of internal/dao/mysql_session.go left in tree.
+CONFLICT (modify/delete): internal/dao/mysql_session_test.go deleted in HEAD and modified in v1.1.0.  Version v1.1.0 of internal/dao/mysql_session_test.go left in tree.
+CONFLICT (content): Merge conflict in internal/engine/global.go
+CONFLICT (content): Merge conflict in internal/engine/serenedb/metadata.go
+CONFLICT (content): Merge conflict in internal/entity/document.go
+CONFLICT (modify/delete): internal/entity/file_commit.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/entity/file_commit.go left in tree.
+CONFLICT (content): Merge conflict in internal/entity/types.go
+CONFLICT (content): Merge conflict in internal/handler/chat_session.go
+CONFLICT (content): Merge conflict in internal/handler/dataset.go
+CONFLICT (content): Merge conflict in internal/handler/dify_retrieval_handler.go
+CONFLICT (content): Merge conflict in internal/handler/document.go
+CONFLICT (content): Merge conflict in internal/handler/document_apply_parser_config_test.go
+CONFLICT (content): Merge conflict in internal/handler/error.go
+CONFLICT (content): Merge conflict in internal/handler/file.go
+CONFLICT (modify/delete): internal/handler/file_commit.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/handler/file_commit.go left in tree.
+CONFLICT (modify/delete): internal/handler/file_commit_test.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/handler/file_commit_test.go left in tree.
+CONFLICT (content): Merge conflict in internal/ingestion/pipeline/builtin_registry_test.go
+CONFLICT (content): Merge conflict in internal/ingestion/service/doc_state.go
+CONFLICT (content): Merge conflict in internal/ingestion/service/doc_state_test.go
+CONFLICT (content): Merge conflict in internal/ingestion/service/ingestion_service.go
+CONFLICT (content): Merge conflict in internal/server/api/server.go
+CONFLICT (content): Merge conflict in internal/server/bootstrap/args.go
+CONFLICT (content): Merge conflict in internal/server/config.go
+CONFLICT (content): Merge conflict in internal/server/config/doc_engine_config.go
+CONFLICT (content): Merge conflict in internal/server/config/environments.go
+CONFLICT (content): Merge conflict in internal/server/config/ingestor_config.go
+CONFLICT (content): Merge conflict in internal/server/config_getallconfigs_test.go
+CONFLICT (modify/delete): internal/server/syncer/server.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/server/syncer/server.go left in tree.
+CONFLICT (content): Merge conflict in internal/service/agent.go
+CONFLICT (content): Merge conflict in internal/service/ask_service.go
+CONFLICT (content): Merge conflict in internal/service/chat.go
+CONFLICT (content): Merge conflict in internal/service/chat_channel.go
+CONFLICT (content): Merge conflict in internal/service/chat_channel_test.go
+CONFLICT (content): Merge conflict in internal/service/chat_pipeline.go
+CONFLICT (content): Merge conflict in internal/service/chat_session.go
+CONFLICT (content): Merge conflict in internal/service/chunk/chunk.go
+CONFLICT (content): Merge conflict in internal/service/chunk/chunk_test.go
+CONFLICT (content): Merge conflict in internal/service/chunk_types_test.go
+CONFLICT (content): Merge conflict in internal/service/citation.go
+CONFLICT (content): Merge conflict in internal/service/dataset/crud.go
+CONFLICT (content): Merge conflict in internal/service/dataset/crud_delete_test.go
+CONFLICT (content): Merge conflict in internal/service/dataset/search.go
+CONFLICT (content): Merge conflict in internal/service/dataset/service.go
+CONFLICT (content): Merge conflict in internal/service/dataset/setup_test.go
+CONFLICT (content): Merge conflict in internal/service/datasetartifact/service.go
+CONFLICT (content): Merge conflict in internal/service/document/document_apply_parser_config.go
+CONFLICT (content): Merge conflict in internal/service/document/document_apply_parser_config_test.go
+CONFLICT (content): Merge conflict in internal/service/document/document_crud.go
+CONFLICT (content): Merge conflict in internal/service/document/document_dataset_update.go
+CONFLICT (content): Merge conflict in internal/service/document/document_dataset_update_test.go
+CONFLICT (content): Merge conflict in internal/service/document/document_ingest.go
+CONFLICT (content): Merge conflict in internal/service/document/document_metadata.go
+CONFLICT (content): Merge conflict in internal/service/document/document_test.go
+CONFLICT (content): Merge conflict in internal/service/document/document_upload.go
+CONFLICT (content): Merge conflict in internal/service/document/file2document.go
+CONFLICT (content): Merge conflict in internal/service/document/sync_document.go
+CONFLICT (content): Merge conflict in internal/service/document/sync_document_test.go
+CONFLICT (modify/delete): internal/service/file/file_commit.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/service/file/file_commit.go left in tree.
+CONFLICT (modify/delete): internal/service/file/file_commit_authorization_test.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/service/file/file_commit_authorization_test.go left in tree.
+CONFLICT (modify/delete): internal/service/file/file_commit_delete_test.go deleted in v1.1.0 and modified in HEAD.  Version HEAD of internal/service/file/file_commit_delete_test.go left in tree.
+CONFLICT (content): Merge conflict in internal/service/file/file_delete.go
+CONFLICT (content): Merge conflict in internal/service/file/file_delete_test.go
+CONFLICT (content): Merge conflict in internal/service/file/file_folder.go
+CONFLICT (content): Merge conflict in internal/service/file/file_upload.go
+CONFLICT (content): Merge conflict in internal/service/nlp/retrieval.go
+CONFLICT (content): Merge conflict in internal/service/nlp/retrieval_score_test.go
+CONFLICT (content): Merge conflict in internal/service/nlp/synonym.go
+CONFLICT (content): Merge conflict in internal/service/user_delete.go
+CONFLICT (content): Merge conflict in internal/storage/gcs_test.go
+CONFLICT (content): Merge conflict in internal/storage/s3base.go
+CONFLICT (content): Merge conflict in internal/storage/storage_common.go
+CONFLICT (content): Merge conflict in internal/storage/storage_common_test.go
+CONFLICT (content): Merge conflict in internal/syncer/connector/rest_api.go
+CONFLICT (content): Merge conflict in internal/utility/metadata.go
+CONFLICT (content): Merge conflict in web/AGENTS.md
+CONFLICT (content): Merge conflict in web/package-lock.json
+CONFLICT (add/add): Merge conflict in web/src/components/compilation-template-group/utils.test.ts
+CONFLICT (content): Merge conflict in web/src/components/model-tree-select.tsx
+CONFLICT (content): Merge conflict in web/src/constants/markdown-remark-plugins.ts
+CONFLICT (content): Merge conflict in web/src/hooks/use-llm-request.tsx
+CONFLICT (content): Merge conflict in web/src/interfaces/database/dataset.ts
+CONFLICT (content): Merge conflict in web/src/pages/agent/utils/pipeline-connection.test.ts
+CONFLICT (content): Merge conflict in web/src/pages/agent/version-history/index.test.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/change-parser-dialog.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/dataset-action-cell.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/dataset-table.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/parsing-status-cell.test.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/parsing-status-cell.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/use-change-document-parser.ts
+CONFLICT (content): Merge conflict in web/src/pages/dataset/dataset/use-dataset-table-columns.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/setting/apply-parser-config-dialog.tsx
+CONFLICT (content): Merge conflict in web/src/pages/dataset/setting/index.tsx
+CONFLICT (content): Merge conflict in web/src/pages/document-viewer/index.tsx
+CONFLICT (rename/rename): web/src/pages/user-setting/compilation-templates/edit-next/utils.test.ts renamed to web/src/components/compilation-template-group/utils.test.ts in HEAD and to web/src/components/settings-form-container.tsx in v1.1.0.
+CONFLICT (content): Merge conflict in web/src/utils/__tests__/source-locate.test.ts
