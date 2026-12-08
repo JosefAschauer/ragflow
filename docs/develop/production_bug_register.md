@@ -224,6 +224,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   tally below.
 - **New, later on 2026-12-08 (lab, WP17 U3 layer 5 round 3e review lead, read at HEAD and in prod):** RC-565 (C). It
   is not counted in the tally below.
+- **New, later on 2026-12-08 (prod relay from its R3 enumeration r3, `43f70b73c`; lab Go-twin check):** RC-566 (C),
+  RC-567 (C) and RC-568 (D). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10236,6 +10238,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     answers `Invalid session id …`. When a session's id equals the element's `str()` (id `7` and a session `"7"` in the
     chat), the lab deletes that session and the fork deletes nothing. A blank string id is probably the same class
     (unchecked).
+  - Prior records: the null-id half was recorded as a lab deviation (frozen `audits/fork_defects_for_production.md`
+    F-Q-17 "Lab boundary") and at revendor r34 as "IN-GO, message differs; nothing is deleted in either"
+    (`audits/vision_critical_path_20261018/revendor_r34_enumeration.md:345`). That row covers only a null id, the
+    fork's refusal at the time. The fork's later refusal of every non-str or blank id, and the lab's delete of a
+    session matched by `str()`, were not recorded; this entry adds them.
   - Reach: only a client that sends non-str or blank ids. rf-chat and the web send string ids. The caller deletes only
     sessions of a chat it owns, so no cross-tenant effect.
   - **Production status: not affected** (prod is the reference behaviour).
@@ -10243,6 +10250,73 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     refuse a non-str or blank element with the fork's text before the lookup, and re-pin both tests on the fork's
     outcome (the per-id error order stays the lab's first-occurrence choice). Trigger: any change to
     `DeleteSessions`, or a client that sends non-str ids. Not part of the WP17 merge commit.
+- **RC-566 (fork Python, residual, read from code in prod; relayed by prod 2026-12-08 from its R3 enumeration r3,
+  closed at `43f70b73c`, `aftermath_cleanup_20261204/enumeration_r3_no_rows_wipe.md` "r3 changes" verdict item 4,
+  review `enumeration_r3_neon_r1.md`; prod code at `9ed4d71fa`): a document can stay run=RUNNING with no task rows
+  and is never settled.**
+  - Variant A: progress 0, outside the settle set (`document_service.py:1154-1165`). Variant B: progress in
+    (0, 0.01) from `begin2parse`; the settle set selects it, but `_sync_progress` skips it every tick because it has
+    no rows (`:1927-1929`).
+  - The parse-start routes refuse it (RUNNING). Three paths still reach it: the connector refresh
+    (`file_service.upload_document` `if e:` branch → `connector_service.py:599`) and `--requeue` queue beside it; the
+    stop routes S1 (`chunk_api.py:417`), S2 (`document_api.py:1947`) and W3 (`:1667`) turn it into CANCEL with no rows.
+  - Producers (not a closed list): a failed C3-F5b compensation (W7 on a raise at `audit_vision_image_refs.py:161-163`;
+    W1/W2 on an input with no ingestion row); W1's counter release raising a non-LookupError (`chunk_api.py:367`,
+    `:305-309`); a raise after a row delete and before `DocumentService.run`'s try (`document_service.py:2666`):
+    `apply_kb` (`document_api.py:1708-1716`), the TABLE map step (`document_service.py:2653-2665`), W1's
+    `get_by_id`/`to_dict` (`chunk_api.py:377-378`); a DB failure in the FAIL-stamp fallback (`:2676-2681`, INFERRED);
+    variant B only: the direct `queue_dataflow` calls (`canvas_app.py:376`, `agent_api.py:1337`) outside any try, so an
+    insert raise at `task_service.py:1201`, after the delete (`:1199`) and `begin2parse` (`:1200`), gets no FAIL stamp.
+  - Overlaps RC-527 (W7) and the "leaves RUNNING" class.
+  - Production status: open, residual.
+  - Lab: **C, Low.** Vendored: D. `canonical_answer.py:308` refuses `api.apps`; `canonical_plan.py` runs `queue_tasks`
+    only on recording adapters (`:141`, `:178` `begin2parse`, `:244`); no canonical mode calls the settle loop
+    (RC-558). Go twin (read-only explorer, lead spot-checked 2026-12-08), **partial:**
+    - The RUNNING shape cannot occur: Go derives the status from the newest `ingestion_task` row and reads the
+      legacy `document.run` only without a row (`internal/dao/document.go:165-177`). Go writes no `document.run`.
+      A document without rows reads UNSTART.
+    - Residue: a failed task create after the clear (`StartParseDocuments`, `document_parse.go:160-164`, `:179-188`)
+      returns the error but does not reset progress, so a DONE document keeps progress 1 under UNSTART. A user
+      retry heals it.
+    - A publish failure is settled (`settlePublishFailure`, `ingestion_task_service.go:1098`); a failed FAILED write
+      leaves CREATED, re-published only at startup (`ScheduleCreatedTasks`, `:1072`, called at
+      `ingestion_service.go:291`). That half is RC-494's.
+    - Go has no direct queue path beside the task service (no `queue_dataflow` twin).
+  - Trigger: a stale-progress report on an UNSTART document, or the next change to `StartParseDocuments`.
+- **RC-567 (fork Python, residual, read from code in prod; same relay and record as RC-566): a re-parse or clear of a
+  DONE document whose store delete raises and whose compensation fails stays DONE over partly deleted stores.**
+  - Where (prod): W4 (`document_api.py:1834`), W5 (`canvas_app.py:353-367`), W6 (`agent_api.py:1313-1328`) on a
+    DONE document. The store delete raises, the C3-F5b compensation fails, its transaction raises, and the route
+    returns False.
+  - No run or progress write precedes the delete, so the document stays DONE with progress 1 and complete rows. That
+    matches no settle-set disjunct, so it stays DONE over partly deleted stores and released counters and is never
+    revisited.
+  - Production status: open, residual.
+  - Lab: **C, Low.** Vendored: D (same guards as RC-566). Go twin, **partial:** `clearParseResults`
+    (`document_parse.go:416-507`, from the re-parse `:160-164` and the delete-only ingest `document_ingest.go:224-231`,
+    both profiles) resets and deletes the task rows (`resetDocumentTasks`, `:465`), releases the counters (`:468`),
+    then deletes the stores (`:472-496`) and returns the first error with no compensation and no progress write. The
+    ingest returns before its `progress: 0` write. The document reads UNSTART (no row), not DONE, with progress 1 and
+    zero counters over partly deleted stores. No sweep revisits it (`sweepForkPurges` selects by task or purge-open
+    row); the error reaches the caller, and a retry re-runs the clear. Related: RC-511 (the same failure loses the
+    knowledge-product deletion event on retry) and the rows-before-chunks residual in the C3 family entry above.
+  - Trigger: a clear-failure report, or the next change to `clearParseResults` (with RC-511).
+- **RC-568 (fork Python, pre-existing, INFERRED, no runtime trace; same relay and record as RC-566): ingest with
+  run=2 and delete=true on a RUNNING document races the worker and leaves CANCEL, no rows, non-empty stores.**
+  - Where (prod): `POST /documents/ingest` accepts a RUNNING document (`document_api.py:1667`), cancels best effort
+    (`cancel_all_task_of` swallows errors), deletes the stores (`:1698`) and the rows (`:1699`), and queues nothing. A
+    worker past its last cancel check writes after `:1698`. The document is left CANCEL with no rows over non-empty
+    stores (R3), and is never purged.
+  - Production status: open, pre-existing.
+  - Lab: **D.** Vendored: D (same guards as RC-566). Go twin: **none** for this sequence. The cancel branch
+    (`document_ingest.go:195-216`) returns cancel errors, writes `progress: 0` and ends in `continue` (`:215`) before
+    the delete branch (`:224-231`); its comment says deletion is deliberately left to the worker's settle. Clears
+    refuse RUNNING/STOPPING (`document_parse.go:430`) and status moves by CAS (`transitionFrom`,
+    `ingestion_task_service.go:895-914`). Fork-profile datasets also fence by the run lease (worker
+    `ingestion_service.go:593-605`; clear `HoldGuard`, `purge.go:507`, `:523`).
+    - INFERRED residual, not read: after a lost lease the cancel fires before expiry (`forkrun/vg_lease.go:149-186`);
+      whether an in-flight fork write is then blocked depends on per-write context checks in the fork writer.
+  - Trigger: a Go change that deletes on cancel, or a lease-loss write report.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
