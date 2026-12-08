@@ -196,3 +196,31 @@ implementer's logs and scripts: `l7/r1/`. Worktree confirmed unchanged (`git wri
   Then Neon r2 on the 2d diff, the last round of the cap.
 - Still open from 08n item 4: 1c covered the web only. The Go and vendored-sidecar sweep for readers of a saved
   chat `model_type` compared against `'vision'` stays a U3-end check.
+
+## Round 2d (fresh implementer + one lead comment edit; tree `99d12454f`, snapshot `refs/wp17/u3-l7r2d` = `f7d0f316c`)
+- Start check passed (`2e9e2e0ae` = `refs/wp17/u3-l7r2c^{tree}`). Logs: `l7/r2d/` (implementer), `l7/r2d_lead/` (lead).
+- **F1** `model_type_names_test.go`: every `bits` entry must be one bit; sweep `1<<k`, k 0..62, a named bit must be
+  listed. Mutants (`r2d/mut/f1_mut.sh`, two anchors in a copy of `types.go`): `ModelTypeProbe` named -> red "bit 1<<11
+  is named [probe] by HumanReadable but not listed in bits"; multi-bit entry -> red "want a single bit"; identity green.
+- **F2** hook pin: a second model (`['chat']`); `vision_retrieval` and `chat` compared strictly; literal values
+  (`buildModelValue`, `llm-util.ts:57-64`: `name@instance@provider`). Mutants: drop filter -> red (length 2); drop the
+  import -> red ReferenceError; reorder the format -> red; `chat` on another type -> red; identity green.
+- **F3(1)** guard-drop mutant run once: 5 upstream cells red ("multiple elements ... Save"), 6 fork/hash cells green,
+  as ruled.
+- **F3(3)** stopped on the "differs" branch: v1.1.0's `onSubmit` adds `parser_config` from the `@/ee` hook and returns
+  while it loads (`43ee1ef65:dataset-creating-dialog.tsx:1,108-127`); the CE stub
+  (`web/src/ee-stub/pages/datasets/use-dataset-creating-parser-config.ts`) returns `{ loading: false }`, so the bodies
+  are identical in this build. Not a golden drift (both upstream golden cells pass). **Lead ruling Q-13 (a):** reword
+  with the CE caveat; the lead made the 3-line comment edit at `dataset-creating-dialog.test.tsx:21-23` (oxfmt/oxlint
+  clean), tree `397e25206` -> `99d12454f`.
+- **Lead gate on `99d12454f`** (re-run, `l7/r2d_lead/`): jest `Tests: 32 failed, 2502 passed, 2534 total`, suite›test
+  red set == known-red (0 extra, 0 now green, C-locale compare); tsc 69, new lines = the 5 root-A lines (same as r2c);
+  Go golden PASS. Implementer: buildguard ok; entity compile at four tag sets as in 2c.
+- **08n item 4 sweep** (explorer, lead-verified the two key lines; `lead/notes.md`): Go readers alias-tolerant
+  (`types.go:162`). Sidecar `chat_api.py:543-547` maps a saved `vlm` to `chat`; reach unproven. U3-end check.
+
+## Layer-7 Neon review r2 (lead, 2026-12-08; record `review_l7_neon_r2.md`)
+- `2e9e2e0ae..99d12454f`, 146 s, 0 denials, 0 `search_web`, tree unchanged. **SHIP**: F1, F2, F3(3) closed, no new
+  holes. Layer-7 review cap closed with no recorded gaps.
+- Layer 7 now remains: C46 web (design review, then an implementer), the layer-end symlink removal, and the U3-end
+  checks (browser smoke; the sidecar `chat_api.py:543` reach check; delete the `l7/r2c/` scratch copies).
