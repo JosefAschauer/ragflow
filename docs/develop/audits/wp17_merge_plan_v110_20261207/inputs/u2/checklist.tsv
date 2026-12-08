@@ -15,19 +15,19 @@ layer	file	kind	hunks	group	res	status	note
 1	internal/server/config/doc_engine_config.go	content	2	G1	res_G1.md	resolved	
 1	internal/server/config/environments.go	content	1	G1	res_G1.md	resolved	
 1	internal/server/config/ingestor_config.go	content	1	G1	res_G1.md	resolved	
-1	internal/server/config_getallconfigs_test.go	content	2	G1	res_G1.md	stopped	D6 row premise wrong: TestPrintAllMasksCredentials is not in the merged file (lab deletion clean-merged) and asserts the tag masking ("******", empty/null masked, maskConfigCredentials) that the merged PrintAll (lab redactSettings, "<redacted>", "" and nil kept) does not have; ruling needed
+1	internal/server/config_getallconfigs_test.go	content	2	G1	res_G1.md	resolved	ruling (c): lab deletion kept; imports fmt, os, path/filepath, strings, testing (resolved in layer 2)
 1	internal/storage/gcs_test.go	content	1	G1	res_G1.md	resolved	
 1	internal/storage/s3base.go	content	1	G1	res_G1.md	resolved	
 1	internal/storage/storage_common.go	content	1	G1	res_G1.md	resolved	
 1	internal/storage/storage_common_test.go	content	1	G1	res_G1.md	resolved	
 1	internal/utility/metadata.go	content	1	G3	res_G3.md	resolved	
-2	internal/dao/connector.go	content	1	G2b	res_G2b.md		
-2	internal/dao/database.go	content	6	G1	res_G1.md		
-2	internal/dao/file.go	content	1	G2b	res_G2b.md		
-2	internal/dao/mysql_session.go	no-markers	0	G3	res_G3.md		
-2	internal/dao/mysql_session_test.go	no-markers	0	G3	res_G3.md		
-2	internal/engine/global.go	content	3	G2a	res_G2a.md		
-2	internal/engine/serenedb/metadata.go	content	2	G3	res_G3.md		
+2	internal/dao/connector.go	content	1	G2b	res_G2b.md	resolved	
+2	internal/dao/database.go	content	6	G1	res_G1.md	resolved	G1-a(b)/G1-b: lab hook + lock written in internal/migration (fork_steps.go, lock.go, runner.go) and dao/fork_steps.go; withMigrateLock/migrateLockName/lock vars deleted from dao/migration.go; hunk 2 D1 seam: FileCommit/FileCommitItem listed in place of fileCommitDataModelsEE(). U3: lab tests on the deleted functions (see report_layer2)
+2	internal/dao/file.go	content	1	G2b	res_G2b.md	resolved	U3: TestDatasetFolderWritersMergeDuplicates (file_object_test.go:550) calls the HEAD signature (no ownerUserID); C12 addFileFromKB not in a hunk
+2	internal/dao/mysql_session.go	no-markers	0	G3	res_G3.md	git rm	lab deletion kept; no OpenIndependentMySQLDB/acquireSyncDocumentLock reference in the merged tree
+2	internal/dao/mysql_session_test.go	no-markers	0	G3	res_G3.md	git rm	
+2	internal/engine/global.go	content	3	G2a	res_G2a.md	resolved	qdrant case re-seated in backends_default.go newDocEngine (!desktop); net/http,time dropped from global.go
+2	internal/engine/serenedb/metadata.go	content	2	G3	res_G3.md	resolved	
 3	internal/service/agent.go	content	1	G3	res_G3.md		
 3	internal/service/ask_service.go	content	2	G3	res_G3.md		
 3	internal/service/chat.go	content	5	G3	res_G3.md		
