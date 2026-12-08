@@ -1,8 +1,9 @@
 # C46 web (D1 wiki history): seating design, DRAFT (lead, 2026-12-08)
 
-Status: evidence gathered and advisor consulted. Not yet reviewed (Neon). Do not brief an implementer from this draft.
-Hold the implementer until round 2c is gated and snapshotted and the layer-7 Neon review has run. Re-check the line
-refs below after 2c, because 2c stages changes.
+Status: review-ready (lead, 2026-12-08, after the layer-7 cap closed). All design points are ruled; the Neon design
+review is next, then an implementer. The implementer hold is lifted (round 2d gated, snapshot `u3-l7r2d`, Neon r2
+SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f` over every path cited here is empty
+(2d touched three test files only).
 
 ## Decided seating (PLAN §1, confirmed by the advisor)
 - **Direct import, ee-stub byte-identical.** `llm-wiki-view.tsx:22` imports a lab-named component in place of
@@ -58,8 +59,8 @@ refs below after 2c, because 2c stages changes.
        `skipGlobalErrorNotification` is set or the enterprise handler takes it, and then `return response`. The
        exception is code 401, which redirects to login. Its consumers check `code` themselves (`hooks/use-dataset-generate.ts:108-114`, after `registerNextServer` → `getDatasetCompilationStatus`,
        `services/knowledge-service.ts:411-422`).
-     - The port does the same: a non-zero `code` raises a query error and does not render an empty list. Pin cell
-       below.
+     - The port does the same, written as a success condition: only `code === 0` is success. Any other answer
+       raises a query error and never renders an empty list or a `null` detail. Pin cells below.
    - **Line refs re-checked against tree `2e9e2e0ae`:** layer-7 rounds 2b and 2c touched none of
      `internal/entity/file_commit.go`, `internal/handler/file_commit.go`, `web/src/pages/dataset/compilation/`,
      `use-knowledge-request.ts` or `knowledge-service.ts` (`git diff --stat d2e4d21b2 2e9e2e0ae` over those paths
@@ -91,9 +92,44 @@ refs below after 2c, because 2c stages changes.
        `ListPageCommits` (`ListCommits`) and after `GetCommit` loads the detail, plus a test injection. The tree
        keeps HEAD's `file_commit.go`, which has neither. In CE the check is `wikiPageSourceReadable`, a stub that
        returns `true` (`dataset_artifact_permission_stub.go:21`), so leaving it out changes no CE behaviour today.
-       Lead lean: carry the two call sites and the checker field (+17/-3, test +4) as C46 Go, so the lab handler
-       keeps upstream's seam. A pin is possible only with the injected checker (deny → no list/detail body). To
-       settle in the design review.
+     - **Lead ruling (2026-12-08, advisor consulted): not carried.** The earlier lean (carry) rested on reading the
+       caller-less stub as a missing call site. It is not:
+       - `753c8f94e` moved the whole commit stack to enterprise: `internal/handler/file_commit.go` (−722),
+         `internal/service/file/file_commit{,_page}.go`, and the routes in `router.go`. At the tag
+         (`git ls-tree 43ee1ef65 internal/handler/`) there is no commit handler, so upstream's CE also has
+         `wikiPageSourceReadable` with no caller. Its caller is enterprise code.
+       - The tree's handler is HEAD's fork code, kept by U2 (`git diff --quiet 72032afa8 -- internal/handler/file_commit.go
+         internal/handler/file_commit_test.go` holds). Upstream's CE has no copy of the file, so "keep upstream's seam"
+         buys nothing at a later merge.
+       - This tree builds only `!ee`, where the stub returns `true`. The check could never deny in any build of this
+         tree. That is the same rule as ruling (b): do not port a half that nothing in the tree exercises.
+       - HEAD already served these routes without the check, so C46 adds no new exposure.
+       - U14 L-section: "`0976cf30e` source-read hook not carried; `wikiPageSourceReadable` stub left tag-identical and
+         unreferenced". Also note for U14, as U2's concern rather than C46's: the kept CE handler may collide with the
+         enterprise repository's own commit handler in an `ee` build (unverified here; the `ee` build is not this
+         tree's).
+   - **The other HEAD↔base handler deltas (lead read, 2026-12-08).** `git log 72032afa8..753c8f94e^` over
+     `internal/handler/file_commit.go` and `internal/service/file/file_commit{,_page}.go` lists nine commits. Besides
+     `b305b6561` and `0976cf30e`, here is what the base web relies on from each:
+     - `085dc5e88`: "Commit not found" errors append `: <err>`. Message text only; the base web shows the message and
+       relies on nothing else.
+     - `577036536`: `desc` is read case-insensitively. The slug list path does not read `desc`, and the base web does
+       not send it. Nothing.
+     - `5cc37f896`, `871411831`: operation-log hooks on `CreateCommit`. Not a wiki read path. Nothing.
+     - `a4b05638c`: the folder-access check uses an owner/tenant comparison instead of HEAD's `CheckResource`. Both
+       authorize the dataset folder before either route body runs (tree: `folderAccessible` at `:266` in
+       `ListCommits` and `:374` in `GetCommit`), and the base web relies only on the result.
+       Nothing.
+     - `bd1ea9daf`: `CreateCommit` takes a caller db handle. Internal. Nothing.
+     - `4572889e8` (dataset versioning): no wire change on the two read routes that the base web reads. Nothing.
+     - The reverse direction (`753c8f94e^..72032afa8`) holds the fork's RC-153/158/193 commit-guard fixes, all on the
+       write path (`CreateCommit`). The read routes are unchanged by them.
+   - **Request side (tree):** `GET /api/v1/datasets/:dataset_id/commits` (`router.go:525`) and
+     `GET /api/v1/datasets/:dataset_id/commits/:commit_id` (`:527`), behind `CommitFolderResolver`. The base service
+     sends `slug=<page_type>/<slug>` (prefixed unless it already is), and no `page_type`, `page`, `page_size` or
+     `desc`. The handler splits the prefix at the first `/` when `page_type` is absent
+     (`handler/file_commit.go:291-304`), and `ParsePagination` supplies the defaults. The port keeps this request
+     shape.
    - Pin the list and detail shape from a Go-side fixture (the Q-6/Q-11 method).
 4. **Re-added code goes in lab-named modules**, not tag files: hooks (old `use-knowledge-request.ts` −67), the
    `IWikiCommit`/`IWikiCommitDetail`/`IWikiCommitListResponse` types (old `dataset.ts` −25), services
@@ -105,16 +141,38 @@ refs below after 2c, because 2c stages changes.
    `interfaces/request/knowledge.ts:65`; Go `dataset_artifact.go:269`).
 5. **Files that go dead:** `wiki-detail-content-basic.tsx` and the ee-stub re-export become unreferenced in the lab
    bundle. Lean: keep both byte-identical (upstream-owned); record the ruling.
-6. **Pin table before the brief** (no tests at HEAD). One cell each:
-   - the list renders without a version number (the "version present" cell is dropped by item 3's ruling);
-   - version view is read-only;
-   - save sends `comments` and invalidates the commits key;
-   - the call site renders the lab component (mutant: revert the import);
-   - artifact switch clears the version;
-   - artifact switch while the next page loads shows the skeleton and `aria-busy`, never the previous page's title or
-     content (item 2, `9076d0b87`); the same for a version switch;
-   - a list or detail answer with a non-zero `code` (HTTP 200) surfaces as an error, not an empty history (item 3);
-   - plus the ee-stub gate line above.
+6. **Pin table before the brief** (no tests at HEAD). One cell each; each cell names its mutant.
+   - **Wire (Go-side fixture, the Q-6/Q-11 method):**
+     - W1, list: a Go handler test answers the slug list route with a fixture, and the web pin parses that golden
+       body (`{code, message, data: {total, page, page_size, commits}}`) into the rendered list. Mutant: rename
+       `commits` in the web unwrap.
+     - W2, detail: the same for `GetCommit`'s page-detail branch (`WikiPageCommitDetail`, 13 fields). Mutant: drop a
+       field the view renders.
+     - W3, request: the list call hits `/datasets/<id>/commits` with `slug=<page_type>/<slug>`; the detail call hits
+       `/datasets/<id>/commits/<commit_id>`. Mutant: drop the prefix.
+   - **Envelope (item 3; success is `code === 0` only):**
+     - E1: a list answer with a non-zero `code` (HTTP 200) surfaces as an error, not an empty history.
+     - E2: the same for a detail answer: an error, not a `null` detail.
+     - Mutant for both: replace the code check with `data?.data` unwrapping.
+   - **View:**
+     - V1: the list renders without a version number (the "version present" cell is dropped by item 3's ruling).
+     - V2: the version view is read-only.
+     - V3: save sends `comments` and invalidates the commits key.
+     - V4: the call site renders the lab component. Mutant: revert the import.
+   - **Version reset (item 1):**
+     - R1: a change of slug alone clears the version.
+     - R2: a change of `page_type` alone clears the version.
+   - **Loading guard (item 2, `9076d0b87`):**
+     - L1: an artifact switch while the next page loads shows the skeleton and `aria-busy`, never the previous page's
+       title or content.
+     - L2: a version switch while the next commit loads does the same.
+   - **Gates (mechanical, not pins):**
+     - the ee-stub gate line above;
+     - name-status: `git diff --name-status 99d12454f <C46 tree>` shows only new lab-named files (web modules,
+       tests), `web/src/pages/dataset/compilation/llm-wiki-view.tsx`, and the Go wire-fixture test file.
+   - **Locales (closed, no cell):** `753c8f94e` touched no locale file. The 14 keys the deleted files use (`common.back`,
+     `common.cancel`, `common.confirm`, and 11 `knowledgeCompilation.*` keys) are present in the tree's `en.ts`
+     (`knowledgeCompilation` block at `:2905`).
 
 ## Evidence
 - The deleted web files are listed by `git show --stat 753c8f94e -- web` (21 files, −1117/+259). The old
