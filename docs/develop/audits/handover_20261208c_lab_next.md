@@ -15,6 +15,14 @@
   `git rerere` does not record them.
   - Never run `git merge --abort`, `reset`, `checkout`, `restore` or `stash` in the worktree.
   - When U3 needs a checkpoint, commit the merge (a WIP merge commit is fine) rather than risk the index.
+  - **Recovery point:** `refs/wp17/u2-snapshot` = `0a16d9d0f`, the resolved tree with parents `72032afa8` and
+    `v1.1.0`. It is not the merge commit; HEAD, the index and `MERGE_HEAD` are unchanged. The restore steps are in
+    `report_u2_done.md` "Recovery point".
+- **The out-of-hunk edits are audited** against `--remerge-diff`: all 34 extra files are named in the layer reports.
+  The non-content paths were checked against the index (6 = HEAD, 5 absent).
+- **`report_u2_done.md` holds the §4 C-row status table** (done, partial or open for each row) and the deduped U3
+  items. **U3 works from that table, not from §4 directly.** C30 (DS) is done: re-applying it would put a second lock
+  on a non-reentrant mutex.
 
 ## Next, in order
 1. **U3** (plan §7 U3). Its inputs:
@@ -25,7 +33,9 @@
    - the U0 compile breaks (P-M2b `ownerUserID`, P-M6c retarget);
    - the layer-6 ruling: `ServerTypeStandalone` joins `checkForkMode`.
 
-   Follow the order in `report_u2_done.md`. The MySQL tier must run. Every new pin gets a mutant.
+   Follow the order in `report_u2_done.md`. The MySQL tier must run. Every new pin gets a mutant. **First open item:**
+   C10, `user_delete.go` h5. It dropped the document-object probe, citing res and L104. Verify it against HEAD's
+   `TestDeleteUserStopsOnStorageCheckError`/RC-507 before declaring that test obsolete.
 2. **Diff review** (§8 binding): Neon reviews the hand-resolved delta (`git show --remerge-diff` once committed), and
    astra makes one pass on the lock and transaction files. Those are: crud, user delete, `addFileFromKB`,
    `ensureKBFolder`, `ingestion_service` + `fork_document.go` (DZ/DL), and `migration/lock.go` + `fork_steps.go`.
