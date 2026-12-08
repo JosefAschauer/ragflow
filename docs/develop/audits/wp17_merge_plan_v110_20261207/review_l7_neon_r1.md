@@ -22,11 +22,12 @@ Run: default mode + read-only allowlist (`/tmp/claude-1000/s/071187410952/scratc
     bodies (`git diff db1cd5929 43ee1ef65` on the dialog is +73/-52), to be checked, not assumed.
 - PASS claims checked by the lead: 1b (`useResourceTenantId` body == HEAD `useOwnerTenantId`, both
   `knowledgeBase?.tenant_id`, `knowledge-base-context.tsx:37-39`); 1e (no production caller passes `disabled` to
-  `SliderInputFormField`); 1c by a literal sweep the run did not do (it claimed grep was unavailable, which was
-  false: `command(grep)` was allowed): every remaining non-test `'vision'`/`'image2text'` literal is in a file
+  `SliderInputFormField`); 1c by a literal sweep the run did not do (it made 0 `run_command` calls and wrote
+  "rather than raw text grep due to tool limits", although `command(grep)` was allowed; the brief's "prefer file
+  tools" likely read as a ban): every remaining non-test `'vision'`/`'image2text'` literal is in a file
   identical to the tag (`setting-model/*`, `template-retrieval-binding.ts`; `constants/knowledge.ts` differs from
   the tag only by the lab's two `Vision*` enum members).
-- False claims: one minor ("verified by symbol/caller traversal rather than raw text grep due to tool limits").
+- False claims: none about the code. One self-imposed limit, mis-stated as a tool limit (above).
 - Unique finds: F1 and F2(1) (surviving-mutant shapes on new pins). Nothing found by the lead that it missed in the
   asked scope.
 
@@ -37,8 +38,10 @@ Run: default mode + read-only allowlist (`/tmp/claude-1000/s/071187410952/scratc
 - **F2: fix.** Add a model of another type (e.g. `['chat']`) to the fixture and assert it is absent from
   `vision_retrieval` (mutant: drop the filter line → red); assert the composite value as a literal string. The
   literal must be what `buildModelValue` produces today (read it, do not guess).
-- **F3: (1) fix** with one upstream → fork cell (one Save, enabled/disabled with `loading`); **(2) accepted, no
-  change**; **(3) check, then word:** if v1.1.0's form sends the same bodies the goldens hold, say "as upstream's form
+- **F3: (1) accepted, no change** (revised after the advisor's walk-through): the footer depends only on the
+  current `kind`, so the guard-drop mutant gives two Saves only in upstream kind, which the existing upstream cells
+  catch; a round-trip cell has no mutant of its own. Round 2d runs that mutant once to show which cells go red;
+  **(2) accepted, no change**; **(3) check, then word:** if v1.1.0's form sends the same bodies the goldens hold, say "as upstream's form
   sends them (goldens taken at db1cd5929, unchanged at v1.1.0)"; if it does not, stop and report to the lead (that
   would be a golden drift, not a comment fix).
 - Round 2d is test-only (three test files), scratch-copy mutants, then Neon r2 on the 2d diff (the last round of
