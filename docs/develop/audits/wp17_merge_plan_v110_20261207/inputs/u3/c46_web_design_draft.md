@@ -53,9 +53,10 @@ refs below after 2c, because 2c stages changes.
        body is `{code, message, data}`, and errors come as **HTTP 200 with a non-zero `code`** (`:57`).
      - The base hooks (`753c8f94e^` `use-knowledge-request.ts:499-550`) unwrap `data?.data` and do not check `code`.
        A denied or failed read therefore shows as an empty history, or as `null` detail.
-     - The tag's `next-request` layer does not reject on a business code either: per the comment at
-       `use-dataset-generate.ts:110-114`, the interceptor only shows a toast. Not checked in `next-request.ts`; the
-       design review should confirm. Its consumers check `code` themselves (`hooks/use-dataset-generate.ts:108-114`, after `registerNextServer` → `getDatasetCompilationStatus`,
+     - The tag's `next-request` layer does not reject on a business code either. Its response interceptor
+       (`utils/next-request.ts:126-169`, lead read) shows a notification for `code !== 0`, unless
+       `skipGlobalErrorNotification` is set or the enterprise handler takes it, and then `return response`. The
+       exception is code 401, which redirects to login. Its consumers check `code` themselves (`hooks/use-dataset-generate.ts:108-114`, after `registerNextServer` → `getDatasetCompilationStatus`,
        `services/knowledge-service.ts:411-422`).
      - The port does the same: a non-zero `code` raises a query error and does not render an empty list. Pin cell
        below.
