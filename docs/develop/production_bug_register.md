@@ -10298,9 +10298,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C, Low.** Vendored: D. `canonical_answer.py:308` refuses `api.apps`; `canonical_plan.py` runs `queue_tasks`
     only on recording adapters (`:141`, `:178` `begin2parse`, `:244`); no canonical mode calls the settle loop
     (RC-558). Go twin (read-only explorer, lead spot-checked 2026-12-08), **partial:**
-    - The RUNNING shape cannot occur: Go derives the status from the newest `ingestion_task` row and reads the
-      legacy `document.run` only without a row (`internal/dao/document.go:165-177`). Go writes no `document.run`.
-      A document without rows reads UNSTART.
+    - The RUNNING shape cannot come from Go: Go derives the status from the newest `ingestion_task` row and reads
+      the legacy `document.run` only without a row (`internal/dao/document.go:165-177`). Go writes no
+      `document.run`, so a document without rows that Go wrote reads UNSTART. INFERRED for the rest: the status
+      expression still reads `document.run` when no row exists, and the non-Go writers of that column were not read
+      (vendored sidecar code, the labdata importer of production rows). A row imported with `run = '1'` and no task
+      row would read RUNNING.
     - Residue: a failed task create after the clear (`StartParseDocuments`, `document_parse.go:160-164`, `:179-188`)
       returns the error but does not reset progress, so a DONE document keeps progress 1 under UNSTART. A user
       retry heals it.

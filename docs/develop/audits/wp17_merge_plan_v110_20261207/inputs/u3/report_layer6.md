@@ -5,8 +5,9 @@ baseline, notes and gate re-runs in `lead/`). The implementer reports are conden
 
 **Outcome.** Every layer-6 item is staged, and every pin has a mutant that goes red with its own message.
 - `./cmd/...` compiles and is green. The known `fork_abstain_test.go:41` FAIL is gone.
-- Tree `f0db0968d`; 15 files, +572/−213 against `974747904`.
-- **Snapshot `refs/wp17/u3-l6` = `4831542d0`** (parents `72032afa8`, `43ee1ef65` = `v1.1.0`).
+- Tree `bdfb96c07`; 15 files, +628/−213 against `974747904`.
+- **Snapshot `refs/wp17/u3-l6r4` = `4b03a468e`** (parents `72032afa8`, `43ee1ef65` = `v1.1.0`). It supersedes
+  `refs/wp17/u3-l6` = `4831542d0` (tree `f0db0968d`), taken before round 4 added the G1-c pin.
 - Reviews: agy Neon r1 SHIP WITH FIXES (fixed in round 3) and r2 SHIP WITH FIXES (Low residuals, recorded below; the
   two-round cap was reached).
 
@@ -19,7 +20,7 @@ baseline, notes and gate re-runs in `lead/`). The implementer reports are conden
   - `TestMainWiresForkModeAroundInitDB`;
   - `TestMainInstallsKnowledgeCompilePublisherAfterQueue`.
 
-## Items (round 1 tree `5f44466cd`; round 2, item 5 only: `600ab8b2b`; round 3, the Neon r1 fixes: `f0db0968d`)
+## Items (round 1 tree `5f44466cd`; round 2, item 5 only: `600ab8b2b`; round 3, the Neon r1 fixes: `f0db0968d`; round 4, the G1-c pin: `bdfb96c07`)
 1. **C2 test half** (`cmd/fork_abstain_test.go`):
    - `HelpFlag` is dereferenced.
    - `TestReportArgsError` takes the kingpin texts; `reportArgsError` is unchanged.
@@ -41,6 +42,15 @@ baseline, notes and gate re-runs in `lead/`). The implementer reports are conden
      - `TestRunServerInstallsKnowledgeCompilePublisherAfterQueue`.
    - Mutants: `i2-swap`, `i2-or`, `i2-pub`, `i2-ret`, `i2-sa`, `i2-chat`, `f1-nest`, `f1-cond`, `f2-nest`, `f2-req`,
      `f2-ret`, `f3-nest`. Each `f*` mutant is green on the round-1 pin and red on the round-3 pin.
+   - **G1-c standalone refusal** (round 4; the U2 layer 6 pin list owed it, and the lead's final advisor pass found it
+     missing): `TestRunServerRefusesStandaloneUnderForkMode`. It requires a top-level
+     `if serverType == common.ServerTypeStandalone && forkmode.Enabled() { return <non-nil> }` after `initForkMode()` and
+     before `dao.InitDB`.
+     - Mutants, each green on the round-3 pins and red on the new one:
+       - `g1c-drop` (`:311`, no refusal);
+       - `g1c-move` (`:314`, "statement 38; want it after initForkMode() (36) and before dao.InitDB (37)");
+       - `g1c-cond` (`:311`).
+     - Not Neon-reviewed (the cap was reached); it goes to the U3 diff review with the r2 gaps.
 3. **Enrichment verdicts:** `git rm cmd/enrichment_verdicts.go cmd/enrichment_verdicts_test.go`. There was no
    production caller; the migration and readiness live in `internal/migration/fork_steps.go`.
 4. **C5 readiness pins (Q-C5):** `TestPendingLabStepNeedsMigration` (`internal/migration/fork_steps_test.go:55`,
@@ -79,8 +89,12 @@ baseline, notes and gate re-runs in `lead/`). The implementer reports are conden
 ## Gate (lead re-run on `f0db0968d`, `lead/g1_notag.log`, `lead/g2_unit.log`; rc lines in `f1_notag.log`/`f2_unit.log`)
 - No-tag compile-only of `l5/pkgs.txt` + `service`, `server`, `migration`, `cmd`: 165 `ok`, no FAIL, rc 0.
 - Unit `-v`: `cmd`, `server` ×6, `migration`, `syncer` ×2 and `tools/buildguard` all `ok`, rc 0.
-- Implementer gates: `integration`/`manual`/`e2e` compile of `cmd`, `server`, `migration`, `syncer`: all `ok`. The
-  only FAIL is `deepdoc/native`'s gitignored fixtures.
+- Round 4, final tree `bdfb96c07`:
+  - implementer `u3-work/l6/gate_r4/`: compile-only of `cmd`, `server` ×6 and `migration`, with no tag and with
+    `integration`, `manual` and `e2e`; all `ok`. The only FAIL is `deepdoc/native`'s gitignored fixtures under
+    `integration`/`manual`.
+  - lead re-run of unit `-v` `./cmd/...` (`lead/g3_cmd_r4.log`): `ok`, all four `TestRunServer*` pins PASS, rc 0.
+- Round 1 (tree `5f44466cd`) also compiled `syncer` under the three tags: all `ok`.
 - Lead mutant-log reads: `hb-noip`, `i2-or`, `i4-vision`, `f1-nest` (old PASS, new red), `f4-nest` (only chatter
   red), `f2-ret`.
 

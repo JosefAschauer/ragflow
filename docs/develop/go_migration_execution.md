@@ -3,7 +3,8 @@
 ## 2026-12-08: WP17 step 2, U3 layer 6 (`cmd`, `server`, repo-level) staged; next is layer 7 (web)
 
 - **Layer 6 is staged.** Every pin has a red mutant. `./cmd/...` now compiles and is green.
-  - Tree `f0db0968d`, snapshot `refs/wp17/u3-l6` = `4831542d0`; 15 files, +572/−213 against `974747904`.
+  - Tree `bdfb96c07`, snapshot `refs/wp17/u3-l6r4` = `4b03a468e`; 15 files, +628/−213 against `974747904`. It
+    supersedes `u3-l6` = `4831542d0` (tree `f0db0968d`): round 4 added the G1-c standalone-refusal pin.
   - The items:
     - C2 (test half);
     - C4, with the `main` pins re-targeted to `runServer`;
@@ -14,7 +15,8 @@
     - the heartbeat starter `StartAdminHeartbeat` at the four sites (HEAD's body; Warn + nil instead of Fatal on a
       failed address lookup);
     - C8 `--init-superuser` dropped from compose, with a flag sweep.
-- **Gate (lead re-run on `f0db0968d`):** no-tag compile 165 ok, no FAIL. Unit `-v` of `cmd`, `server`, `migration`,
+- **Gate:** on `bdfb96c07`, `cmd` unit is ok (lead) and the `cmd`/`server`/`migration` compile is ok at all four tag
+  sets (implementer). Lead re-run on `f0db0968d`: no-tag compile 165 ok, no FAIL; unit `-v` of `cmd`, `server`, `migration`,
   `syncer` and `buildguard` all ok.
 - **Review:**
   - agy Neon r1: SHIP WITH FIXES (pin robustness and the heartbeat doc). Fixed in round 3.

@@ -2,9 +2,9 @@
 
 ## State
 - **The merge is still uncommitted** in `/home/jo/rf/ragflow_go-wp17` (branch `wp17/merge-v110`, HEAD `72032afa8`,
-  `MERGE_HEAD` `43ee1ef65`). The working tree equals the index, which is tree `f0db0968d`.
-- **Current snapshot: `refs/wp17/u3-l6` = `4831542d0`** (parents `72032afa8`, `v1.1.0`). Previous: `u3-l5r3e` =
-  `5083d9d7a`.
+  `MERGE_HEAD` `43ee1ef65`). The working tree equals the index, which is tree `bdfb96c07`.
+- **Current snapshot: `refs/wp17/u3-l6r4` = `4b03a468e`** (parents `72032afa8`, `v1.1.0`). It supersedes `u3-l6` =
+  `4831542d0` (tree `f0db0968d`, before the G1-c pin). Previous layer: `u3-l5r3e` = `5083d9d7a`.
 - **Index danger, unchanged:** never run `merge --abort`, `reset`, `checkout`, `restore`, `stash` or `add -A` in the
   worktree. Stage by path. To recover: `git read-tree <snapshot>`.
   - Snapshot recipe: `git commit-tree <tree> -p 72032afa8 -p 43ee1ef65 -m ...`, then `git update-ref
@@ -34,13 +34,14 @@
      route), `document-viewer/index.tsx`, `dataset-action-cell.tsx`;
    - the web `task_page_size` type fields.
    Enumerate first (round 1), as layers 4-6 did.
-2. **The rest of U3** (08e item 4, 08f item 3, 08g, 08h additions, plus layer 6's carries):
+2. **The rest of U3** (08e item 4, 08f item 3, 08g, 08h additions, 08l "Next" item 1 minus what layer 6 closed, plus
+   layer 6's carries; 08l item 2 is closed: RC-565 and the auth ruling):
    - the full unit tier, every tagged tier, and the MySQL tier;
    - web: oxfmt, jest, tsc (baseline 66), lint;
    - U3-end, in the app image:
      - the binary `--help` per mode and `ld.lld`, plus each compose command;
-     - the API smoke: one agent-tool retrieval of a fork dataset (`f1-c`), and the real admin listing api and
-       ingestor (the heartbeat wire);
+     - the API smoke: one agent-tool retrieval of a fork dataset (`f1-c`; also 3b's Q-TT (ii)), and the real admin
+       listing api and ingestor (the heartbeat wire);
    - the sidecar-backed run of RV-4 (b) and layer 4's two fork-validator tests;
    - the C45-init pin; `dropped_lines.py` with the `splitlines` fix (every row explained);
    - the `go_lab_rebase_prompt.md` updates, including the stale `--init-superuser` lines (`:2480`, `:2511`) and the
@@ -57,7 +58,10 @@
 - **Layer 6:**
   - lead baseline, then the brief and the advisor pass;
   - an implementer in three rounds (items; the heartbeat rework; the Neon r1 fixes);
-  - the lead gate re-run, Neon r1 and r2, then the snapshot.
+  - the lead gate re-run, Neon r1 and r2, then the snapshot;
+  - round 4 (the G1-c pin, found by the final advisor pass), with all-tag compiles on the final tree, then snapshot
+    `u3-l6r4`. The G1-c pin and the Neon r2 Low gaps go to the U3 diff review (the review cap was reached). The
+    operator may instead ask for a third round.
 - **Rulings:** chatter needs no adapter; the repo-level dropped-line rows are explained; `--port` is G1-d; 3e (b) is
   no defect.
 - **Register:**
