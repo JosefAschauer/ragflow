@@ -214,6 +214,12 @@ Vet on the 10 blocked packages; the D4/D8 failures not yet seen; the D1/D3b dele
   closed, no code change). All hold.
 
 ## Lead rulings (2026-12-08)
+**Superseded in part by `report_layer5_r2.md` "Lead rulings":** Q-D1KC's second sub-answer (the lead's "no HEAD call
+in `dataset_artifact.go`" came from a truncated grep and is withdrawn: HEAD called `RecordPageEdit` there, now Q-D1H);
+Q-D3b's premise (the migration comment is gone in this tree; Q-D3b-2 restores it); the "Dropped-line sweep" item
+(the sweep is blind to base lines the tag deleted; R3-7 is keyed on callers). Also: the main checkout is **not** the
+merge HEAD; read HEAD as `git -C /home/jo/rf/ragflow_go-wp17 show 72032afa8:<path>`.
+
 - **Split: accepted.** Round 2 = compile-only fixes + the second enumeration pass; round 3 = behaviour items and pins.
   Additions to round 2:
   - **Dropped-line sweep pulled forward from the rest of U3** (the implementer's open risk, widened after the advisor

@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U3 layer 5 rounds 1-2 (enumeration, compile fixes); next is R3-7, then round 3
+
+- **Round 1 (enumeration only):** 10 layer-5 packages did not build, one of them in production code
+  (`handler/dataset.go`: the dropped `time` import and C16). The rest was tag test-signature drift plus C24-tail,
+  C40, C41 and C6. 127 of the 129 compiling packages were green.
+- **Merge losses found that no earlier record had:**
+  - D1: `knowledge_compile`'s `recordWikiPageCommits`, and the handler's page-edit `RecordPageEdit`;
+  - D3b: the `html4excel` warning and its pins;
+  - the tag's `buildguard` Python-comment guard fails on 14 lab comments.
+- **Round 2:** the compile fixes are staged (26 paths, tree `fdab4acb0`, snapshot `refs/wp17/u3-l5r2` = `96aef0d42`).
+  - The lead re-ran the no-tag compile: 159 `ok`.
+  - Red by design until round 3a: `knowledge_compile` (D1-KC) and `server/api` (F-1, the tag's bootstrap
+    retrieval adapter).
+  - Part B lists 14 test failures with their root causes: D4/D8 identity and fixture failures, the done-gate lock
+    counter and two tag tests that read the fork table with fork mode unset.
+- **The dropped-line sweep is blind to base lines the tag deleted.** R3-7, a read-only unit keyed on lost production
+  callers, comes before the restores.
+- **RC-564: lab class A (provisional) → C** (register `29b7fa336`): there is no census row, and lab Qdrant reads
+  inside the lock with `wait=true` writes.
+- **Records:** `inputs/u3/report_layer5_r1.md` and `report_layer5_r2.md`, each with the lead rulings.
+
 ## 2026-12-08: WP17 step 2, U3 layer 4 green (`service/*`); next is U3 layer 5
 
 - **Layer 4 ran in six implementer rounds:**

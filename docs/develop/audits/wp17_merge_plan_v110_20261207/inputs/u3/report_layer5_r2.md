@@ -142,9 +142,14 @@ drop class unswept beyond D1/D3b; `test/api` needs a live server; full `go vet` 
   `service/document/document_applykb_chain_test.go`.
 
 ## Lead rulings (2026-12-08)
-- **F-1 → R3-1: accepted**, in the C46 round (Q-C46 already puts `./internal/server/...` in its gate). Take the
-  adapter from the bootstrap (`agenttool.GetRetrievalService()` or the bootstrap's return value); impact first on
-  `wireForkRetrieval` and `InitLocalVariables`.
+- **F-1 → R3-1: a behaviour item, not a compile fix** (advisor pass), in the C46 round (Q-C46 already puts
+  `./internal/server/...` in its gate). `wireForkRetrieval` puts fork retrieval in front of agents, and the tag now
+  registers its own adapter (`server/bootstrap/retrieval.go:46`, `agenttool.SetRetrievalService`). Reading the
+  adapter back compiles whether or not the lab's wrapper is the one agent tools get. First read HEAD's
+  `wireForkRetrieval` and the tag's bootstrap and settle: (1) after wiring, agent tools get the lab's wrapped adapter,
+  not the tag's plain one; (2) which server modes run the tag's registration vs the modes HEAD wired. Pin: a mutant
+  that leaves the tag's registration in place (skips the lab wrap) goes red in `fork_retrieval_kind_test.go`. Impact
+  first on `wireForkRetrieval` and `InitLocalVariables`.
 - **Q-TN: edit the tag test's expectation to U+2018.** `res_G1.md:177` (U2 hunk 3) kept the lab's
   `createOwnerTenant` with the U+2018 name on purpose ("admin user-create pins (U+2018 tenant name)"), matching
   production (`admin/server/auth.py:312`). Q-BG kept its guard byte-identical because the comments could change
@@ -152,10 +157,15 @@ drop class unswept beyond D1/D3b; `test/api` needs a live server; full `go vet` 
   `TestCreateUserNickname` carries the lab suffix.
 - **Q-TT: (a) `forkmodetest.Off(t)` in the two tag tests** (`TestNLPRetrievalAdapterBatchesDatasetAuthorization`,
   `TestRemoveDroppedChunksDeletesTheRowsAReparseLeftOut`). They test the upstream profile, and an unset mode is
-  designed to fail closed (`forkmode.go:40-45`); the four tag-origin files above set the precedent. Not (b): the
-  nil-DB panic has no production reach (the server opens the DB before any run); record it as a finding. DR's
-  "profile unreadable" cell uses a real read error (for example a profile table missing on a real DB handle), not a
-  nil DB.
+  designed to fail closed (`forkmode.go:40-45`); the four tag-origin files above set the precedent.
+  - **Consequence for DR (advisor pass):** with `Off`, the tag test becomes the mode-off row. Round 1's DR table
+    counted it as the "fork mode on, dataset without a profile → delete" pin, which has never run. Add a lab cell for
+    that row on a real DB, with a mutant that skips the delete whenever fork mode is on.
+  - **Nil-DB panic: read before recording.** `apply` has a `db == nil` return and the package has
+    `nil_database_guard_test.go` (C41). Read what that guard pins. If it pins "no DB → no panic" for this path, the
+    profile read on a nil DB is a defect of the merged DR code and is fixed in round 3, with a cell. Otherwise it is
+    a finding only. DR's "profile unreadable" cell uses a real read error (a profile table missing on a real DB
+    handle).
 - **Q-D1H: restore HEAD's handler page-edit commit** beside `recordWikiPageEditVersionEE`, in the C46 round (it
   needs the `fileCommitSvc` field, the `NewDatasetArtifactHandler` signature and the `server.go` wiring). PLAN §1 D1:
   "the 2026-12-07 deletions come back: service, DAO, entity, handler, routes". The lead's round-1 Q-D1KC sub-answer
@@ -164,9 +174,11 @@ drop class unswept beyond D1/D3b; `test/api` needs a live server; full `go vet` 
   Mutant: skip the call. Impact first on `NewDatasetArtifactHandler` (every caller, tests included).
 - **Q-D3b-2:** restore the migration comment together with `deprecatedHTML4Excel` (the function it names comes
   back), and restore **both** `TestCSVParserHTML4ExcelIsIgnored` and `TestXLSXParserHTML4ExcelIsIgnored` plus the
-  log-capture cell. `common/parser_config.go:69` `"html4excel": false` in `ExtractPipelineDefaults` **stays dropped**,
-  as the other two defaults: HEAD had retired the option (the parser only warns), and the migration deletes the key
-  from stored configs, so a default that re-emits it reintroduces the key the migration removes. The
+  log-capture cell. `common/parser_config.go:69` `"html4excel": false` **stays dropped**: the lead checked HEAD and
+  `:69` is inside `GetParserConfig` (`:56-83`), not `ExtractPipelineDefaults` (`:84`), so it is exactly the default
+  the layer-1 ruling dropped (no caller). The other two defaults stay dropped on the same ground: HEAD had retired
+  the option (the parser only warns), and the migration deletes the key from stored configs, so a default that
+  re-emits it reintroduces the key the migration removes. The
   `component/parser_test.go` cell keeps the tag's `parse_method` form.
 - **R3-2, R3-3, R3-4: accepted** as proposed, each with its mutant. R3-4 sets the owner on the test's own kb, not in
   the shared `SeedTestData`.
@@ -175,9 +187,24 @@ drop class unswept beyond D1/D3b; `test/api` needs a live server; full `go vet` 
   the gate's own lock, and check the last-try `n<=2` injection still hits the gate. If the extra lock is something
   else, stop the item and report.
 - **R3-6: accepted.**
-- **R3-7: its own read-only unit before round 3's restores** (audit and implement are not one brief). Scope: every
-  PLAN-kept capability (§1 D1, D3b, D7 kept parts, and any other "Keep as lab code" row): `git diff 72032afa8
-  <tree> -- <files and symbols PLAN names>` plus the files their HEAD symbols lived in, looking for base lines the tag
-  deleted. Output: a list with HEAD file:line and the PLAN row. Its result feeds round 3.
+- **R3-7: its own read-only unit before round 3's restores** (audit and implement are not one brief). Keyed on
+  **callers, not file lists** (advisor pass: PLAN names neither `writer.go` nor `dataset_artifact.go`, and D1-H
+  surfaced as a kept symbol with no production caller, `RecordPageEdit`):
+  - sync the worktree CodeGraph index first;
+  - for every exported and package-level symbol of every PLAN-kept capability (§1 D1, D3b, the kept parts of D7, and
+    any other "Keep as lab code" row), compare its production callers at `72032afa8` (HEAD tree:
+    `git -C /home/jo/rf/ragflow_go-wp17 show 72032afa8:<path>`, or a scratch index of a HEAD export) with its callers
+    in the tree; each lost caller is a row (HEAD file:line, PLAN row);
+  - **the same unit line-reads the pattern-only sweep rows** (PLAN §7 U3 needs every `dropped_lines.py` row
+    explained), production files first: `service/document/*`, `service/chat_fork.go`, `utility/metadata.go`,
+    `engine/serenedb/metadata.go`, then the test files.
+  Output: a list for the lead, no fixes. Its result feeds round 3.
+- **Round 3 runs as sequential sub-rounds, with a lead snapshot between each:** 3a the wiring cluster (F-1, C46,
+  D1-H, D1-KC: they all change constructor signatures into `server/api`); 3b `ingestion/service` (C17 conditional,
+  DR cells, DZ-a/b, DL ×2, C20, R3-4, R3-5, Q-TT); 3c handler/agent/admin (C1/P-M1, C23, RV-4 (a), R3-2, R3-3, R3-6,
+  Q-TN); 3d parser D3b and the `ingestion/task` fixture; 3e BG-PY last (restored code can bring comments back).
+  `tools/buildguard` is in every sub-round's gate.
+- **Lead re-run scope:** the lead re-ran only the no-tag compile; Gate A's tagged compiles, the two extra tags and the
+  unit runs are implementer-run.
 - **Layer 7 flag:** the three web rows that look like lost fork UI (`setting/index.tsx` fork-profile route,
   `document-viewer/index.tsx`, `dataset-action-cell.tsx`) go to layer 7's work list with this report as the source.
