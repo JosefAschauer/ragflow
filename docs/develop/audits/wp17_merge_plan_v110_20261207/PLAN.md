@@ -70,7 +70,7 @@ files only as minimal stubs. Such a stub returns a zero value or an error, for a
 | D5 OP | Report the document-graph delete CE gap upstream | Operator's call, because it is outward-facing. The lab restores the check either way (C1). | REPORT decision 5. | — |
 | D6 | Error-text redaction (`085dc5e88`) | **Adopt upstream**, inverted tests included. `config_getallconfigs_test.go` hunk 1 (`TestPrintAllMasksCredentials`) keeps its masking: it masks config, not error text. U10 enumerates the lab-written error values that now reach an `err.Error()` body, checks them for credentials, DSNs and paths, and redacts those sites one by one. | No central responder can carry the redaction (`wp17s2_bits_errors.md` Part 2; `res_G3.md` row 4; `res_G1.md:161`). | U10 finds a secret-bearing class that is not per-site. Then D6 goes back to review. |
 | D7 | Other capabilities leaving CE | **Keep:** DingTalk AI Table, Timeline compile kind, the heartbeat sender, and pipeline preview. **Drop:** Feishu Wiki. All are lab code (rule above). Heartbeat goes in the merge commit. DingTalk (U7), Timeline (U8) and preview (U9) are separate commits before the deploy. | Production has DingTalk (`sync_data_source.py:2079`), timeline (`structure.py:2547`) and preview (`canvas_app.py:226`). The heartbeat sender is an upstream v1.0.0 Go feature; production reports status from Python (Redis), not through a Go sender. Without it, the admin Service Status page loses the lab's `api` and `ingestor` rows (`wp17s2_capabilities.md`). Scope memory: every upstream feature stays, "unused ≠ drop". | **OP-able:** pipeline preview is the largest surface (about 93 files and 6.5k lines). The default is keep. The operator may exclude it, and that is recorded as a deferred refusal. |
-| D8 | The tag's access model | **Adopt it whole**, with the web on upstream's request shapes (D14 precedent, L29). Two exceptions: **M3** and **A1's `GetSession` narrowing**. **`AccessibleE`/`IsJoinedTenant`** have five lab callers: `forkquery/registry.go:396`, `forkquery/route/store.go:90,241`, `forkrun/chatmodel.go:261`, `service/dataset/fork_embedding_check.go:173`. Each moves to the tag's permission checker (unit U4). L29's pins are rewritten for the new rule. L29 records these deviations from the fork rule: owner = creator; tenant admins count as members; document access requires both checks (AND); M1, M2, M4, M5 and M6 (`wp17s2_residual.md` R5); and A1's narrowing (a chat owner who did not create a session loses non-embed `GetSession`). **M3, a creator who left the tenant keeping owner access by id, keeps a lab check:** the owner path requires an active membership (`TenantMember`) in the resource's tenant, **for the dataset and document kinds only**, at two sites with one predicate: the owner branch of `resolveResourceForUser`, and the `owner` arm of the CE dataset listing scope (`v1.1.0:permission/policy.go:202-212`). Other kinds follow upstream's owner rule, recorded in L29 (RV-3). **Fork `/retrieval` (RV review, §8):** the API-token identity is `api_token.user_id`, as upstream's, so no identity deviation (RV-2 flip). `permission.WithIdentity` is attached in both `route.Handler.Upstream` and `ServeHTTP`. The route checks per-document reads with the tag's readable set (RV-1). | `wp17s2_access.md` A1-A3; `wp17s2_ledger_a.md` L01; R5; Neon F4. M3 is what the r1 flip condition named. | Review finds another cell that grants read access across users. |
+| D8 | The tag's access model | **Adopt it whole**, with the web on upstream's request shapes (D14 precedent, L29). Two exceptions: **M3** and **A1's `GetSession` narrowing**. **`AccessibleE`/`IsJoinedTenant`** have five lab callers: `forkquery/registry.go:396`, `forkquery/route/store.go:90,241`, `forkrun/chatmodel.go:261`, `service/dataset/fork_embedding_check.go:173`. Each moves to the tag's permission checker (unit U4). L29's pins are rewritten for the new rule. L29 records these deviations from the fork rule: owner = creator; tenant admins count as members; document access requires both checks (AND); M1, M2, M4, M5 and M6 (`wp17s2_residual.md` R5); and A1's narrowing (a chat owner who did not create a session loses non-embed `GetSession`). **M3, a creator who left the tenant keeping owner access by id, keeps a lab check:** the owner path requires an active membership (`TenantMember`) in the resource's tenant, **for the dataset and document kinds only**, at two sites with one predicate: the owner branch of `resolveResourceForUser`, and the `owner` arm of the CE dataset listing scope (`v1.1.0:permission/policy.go:202-212`). Other kinds follow upstream's owner rule, recorded in L29 (RV-3). **Fork `/retrieval` (RV review, §8):** the API-token identity is `api_token.user_id`, as upstream's, so no identity deviation (RV-2 flip). `permission.WithIdentity` is attached in `route.Handler.Upstream` and in `Shell.serve`, which every fork entrant reaches. The route checks per-document reads with the tag's readable set (RV-1). | `wp17s2_access.md` A1-A3; `wp17s2_ledger_a.md` L01; R5; Neon F4. M3 is what the r1 flip condition named. | Review finds another cell that grants read access across users. |
 | G1-a | Lab schema steps after the merge | **One idempotent lab hook** (`fork steps`). `migration.Migrate` runs it on every `--migrate`, under the lock and after the numbered steps. `NeedsMigration` also answers "needed" when a lab step's readiness check fails. The readiness checks are each lab step's own test, not only markers: `requireVisionGeneration` checks columns with `migrator.HasColumn`; `checkEnrichmentVerdicts` reads `task` rows; fork settings use their marker. **`migrateModelTypeLayout` stays first inside `MigrateLegacy`**, ahead of `RunMigrations`/AutoMigrate (L38 unit 8); the hook never runs it. Pin: a second `--migrate` on an already-versioned DB applies a new lab step. | `res_G1.md` G1-a; Neon F6; `vision_generation_migration.go:43-52`; `cmd/enrichment_verdicts.go:26-31`. | — |
 | G1-b | Migrate lock | **One lock, in `internal/migration/lock.go`, under the tag's name, with the lab's semantics.** A blocking acquire with `migrateLockTimeout` (30 min), not the tag's `GET_LOCK(…, 0)`. The loss watcher stays (`IS_USED_LOCK = CONNECTION_ID()`), and so does the release handling. **The watched context reaches every step:** `run` becomes `func(ctx, *gorm.DB) error`, and the watched ctx goes to the baseline, the numbered steps, the lab hook and `recordVersion` (astra A8). `withMigrateLock`, `migrateLockName` and `migrateSchema` are deleted. The lab pins move to `migration.Migrate` (`TestConcurrentMigratesRunOneAfterTheOtherOnMySQL`, `TestMigrateStopsWhenItsLockSessionDies`, `TestMigrateLockRunsWithoutALockOffMySQL`, plus callers listed in `res_G1.md` G1-b). New pin: the next step stops after the lock is lost. | Must-keep 3; `scripts/restart_ingestor.sh:34` runs `--migrate` while the old ingestor is still up (read); astra A8 (`v1.1.0 runner.go:71-118` passes the caller's ctx; read); Neon F2. | — |
 | G1-c | Standalone (no-mode) process and chatter | **Standalone is refused while fork mode is on**, with a pin and a row on the deferred-refusal list. **Chatter is allowed.** Channel turns over fork datasets are refused inside `PrepareChatChannelCompletion`, **before `GetOrCreateForChannel` writes the channel session**, which is C23. In addition, a body with `channel_context` sets `forkBody = nil` in the completion handler. Chatter needs a `--chatter` service in compose only if channels are wanted; not in this merge. | `res_G1.md` G1-c; R8; Neon F9. | — |
@@ -312,7 +312,7 @@ run and every §2 pin is green.
 | U1 | Open fact checks | §8 "Unverified" | One answer per item, appended to §8. Items: R4 EXPLAIN; the Go `818960c75` guard on the fork PATCH route; Q4 reranker tenant; the `ListReadableDocumentIDs` fork skip; L34 vocabulary; the DAO `AccessScope` on the fork list; the `ChunkStore` derive keys; `tenant_id`/`user_id` on the fork detail; the RC-68 second read | An answer flips a ruling: that row alone goes back to review | — |
 | U2 | Re-run the merge, then resolve every conflict marker, bottom-up along the Go package graph | §3, `res_G*.md`, §1 | First `git merge --no-commit --no-ff v1.1.0` on top of U0's commit; rerun `hunks.py` and compare with `inputs/hunks.tsv`. Then no markers left, applied by layer: (1) `entity`, `common`, `utility`, `storage`, `config`, `bootstrap`; (2) `dao`, `engine`, `migration`; (3) `service`; (4) `service/{dataset,document,file,chunk,nlp,datasetartifact}`; (5) `ingestion`, `syncer`, `agent`, `agentic_rag`, `handler`, `router`, `admin`; (6) `server`, `cmd`; (7) web | A resolution needs a ruling §1 lacks: stop that file and send it to the advisor; the rest continues | U0, U1 |
 | U3 | Make the merge build and pass, then commit it | U2 tree, §4 (U3 rows), §2 post-merge pins for U3 | `bash build.sh --go`. Package-scoped `--test` in the U2 layer order. Full unit tier. Every tagged tier compiles (`build.sh --test-{integration-go,manual,e2e} -run '^$' ./...`, L38). Web jest + tsc (baseline 66) + lint. The binary's help for each mode, and `ld.lld` checked. `dropped_lines.py` rerun with every row explained. The `go_lab_rebase_prompt.md` updates (U14 list) for code in this commit. The merge commit. | A red check is fixed inside U3. A third failed fix-verify cycle on one item stops and goes back with its output. | U2 |
-| U4 | D8 `AccessibleE` callers, M3, fork `/retrieval` access (RV-1..RV-3) | C48, §1 D8, §8 "RV review r1" | **First step:** in a throwaway worktree at the tag, apply both M3 hunks (dataset and document kinds only) and run `build.sh --test` on `internal/permission`, `internal/service/dataset` and `internal/service/document`. Then: the five callers on the checker, with `permission.WithIdentity` attached in `route.Handler.Upstream` and `ServeHTTP` before any checker call. The fork token branch on `api_token.user_id`, rejecting NULL or empty. The RV-1 readable-set check. The M3 lab check at both sites. M1-M6, L29 and RV pins. The L29 doc. | As U3. If the M3 test run breaks more upstream tests than a fixture-local fix can carry: M3 becomes a recorded L29 deviation plus an operator item. | U3 |
+| U4 | D8 `AccessibleE` callers, M3, fork `/retrieval` access (RV-1..RV-3) | C48, §1 D8, §8 "RV review r1" | **First step:** in a throwaway worktree at the tag, apply both M3 hunks (dataset and document kinds only) and run `build.sh --test` on `internal/permission`, `internal/service/dataset` and `internal/service/document`. Then: the five callers on the checker, with `permission.WithIdentity` attached in `route.Handler.Upstream` and in `Shell.serve` (every fork entrant, §8 RV-1 (c)) before any checker call. The fork token branch on `api_token.user_id`, rejecting NULL or empty. The RV-1 readable-set check. The M3 lab check at both sites. M1-M6, L29 and RV pins. The L29 doc. | As U3. If the M3 test run breaks more upstream tests than a fixture-local fix can carry: M3 becomes a recorded L29 deviation plus an operator item. | U3 |
 | U5 | — (merged into U3 in r2) | | | | |
 | U6 | — (merged into U3 in r2) | | | | |
 | U7 | DingTalk AI Table kept (D7) | `8d301ed26` deleted files | Lab connector, registration, web card, tests | Partial: no deploy | U3 |
@@ -372,8 +372,11 @@ the merged tree: yes/no", with the missing piece named here:
 - **D8 against lab data.**
   - Add a read-only count to §6.2: datasets, chats, search apps and connectors whose creator is not the tenant owner.
   - In U1, check which user an API token resolves to on the fork `/retrieval` route once `AccessibleE` is gone.
-- **The M3 hunk sits in upstream's policy file**, `resolveResourceForUser`. L29 records a port declined earlier for
-  fixture cost. U1 counts the upstream tests this hunk breaks. If the cost is high, the fallback is a recorded L29
+- **M3 sits in upstream's policy file at two sites**, superseded by RV-3 (§8 "RV review r1"):
+  - the owner branch of `resolveResourceForUser`, for the dataset and document kinds only;
+  - the dataset listing scope.
+
+  U4's first step counts the upstream tests the two hunks break. If the cost is high, the fallback is a recorded L29
   deviation plus an operator item.
 - **Sweep rows nobody read.** `dropped_lines.tsv` flags 13 clean files and 18 conflict files. Among them,
   `ingestion_task_service.go`, `skill_space.go` and `infinity/metadata.go` are unexplained. U1 maps each row to a
@@ -392,7 +395,7 @@ the merged tree: yes/no", with the missing piece named here:
 
 **Still agent claims:**
 - A-Q4's search-app visibility (`searchAppResource` private);
-- the M3 test sweep;
+- the M3 test sweep (superseded: U4's first step runs it at the tag with both hunks, RV-3);
 - the C-HB build tags.
 
 *Closed, no ruling changes:*
@@ -500,7 +503,7 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
 - **Cross-row (verified):** `Upstream` calls `Store.Accessible(ctx, id, userID)` on a ctx without
   `permission.WithIdentity`. After U4 moves `Accessible` onto the checker, `CheckResource` reads only the ctx identity
   (`v1.1.0:permission/policy.go:68-73`). It would answer `ErrUnauthenticated` for every request and send all
-  upstream-profile traffic to the fork route. U4 attaches the identity in `Upstream` and in `ServeHTTP`. Pin: an
+  upstream-profile traffic to the fork route. U4 attaches the identity in `Upstream` and in `Shell.serve` (RV-1 (c)). Pin: an
   upstream-profile `POST /api/v1/retrieval` through `retrievalByKind` on the real checker is served by upstream.
 - **RV-1: ACCEPT WITH CHANGES.** Turning an empty `document_ids` into an explicit list breaks three fork invariants:
   - a zero-hit search turns into an unranked scroll (`vision_sidecar/vendor/rag/nlp/search.py:1809-1812`);
@@ -520,6 +523,27 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
 
   Pins: a foreign-created document in a private dataset (refused explicitly, excluded when implicit); an empty
   readable set (200, no delegation); full readability keeps `Documents == nil`; a team member keeps read access.
+  - (c) **Where the check runs: inside `Shell.serve`** (HEAD `route.go:395`), the one function every entrant reaches.
+    It attaches `permission.WithIdentity(ctx, userID, <ctx tenant>)` there, from the `userID` argument, before the
+    checker call. The entrants (lead-enumerated, HEAD and wt) all pass the real caller as `userID`:
+
+    | Entrant | Path | `userID` source |
+    |---|---|---|
+    | `/retrieval` (HTTP) | `handler.go:66` `Shell.Serve` | the fork's `Authenticate` (RV-2: `api_token.user_id`) |
+    | Dataset search | `retrieval/adapter.go:145` `Shell.Retrieve`, from `search.go` fork branch | ctx user |
+    | Chunk retrieval test | adapter, from `chunk.go:643` | `permission.UserIDFromContext` |
+    | Agent retrieval tool | adapter, from `retrieval_nlp.go:437` | ctx or runtime user; the tool attaches `WithIdentity` at `:228` |
+    | Dify | adapter, from `dify_retrieval_handler.go:470` | `permission.UserIDFromContext` |
+    | Fork eval jobs | `forkeval/jobs/runner.go:549,666` `RetrieveLegs` | the run's user (`k.user`), background ctx |
+
+    The fork branch of `search.go` returns before the tag's `ListReadableDocumentIDs` (U1 A-SKIP), so this check is
+    the only one on that path; no double filtering.
+  - (d) **Disabled documents.** `ListReadableDocumentIDs` keeps only `status = valid` documents; the fork's ownership
+    check (`route/store.go:153-157`) has no status filter. Ruling: an explicit id of an owned **non-valid** document
+    keeps today's answer (it stays in the list), and only an owned **valid** document the caller cannot read is
+    refused. For (a), the comparison is against the datasets' valid documents, which matches the tag's whole-dataset
+    test (`v1.1.0:handler/dify_retrieval_handler.go:104-114`, count equality) on its status filter. Lab data: 116 of 116 documents are
+    valid, so nothing changes today. Pin: a disabled owned id is accepted as before.
 - **RV-3: ACCEPT WITH CHANGES.** The two sites are complete **if the `resolveResourceForUser` check is limited to the
   dataset and document kinds**. That function serves every kind, and the CE model scope (`policy.go:240-256`) also has
   an owner arm with no membership check. Both sites use the `TenantMember` predicate, because `ListDatasets`
@@ -527,8 +551,11 @@ lines. The rows above are kept as reviewed; these outcomes supersede their "Prop
   `isTenantRoleID` is at `v1.1.0:permission/stub.go:37-39`.
 - **RV-4: ACCEPT WITH CHANGES** (§1 L34). The finding's "registry lacks `naive`" was wrong: the alias accepts it. The
   flip condition narrows to `knowledge_graph`/`tag`.
-- **Neon run quality** (lab run 1 under the Neon default):
-  - 631 s, 0 denials, tree unchanged;
+- **Lead reads after r1:** `crud.go:851-865` (ListDatasets re-resolves every SQL row, so both M3 sites need one
+  predicate), `canonicalDatasetParserID`'s `knowledge_graph` case (`v1.1.0:service/dataset/helpers.go:68-72`) and the
+  tag search's empty 200 (`search.go:271-273`) are re-read; they hold. The other tag empty-200 sites are Neon's claim.
+- **Neon run quality:**
+  - 631 s, 0 denials (4 tool errors, all reads of files that do not exist), tree unchanged;
   - 5/5 blocks valid, 1 citation off by lines;
   - unique beyond the lead's parallel checks: the RV-2 fall-through escalation, the three RV-1 boundary breaks, the
     wrong KG clause, the `Upstream` ctx identity, and the model-scope owner arm;
