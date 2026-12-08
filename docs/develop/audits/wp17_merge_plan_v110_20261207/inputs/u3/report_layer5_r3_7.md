@@ -162,6 +162,34 @@ Each claim below was checked with `/usr/bin/git` on `72032afa8`, `96aef0d42`, `v
 - **`TestBatchUpdateDocumentStatusRetainsPartialFailure`**:
   - The base and HEAD have it; the tag and the tree do not.
   - Upstream removed it in `60d466f44` (cross-user resource access, #22471).
+- **"The lab never changed `office_table_render.go`"**: `git diff --stat db1cd5929 72032afa8 --
+  internal/parser/parser/office_table_render.go` is empty, which agrees with `report_layer5_r2.md` B.2.
+- **Part 2's count**: the lead summed the `missing` column of `r2/sweep_mergehead.tsv` over the pattern-only set in
+  code. Total 128, and each per-file count equals the report's.
+- **The two rows the implementer marked "no ruling found"** (lead read of `sweep_mergehead.tsv.full.tsv` rows
+  273, 274, 327, 957 and 646-648):
+  - **The connector fixtures** (`dao/connector_lockorder_test`, `connector_rebuild_files_test`, `forkmode_off_test`,
+    `service/connector_syncer_test`): only `Config: entity.JSONMap{}` was dropped, now the tag's `ConnectorConfig`
+    type. No PLAN row names `5d008556d`. A fixture type change is not a lab loss.
+  - **`bot_completion_history_test`**: the dropped lines are the `entity.API4Conversation` fixtures and
+    `API4ConversationDAO.GetBySessionID`. The cells now run on the tag's `entity.ChatSession` /
+    `GetBySessionIDAndChatID`, with their assertions kept.
+    - No PLAN or layer row names this session-store move; the lead's `git log -S` in `dao` did not find the upstream
+      commit either.
+    - It counts as explained (the test follows the tag's store), but **the citation is open**: the U3 diff review
+      names the upstream commit.
+
+## Impact checked (implementer)
+- **CodeGraph `callers -j -f <file>`** on the main index (`/home/jo/rf/ragflow_go`, which equals HEAD for production
+  Go) and on the worktree index (`/home/jo/rf/ragflow_go-wp17`, the tree):
+  - all 104 non-field D1 declarations;
+  - plus `StartHeartbeat`, `SetAdminStatus`, `NewAdminClient`, `SendHeartbeat`, `deprecatedHTML4Excel`,
+    `recordWikiPageCommits`, `loadWikiPageContent`, `NewDatasetArtifactHandler` and `NewFileCommitService`.
+- **Serena was not in the implementer's toolset.** In its place, a grep for method values on both trees:
+  `\b<sym>\b[^(A-Za-z]` over the S functions, plus `fileCommitHandler.<Method>`.
+  - HEAD: only the 25 route registrations at `router.go:479-519`, all of them in the spine.
+  - Tree: 0.
+- Literal and final evidence: `/usr/bin/git show/grep/diff` on `72032afa8`, `96aef0d42` and `v1.1.0`.
 
 ## Lead rulings (2026-12-08)
 - **LOST row (`office_table_render.go:97-100` comment): keep the tag's wording.**
@@ -173,16 +201,24 @@ Each claim below was checked with `/usr/bin/git` on `72032afa8`, `96aef0d42`, `v
   - The lab never changed this base code, and upstream's own parser fix (`46a8dfe41`) replaced it.
   - D3b covers `html4excel` and `task_page_size`, not this helper.
   - U3's full parser unit run and the layer 6 checks cover the replacement's behaviour.
-- **`analyze_hyperlink` / `hyperlink_urls` migration entries: take upstream (`64bc9f3f4`).**
+- **`analyze_hyperlink` / `hyperlink_urls` migration entries: OPEN (Q-HL), not ruled.**
   - These base lines are outside D3b's two options.
-  - A stored config that still carries the keys is inert: no production Go reads them at HEAD or in the tree. Lead
-    `git grep`: the only HEAD hits are the migration list `:220-221`, and the tree has 0.
-  - Whether the lab DB still holds them was not checked, and it does not matter, because no code reads them.
+  - No production Go reads them at HEAD or in the tree. Lead `git grep -- '*.go'`: the only HEAD hits are the
+    migration list `:220-221`, and the tree has 0.
+  - **The vendored sidecar reads them:** `vision_sidecar/vendor/rag/app/naive.py:1270,1321,1385,1525,1670`.
+    - HEAD's migration deleted both keys from stored configs (`ingestionRetiredFlatKeys`, HEAD `:208-223`). The tag's
+      migration keeps them.
+    - A stored `analyze_hyperlink: true` would therefore reach `naive.py` if a canonical lab mode calls it with the
+      stored `parser_config`.
+  - **Q-HL, resolved in 3d before its restores:** the call path from a canonical mode (memory
+    `feedback_lab_reach_is_call_path`) into `vendor/rag/app/naive.py` `chunk` with a stored config.
+    - Unreachable: take upstream.
+    - Reachable: restore both keys to `ingestionRetiredFlatKeys` beside the D3b keys, with a pin.
 - **`TestBatchUpdateDocumentStatusRetainsPartialFailure`: explained by D8** (adopt the tag's access model whole, which
   includes upstream `60d466f44`).
   - It is a base test, so it is not a sweep row.
-  - The layer 6 base-line sweep should still check whether the partial-failure behaviour is pinned elsewhere at the
-    tag, and record it.
+  - **Open item for the rest of U3:** check whether the tag pins the partial-failure behaviour elsewhere, and record
+    the result. Handover 08g lists it as its own item.
 - **Heartbeat starter (C46, layer 6), binding note:**
   - The lab starter cannot copy HEAD's body as it is, because `service.AdminServiceClient` is gone.
   - It builds a local `AdminClient` (`NewAdminClient` + `InitHTTPClient` + `SendHeartbeat`), the way upstream's pre-stub
@@ -191,7 +227,8 @@ Each claim below was checked with `/usr/bin/git` on `72032afa8`, `96aef0d42`, `v
 - **Interface-dispatch blind spot:** CodeGraph missed `writer.go:416`. Round 3's impact checks on interface methods
   (`pageCommitter`, the recorder seams) add a Serena `find_referencing_symbols` call or a literal grep.
 - **Result for round 3:**
-  - R3-7 adds no new restore item. 3a stays as ruled in `report_layer5_r2.md` (F-1, C46 with all four route groups,
+  - R3-7 adds no restore item to 3a. Q-HL is an open question that 3d answers first. 3a stays as ruled in `report_layer5_r2.md` (F-1, C46 with all four route groups,
     D1-H, D1-KC).
   - The heartbeat note above is binding on C46/layer 6.
-  - PLAN §7 U3's dropped-line requirement now holds for the pattern-only rows. Every r2 Go row is explained.
+  - PLAN §7 U3's dropped-line requirement now holds for the pattern-only rows. Every r2 Go row is explained; one
+    citation, the `bot_completion_history_test` store move, is still open.

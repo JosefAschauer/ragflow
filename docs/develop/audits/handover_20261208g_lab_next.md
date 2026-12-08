@@ -51,6 +51,12 @@
    - **3d:** D3b (`deprecatedHTML4Excel`, the migration comment, the CSV and XLSX pins, a log-capture cell) and the
      `ingestion/task` wiki-vectorless fixture.
      - Per R3-7, the `office_table_render.go:97-100` doc comment keeps the **tag's** wording.
+     - **Q-HL first** (`report_layer5_r3_7.md` rulings):
+       - Find the call path from a canonical lab mode into `vision_sidecar/vendor/rag/app/naive.py` `chunk` with a
+         stored `parser_config`; it reads `analyze_hyperlink`/`hyperlink_urls`.
+       - Reachable: restore both keys to `ingestionRetiredFlatKeys` (HEAD `dao/ingestion_parser_config_migration.go:220-221`),
+         with a pin.
+       - Unreachable: take upstream and record the call-path evidence.
    - **3e:** BG-PY last. Reword the 14 comments and leave the guard byte-identical.
    - **`tools/buildguard` is in every sub-round's gate.**
 2. **Layer 6, then the rest**, as in handover 08f "Next" item 3. Additions from R3-7:
@@ -58,8 +64,11 @@
      `AdminClient` (`NewAdminClient` + `InitHTTPClient` + `SendHeartbeat`). The call sites now sit at api `:379`,
      ingestor `ingestion/ingestor/server.go:209`, syncer `internal/syncer/server.go:133` and chatter `:54`; PLAN §3's
      line numbers have drifted.
-   - **The layer 6 base-line sweep** records whether the tag pins partial-failure batch status elsewhere
-     (`TestBatchUpdateDocumentStatusRetainsPartialFailure` went with D8's `60d466f44`).
+   - **New item, not defined in 08e:** check whether the tag pins partial-failure batch status elsewhere, and record
+     the result (`TestBatchUpdateDocumentStatusRetainsPartialFailure` went with D8's `60d466f44`). A behaviour with no
+     pin left goes to the lead for a ruling.
+   - **The U3 diff review** names the upstream commit that moved the bot-history session store
+     (`API4Conversation` → `entity.ChatSession`, `bot_completion_history_test.go`). The citation is still open.
 
 ## Done this session
 - **R3-7, a read-only implementer unit** (`report_layer5_r3_7.md`).

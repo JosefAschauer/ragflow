@@ -10,7 +10,8 @@
   - **All 128 pattern-only sweep lines were read**, and none is unexplained.
 - **Outside the symbol set**, each removed by upstream (lead-verified with `git log -S`/`grep`):
   - `materializeDetachedMerges` (`46a8dfe41`): take upstream;
-  - the `analyze_hyperlink`/`hyperlink_urls` migration keys (`64bc9f3f4`): take upstream, since nothing reads them;
+  - the `analyze_hyperlink`/`hyperlink_urls` migration keys (`64bc9f3f4`): **open (Q-HL)**. No Go reads them, but the
+    vendored sidecar `naive.py` does. 3d first settles whether a canonical mode reaches that code;
   - `TestBatchUpdateDocumentStatusRetainsPartialFailure` (`60d466f44`): D8.
 - **Binding on C46 (layer 6):** the lab heartbeat starter builds a local `AdminClient`, because
   `service.AdminServiceClient` no longer exists in the tree.
