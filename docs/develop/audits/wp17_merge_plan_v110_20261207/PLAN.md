@@ -717,6 +717,12 @@ brief, the nine layer reports, `report_u2_done.md`).
   - The two migrate lock names do not exclude each other at cut-over; the deploy stops the app first.
   - A storage outage during a user delete no longer keeps the user row. The cause is DX-u, which runs post-commit
     cleanup; the cleanup warns. C10's h5 probe drop is L104-consistent (U3 `inputs/u3/lead_log.md`).
+  - U3 layer 2: `InitDatasetDocs` fails with `ErrParentFolderGone` for a mapped document whose dataset folder is gone.
+    The cause is the DK lock in the mapped branch.
+  - U3 layer 3: the user-delete release logs name the bucket and key, not the File or folder name (F2). This is
+    RC-153's pair release.
+  - U3 layer 3: the user-delete pre-stage reads fork profiles through the caller's handle (F1). The `EnginePurger`
+    still writes on `dao.DB` (EE outer-tx residual).
 - **Risk:** the edits outside the hunks live only in the index. U3 must never abort, reset or checkout.
 
 **U3 environment (2026-12-08, lead).** The merged tree does not build with `build-u2adm` or the plain builder image:
