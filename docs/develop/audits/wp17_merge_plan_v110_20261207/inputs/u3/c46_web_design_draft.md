@@ -1,7 +1,7 @@
 # C46 web (D1 wiki history): seating design, DRAFT (lead, 2026-12-08)
 
-Status: review-ready (lead, 2026-12-08, after the layer-7 cap closed). All design points are ruled; the Neon design
-review is next, then an implementer. The implementer hold is lifted (round 2d gated, snapshot `u3-l7r2d`, Neon r2
+Status: Neon design r1 APPROVE WITH CHANGES (`../../review_c46_design_neon_r1.md`); r1 fixes applied (items 1, 4, 6,
+line refs). Neon r2 (last round of the cap) on the r1 fixes is next, then an implementer. The implementer hold is lifted (round 2d gated, snapshot `u3-l7r2d`, Neon r2
 SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f` over every path cited here is empty
 (2d touched three test files only).
 
@@ -18,6 +18,19 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
    and the tag stripped version state from `use-compilation-artifact.ts` and `llm-wiki-view.tsx` in `753c8f94e`.
    The lab wrapper owns `useWikiVersion` and resets on artifact identity (slug + page_type). Pin: switching artifact
    clears the version.
+   - **Base defect the port fixes (Neon r1, lead-verified).** At `753c8f94e^`, `use-wiki-detail-content.ts:63` resets
+     the nav stack only when `currentEntry?.slug !== selectedArtifact.slug`, and `editorKey` (`:101-103`) omits
+     `page_type`. A change of `page_type` alone (same slug) therefore keeps `currentEntry.pageType`, and with it the
+     save target (`:95`, `:159`), on the old page. The port compares and keys on `(slug, page_type)` everywhere it
+     compares identity: the reset effect, `editorKey` and the version reset. The link-click guard (`:107`) already
+     compares both.
+   - **Recorded deviation (lead, 2026-12-08).** The base clears the version on every select
+     (`use-compilation-artifact.ts:11-16`, `handleSelectArtifact`), including a re-select of the page already open.
+     The seam passes only the `selectedArtifact` prop into the lab component, and the tag's `llm-wiki-view.tsx` owns
+     the select handler. So the lab component sees identity changes, not select calls, and a re-select of the open
+     page keeps the version view. Wiki-link clicks and Back go through `onSelectArtifact` with a different identity
+     (`use-wiki-detail-content.ts:119-123`, `:128-136`) and still clear it. Accepted: changing this would need a
+     second tag-file edit in `llm-wiki-view.tsx`. Pin R3 holds the accepted behaviour.
 2. **The port base `753c8f94e^` is stale against the tag's basic page.** `wiki-detail-content-basic.tsx` changed
    after `753c8f94e` (`WikiPageSkeleton`, `isPageLoading`, `aria-busy`; commits `9076d0b87`, `b1366ee70`,
    `2caf41445` in the range touch the basic page, hooks or `use-knowledge-request.ts`).
@@ -46,7 +59,7 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
    A web port from `753c8f94e^` would show no version numbers, silently (the TS field is optional).
    - The list envelope matches: base and tree both return `{total, page, page_size, commits}` through
      `RespondSuccess` (tree `handler/file_commit.go:305-315`).
-   - **`WikiPageCommitDetail` matches (lead read, 2026-12-08).** The tree's struct (`:149-164`) has the same 13
+   - **`WikiPageCommitDetail` matches (lead read, 2026-12-08).** The tree's struct (`:149-163`) has the same 13
      fields, JSON tags and `omitempty` as `753c8f94e^`'s. Only the doc comment differs.
    - **Web unwrap (lead read, 2026-12-08).** `b1366ee70`'s web hunk does not touch the wiki path; see item 2.
      - The tree's `ListCommits` (`handler/file_commit.go:253`, success `:310`) and `GetCommit` (`:360`, success
@@ -57,7 +70,7 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
      - The tag's `next-request` layer does not reject on a business code either. Its response interceptor
        (`utils/next-request.ts:126-169`, lead read) shows a notification for `code !== 0`, unless
        `skipGlobalErrorNotification` is set or the enterprise handler takes it, and then `return response`. The
-       exception is code 401, which redirects to login. Its consumers check `code` themselves (`hooks/use-dataset-generate.ts:108-114`, after `registerNextServer` → `getDatasetCompilationStatus`,
+       exception is code 401, which redirects to login. Its consumers check `code` themselves (`hooks/use-dataset-generate.ts:108-117`, after `registerNextServer` → `getDatasetCompilationStatus`,
        `services/knowledge-service.ts:411-422`).
      - The port does the same, written as a success condition: only `code === 0` is success. Any other answer
        raises a query error and never renders an empty list or a `null` detail. Pin cells below.
@@ -135,37 +148,95 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
    `IWikiCommit`/`IWikiCommitDetail`/`IWikiCommitListResponse` types (old `dataset.ts` −25), services
    `listWikiCommits`/`getWikiCommit` (old `knowledge-service.ts` −16, legacy `request`), and the two endpoints (old
    `api.ts` −4). Use the tag's hook → service → `next-request` layering (`registerNextServer`, see
-   `knowledge-service.ts:~409`) and a query-key factory modelled on `ArtifactKeys` (`use-knowledge-request.ts:457`).
+   `knowledge-service.ts:411-422`) and a query-key factory modelled on `ArtifactKeys` (`use-knowledge-request.ts:457`).
    The lab component may keep importing `useArtifactPermissions` via `@/ee`: the stub's `canEdit: !isVersionView`
    is the wanted behaviour. Save already carries `comments` (`IUpdateArtifactPageRequestBody`,
    `interfaces/request/knowledge.ts:65`; Go `dataset_artifact.go:269`).
+   Implementation constraints (Neon r1, lead-verified):
+   - **GET services pass `useAxiosNativeConfig = true`.** `registerNextServer` (`utils/register-server.ts:87-88`)
+     otherwise wraps the argument as `{ data: config }`, so a GET would send no `slug` query param and the handler
+     would fall through to the workspace list. The tag does the same at `knowledge-service.ts:418-422`.
+   - **The key factory defines its own prefixes.** `753c8f94e` deleted `KnowledgeApiAction.FetchWikiCommits` and
+     `FetchWikiCommit`, and the tag file is not touched (name-status gate).
+   - **The lab save path invalidates the lab commits key.** The tag's `useUpdateArtifactPage`
+     (`use-knowledge-request.ts:656-694`) invalidates only the artifact detail key and takes no `onSuccess`, and the
+     base `useCommitArtifact` does not invalidate commits either. So the lab `useCommitArtifact` invalidates the
+     commits list key after a save answered with `code === 0`, and only then.
+   - **Error state and retry.** Both queries set `retry: false`. The app's `QueryClient` defaults to `retry: 2`
+     (`app.tsx:73-79`), and `next-request` toasts every non-zero-`code` answer, so one denial would toast three
+     times. When a query errors, the history sheet and the version view each render an error state that shows the
+     answer's `message` in place of the list or the editor content. No new locale key (name-status gate). The base
+     hooks return neither `isError` nor `error`; the lab hooks return both.
 5. **Files that go dead:** `wiki-detail-content-basic.tsx` and the ee-stub re-export become unreferenced in the lab
    bundle. Lean: keep both byte-identical (upstream-owned); record the ruling.
-6. **Pin table before the brief** (no tests at HEAD). One cell each; each cell names its mutant.
+6. **Pin table before the brief** (no tests at HEAD). One cell each; each cell names its mutant. Revised after Neon
+   r1 (every hole it named was lead-checked against the base files and the tree).
+   - **Common harness rule.** Web pins mock at the transport boundary: the `request` instance used by
+     `next-request`, answering HTTP 200 with a resolved body. They never mock the lab services or hooks, so
+     `registerNextServer`, the `useAxiosNativeConfig` flag and the `{ data: body }` unwrapping run in every pin. Every
+     view pin renders the lab component with a real `QueryClient`.
    - **Wire (Go-side fixture, the Q-6/Q-11 method):**
-     - W1, list: a Go handler test answers the slug list route with a fixture, and the web pin parses that golden
-       body (`{code, message, data: {total, page, page_size, commits}}`) into the rendered list. Mutant: rename
-       `commits` in the web unwrap.
-     - W2, detail: the same for `GetCommit`'s page-detail branch (`WikiPageCommitDetail`, 13 fields). Mutant: drop a
-       field the view renders.
-     - W3, request: the list call hits `/datasets/<id>/commits` with `slug=<page_type>/<slug>`; the detail call hits
-       `/datasets/<id>/commits/<commit_id>`. Mutant: drop the prefix.
+     - W1, list: a Go handler test answers the slug list route from a fixture in which every field is populated and
+       distinct (`id`, `title`, `comments`, `user_nickname`, `create_time`). It writes the golden body
+       (`{code, message, data: {total, page, page_size, commits}}`). The web pin serves that golden body and asserts
+       each rendered field and the total. Mutants: rename `commits` in the unwrap; drop `comments` from the item; drop
+       the date formatting input.
+     - W2, detail: the same for `GetCommit`'s page-detail branch, with `title` ≠ `comments` and a real unified diff
+       with an `@@` hunk produced by the service's diff writer. The pin asserts the 4 rendered fields
+       (`content_after`, the diff rows, `title`, `comments`) and that the view keys on the detail `id` (L2 relies on
+       it). Mutants: drop each rendered field in turn; drop `id` from the identity check.
+     - W3, request: the list call is `GET /api/v1/datasets/<id>/commits` with exactly one query param,
+       `slug=<page_type>/<slug>`. The detail call is `GET /api/v1/datasets/<id>/commits/<commit_id>`. Cases: a bare
+       slug, an already-prefixed slug (no double prefix), and a slug with a nested `/`. Mutants: drop the prefix;
+       drop the `startsWith` dedupe; omit `useAxiosNativeConfig = true` (the param moves into the body); a wrong
+       detail path.
    - **Envelope (item 3; success is `code === 0` only):**
-     - E1: a list answer with a non-zero `code` (HTTP 200) surfaces as an error, not an empty history.
-     - E2: the same for a detail answer: an error, not a `null` detail.
-     - Mutant for both: replace the code check with `data?.data` unwrapping.
+     - E1, list: three answers, each HTTP 200. A non-zero `code` with no `data` (`RespondError`'s shape,
+       `common/response.go:56-58`). A non-zero `code` that carries a `data` list. A body with no `code`. Each one
+       renders the sheet's error state with the `message`, never an empty history.
+     - E2, detail: the same three answers on the detail call. Each renders the version view's error state, never an
+       empty editor.
+     - E3: one non-zero answer leads to exactly one request (no retry), so `next-request` shows one toast.
+     - Mutants: unwrap with `data?.data` and no code check; `if (!data?.data) throw`; `if (data?.code && data.code !==
+       0) throw`; drop `retry: false`.
    - **View:**
-     - V1: the list renders without a version number (the "version present" cell is dropped by item 3's ruling).
-     - V2: the version view is read-only.
-     - V3: save sends `comments` and invalidates the commits key.
-     - V4: the call site renders the lab component. Mutant: revert the import.
-   - **Version reset (item 1):**
-     - R1: a change of slug alone clears the version.
-     - R2: a change of `page_type` alone clears the version.
-   - **Loading guard (item 2, `9076d0b87`):**
-     - L1: an artifact switch while the next page loads shows the skeleton and `aria-busy`, never the previous page's
-       title or content.
-     - L2: a version switch while the next commit loads does the same.
+     - V1: a fixture commit that carries a synthetic `version: 3` renders no version number. Mutant: re-add
+       `b305b6561`'s version span to the item.
+     - V2: in the version view the editor is read-only and the toolbar hides edit and save; in the live view both
+       are editable (control). Mutants: hard-code `readOnly`; stop passing `isVersionView` to
+       `useArtifactPermissions`.
+     - V3: save goes through the toolbar and `WikiCommitModal`, sends the typed `comments`, and refetches a mounted
+       commits list query. A save answered with a non-zero `code` does not invalidate the list and keeps the modal
+       open with the edits. Mutants: invalidate a different key tuple; invalidate unconditionally; send
+       `comments: ''`.
+     - V4: the call site renders the lab component. With `topics.length > 0` and a selected artifact, the
+       version-history trigger (a history-only element) is present. Mutant: revert `llm-wiki-view.tsx:22` to the
+       ee-stub import.
+   - **Version reset (item 1).** Each cell first asserts that the version view is active.
+     - R1: a change of slug alone returns to the live view.
+     - R2: a change of `page_type` alone returns to the live view, and the next save targets the new `page_type`.
+     - R3, control: a new `selectedArtifact` object with the same `(slug, page_type)` keeps the version view.
+     - Mutants: depend on the object reference; compare slug only (the base defect in item 1); drop `page_type` from
+       `editorKey`.
+   - **Loading guard (item 2, `9076d0b87`).** Each pin supplies the previous page's data or commit detail while
+     `loading` is true, because TanStack Query returns `undefined` on a new uncached key and that would hide the
+     difference.
+     - L1: an artifact switch shows the skeleton and `aria-busy`. The previous title, content, reference documents
+       and toolbar actions are not shown.
+     - L2: a version switch does the same for the previous commit's content, diff panel and version header badge.
+     - L3, control: a background refetch of the same page or commit (after a save) shows no skeleton.
+     - Mutants: `isPageLoading = loading`; `loading && !pageData`; the same two for the commit.
+   - **Behaviour the base carries (no cell existed):**
+     - D1, diff parse: a unified diff with `---`/`+++` headers, an `@@` hunk and context lines renders the added and
+       removed rows, and no header rows. An empty diff renders `noDiffAvailable`. The editor falls back from
+       `comments` to `title`. Mutants: render the header lines; drop the empty-diff branch.
+     - M1, commit modal: empty `comments` blocks submit (`versionContentRequired`), and Cancel reverts the edits.
+       Mutants: drop the required rule; drop the revert.
+     - S1, lazy sheet: no `/commits` request before the sheet opens, and selecting a commit closes the sheet.
+       Mutant: drop the `isVersionHistoryOpen` gate.
+     - N1, navigation: a wiki-link click and Back from the version view return to the live view of the target page,
+       through the real handlers. Mutants: the link handler pushes without calling `onSelectArtifact`; Back calls
+       `goBack` without `onSelectArtifact`.
    - **Gates (mechanical, not pins):**
      - the ee-stub gate line above;
      - name-status: `git diff --name-status 99d12454f <C46 tree>` shows only new lab-named files (web modules,
@@ -178,5 +249,5 @@ SHIP). Line refs hold on tree `99d12454f`: `git diff --stat 2e9e2e0ae 99d12454f`
 - The deleted web files are listed by `git show --stat 753c8f94e -- web` (21 files, −1117/+259). The old
   `wiki-detail-content.tsx` composes `useWikiDetailContent`, `WikiDetailHeader`/`Toolbar`/`EditorPanel` and
   `WikiCommitModal`.
-- Go routes in the tree: `ListCommits` `internal/handler/file_commit.go:253` (slug filter `:286-`), `GetCommit`
+- Go routes in the tree: `ListCommits` `internal/handler/file_commit.go:253` (slug filter `:291-304`), `GetCommit`
   `:360`.
