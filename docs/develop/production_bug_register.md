@@ -10443,15 +10443,26 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - A user stop sets CANCEL but keeps the 0.0 ingestion rows. `_sync_progress` then never finishes, and reparse
       and delete are both refused.
     - No sweeper sees never-queued rows.
+    - **Second cause, no exception needed (prod plan r0, `3f0f8d008`):** `_swap_task_rows` commits the rows at 0.0
+      before the queue step (`task_service.py:999`, `:1267`), so a process death in that window leaves the same
+      stuck state.
+    - The reaper (`task_executor.py:3676`) walks only the Redis PELs, and the worker writes the cancel -1 only for a
+      message it actually receives.
+    - Prod has no startup republish, because it keeps no record of which rows were published.
   - Deadlock part (same enumeration):
     - The non-VIRTUAL `_fail_after_swap`, `_fail_unqueued_rows` and the inline `:1047` update have no deadlock
       partner. Two independent sweeps agree; no locker takes the document first and the task rows second.
       Throwaway-MySQL race R0: 0/300.
     - The VIRTUAL branch's 1213 is RC-574.
     - The original "no `@retry_deadlock_operation()`" finding is therefore not the defect. The unguarded tail is.
-  - Production status: open, pre-existing. Prod is writing the plan; hardening the tail needs the operator's OK,
-    since it touches the live `_queue_tasks`. Severity (prod, lab judgment on the relayed facts): Medium. The state
-    is rare, but it is a stuck document with no user-side recovery.
+  - Production status: open, pre-existing. Severity Medium (lab judgment, confirmed by prod). Plan r0:
+    `aftermath_cleanup_20261204/plan_rc573_574_stuck_tail.md` (`3f0f8d008`); Neon review and the operator's OK are
+    pending, since it touches the live `_queue_tasks`.
+    - (a) Deadlock half: no retry decorator and no RC-574 reorder; a lock-order gate pin instead.
+    - (b2) Stop accepts a row that was never received, with `retry_count = 0` as the candidate marker. This is the Go
+      shape. It is enumerated first, as U1 E1-E6.
+    - (b1), a retry, is dropped.
+    - U3: S1/S2 re-raise the original queue error.
   - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap` (RC-572 entry). Go twin,
     **guarded:**
     - `settlePublishFailure` (`ingestion_task_service.go:1098`) logs and returns when `markFailed` errors, which
@@ -10463,8 +10474,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       and closes the open log as CANCEL (`stopActiveTask`, `ingestion_task_service.go:401-414`). Cleanup supersedes
       a CREATED or SCHEDULED task instead of refusing it (`PrepareDocumentTaskForCleanup` → `supersedeUnstartedTask`,
       `:508-509`, `:469`). Lab read, 2026-12-08.
-  - Trigger: a CREATED task that outlives a publish failure without a restart, or an error logged by
-    `mark task … failed after publish failure`.
+    - Process death between the task-row commit and the publish leaves the task CREATED. The startup pass
+      republishes it (same `ScheduleCreatedTasks`), and a stop or a cleanup also accepts it.
+  - Trigger: a CREATED task that outlives a publish failure without a restart; an error logged by
+    `mark task … failed after publish failure`; or process death after the task-row commit (prod: after the
+    `_swap_task_rows` commit) whose task is not republished at the next start.
 - **RC-574 (fork Python, pre-existing, INFERRED by prod; same relay and record as RC-573): `_fail_after_swap`'s
   VIRTUAL branch deletes task rows by primary key without first locking through the `doc_id` index. That is the
   reverse of the order `_lock_task_rows` takes, so it can deadlock with a `doc_id`-index locker.**
