@@ -8651,6 +8651,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (`document_parse.go:160-164`). A fork run without delete still purges the prior run in the runner
       (`forkrun/runner.go:414-418`). The non-fork run without delete is RC-480's API-only path, and the non-fork
       clear's row-before-store race is RC-481's Go residual.
+  - **Extended 2026-12-08, candidate, INFERRED** (prod R3, read after its enumeration's review cap, so not in
+    `enumeration_r3_no_rows_wipe.md`; relayed; prod code at `cbf4e1ed3`): the P9 **success** path leaves stale chunks.
+    - A pipeline document (`pipeline_id` set) with rows, re-run through the ingest route with run=1 and no `delete`,
+      reaches `DocumentService.run` (`document_api.py:1718`), then `queue_dataflow`, which deletes the rows by
+      `doc_id` (`task_service.py:1199`) and no stores. The dataflow executor does not wipe (Q4), so the new parse
+      writes beside the old chunks. `dataflow_chunk_id` hashes text, `doc_id`, positions and the ordinal, so changed
+      content leaves stale chunks that nothing counts.
+    - Non-pipeline documents are not affected: C1 `_queue_tasks` deletes the prior rows' chunk ids.
+    - The web re-parse dialog defaults `delete` to `chunk_num > 0` (`web/src/pages/dataset/dataset/reparse-dialog.tsx:54`).
+    - Same class, unverified: `delete_prior_chunks` deletes text ids only, while region and structural vision unit
+      ids move with the chunk ids.
+    - Not yet read in prod: whether dataflow rows carry `chunk_ids`, and what `info` writes above
+      `document_api.py:1640`. Prod sends the verified facts when its R3 plan reads them.
+    - Production status: open, no live incidence (prod has 0 DONE pipeline documents, 6 UNSTART; M0 counts, below
+      RC-566).
+    - Lab: unchanged. Python D (as above, same callers). Go: the twin analysis above covers this path. No separate
+      dataflow path exists; a fork run without delete purges the prior run in the runner; the non-fork run without
+      delete is RC-480.
 - **RC-485 (fork Python, pre-existing, Low (leaked images), confirmed in source: the reset deletes chunks before
   `delete_chunk_images` scans them, and swallows its error):**
   - Where (prod):
@@ -10268,7 +10286,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     variant B only: the direct `queue_dataflow` calls (`canvas_app.py:376`, `agent_api.py:1337`) outside any try, so an
     insert raise at `task_service.py:1201`, after the delete (`:1199`) and `begin2parse` (`:1200`), gets no FAIL stamp.
   - Overlaps RC-527 (W7) and the "leaves RUNNING" class.
-  - Production status: open, residual.
+  - Production status: open, residual. **0 live members** (prod M0 counts, read-only with strict probes, prod at
+    `cbf4e1ed3`; record `aftermath_cleanup_20261204/plan_r3_m0_prod_counts.md`, `032cbd3f0`; relayed 2026-12-08):
+    - 11,241 documents, 0 VIRTUAL. There are no CANCEL, null, RUNNING or SCHEDULE documents, and no DONE document
+      without an ingestion row.
+    - Of the 10,997 FAIL/UNSTART documents with no rows, 0 own text or vision chunks.
+    - 9 own only a metadata point, all UNSTART WebDAV connector documents (INFERRED: connector-written metadata, not
+      verified).
+    - The engine has 0 legacy vision collections and 0 non-current generations.
+    - Controls: text 5/5, vision 4/5, metadata 4/5.
   - Lab: **C, Low.** Vendored: D. `canonical_answer.py:308` refuses `api.apps`; `canonical_plan.py` runs `queue_tasks`
     only on recording adapters (`:141`, `:178` `begin2parse`, `:244`); no canonical mode calls the settle loop
     (RC-558). Go twin (read-only explorer, lead spot-checked 2026-12-08), **partial:**
