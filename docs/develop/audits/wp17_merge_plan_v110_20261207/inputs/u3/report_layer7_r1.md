@@ -138,3 +138,52 @@ implementer's logs and scripts: `l7/r1/`. Worktree confirmed unchanged (`git wri
   the unread lab `speech2text` group (HEAD-only; lead checked base and tag), in round 2c.
 - Next: round 2c (`l7/brief_r2c.md`): Q-12, the G9 W1-W6 and L75 M1-M13 mutants, the rc226 real-pipeline replays on
   the tuple entry, `vite build`, oxfmt over every changed web file. Then the C46 web design sub-round.
+
+## Round 2c (fresh implementer; tree `2e9e2e0ae`, snapshot `refs/wp17/u3-l7r2c` = `dd3611c03`)
+- Run by lab session ragflow-go-87. The first 2c implementer (session -88) was stopped by the weekly usage limit
+  before staging or logging anything. Logs: `l7/r2c/` (`progress.md` is the running log).
+- **Q-12:** `speech2text: groupOptionsByModelType('speech2text'),` is dropped from `use-llm-request.tsx`, the only
+  staged change (`b19816d79` → `2e9e2e0ae`).
+  - Reader check: the one production caller, `VisionRagSettings` (`common-item.tsx:291`), reads only
+    `VisionRetrieval`.
+  - The hook test plus `setting/fork-profile`: 17/17 suites, 163/163 tests.
+- **G9 W1-W6** (scratch copies, exactly-once runner):
+  - W1-W5 are red on `parsing-status-cell.test.tsx:146` or `locale-keys.test.ts`.
+  - W3 is re-anchored into `ParseCell`'s `showParse` block; the old and new texts are in the implementer report.
+  - W1 now kills one `ParsingStatusCell` test, because the mark moved into `ParseCell`.
+  - **W6's target no longer exists:** the `ZH_UNTRANSLATED` ratchet was removed at HEAD by `c73dcf88e`, and its test
+    became "every key resolves in zh" with an empty expected list.
+  - **Lead ruling: the substitute W6x is accepted.** It drops the `artifactGroupingVersion` key from `zh.ts`, and
+    "every key resolves in zh (RC-231)" goes red.
+- **L75 M1-M13:**
+  - The texts were recovered verbatim from the rc226 implementer's transcript, because `mutants.py` is gone; they are
+    now kept in `r2c/mut/l75_texts.cjs`.
+  - Result: 13/13 red, with failure counts identical to `mutants.out`. The pins themselves: 7/7 suites, 51/51 tests.
+  - **Finding: M13 duplicates M2.** M13's old text is M2's plus trailing whitespace, so it is the same code change.
+    rc226 therefore has 12 distinct mutants, not 13. Recorded; no new mutant (D5 covers both).
+- **Replays** (unmodified scripts; the tuple entry loads with no loader change): rc226 `BAD=0/23`, rc201 `BAD=0/8`,
+  pipeline `XSS_SURVIVORS=0 CODE_TEXT_LOST=0`.
+- **Bundle:** `vite build` rc 0, `✓ built in 1m`. No warning names a lab file.
+  - The first run failed in the copy only: the one `@parent/` import (`docs/references/http_api_reference.md?raw`,
+    the same at HEAD) was missing from the `git archive` of web + internal.
+  - The U3-end bundle copy must therefore include `docs/references/`.
+- **oxfmt:** across 960 changed files, the only failure is the tag's `instance-name-section.tsx` (Q-8).
+- **Go gates:**
+  - buildguard: 20 PASS, 0 rows.
+  - `./internal/entity/...` compile-only: ok with no tag, `integration`, `manual` and `e2e`. Only
+    `deepdoc/native` fails, under `integration`/`manual`, on missing gitignored fixtures.
+  - The golden test passes.
+- **Lead gate (re-derived from the logs, 2026-12-08):**
+  - jest: `Tests: 32 failed, 2502 passed, 2534 total`, 15 failed suites. `red_full.txt` (suite›test) is identical to
+    `web_known_red_tag_v110.txt` (sorted diff empty), and every known-red suite is a `FAIL` suite in `jest_full.log`.
+  - tsc: new lines = the 5 root-A TS2322 remark lines.
+  - oxlint: rc 0.
+  - The golden test passes (`go_golden.log`).
+  - The lead did not re-run the full suite: the one-line delta from the lead-verified `b19816d79` has no reader.
+- **Outside scope:** in `deepdoc/native/native_integration_test.go:585-588` the `Decode` errors are discarded, so a
+  missing fixture panics (`TestInferenceConcurrencyMixedStress`, nil image at `dla.go:110`) instead of failing with a
+  message. This is a lab test-harness defect, pre-existing; it is not a production bug, so it gets no register entry.
+  It goes on the U14 list.
+- **Disk:** the 19 mutant copies of about 87 MB each, plus `bundle/` and `replay/`, remain under `l7/r2c/`. Delete
+  them at U3 end.
+- **Next:** the layer-7 Neon review of `d2e4d21b2..2e9e2e0ae`, then C46.
