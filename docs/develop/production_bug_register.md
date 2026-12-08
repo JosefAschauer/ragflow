@@ -236,6 +236,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   It is not counted in the tally below.
 - **New, later on 2026-12-08 (prod relay from its RC-573 U3 design r1, `54421cb77`; light lab check):** RC-578 (D).
   It is not counted in the tally below.
+- **New, later on 2026-12-08 (lab, U3 smoke wiki fixture, live lab probes):** RC-579 (C) and RC-580 (D). They are not
+  counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10595,6 +10597,38 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       stale-store cell is the same one as above, and no Go twin of the wipe rule is opened. INFERRED: the pipeline
       enqueue was not traced to the parse write.
     - The trigger stays RC-570's.
+- **RC-579 (lab deployment, pre-existing; found by the lab while building the U3 smoke wiki fixture, 2026-12-08): the
+  lab app image has no compilation-template YAMLs and no agent-template files, so the compile template palette is
+  empty.**
+  - Where (lab): the app runs in `/ragflow-go` (`docker/Dockerfile.go-lab-app` WORKDIR; binds in
+    `docker/compose.go-app.yml`). Neither `/ragflow-go/internal/ingestion/knowledge_compile/templates/` nor
+    `/ragflow-go/agent/templates/` exists in `ragflow-go-app-api-1` (checked by `ls`). The upstream `Dockerfile:279,283`
+    copies both. wp17's lab compose and lab Dockerfile are the same.
+  - Effect, observed on the live lab: `GET /api/v1/compilation-templates/builtins` and `/wiki-presets` answer
+    `data: []`. `LoadWikiPresets` (`internal/service/compilation_template_service.go:139-145`) returns an empty list
+    when the directory is missing. A user can still create a template by hand (the fixture did). Not tested: which
+    reader of `agent/templates/` breaks (`GET /pipelines?type=builtin` still lists the built-in pipelines).
+  - Production status: not applicable (lab Go deployment; prod runs the fork). Severity (lab): Low.
+  - Lab: **C.** The census shows no compilation in prod (0 wiki datasets, `readiness_20261107/prod_usage_census.md:38`).
+  - Trigger: the WP17 U13 deploy, or the lab image/compose work that prepares go-live, or the first lab use of the
+    template palette. The fix is two read-only binds (or image copies) of the two directories.
+- **RC-580 (upstream Go, pre-existing at lab HEAD; found by the lab while building the U3 smoke wiki fixture,
+  2026-12-08): the Compiler ignores the dataset's embedding model, so a wiki compile fails when neither the template
+  nor the tenant names one.**
+  - Where (lab HEAD): `internal/ingestion/component/knowledge_compiler/component.go:161` passes only
+    `specParam.EmbeddingModel` (template config or component params) to `common.ResolveDeps`. The resolver
+    (`internal/ingestion/task/knowledge_compiler_wiring.go:599`) then falls back to the tenant default.
+  - Observed: stub run `c46wiki1`, after the MAP call: `wiki: save MAP versions: resolve Wiki MAP vector size:
+    knowledge_compiler: embedding_model is required and no tenant default embedding model is set`. Dataset
+    `74bc304c…` had `jinaai/jina-embeddings-v4@default@HuggingFace`. tcm-copy has no default embedding model. Setting
+    `embedding_model` in the template config made the compile pass.
+  - Upstream replaces it: in the wp17 merge tree (v1.1.0), `component.go:178-179` falls back to
+    `datasetEmbeddingModelFromContext(ctx)`, and the wiring builds a dataset embedder from `datasetEmbeddingID(kb)`
+    (`knowledge_compiler_wiring.go:727`).
+  - Production status: not applicable (Go code). The fork's Python compiler was not read. Severity (lab HEAD): Low.
+    There is no lab compile use outside this fixture.
+  - Lab: **D, upstream replaces the code** at the WP17 merge (U13 deploy). Trigger: after U13, a wiki compile on a
+    dataset whose template carries no `embedding_model` must pass (re-check in the post-deploy smoke).
 - **RC-576 (fork web, pre-existing; found by the lab's C46 diff review, Neon r1 F1, lead-verified 2026-12-08): a wiki
   page save that resolves after the user switched page clears the new page's dirty flag and closes its commit
   modal.**
