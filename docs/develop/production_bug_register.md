@@ -226,6 +226,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   is not counted in the tally below.
 - **New, later on 2026-12-08 (prod relay from its R3 enumeration r3, `43f70b73c`; lab Go-twin check):** RC-566 (C),
   RC-567 (C) and RC-568 (D). They are not counted in the tally below.
+- **New, later on 2026-12-08 (prod relay from its R3 plan r3, `31c32f9d0`; lab Go-twin check):** RC-569 (D),
+  RC-570 (C), RC-571 (D) and RC-572 (C; to be fixed by prod R3). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10346,6 +10348,88 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - INFERRED residual, not read: after a lost lease the cancel fires before expiry (`forkrun/vg_lease.go:149-186`);
       whether an in-flight fork write is then blocked depends on per-write context checks in the fork writer.
   - Trigger: a Go change that deletes on cancel, or a lease-loss write report.
+- **RC-569 (fork Python, pre-existing, read from code in prod, parts INFERRED; relayed by prod 2026-12-08 from its R3
+  plan r3, `aftermath_cleanup_20261204/plan_r3_no_rows_wipe.md` at `31c32f9d0` (S-6), reviews
+  `plan_r3_no_rows_wipe_neon_r1.md`): the connector refresh of a changed document has no run or row precondition.**
+  - Where (prod): `file_service.py:1105-1134` (the `if e:` branch), then `connector_service.py:597-599`
+    (`DocumentService.run`, no try). The RC-59 guard at `:1118` (`stop_additive_runs_for_reparse`,
+    `document_service.py:1649-1674`) cancels only additive rows and the lease task, not a RUNNING ingestion row.
+    - (a) It re-parses beside a RUNNING parse; the swap (`task_service.py:992`) deletes the locked prior rows.
+    - (b) It swaps RC-472's pending-purge -1 rows away with no store delete (`task_service.py:948`, `:951-953`).
+      The document-wide consequence is INFERRED.
+    - (c) INFERRED: on a CANCEL document `begin2parse` updates 0 rows (`document_service.py:1608`), `_receive_task`
+      skips the task (`task_service.py:383`), and the settle purges the document, including the metadata the
+      connector just wrote. The new hash is stored first (`file_service.py:1121-1128`, verified), so later syncs never
+      retry.
+    - Related: a raise of `DocumentService.run` at `connector_service.py:599` aborts the rest of the sync with the
+      hash already stored.
+  - Production status: open, pre-existing.
+  - Lab: **D.** Vendored: D. `duplicate_and_parse` (vendor `connector_service.py:545`) is reached only from the
+    sync worker (`sync_data_source.py:284` ← `:232` ← worker entry); no canonical mode reaches it, and the vendored
+    `task_service.py` predates RC-472 (no `_swap_task_rows`, no -1 sentinel). Go twin (read-only explorer, lead
+    spot-checked 2026-12-08), **partial, guarded:**
+    - `clearParseResults` refuses RUNNING/STOPPING (`document_parse.go:430-432`), and `StartParseDocuments` clears
+      first (`:160-164`).
+    - The content hash is cleared, then written only at the `AfterEnqueue` commit (`sync_document.go:234`, `:254`,
+      `:305-307`, `:273-279`).
+    - A per-document failure continues the batch (`internal/syncer/sync_runner.go:353-358`); a batch error skips
+      the checkpoint and `CompleteSync` (`:233-259`, `:140-177`).
+    - Go has no -1 sentinel; `resetDocumentTasks` deletes the rows (`ingestion_task_service.go:499-531`).
+    - INFERRED residual, not read to the end: the same-hash path with no task row starts a parse without a clear
+      (`sync_document.go:416-440`), which could duplicate chunks over existing stores.
+  - Trigger: a change to `updateSyncDocument` or to `clearParseResults`' RUNNING guard.
+- **RC-570 (fork Python, residual, read from code in prod; same relay and record as RC-569, S-11): a non-LookupError
+  raise in the reset's counter release, after the row transaction commits, leaves UNSTART, no rows, stores intact and
+  `chunk_num > 0`.**
+  - Where (prod): `document_api_service.py:253` commits the row transaction; `release_reparse_counters`
+    (`:261-267`) catches only `LookupError`. The counter release itself is one atomic transaction
+    (`document_counter_service.py:21-45`). The R3 plan's consumer rule (`chunk_num` 0) misses this state.
+  - Production status: open, residual. 0 prod members (prod relay).
+  - Lab: **C, Low.** Vendored: D. `reset_document_for_reparse` (`document_api_service.py:217`) is reached from
+    `update_document` (`document_api.py:227`, call `:379`); `canonical_validate.py:58-72` runs `update_document` only
+    up to `UpdateDocumentReq(**req)`, before every write. Go twin, **same shape:**
+    - `clearParseResults` deletes the task row in its own statement (`document_parse.go:465`, `:551`), then releases
+      the counters in a separate transaction (`:468`, `:509-513`). An error there returns with the stores intact
+      (`:472-496` not reached).
+    - The fork reset (`fork_document_update.go:494-514`) deletes the row, then runs progress and the counter release
+      in one transaction, which rolls back both.
+    - A retry heals both. A row-less document reads the legacy `document.run` (`internal/dao/document.go:165-177`;
+      RC-566's INFERRED item).
+  - Trigger: a clear or reset failure report, or the next change to `clearParseResults` (with RC-567 and RC-511).
+- **RC-571 (fork Python, pre-existing, reach INFERRED; same relay and record as RC-569): `rm_chunk` on a zero-counter
+  document drives `chunk_num` below 0.**
+  - Where (prod): `decrement_chunk_num` is unclamped (`document_service.py:1226-1230`); callers
+    `chunk_api.py:1380`, `:1391`.
+  - Production status: open, pre-existing.
+  - Lab: **D.** Vendored: D (only Flask route handlers call it: vendor `chunk_api.py:1376`, `:1387`). Go twin,
+    **clamped:** `RemoveChunks` (`chunk.go:1419`) decrements the document and the dataset with `CASE WHEN chunk_num -
+    ? >= 0 THEN chunk_num - ? ELSE 0 END` (`chunk.go:1899`, `:1913`, lead checked), pinned in `chunk_test.go:1938`.
+    - INFERRED residual, other paths: unclamped dataset decrements in `releaseDocumentCounters`
+      (`document_parse.go:599-600`), `dao/kb.go:496-504` and `dao/connector.go:372-375`. Not read for reach.
+  - Trigger: a negative counter report in the lab.
+- **RC-572 (fork Python, pre-existing, read from code in prod; same relay and record as RC-569, relay item 4):
+  `_fail_after_swap` writes FAIL with no `run != CANCEL` guard, so a post-swap failure in `_queue_tasks` overwrites a
+  concurrent CANCEL.**
+  - Where (prod): `task_service.py:712-723` (the FAIL write at `:723`).
+  - Production status: open, pre-existing. **To be fixed by R3 in passing** (both callers pinned): mark it fixed when
+    prod reports R3 live.
+  - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap`; its pre-rows FAIL stamp
+    (`:686-692`) is unguarded but reached only by canonical plan mode, whose adapters deny DB writes
+    (`canonical_plan.py:232-262`). Go twin, **partial:**
+    - The task row is safe: `settlePublishFailure` (`ingestion_task_service.go:1098`) calls `markFailed`, which is a
+      no-op on STOPPED (`:691-693`); there is no STOPPING→FAILED edge (`validateTransition`, `:856-880`), and the
+      transition is a CAS (`:929`).
+    - The run log is not: after a nil `markFailed`, `settlePublishFailure` advances the open log to FAIL and records
+      "Task publish failed." (`:1103-1108`, lead checked). `stopActiveTask` advances CREATED/SCHEDULED logs to CANCEL
+      first (`:404-412`), so the settle advance is a no-op when that landed; `advanceOpenLog` ignores errors
+      (`:1210-1212`). If the stop's advance failed, an open log flips to FAIL on a STOPPED task (INFERRED, not
+      reproduced).
+  - Trigger: a STOPPED run whose log reads FAIL or "Task publish failed.".
+- **Lab note on the R3 consumer rule (same relay; not an entry):** the Go ingest run=1 without delete
+  (`document_ingest.go:169-182`, `RerunWithDelete` false at `:143`) wipes nothing; `createAndEnqueueWithKBCache`
+  refuses RUNNING/STOPPING/SCHEDULED/COMPLETED (`ingestion_task_service.go:946-1000`). A row-less document with stale
+  stores (reachable via RC-570's Go shape) would be parsed on top (INFERRED); that stays under RC-570's trigger. The
+  connector's changed-hash path always clears with delete (`sync_document.go:273-279`), so it needs no wipe rule.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
