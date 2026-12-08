@@ -235,8 +235,9 @@ The pins also stub tag UI that is not under test: the Lexical `markdown-editor` 
   - Neon N3 → **L1** (two documents; the exact id set `[['doc-1','doc-2']]`, read from the URL), plus new **D1**
     (`source_doc_ids` absent; the page fake gained an `omitDocs` option, and existing pages keep their served shape)
     and **D2** (`[]`). Both assert zero `/documents` reads and no reference document.
-- **Mutants** (`c46d/mut/`, 27 rows; every log on tree `a8806fc1`; no load error or timeout). Each new mutant fails
-  its own named pin:
+- **Mutants** (`c46d/mut/`, 27 rows: 25 mutants and 2 identity controls; every log on tree `a8806fc1`; no load
+  error or timeout). The lead read each new log's `tree`, `mutate: replaced once`, `jest rc=` and `●` title lines.
+  Each new mutant fails its own named pin:
   - N1m1, N1m2 and N1m3 (one key moved into an effect each) fail F2d, F2e and F2f respectively, each alone.
   - N2m1 (the cleared-ref cleanup) and N2m2 (a one-shot latch) fail R2 on the dialog.
   - RS1m9 now fails R2 too, on the Commit button, so that half is not masked.

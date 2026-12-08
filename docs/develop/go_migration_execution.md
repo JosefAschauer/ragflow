@@ -25,7 +25,8 @@
     review.
 - **N1-N3 closed (unit d, test-only):** `u3-c46d` = `cbe352275`, tree `a8806fc13`.
   - Pins: F2d-f, R2 strengthened, L1 with two documents, D1/D2.
-  - 27 mutants, each red on a named test; every c46c kill still holds.
+  - 25 mutants plus 2 identity controls (green). Each mutant is red on a named test, and the lead read the kill
+    lines. Every c46c kill still holds.
   - Lead gate: jest red set == the known 32; tsc lines identical to c46c's.
 - **Register:** RC-576 (B, lab FIXED, production carry-over written). The numbering split with the other lab session
   is in handover 08u.

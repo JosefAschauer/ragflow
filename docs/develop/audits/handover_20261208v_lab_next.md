@@ -16,18 +16,20 @@ the index danger, the web gates). 08u "Open with prod" and "Notes" still hold.
   - No review round on unit d. The U3 diff review covers the new pins (`review_c46_diff_neon_r2.md` binding).
 - Register: nothing new. The next free number was RC-578; check it first (the 08u numbering rule).
 
-## Next, in order (08u item 1, unchanged)
-1. **The browser smoke**, from a fresh bundle of the final tree. The checks are in `report_c46.md`:
-   - "For the browser smoke" (round 1);
-   - F-a's paint question;
-   - round 3's additions: F2c's editor text after Back to a cached page (Q-1), and no frame showing the new page
-     with the old version badge.
-   - 08n item 4's U3-end smoke: the VLM picker, the fork settings headings, and the single Save in the upstream
-     create dialog.
-2. **The U3-end bundle copy**, including `docs/references/`.
-3. **The U14 L-section entries** go into `go_lab_rebase_prompt.md` in the merge commit:
+## Next, in order (08u item 1 = 08s item 2 = 08n items 4-5; complete list)
+1. **The browser smoke**, from a fresh bundle of the final tree:
+   - the VLM picker, the fork settings headings, the single Save in the upstream create dialog, and the C46 history
+     sheet;
+   - from `report_c46.md`: "For the browser smoke" (round 1), F-a's paint question, and round 3's additions: F2c's
+     editor text after Back to a cached page (Q-1), and no frame showing the new page with the old version badge.
+2. **The open reach checks:** the `chat_api.py:543-547` reach check and the `dialog_service.py` UNCLEAR item. Both
+   come from 08n item 4: grep the Go code and the vendored sidecar for readers that compare a saved chat
+   `model_type` against `'vision'` (the save body now carries `vlm`), unless U1's "`vlm` consumers" item already
+   covers that path.
+3. **The U3-end bundle copy**, including `docs/references/`. Delete `l7/r2c/` (about 1.7 GB) if it is still there.
+4. **The U14 L-section entries** go into `go_lab_rebase_prompt.md` in the merge commit:
    - 08s's list, without the void re-select deviation;
    - the verbatim `web/AGENTS.md` breaks (report_c46 deviation 8: the raw `<button>` in `version-history-item`, the
      hex diff colours, and the inline `onOk`/`handleClick`).
-4. **Remove the `web/node_modules` symlink** before the merge commit.
-5. **Then the U3 diff review.**
+5. **Remove the `web/node_modules` symlink** before the merge commit.
+6. **Then the U3 diff review.**
