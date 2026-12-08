@@ -230,6 +230,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-570 (C), RC-571 (D) and RC-572 (C; to be fixed by prod R3). They are not counted in the tally below.
 - **Later on 2026-12-08 (prod relay: R3 LIVE, `e72fa6c91`, audit `d3e722410`; lab Go-twin check):** RC-572 is FIXED in
   prod. New: RC-573 (C), RC-574 (D) and RC-575 (D). They are not counted in the tally below.
+- **New, later on 2026-12-08 (lab, WP17 U3 C46 diff review, Neon r1 F1; read at HEAD and in prod):** RC-576 (B, in
+  C46). It is not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10520,6 +10522,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       stale-store cell is the same one as above, and no Go twin of the wipe rule is opened. INFERRED: the pipeline
       enqueue was not traced to the parse write.
     - The trigger stays RC-570's.
+- **RC-576 (fork web, pre-existing; found by the lab's C46 diff review, Neon r1 F1, lead-verified 2026-12-08): a wiki
+  page save that resolves after the user switched page clears the new page's dirty flag and closes its commit
+  modal.**
+  - Where (prod): `web/src/pages/dataset/compilation/hooks/use-commit-artifact.ts:51-62`. After the `await`,
+    `handleConfirm` calls `onSuccess?.()` (→ `handleMarkAsSaved` → `setIsDirty(false)`) and `setIsOpen(false)`
+    unconditionally. The wiki detail component stays mounted across page switches, so both writes land on whatever
+    page is open then.
+  - Reach: the commit `Modal` is dismissible while the save is pending (`maskClosable` defaults to true and Escape
+    closes it; `components/ui/modal/modal.tsx`), so the user can switch page during the save.
+  - Effect: on the new page, Commit/Cancel hide until the next keystroke, which recomputes `isDirty` (`use-wiki-editor.ts`
+    `handleContentChange`), and a commit modal opened there closes. No content is lost by the flip itself. The cache
+    writes are correct: they target the saved page (`useUpdateArtifactPage` keys on its params).
+  - Same code at lab HEAD `72032afa8` and at upstream `753c8f94e^`. Severity Low.
+  - Lab: **B, in C46** (WP17 U3). C46 ports this hook to `wiki-history/hooks/use-commit-artifact.ts`; the fix round
+    guards both writes on the page that is current after the `await`. Record:
+    `audits/wp17_merge_plan_v110_20261207/review_c46_diff_neon_r1.md`.
+  - Production fix (to carry over): added when the lab fix lands (fork file:line, the change, the pin).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
