@@ -28,16 +28,16 @@ layer	file	kind	hunks	group	res	status	note
 2	internal/dao/mysql_session_test.go	no-markers	0	G3	res_G3.md	git rm	
 2	internal/engine/global.go	content	3	G2a	res_G2a.md	resolved	qdrant case re-seated in backends_default.go newDocEngine (!desktop); net/http,time dropped from global.go
 2	internal/engine/serenedb/metadata.go	content	2	G3	res_G3.md	resolved	
-3	internal/service/agent.go	content	1	G3	res_G3.md		
-3	internal/service/ask_service.go	content	2	G3	res_G3.md		
-3	internal/service/chat.go	content	5	G3	res_G3.md		
-3	internal/service/chat_channel.go	content	3	G3	res_G3.md		
-3	internal/service/chat_channel_test.go	content	3	G3	res_G3.md		
-3	internal/service/chat_pipeline.go	content	4	G3	res_G3.md		
-3	internal/service/chat_session.go	content	2	G3	res_G3.md		
-3	internal/service/chunk_types_test.go	content	1	G3	res_G3.md		
-3	internal/service/citation.go	content	1	G3	res_G3.md		
-3	internal/service/user_delete.go	content	10	G3	res_G3.md		
+3	internal/service/agent.go	content	1	G3	res_G3.md	resolved	imports ours+theirs (math, math/big, license)
+3	internal/service/ask_service.go	content	2	G3	res_G3.md	resolved	imports union; compliance.ValidateQuestion then lab Phase 0 resolveEmbedding refusal
+3	internal/service/chat.go	content	5	G3	res_G3.md	resolved	DV/D2 hunks 2,5 take-tag (modelType); RefuseMixed kept; llmSettingModelType/chatLLMSettingServerKeys/preserveServerLLMSetting removed; dup datasetIDs removed
+3	internal/service/chat_channel.go	content	3	G3	res_G3.md	resolved	take-tag x3; G1-c/C23 fork refusal re-seated in chat_channel_context.go PrepareChatChannelCompletion before GetOrCreateForChannel; RC-352 flags in chat_channel_rest.go consumer; forkprofile import dropped
+3	internal/service/chat_channel_test.go	content	3	G3	res_G3.md	resolved	h1 take-tag, h2 lab createServiceTestMembershipWith, h3 take-tag; RC-352 cases ported to chat_channel_rest_test.go TestChatChannelRESTStreamDropsThinking
+3	internal/service/chat_pipeline.go	content	4	G3	res_G3.md	resolved	lab fork guard + tag comment; tag group failover with RC-352 plainThinkStream sender (AsyncChat + solo), tag onDelta closures dropped; canRetry on fullAnswer/thinkState.fullText
+3	internal/service/chat_session.go	content	2	G3	res_G3.md	resolved	h1 sort only; h2 lab block + tag correlation comment; DM: content_display written only where it differs (clean region :1437)
+3	internal/service/chunk_types_test.go	content	1	G3	res_G3.md	resolved	strings only
+3	internal/service/citation.go	content	1	G3	res_G3.md	resolved	tag helpers + lab InsertCitations doc
+3	internal/service/user_delete.go	content	10	G3	res_G3.md	resolved	DX-u: preStage (refuseBlockedTasks, qdrant memory refusal, fork leases+Purge, legacy vision, qdrant per-dataset DropChunkStore, survivingFileLinks pre-read) before RetryLockConflicts(db tx); CleanupUserExternal: deleteExternalData (qdrant drops skipped), re-drop, vision drops, logKeptFiles, releaseFileObjects (now returns warnings), PublishDeleted; D1 commitIDs restored + lab commit deletion; servicepkg/deleteEngine fixed; C24 tests = U3
 4	internal/service/chunk/chunk.go	content	18	G3	res_G3.md		
 4	internal/service/chunk/chunk_test.go	content	5	G3	res_G3.md		
 4	internal/service/dataset/crud.go	content	17	G2a	res_G2a.md		
