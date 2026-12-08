@@ -474,6 +474,10 @@ language itself (`Dealer._set_query_language`): the query is stemmed in the sele
 datasets of different languages keep the English default (`test_the_query_tokenises_in_the_datasets_language`;
 corrected in U0, 2026-12-08). Keep the adapter the sidecar's only setter.
 If the fork moves the language out of process state (F-Q-15's fix), re-vendor and drop the adapter.
+U0 note (2026-12-08): the vendored tree already carries that fix. `rag_tokenizer.set_language` sets a
+`ContextVar`, and a language without a stemmer resets to English (`vendor/rag/nlp/rag_tokenizer.py:28-31, 65-75`);
+`search.py:934` is a second setter. The two sentences above, and "keeps the process state" earlier in this
+paragraph, are stale. U14 rewrites this paragraph and decides whether the adapter is still needed.
 - Pins: `vision_sidecar/test_canonical_index_language.py` (`SetterTests`: the adapter is the sidecar's
   only `set_language`, the vendored setters are exactly the parsers' and the legacy executor's, and the
   refactored executor calls `rag.nlp.tokenize` only in artifact enrichment; lab-runtime `LanguageAdapterTests`:
