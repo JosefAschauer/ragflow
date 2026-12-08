@@ -267,11 +267,12 @@ unchanged upstream `docStateUpdater.apply`, then `mergeDocMetadata` (L6 lock, L7
 `SetDocumentMetadata` (L7 split, L6 lease), then `DocEngine.UpdateMetadata`. Stored system fields
 survive the merge.
 
-- Pin: `internal/ingestion/service/fork_canonical_chain_test.go`. It feeds the retained
-  isolated-container Docling result (`testdata/fork_canonical_docling_outline.json`, a copy of
-  `go_applier_20261003/result-go-docling1003.json`) through `ValidateResult`, then
-  `ApplyForkCanonical`, then the finalizer, and asserts the three-entry outline lands next to the
-  stored `_version`/`author`, inside the lock.
+- Pin: `internal/ingestion/service/fork_document_test.go` `TestForkRunOutlineReachesDocumentMetadata`:
+  a fork run's three-entry outline reaches the document through the run's own replay, under the
+  metadata lock, next to the stored `_version`/`author`. (U0, 2026-12-08: the former pin
+  `fork_canonical_chain_test.go` and `ApplyForkCanonical` are gone, L4. The test's comment says the
+  pipeline result carries no metadata for a fork run, so the upstream merge path named above does not
+  run for it (M9): this section's body is stale and is rewritten in U14.)
 
 ## L6 — Document metadata writes follow the fork's lock and lease policy (operator D2, 2026-10-03)
 
@@ -355,7 +356,7 @@ confused with the fork's enrichment GROUP parent/child, which has its own gate.
 - Anchors: `vision_sidecar/canonical.py` (`serialize_result`) and
   `internal/visioncanonical/validate.go` (`delimiterChild`).
 - Pins: `TestResultRejections` (`delimiter child`, `delimiter child unweighted`) and
-  `test_result_carries_metadata_delta_and_rejects_delimiter_children`.
+  `test_result_carries_metadata_writes_and_rejects_delimiter_children`.
 
 ## L9 — The sidecar runs the fork worker's default chunking path (2026-10-03)
 
@@ -468,8 +469,10 @@ text sparse attach, the insert's `text_lexical`, the TOC thread and the vision s
 (vendored `task_executor.py:816, 855, 1315`; production's process holds the same language at
 `task_handler.py:1044`) then tokenise in the task's language. A
 language without a stemmer, or none (`TaskContext` default "Chinese"), keeps the process state, as in the
-fork; a fresh index process is English (F-Q-15). Query mode needs no adapter: the fork's query path never
-sets the language, so queries are stemmed in English (F-Q-14). Keep the adapter the sidecar's only setter.
+fork; a fresh index process is English (F-Q-15). Query mode needs no adapter: the fork's query path sets the
+language itself (`Dealer._set_query_language`): the query is stemmed in the selected datasets' language, and
+datasets of different languages keep the English default (`test_the_query_tokenises_in_the_datasets_language`;
+corrected in U0, 2026-12-08). Keep the adapter the sidecar's only setter.
 If the fork moves the language out of process state (F-Q-15's fix), re-vendor and drop the adapter.
 - Pins: `vision_sidecar/test_canonical_index_language.py` (`SetterTests`: the adapter is the sidecar's
   only `set_language`, the vendored setters are exactly the parsers' and the legacy executor's, and the
@@ -477,7 +480,7 @@ If the fork moves the language out of process state (F-Q-15's fix), re-vendor an
   German rows tokenised by the fork's own `rag.nlp.tokenize`, then a fresh process runs `index()`; the
   language is German when `embed_chunks` starts and at insert, and the `sparse` and `text_lexical` vectors
   of the fork's own `_make_point` equal the German encodings and differ from the English ones); and
-  `vision_sidecar/test_canonical_query.py` `test_the_query_tokenises_in_english_whatever_the_datasets_language`
+  `vision_sidecar/test_canonical_query.py` `test_the_query_tokenises_in_the_datasets_language`
   with its negative control `QueryLanguageMutationTests`.
 
 SV-c amendment (Gate SV, 2026-10-11): the text sparse config. Index mode writes the fork's text sparse vector
@@ -894,7 +897,8 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   fork's writable dataset config. Create stores the fork's full create-time config
   (`forksettings.DatasetParserConfig`: `get_parser_config(<fork id>, request)` with the
   `ProductionEnv` sparse defaults, plus the owner tenant's `llm_id` when neither `llm_id` nor
-  `tenant_llm_id` is set); a method without fork defaults (`audio`) refuses before any row.
+  `tenant_llm_id` is set); a method the fork's defaults table lacks refuses before any row
+  (`ErrUnknownChunkMethod`; `audio` gets the base defaults, F-SET-11, `forksettings/create_test.go:85-93`).
 - Every write of the dataset config goes through `ForkProfileDAO.UpdateConfig`: one transaction
   holding the profile row `FOR UPDATE`, the stored config decoded with `json.Number`, the full
   result stored.
@@ -1035,7 +1039,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (lock-order recorder), `internal/handler/document.go` (list and PATCH projections),
   `internal/service/document/document_dataset_update.go` (PATCH parser ids).
 - Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
-  profile is caught), `TestForkProfileDeleteScopes`, `TestCreateDatasetStoresTheForksFullConfig`,
+  profile is caught), `TestForkProfileDeleteScopes`, `TestCreateForkDatasetStoresTheValidatedDump`,
   `TestUpdateConfigLocksTheProfileAndWritesTheFullConfig`, `TestUploadsWriteTheForkSnapshot`,
   `TestInsertDocumentWritesNoDocumentWithoutItsSnapshot`, `TestForkDocumentConfigHasOneCreator`
   (with `TestForkDocumentConfigCreatorScan`), `TestLinkAndSyncInsertsWriteTheForkSnapshot`,
@@ -1123,7 +1127,8 @@ canvas. Progress counts two steps per range (canonical, index).
   `TestEnrichmentMarkerSurvivesTheRerunPurge`, `TestEnrichmentMarkerIsNoRowKind`,
   `TestEnrichmentMarkerKeepsAChangeDuringTheAttempt`, `TestEnrichmentMarkerCursorReachesTheEligibleMarker`,
   `TestEnrichmentMarkerPassNeverDelaysThePurgeSweep`, `TestEnrichmentRearmCompletedRow`,
-  `TestEnrichmentParseCreateNeverRearms`, `TestEnrichmentMarkerLeavesAFailedRow`, and the sidecar's
+  `TestEnrichmentParseCreateNeverRearms`, `TestEnrichmentMarkerRearmsAFailedRow` (failed, capped, refused and
+  abandoned rows are re-armed; only a waiting row is left), and the sidecar's
   `test_canonical_enrich.py::LabCallCapTests` (the call cap over the real vendored lane); the full map is
   `artifact_enrichment/s6_mutation_log.md`.
 - RC-46/47 (r36, fork inv-212): the fork's `_adjudicate_candidate(cand, bundle, system_prompt, storage_get,
@@ -1187,7 +1192,8 @@ stored size must equal its source's size, because the fork's task and digest car
 - Anchors: `internal/ingestion/forkrun/runner.go`, `store.go`.
 - Pins: `TestRunnerIndexesEachRangeAndFoldsMetadata`, `TestRunnerStoresNoObjectItCouldNotInventory`
   (storing before inventorying is caught), `TestRunnerRefusesASourceOfAnotherSize`,
-  `TestFoldEqualsApplyingEachRangeInTurn` (reversing the fold is caught),
+  (U0, 2026-12-08: the former fold-order pin is gone; `TestRunnerIndexesEachRangeAndFoldsMetadata` writes the same
+  outline from both ranges, so a reversed fold is not caught: coverage gap),
   `TestRunnerReadsAvailabilityPerRange` (reading the status once is caught),
   `TestLedgerIDsDistinguishOverlappingRanges`, `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask`, `TestForkRunWithNoParseTaskFailsLikeTheFork`. The fake
   canonical call runs the real `ValidateRequest`, so an invalid trusted expectation fails the tests.
@@ -1479,7 +1485,7 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   PDFs, where it changes no unit (`task_executor.py:1368` skips pages on `native_pages or flag`, and the skip set is
   intersected with `native_pages`). Pins `test_vision_admits_adaptive_scope_on_pdf`,
   `TestVisionAdmission/adaptive_scope_admitted`,
-  `TestUpdateForkDatasetVisionStoreSteps/adaptive_scope_is_admitted_and_keeps_the_collection`.
+  `TestUpdateForkDatasetVisionDecision/adaptive_scope`.
 - EPUB (2026-10-30, `audits/vision_critical_path_20261018/nonpdf_ingestion/design.md` with its review r1 amendments;
   record `impl.md` there). One predicate in plan, parse and index mode (`canonical.is_epub`): parser `naive`/`general`,
   `type == "doc"` (upload's `FilenameType`), an `.epub` name in any case. Admitted with any `layout_recognize` (the
@@ -1879,9 +1885,9 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   the fork computed, a lone-surrogate title included), `toc_kwd == "toc"`, `available_int == 0`,
   `page_num_int == [100000000]`, the same digest (the five overrides and `sparse` removed) as one of the
   attempt's admitted canonical points, a `sparse` vector of the encoder's shape, content a nonempty JSON list of `{level, title}` entries whose optional
-  `ids` are canonical ids of the attempt. The provenance may be present or absent (F-T-2); present, it
-  has the fork's shape and equals every admitted ordinary region unit with the same positions (a stamp is
-  a function of the positions). A byte-identical re-upsert of the admitted point (the fork's insert
+  `ids` are canonical ids of the attempt. The TOC point carries no `source_region_provenance`: the fork
+  builds the TOC from a snapshot taken before the vision step stamps the chunks, so a TOC point carrying it
+  is refused (`forkindex/toc.go:384-387`, F-T-2; corrected in U0, 2026-12-08). A byte-identical re-upsert of the admitted point (the fork's insert
   retries) is admitted without limit; a different second id is refused. The evidence of a request (digests,
   region stamps, the admitted TOC id) is committed only when the whole request body is admitted. Refusals
   are named (D-1) and the point is journalled like every admitted write.
@@ -1893,14 +1899,18 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   document's absolute counts (L16, L19); redelivery neither doubles nor loses them.
 - **Lifecycle.** The TOC chunk is a text point of its document: purge, rerun and delete (L23, L24)
   remove it with the document's rows (the delete is keyed by `doc_id` alone, no availability or TOC
-  clause). The status toggle writes `available_int` on every non-compiled row, so a disable and a
-  re-enable leave the TOC row at 1 (created 0, then 0, then 1): fork defect F-T-1, mirrored.
+  clause). The status toggle writes `available_int` on every non-compiled row except a TOC row
+  (non-blank `toc_kwd`), which keeps the 0 it was created at through a disable and a re-enable, as the fork's
+  `DOCUMENT_TOGGLE_EXCLUDED_FIELDS` rule does (`TestDocumentStatusToggleLeavesTheTOCRowAlone`; corrected in U0,
+  2026-12-08: the earlier "left at 1, F-T-1 mirrored" no longer holds).
 - **Recorded deviations.** An unresolvable chat model (legacy reference, key payload, missing model) fails
   the document before the ledger (a joined tenant's provider resolves since P-PARSERS T2 U11, through
   `UserTenantDAO.IsJoinedTenant`, as the fork's `get_joined_tenants_by_user_id` does), where the fork fails after the insert
   and the vision step. Cache: Go-owned and namespaced by chat mode, the lab starts cold per mode. The fork's
   defects F-T-1, F-T-2 (the vision-stamp race of the copied row) and F-T-3 are listed in
-  `docs/develop/audits/fork_defects_for_production.md` and mirrored, not fixed.
+  `docs/develop/audits/fork_defects_for_production.md` and were mirrored, not fixed. U0 (2026-12-08): F-T-1 no
+  longer shows (the toggle leaves the TOC row alone, Lifecycle above); whether F-T-2 still shows, given the TOC
+  stamp refusal above, is re-checked in U14.
 - **Anchors:** `vision_sidecar/canonical_index.py` (`index`, `install_chat_resolver`,
   `install_chat_adapters`, `CreditLedger`, `serialize_index_result`), `canonical_bootstrap.py`
   (`load_index_modules`), `canonical_plan.py` (`admission`); `internal/ingestion/forkindex/toc.go`,
@@ -1915,9 +1925,8 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   `TestStrictJSONKeepsLoneSurrogatesAndNothingElseChanges`, `TestTOCPointIsAdmittedOnceAndReUpsertsAreIdentical`,
   `TestTOCPointRefusals`, `TestTOCPointMustEqualAnAdmittedCanonicalRow`,
   `TestTOCPointIsRefusedWithoutAChatModel`, `TestTOCPointMatchesAnyOfManyAdmittedCopies`,
-  `TestRefusedBodiesLeaveNoTOCEvidence`, `TestRefusedVisionBodyRecordsNoRegionStamp`,
-  `TestTOCProvenanceMayBePresentOrAbsentButNeverOffShape`,
-  `TestTOCProvenanceEqualsTheSourceChunksRegionUnit`, `TestTOCPointWithALoneSurrogateTitle`,
+  `TestRefusedBodiesLeaveNoTOCEvidence` (TOC and digest evidence; no pin covers region stamps of a refused body:
+  coverage gap, U0 2026-12-08), `TestTOCWithTheVisionStampIsRefused`, `TestTOCPointWithALoneSurrogateTitle`,
   `TestTOCSparseIsAdmittedByShapeEvenWhenEqualToItsSourceRows` (SV-d; `TestTOCPointRefusals` `sparse *` cases),
   `TestGatewayAdmitsTheForksOwnTOCUpserts`, `TestGatewayRefusesEditedForkTOCUpserts`,
   `TestValidateIndexResultTOC`, `TestValidateIndexResultCredit`,
@@ -1925,7 +1934,7 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   `TestRunnerCountsTheTOCChunkOfEachRangeThatHasOne`, `TestRunnerAdmitsTOCWhenThePlanRefusesNothing`,
   `TestForkRedeliveryAfterCountsDoesNotDoubleCount`, `TestPurgeDocumentCoversTheTOCPoint`,
   `TestDeleteChunksByDocumentCoversTheUnavailableTOCPoint`,
-  `TestDocumentStatusToggleLeavesTheTOCRowAvailableAfterDisableAndEnable`.
+  `TestDocumentStatusToggleLeavesTheTOCRowAlone`.
 - **Parser-id translation (T-c-2, 2026-10-08).** The single alias table is
   `entity.BuiltinParserAliases()` (`internal/entity/dataset.go`, `{"naive": "general"}`);
   `pipeline.builtinAliases()` (`internal/ingestion/pipeline/builtin_registry.go`, an upstream file) must
@@ -2470,8 +2479,9 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   whitespace is kept), else `secrets.token_urlsafe(18)` (`crypto/rand`, 18 bytes, unpadded URL-safe base64) written
   once as `<password>\n` with mode 0600 to `<base>/logs/admin_bootstrap_password.txt`, `<base>` being
   `RAG_PROJECT_BASE`, then `RAG_DEPLOY_BASE`, then the working directory (where the Go logger writes `./logs`; the
-  fork's source root, `/ragflow` in the image either way). A failed write logs that the password is not
-  recoverable and the start continues, as in the fork. The password never reaches a log; the stored value is the
+  fork's source root, `/ragflow` in the image either way). A failed write refuses the start (`can't init admin: the
+  bootstrap password file could not be written`), creates no superuser, tenant or membership row, and logs the
+  target path with the remedy (`bootstrap.go:306-314`, `ce73d16d7`, inv-179a; corrected in U0, 2026-12-08). The password never reaches a log; the stored value is the
   werkzeug hash of base64(password). The password comes from `bootstrapRandom` (`crypto/rand.Reader`; tests replace
   it).
 - Lab deviation (fork defect F-ADM-1 in `audits/fork_defects_for_production.md`): the fork opens the target with
@@ -2481,8 +2491,9 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   there is replaced, never followed, and the result is always a fresh 0600 file; a failed step removes the
   temporary file. After the rename it fsyncs the directory, and its immediate parent when the write created the
   directory (only that one level: when `MkdirAll` created several, the higher ones are not synced). The file is
-  durable once that directory sync has returned; the superuser row commits before the file is written, so a power
-  loss between the commit and the directory sync can still lose the file (the next start takes the
+  durable once that directory sync has returned; the file is written, and its directory synced, before the
+  superuser row commits (`bootstrap.go:306-314`, corrected in U0, 2026-12-08). Only a failed directory sync (below)
+  leaves a window in which a power loss after the commit can still lose the file (the next start takes the
   existing-superuser path and writes no file; recovery: delete the account and start again with
   `ADMIN_DEFAULT_PASSWORD` set; review_round6_fixes R3). A failed directory sync is logged, the file
   stays. Same path and content as the fork (which does not fsync at all).
@@ -2516,7 +2527,7 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
 - Pins (`internal/admin/bootstrap_test.go`, each mutation-checked): `TestBootstrapIdentityFromEnv`,
   `TestBootstrapRefusesBlankIdentity`, `TestBootstrapPasswordPrecedence`, `TestBootstrapGeneratesARandomPasswordFile`,
   `TestBootstrapRandomPasswordIsTokenURLSafe18`, `TestBootstrapPasswordFileLocation`,
-  `TestBootstrapPasswordFileWriteFailureStillCreatesTheAdmin`, `TestBootstrapNeedsInitSuperuserToCreate`,
+  `TestBootstrapPasswordFileWriteFailureRefusesTheAdmin`, `TestBootstrapNeedsInitSuperuserToCreate`,
   `TestBootstrapRefusesWhenNoSuperuserIsActive`, `TestBootstrapBackfillsTheConfiguredAdminsTenant`,
   `TestBootstrapKeepsAnExistingTenant`, `TestBootstrapRefusesAConfiguredEmailNoSuperuserHas`,
   `TestBootstrapCreatedMembershipHasAnID`, `TestBootstrapPasswordFileReplacesWhatThePathNames` (symlink, dangling
@@ -3137,10 +3148,10 @@ L37, L38 this section supersedes); silent-blend hunt `d16_silent_blend_hunt.md`;
   `TestTenantProviderByNameReadsTheOwnersProvider`; fixtures seed the migrated shape.
 - Resource `user_id` (#21914): lab writers set it as upstream does (`CreateForkDataset`, `InsertDocument`'s default, the
   lab-data importer). Pins `TestCreateForkDatasetWritesTheUserID`, `TestImportedResourcesCarryTheirOwner`.
-- Name limits (#22020, operator O-a): on the fork-profile engine the upload routes (`uploadNameRefusal`) and the
+- Name limits (#22020, operator O-a): on a fork-profile dataset the upload routes (`uploadNameRefusal`) and the
   document rename (`validateDocumentName`) keep the fork's 255-byte rule and message (the sidecar refuses longer source
-  names); other engines take upstream's 255 characters. Pins `TestUploadNameRefusalFollowsTheEngine`,
-  `TestRenameNameLimitFollowsTheEngine`. Gap: the file-manager upload takes 255 characters (no byte check in the fork
+  names); other datasets take upstream's 255 characters. Pins `TestUploadNameRefusalFollowsTheDataset`,
+  `TestRenameNameLimitFollowsTheDataset`. Gap: the file-manager upload takes 255 characters (no byte check in the fork
   there either).
 - Connector sync (operator O-b): an auto-parse sync runs as the connector's owner (`syncDocumentParseContext`),
   derived once at the top of `Upsert`; a connector without an owner is refused before anything is staged (L32 "changes
