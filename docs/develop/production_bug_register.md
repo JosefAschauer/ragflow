@@ -10473,6 +10473,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - The stop exit covers all 5 stop routes; the UI uses `ingest` with `run=2`.
       - The receipt UPDATE is keyed by id only (`task_service.py:402-406`), so a receipt can overwrite a stop's -1
         (E1). The delivered-but-not-received window (lab point) is folded in as E1 and pin P16.
+    - **Operator approved plan r1 as recommended** (prod `afa103fa8`). In scope: the stop exit (U1 enumeration
+      first, then U2), U3 (i) the S1/S2 re-raise, and U3 (ii) `_fail_after_swap`'s matched-row guard. (b1) is
+      dropped. Prod's next unit is U0/U1.
   - Lab: **C, Low.** Vendored: D. The vendored `task_service.py` has no `_fail_after_swap` (RC-572 entry). Go twin,
     **guarded:**
     - `settlePublishFailure` (`ingestion_task_service.go:1098`) logs and returns when `markFailed` errors, which
@@ -10550,6 +10553,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       does not advance, and the kept checkpoint lets the retry resume.
     - INFERRED, not traced: after the worker's last retry, the next scheduled task starts from the last completed
       window end.
+  - Prod plan direction (prod relay, after `0d636aabc`), taken from the Go model: commit `poll_range_start` only
+    after a run with no failed batch, and write the batch error to `sync_logs`. Planned together with RC-575 (same
+    loop).
   - Trigger: a Go change that commits `WindowEnd` outside `CompleteSync`, or saves a checkpoint after an error.
 - **Lab note on the R3 consumer rule (same relay; not an entry):** the Go ingest run=1 without delete
   (`document_ingest.go:169-182`, `RerunWithDelete` false at `:143`) wipes nothing; `createAndEnqueueWithKBCache`
