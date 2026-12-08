@@ -93,26 +93,26 @@ layer	file	kind	hunks	group	res	status	note
 6	cmd/ragflow_server.go	content	7	G1	res_G1.md	resolved	h1 import union; h2 tag kingpin + 8 lab flags (IsSetByUser); h3/h4/h6/h7 tag; h5 printHelpTo(w) tag text + lab lines + 3 lab sections; outside hunks: lab arg checks before help return, runServer order (initForkMode, standalone refusal, InitDB, Migrate unconditional for --migrate, checkForkMode, InitProviderManager, lab commands, InitializePublisher after InitMessageQueue). U3 C2: wiring tests parse main, TestReportArgsError pins stdlib flag texts, fork_abstain_test HelpFlag bool
 6	internal/server/api/server.go	content	1	G1	res_G1.md	resolved	imports: keep forkeval, drop task and wire; hunk does not touch the heartbeat starter (tag bootstrap.StartHeartbeat at :379)
 6	internal/server/syncer/server.go	no-markers	0	G1	res_G1.md	resolved	git rm (take-tag); L32 Admitters comment re-seated before NewSyncer in internal/syncer/server.go Run
-7	web/AGENTS.md	content	1	G4	res_G4.md		
-7	web/package-lock.json	content	8	G4	res_G4.md		
-7	web/src/components/compilation-template-group/utils.test.ts	content	1	G4	res_G4.md		
-7	web/src/components/model-tree-select.tsx	content	1	G4	res_G4.md		
-7	web/src/components/settings-form-container.tsx	no-markers	0	G4	res_G4.md		
-7	web/src/constants/markdown-remark-plugins.ts	content	1	G4	res_G4.md		
-7	web/src/hooks/use-llm-request.tsx	content	2	G4	res_G4.md		
-7	web/src/interfaces/database/dataset.ts	content	2	G4	res_G4.md		
-7	web/src/pages/agent/utils/pipeline-connection.test.ts	content	1	G4	res_G4.md		
-7	web/src/pages/agent/version-history/index.test.tsx	content	2	G4	res_G4.md		
-7	web/src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts	content	2	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/change-parser-dialog.tsx	content	2	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/dataset-action-cell.tsx	content	3	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/dataset-table.tsx	content	1	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/parsing-status-cell.test.tsx	content	1	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/parsing-status-cell.tsx	content	4	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/use-change-document-parser.ts	content	1	G4	res_G4.md		
-7	web/src/pages/dataset/dataset/use-dataset-table-columns.tsx	content	3	G4	res_G4.md		
-7	web/src/pages/dataset/setting/apply-parser-config-dialog.tsx	content	1	G4	res_G4.md		
-7	web/src/pages/dataset/setting/index.tsx	content	1	G4	res_G4.md		
-7	web/src/pages/document-viewer/index.tsx	content	1	G4	res_G4.md		
-7	web/src/pages/user-setting/compilation-templates/edit-next/utils.test.ts	missing	0	G4	res_G4.md		
-7	web/src/utils/__tests__/source-locate.test.ts	content	1	G4	res_G4.md		
+7	web/AGENTS.md	content	1	G4	res_G4.md	resolved	combine: lab shortened bullet + both tag bullets
+7	web/package-lock.json	content	8	G4	res_G4.md	resolved	tag lock + npm install --package-lock-only: -273 entries (147 esbuild-jest subtree + 126 tag-lock extraneous incl. eslint), 0 added, 0 version changes; no orphaned deps
+7	web/src/components/compilation-template-group/utils.test.ts	content	1	G4	res_G4.md	resolved	take-tag (git add); superset keeps RC-192 sortSectionNames pin
+7	web/src/components/model-tree-select.tsx	content	1	G4	res_G4.md	resolved	combine: vision_retrieval_id + scoring_id + img2txt_id vlm (DV)
+7	web/src/components/settings-form-container.tsx	no-markers	0	G4	res_G4.md	resolved	take-tag (git add)
+7	web/src/constants/markdown-remark-plugins.ts	content	1	G4	res_G4.md	resolved	combine: gfm tuple, remarkMath, remarkDisplayMath, remarkBreaks (L75)
+7	web/src/hooks/use-llm-request.tsx	content	2	G4	res_G4.md	resolved	combine imports; image2text group outside hunk -> C28 U3
+7	web/src/interfaces/database/dataset.ts	content	2	G4	res_G4.md	resolved	keep-lab Raptor/Graphrag; lab ForkParserConfig extends Parserconfig {graphrag?, raptor?} for fork_parser_config (override G4); shared Parserconfig upstream
+7	web/src/pages/agent/utils/pipeline-connection.test.ts	content	1	G4	res_G4.md	resolved	take-tag
+7	web/src/pages/agent/version-history/index.test.tsx	content	2	G4	res_G4.md	resolved	take-tag import; tag describes + lab RC-192 delete-text pin rewritten on tag harness (mockIsPipeline); dropped mockSearch/useSearchParams
+7	web/src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts	content	2	G4	res_G4.md	resolved	take-tag both
+7	web/src/pages/dataset/dataset/change-parser-dialog.tsx	content	2	G4	res_G4.md	resolved	combine: fork branch + owner context provider on both branches
+7	web/src/pages/dataset/dataset/dataset-action-cell.tsx	content	3	G4	res_G4.md	resolved	take-tag dropdown + enrichment override as DropdownMenuItem before separator; document-dialogs.test 6 sites -> U3
+7	web/src/pages/dataset/dataset/dataset-table.tsx	content	1	G4	res_G4.md	resolved	combine: lab enrichment hook + tag log/info state
+7	web/src/pages/dataset/dataset/parsing-status-cell.test.tsx	content	1	G4	res_G4.md	resolved	combine mocks; P12/P13 + vision-flag tests retargeted to ParseCell
+7	web/src/pages/dataset/dataset/parsing-status-cell.tsx	content	4	G4	res_G4.md	resolved	tag structure; DocumentIngestOption + documentEditButtonDisabled; ArtifactGroupingMark after ParseCell separator; enable_vision_rag on ReparseDialog
+7	web/src/pages/dataset/dataset/use-change-document-parser.ts	content	1	G4	res_G4.md	resolved	combine: lab ternary + parserConfigDefaults in pipeline branch
+7	web/src/pages/dataset/dataset/use-dataset-table-columns.tsx	content	3	G4	res_G4.md	resolved	combine (3)
+7	web/src/pages/dataset/setting/apply-parser-config-dialog.tsx	content	1	G4	res_G4.md	resolved	combine: mutateAsync(parserConfigDefaults) + lab skipped message
+7	web/src/pages/dataset/setting/index.tsx	content	1	G4	res_G4.md	resolved	combine: lab switch; fork page in the two model-resource providers; tag providers as UpstreamDatasetSetting; DatasetSettingForm body
+7	web/src/pages/document-viewer/index.tsx	content	1	G4	res_G4.md	resolved	take-tag + case-insensitive HtmlExtensions check; index.test.tsx rewrite -> U3
+7	web/src/pages/user-setting/compilation-templates/edit-next/utils.test.ts	missing	0	G4	res_G4.md	resolved	git rm (DD)
+7	web/src/utils/__tests__/source-locate.test.ts	content	1	G4	res_G4.md	resolved	keep-lab (htm/HTM/exe)

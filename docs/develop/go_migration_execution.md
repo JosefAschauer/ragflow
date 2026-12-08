@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-08: WP17 step 2, U2 conflict resolution done; next is U3
+
+- **The re-merge reproduced the trial exactly** (`git merge --no-commit --no-ff v1.1.0` on `72032afa8` in
+  `ragflow_go-wp17`): 117 paths and 262 hunks, with `hunks.tsv` identical.
+- **Overrides:** the lead's table (`inputs/u2/overrides.md`) applied §1's final rulings over the provisional res
+  rows: D2, G1-a(b), G1-b + A8, G1-c, D6, D1, DS, DA, DX-u, DC, DM and G4.
+- **Resolution:** one implementer resolved every marker in 9 layer rounds. The lead re-ran each layer check and
+  accepted the decisions the rulings did not cover; each is listed in its layer report.
+- **DONE check:** 0 unmerged paths, 0 marker lines, `--cached --check` clean, 117/117 checklist rows.
+- **Not compiled or tested yet; that is U3.** The merge is staged and not committed. The edits outside the hunks live
+  only in the index.
+- **Records:** plan §8 "U2 done" and `inputs/u2/report_u2_done.md` (which consolidates the U3 order).
+
 ## 2026-12-08: WP17 step 2, U0 pre-merge pins done; next is U2
 
 - **Trial merge aborted** in `ragflow_go-wp17`. U0 is committed as `4cb5c984b` on `wp17/merge-v110`, on top of the

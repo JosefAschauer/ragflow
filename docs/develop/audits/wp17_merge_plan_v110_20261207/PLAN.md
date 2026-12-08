@@ -2,7 +2,8 @@
 
 **Status: approved with changes, changes applied.** Neon r2 approved with changes (`review_plan_neon_r2.md`: 22 of
 the 24 r1 items resolved, F3 and F10 partly; N1-N5 applied, §9). The review cap is reached: two Neon rounds and one
-astra pass. U1 is done (§8 "U1 answers"). Rows RV-1 to RV-4 had a Neon review (§8 "RV review r1"): RV-2 flipped, and RV-1, RV-3 and RV-4 were accepted with changes. The rulings are applied to §1 D8, §1 L34 and §7 U4. U0 is done (§8 "U0 done", `4cb5c984b`); U2 follows. r1 had two reviews:
+astra pass. U1 is done (§8 "U1 answers"). Rows RV-1 to RV-4 had a Neon review (§8 "RV review r1"): RV-2 flipped, and RV-1, RV-3 and RV-4 were accepted with changes. The rulings are applied to §1 D8, §1 L34 and §7 U4. U0 is done (§8 "U0 done", `4cb5c984b`). U2 is done (§8 "U2 done"; the merge is resolved and staged, not committed);
+U3 follows. r1 had two reviews:
 - **Neon r1, REVISE** (`review_plan_neon_r1.md`): 19 findings. The lead verified at the code F1, F2 and F3
   (DingTalk), the F12.6 response contract and F17. The other findings, and N1-N5, are reviewer claims that were
   applied as stated; U2/U3 confirm them at the code and must report any that turn out wrong.
@@ -695,6 +696,26 @@ mutant tables, stale-name mapping) and `review_u0_diff_neon_r1.md`.
   - Coverage gaps, test-only and not a production defect:
     - L21: the fold order is not caught, because both ranges write the same outline.
     - L28: no pin covers the region stamps of a refused body.
+
+**U2 done (2026-12-08; uncommitted merge in `ragflow_go-wp17`).** Records: `inputs/u2/` (override table, work list,
+brief, the nine layer reports, `report_u2_done.md`).
+- **The re-merge reproduced the trial exactly:** 117 paths and 262 hunks, with `hunks.tsv` identical. U0's files added
+  no conflict.
+- **Every marker is resolved, layer by layer** (1, 2, 3, 4a, 4b, 5a, 5b, 6 + repo level, 7), by one implementer. The
+  lead re-ran each layer check.
+- **DONE check** (`report_u2_done.md`): 0 unmerged paths, 0 marker lines, `--cached --check` clean, 117/117 rows.
+- **Override corrected:** the D6 config test takes the res imports. The masking D6 keeps is the lab's `redactSettings`,
+  which is already pinned.
+- **New lead rulings:** `ServerTypeStandalone` joins `checkForkMode` (U3). The `document_dataset_update_test.go` rows
+  go to the tag's when L34 lands (U3).
+- **Recorded behaviour changes, for U14:**
+  - Enrichment readiness now refuses every mode, through `NeedsMigration`.
+  - A fork chunk PATCH carrying only `available` is refused (DC).
+  - `BatchUpdateDocumentMetadatas` counts lease and read failures as `failed` (the tag's semantics).
+  - The sync insert writes its version after the hash commit (the tag's order).
+  - `RenameDocumentForRestore` may return `errRenameIndexed`.
+  - The two migrate lock names do not exclude each other at cut-over; the deploy stops the app first.
+- **Risk:** the edits outside the hunks live only in the index. U3 must never abort, reset or checkout.
 
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
