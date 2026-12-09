@@ -1,4 +1,52 @@
-# U3 gate status (read-only enumeration, 2026-12-08; revision 2, 2026-12-09)
+# U3 gate status (read-only enumeration, 2026-12-08; revision 2, 2026-12-09; revision 3, 2026-12-09)
+
+## Revision 3 (C2, lead, 2026-12-09): status on the final tree T3
+
+**Final tree T3 = `3e38ece769197c678821e66a28105d976cd41188`**, snapshot `refs/wp17/u3-end` = `e18f828b2`
+(parents `72032afa8`, `43ee1ef65`; create-only). T3 = T2 `01ed56d39` (the Phase B tree) plus the two C1 doc paths
+(`docs/develop/go_lab_rebase_prompt.md`, `internal/migration/README.md`); `git diff --quiet 01ed56d39 T3 -- ':!docs'
+':!*.md'` rc 0. B0's two conditions re-checked on T3 (`bcheck OK`: `git diff --quiet` rc 0, `??` lines only under
+`.codegraph/`/`.serena/`, `write-tree` == T3). Log: `build-wp17/u3-work/end/c2.log`. Plan: `u3_end_plan.md` rev 3.
+Phase B record: `u3_end_b.md`.
+
+**Lead item for the operator report: row 3b passes under a lead ruling that deviates from the plan's criterion
+(RC-583, C).** The repository-wide MySQL tier had 40 reds in 6 packages, all an absent service, fixture or font, with
+the same guards as at HEAD (checked mechanically, `u3_end_b.md` "B4: lead ruling"). The plan asked for the
+`deepdoc/native` fixture as the only red. The merged `deepdoc/native` code is not exercised by any gate here (U13
+post-deploy PDF smoke), and three moved lab MySQL lock pins skip in this tier as at HEAD (fact for the astra pass).
+
+| Row | Status on T3 | Evidence (logs under `build-wp17/u3-work/end/` unless a path says otherwise) |
+|---|---|---|
+| 1 build | PASS (B1 on T2, carried: T2..T3 is doc-only) | `b1.log`, `b1.build.log`: rc 0, LLD 20.1.8, sha256 `7247be24…1f5f` |
+| 2a package-scoped runs | subsumed by 2b (ruling, plan §3) | — |
+| 2b full unit tier | PASS (B2 on T2, carried) | `b2.log`, `b2.test.log`: rc 0, 189 `ok`, 0 FAIL/build-failed; native step ran |
+| 3a tagged compile | PASS (B3 on T2, carried) | `b3.log`, `b3/*.log`: integration-go 187 ok, manual 190 ok, e2e 188 ok, rc 0 each |
+| **3b MySQL tier** | **PASS under lead ruling, deviates from the plan criterion (RC-583, C)** | `b4.log`, `b4/mysql.log`, `inputs/u3/u3_end_b4_red_skip.tsv`; 186 packages, 180 ok / 6 FAIL, 40 environmental reds, 161 skips with reasons, cleanup OK |
+| 4a oxfmt | PASS (A5 on `90b235854`, again in B6 on T2) | `a5/oxfmt.log` (983-file scope `a5/scope.txt`), `b6.log`: unformatted = `instance-name-section.tsx` only (the baseline) |
+| 4b jest | PASS as ruled (B6 on T2) | `b6.log`, `b6/`: red set == `web_known_red_tag_v110.txt` (32), 0 extra, 0 now green |
+| 4c tsc set gate | PASS (B6 on T2) | `b6.log`: new vs HEAD ∪ tag = the 5 Q-4 lines |
+| 4d oxlint | PASS (A5, again in B6) | `a5/oxlint.log`, `b6.log`: `oxlint src` rc 0 (warnings only) |
+| 5 help / `ld.lld` / compose | PASS (B1 + B5 on T2's binary) | `b5.log`, `b5/out/`: 11 cells rc 0, standalone-command cells rc 0, negative control rc 1 `unknown long flag '--bogus-flag'` |
+| 6a `f1-c` smoke, 6b admin listing | moved to U13 (ruling, plan §3) | U13 post-deploy smoke |
+| 7 RV-4 (b) + two validator tests | PASS (A4 on `90b235854` with mutant killed; B7 on T2) | `inputs/u3/u3_end_a4.md`; `a4/real2.log`, `a4/mutant.log` (RV-4 (b) FAIL `chunk_method refusal =`), `a4/vendor_verify.log`; `b7.log`, `b7/real.log` (3 PASS; mutant not repeated, validator and test unchanged `90b2358`..T2) |
+| 8 C45-init pin | PASS (A1; carried by B2) | `internal/service/nlp/query_builder_init_lab_test.go` (child-process form); `a1/run_anchored.log` `--- PASS: TestInitQueryBuilderGlobalQueryFields`; `a1/mut_c45-init.log` FAIL `lack "title_tks^10"`. U12 flips the pin with ^2/^2 (L108 E-h) |
+| 9 `dropped_lines` | PASS (A3, re-run at freeze 2) | `inputs/u3/u3_end_a3.md` + "Freeze 2 addendum": 3,898 rows, 202 files, 0 unexplained, 0 NEEDS-FIX (`dropped_final_explained.tsv`) |
+| 10 rebase-prompt updates | DONE (C1, U3 share); L5, L13, L21, L28 stay U14 | worktree `docs/develop/go_lab_rebase_prompt.md` L108 (`:4767`) and the 18 amended sections, `internal/migration/README.md`; `inputs/u3/u3_end_c1_dispositions.md` (R01-R43: 39 WRITTEN, 2 U14, 1 U4, 1 EXCLUDED; E-a..E-h written); reviews `../../review_u3end_c1_sol_r1.md`, `_r2.md` (cap reached); handover 09f |
+| 11 batch partial-failure pin | DONE as a recorded removal (ruling) | worktree `go_lab_rebase_prompt.md:4930-4939` (L108 "Gate row 11") |
+| 12 bot-history store citation | OPEN → U3 diff review | — |
+| 13 Neon r2 gaps, 08e/08f questions, C46 N1-N3 | OPEN → U3 diff review | — |
+| 14 U3 diff review | OPEN (next: sol on `--remerge-diff`, one astra pass on lock/transaction files, seam check) | — |
+| 15 Go wire tests | PASS (B2 on T2, anchored) | `b2.test.log`: `--- PASS` for `TestWikiCommitWire_ListGolden`, `_DetailGolden`, `TestWikiCommitWireDiff_FixtureIsWriterOutput` |
+| 16 bundle copy | PASS (B6 on T2) | `b6/src/web/dist` (vite rc 0) |
+| 17 merge commit | OPEN (after row 14 and the `web/node_modules` symlink removal) | symlink still present (`test -L` true at C2) |
+
+Carried gaps (pre-existing, not merge-caused): no RUNNING-orphan reaper; the chunk image and edit locks are
+per-process (whether the lab runs more than one API process is not established).
+
+The revision 2 enumeration below is kept as the record of the pre-Phase-A state; its statuses are superseded by the
+table above.
+
+## Revision 2 enumeration (superseded statuses)
 
 Revision 2 applies the codex sol r1 review (`../../review_u3end_enum_sol_r1.md`, findings 1-5, 11, 12; each verified by the lead).
 
