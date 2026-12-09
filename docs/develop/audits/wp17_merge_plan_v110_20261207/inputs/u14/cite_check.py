@@ -40,12 +40,12 @@ DEFAULT_SECTIONS = [
     "L108",
 ]
 EXT = r"(?:go|py|md|ts|tsx|js|mjs|sh|yml|yaml|json|sql|toml)"
-SPEC = r"\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*"
+SPEC = r"\d+(?:-\d+)?(?:, ?\d+(?:-\d+)?)*"
 CITE = re.compile(
     r"^(?:(?P<rev>[0-9a-f]{7,40}):)?(?P<path>[A-Za-z0-9_./-]+\." + EXT + r")?:(?P<spec>" + SPEC + r")$"
 )
 BARE_PATH = re.compile(r"^[A-Za-z0-9_./-]+\." + EXT + r"$")
-BACKTICK = re.compile(r"`([^`\n]+)`")
+BACKTICK = re.compile(r"`([^`]+)`")  # spans may wrap a line inside a paragraph
 HEADING = re.compile(r"^## (L\d+)\b")
 
 
@@ -56,7 +56,7 @@ def git(tree, *args):
 def parse_spec(spec):
     out = []
     for part in spec.split(","):
-        a, _, b = part.partition("-")
+        a, _, b = part.strip().partition("-")
         out.append((int(a), int(b) if b else int(a)))
     return out
 
@@ -96,6 +96,8 @@ def main():
     ap.add_argument("--tip", default="HEAD")
     ap.add_argument("--merge", default="4d904b8ed")
     ap.add_argument("--sections", default=",".join(DEFAULT_SECTIONS))
+    ap.add_argument("--leftovers", action="store_true",
+                    help="list cite-shaped text (any extension, backticks or not) the table does not hold")
     a = ap.parse_args()
 
     tip = git(a.tree, "rev-parse", "--short=9", a.tip).strip()
@@ -112,7 +114,7 @@ def main():
 
     # Code spans may wrap lines inside a paragraph, so backticks pair per
     # paragraph. tokens: (doc line of the span's start, section, span text).
-    tokens, sec, para = [], None, []
+    tokens, sec, para, paras = [], None, [], []
 
     def flush():
         text = "\n".join(t for _, t in para)
@@ -123,7 +125,12 @@ def main():
             o += len(t) + 1
         for m in BACKTICK.finditer(text):
             k = max(j for j, off in enumerate(offs) if off <= m.start(1))
-            tokens.append((starts[k], sec, m.group(1)))
+            tok = m.group(1)
+            if "\n" in tok:  # a wrapped span: join the line break and its indent
+                tok = re.sub(r"\n\s*", "", tok)
+            tokens.append((starts[k], sec, tok))
+        if para:
+            paras.append((starts[0], sec, text))
         para.clear()
 
     for i, text in enumerate(doc, 1):
@@ -220,6 +227,27 @@ def main():
                 worst = st
         shown = path + how + (" (inherited)" if inherited else "")
         rows.append((section, i, tok, shown, base, worst, ",".join(results)))
+
+    if a.leftovers:
+        # Raw cite-shaped strings per paragraph, minus the backticked tokens the
+        # table parsed as cites. What remains was not checked.
+        raw = re.compile(r"(?<![A-Za-z0-9_])((?:[0-9a-f]{7,40}:)?[A-Za-z0-9_./-]*:\d+(?:-\d+)?(?:, ?\d+(?:-\d+)?)*)")
+        print(f"# Cite-check leftovers: {DOC} at {tip}\n")
+        print("| Section | Paragraph line | Text not parsed as a cite |")
+        print("|---|---|---|")
+        for start, sec_, text in paras:
+            if want is not None and sec_ not in want:
+                continue
+            joined = [re.sub(r"\n\s*", "", t).strip() for t in BACKTICK.findall(text)]
+            parsed = [t.replace(" ", "") for t in joined if CITE.match(t)]
+            flat = re.sub(r"\n\s*", " ", text)
+            for hit in raw.findall(flat):
+                hit = hit.replace(" ", "")
+                if hit in parsed:
+                    parsed.remove(hit)
+                else:
+                    print(f"| {sec_} | {start} | `{hit}` |")
+        return 0
 
     print(f"# Cite check: {DOC} at {tip}; files changed after {a.merge}\n")
     print(f"Sections: {a.sections}\n")

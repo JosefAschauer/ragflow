@@ -2,7 +2,7 @@
 
 Sections: L5,L6,L7,L13,L17,L18,L19,L21,L23,L27,L28,L29,L30,L34,L38,L39,L40,L41,L47,L51,L57,L58,L64,L71,L72,L73,L74,L75,L76,L77,L78,L79,L96,L108
 
-Counts: SAME 36, SHIFT 3, TOUCHED 2, UNRESOLVED 1; pinned to a revision (skipped) 2; file unchanged since merge 164
+Counts: SAME 37, SHIFT 3, TOUCHED 2, UNRESOLVED 1; pinned to a revision (skipped) 2; file unchanged since merge 169
 
 | Section | Doc line | Cite | File | Blame rev | Status | At tip |
 |---|---|---|---|---|---|---|
@@ -24,6 +24,7 @@ Counts: SAME 36, SHIFT 3, TOUCHED 2, UNRESOLVED 1; pinned to a revision (skipped
 | L58 | 4065 | `:544-546` | cmd/ragflow_server.go (inherited) | b065f0417 | SAME | 544-546 |
 | L108 | 4912 | `cmd/ragflow_server.go:748-759` | cmd/ragflow_server.go | b065f0417 | SAME | 748-759 |
 | L108 | 4929 | `cmd/ragflow_server.go:408` | cmd/ragflow_server.go | b065f0417 | SAME | 408 |
+| L108 | 4945 | `internal/service/nlp/query_builder.go:79-80,113-114` | internal/service/nlp/query_builder.go | 99224a4cd | SAME | 79-80,113-114 |
 | L108 | 4947 | `query_builder_init_lab_test.go:26` | internal/service/nlp/query_builder_init_lab_test.go | b3435a7e5 | SAME | 26 |
 | L108 | 4948 | `query_builder_test.go:33-34,386-387` | internal/service/nlp/query_builder_test.go | 99224a4cd | SAME | 33-34,386-387 |
 | L108 | 4960 | `internal/service/chunk/chunk.go:2327-2335` | internal/service/chunk/chunk.go | 4d904b8ed | SAME | 2327-2335 |

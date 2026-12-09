@@ -7,10 +7,14 @@ unstaged, 09o carried items, the operator's U10 answer, next register number **R
 ## Done this session
 - **Cite-check script:** `PLAN dir/inputs/u14/cite_check.py`, with record `report_cite_check.md` and two outputs,
   `cite_check_{scoped,all}_3bc93af1a.md`. PLAN dir is `docs/develop/audits/wp17_merge_plan_v110_20261207`.
-  - The lead checked it against git content: every SHIFT row matches, a sample of SAME rows is identical, and both
-    TOUCHED rows sit on real hunks.
-  - Its record was not reviewed by Codex. It is a read-only audit tool, and the lead's git checks above stand in for
-    that review.
+  - There is also a third output, `cite_check_leftovers_3bc93af1a.md`: cite-shaped text the table misses. None of it
+    names a changed file.
+  - The lead checked it against git content: all five SHIFT rows match, a sample of SAME rows is identical, and both
+    TOUCHED rows sit on real hunks. The advisor's review led to three parser fixes and a rewritten U14-V check.
+  - **Review route:** the U14-D sol brief names `cite_check.py` and its outputs, so Codex reviews them in the same
+    run as U14-D.
+  - Correction to the `2d69b7c20` message: the `fork_mode_wiring_test.go` +108 shift is U14-T's (`71a56c403`,
+    `c2aabebc2`), not U4's.
 
 ## Next: U14-D, plus these items from the cite check
 - **L108:**
@@ -25,4 +29,5 @@ unstaged, 09o carried items, the operator's U10 answer, next register number **R
   → `:1797-1812`.
 - **No `environments.go` line is cited**, so no doc change is owed for it.
 - Then do U14-D as in 09t and 09u. Its sol brief also covers U14-C (`b69712df5`, `3bc93af1a`).
-- After U14-D, re-run the scoped command (`report_cite_check.md` "For U14-V") as part of U14-V.
+- **U14-V:** use the four-step check in `report_cite_check.md` "For U14-V". A rerun alone maps every line U14-D
+  edits SAME by construction, so it is not a gate.

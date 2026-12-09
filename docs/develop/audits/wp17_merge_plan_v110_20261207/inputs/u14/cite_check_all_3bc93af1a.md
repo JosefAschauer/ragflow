@@ -2,7 +2,7 @@
 
 Sections: all
 
-Counts: SAME 56, SHIFT 5, TOUCHED 2, UNRESOLVED 1; pinned to a revision (skipped) 5; file unchanged since merge 275
+Counts: SAME 57, SHIFT 5, TOUCHED 2, UNRESOLVED 1; pinned to a revision (skipped) 5; file unchanged since merge 280
 
 | Section | Doc line | Cite | File | Blame rev | Status | At tip |
 |---|---|---|---|---|---|---|
@@ -46,6 +46,7 @@ Counts: SAME 56, SHIFT 5, TOUCHED 2, UNRESOLVED 1; pinned to a revision (skipped
 | L104 | 4762 | `:267-272` | internal/service/user_delete.go (inherited) | 4d904b8ed | SAME | 267-272 |
 | L108 | 4912 | `cmd/ragflow_server.go:748-759` | cmd/ragflow_server.go | b065f0417 | SAME | 748-759 |
 | L108 | 4929 | `cmd/ragflow_server.go:408` | cmd/ragflow_server.go | b065f0417 | SAME | 408 |
+| L108 | 4945 | `internal/service/nlp/query_builder.go:79-80,113-114` | internal/service/nlp/query_builder.go | 99224a4cd | SAME | 79-80,113-114 |
 | L108 | 4947 | `query_builder_init_lab_test.go:26` | internal/service/nlp/query_builder_init_lab_test.go | b3435a7e5 | SAME | 26 |
 | L108 | 4948 | `query_builder_test.go:33-34,386-387` | internal/service/nlp/query_builder_test.go | 99224a4cd | SAME | 33-34,386-387 |
 | L108 | 4960 | `internal/service/chunk/chunk.go:2327-2335` | internal/service/chunk/chunk.go | 4d904b8ed | SAME | 2327-2335 |
