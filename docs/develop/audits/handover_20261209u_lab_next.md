@@ -1,10 +1,14 @@
 # Handover 2026-12-09u (lab session): U14-C done; next is the cite-check script, then U14-D
 
-Supersedes 09t. Everything in 09t "Items still open" still applies (web jest symlink, `AGENTS.md` unstaged, 09o
+Supersedes 09t, but **read 09t first** (`handover_20261209t_lab_next.md`): this file only defers to it. Everything in
+09t "Items still open" still applies (web jest symlink, `AGENTS.md` unstaged, 09o
 carried items, the operator's U10 answer, next register number **RC-617**, Neon out until about 12-12 23:00Z).
 
 ## Done this session
-- **U14-C:** `b69712df5` on `wp17/merge-v110`, which is now the wp17 tip. The record is
+- **U14-C:** `b69712df5` and `3bc93af1a` on `wp17/merge-v110`; the wp17 tip is now `3bc93af1a`.
+  - The W8 reversal is recorded as an amendment in `review_worklist_dispositions_r1.md`.
+  - The U14-D sol brief must also cover these two commits.
+  - The record is
   `PLAN dir/inputs/u14/report_comments.md`.
   - The diff is comment-only, proven mechanically.
   - The unit tier on the 5 packages and `build --go` are green; the linker is LLD 20.1.8.
@@ -16,11 +20,10 @@ carried items, the operator's U10 answer, next register number **RC-617**, Neon 
 
 ## Next, in order (unchanged from 09t, with the U14-C consequences)
 1. **Cite-check script:** every `path:line` in L108 and the amended sections, for files changed after `4d904b8ed`.
-   - U14-C shifted the lines below:
-     - `environments.go` after `:370`: -4;
-     - `ingestion_service.go` after `:731`: -4;
-     - `chunk.go` and `user_delete.go`: no shift (same line count);
-     - `ingestor_config.go`: no shift.
+   - Derive the line shifts from `git diff c2aabebc2..3bc93af1a`, not by hand. U14-C changed these files:
+     - `common/environments.go`: the shift is cumulative (-1, -2, -3, -4);
+     - `ingestion_service.go`: -4 after `:731`;
+     - `chunk.go`, `user_delete.go` and `ingestor_config.go`: same line count.
 2. **U14-D:** as in 09t. R09 (`go_lab_rebase_prompt.md:4972-4981`) must now say that the `:2710-2711` remove comment
    was corrected in U14-C. Drop `:2605-2606` from the claim (C6/W14). Then a sol review, regular tier.
 3. **U14-R, U14-V, gate:** as in 09t.

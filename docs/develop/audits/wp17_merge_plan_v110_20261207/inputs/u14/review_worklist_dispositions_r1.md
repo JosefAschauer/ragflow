@@ -23,3 +23,10 @@
 | C6/W14 | **Accepted.** U14-C rewrites only the remove comment (`chunk.go:2709-2710`). U14-D drops `:2605-2606` from R09: the store comment is true, since append and replace both lock `bucket/chunkID`. Row 64 (`DeleteTx`) also names its CE caller, `admin/service.go:328`, which passes `dao.DB`. |
 
 **Round 2:** not requested. The edits are mechanical and named one by one above. The U14-D diff gets its own sol pass.
+
+**Amendment 2026-12-09 (U14-C), reversing W8:** W8's premise was a path error.
+- W8 grepped `internal/server/config/environments.go`. The removed-flag clauses are in
+  `internal/common/environments.go:372,377,382,403`.
+- U14-C changed those clauses together with `ingestor_config.go`. Details are in `report_comments.md`.
+- The U14-D sol brief also covers the U14-C commits (`b69712df5`, `3bc93af1a`), because they go beyond the edits
+  named above.
