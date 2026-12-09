@@ -2337,12 +2337,14 @@ run does not catch a missing entry; `bash build.sh --go` does).
   `TextField(null=True)`, `json:"-"`), so the baseline AutoMigrate adds it. Since v1.1.0 `--migrate` runs that
   baseline only on an unversioned database (`internal/migration/runner.go:104-116`; `dataModels` AutoMigrate,
   `internal/dao/database.go:759-763`), and the lab's fork steps add no `knowledgebase` column
-  (`internal/dao/fork_steps.go:19-31`): on a versioned database a new fork column needs a numbered step (U14,
+  (`internal/dao/fork_steps.go:19-31`): on a versioned database a new fork column needs a step in the lab's migrate hook (`dao.MigrateForkSteps`)
+  with its readiness check in `ForkStepsReady` (`internal/dao/fork_steps.go:38`), as `settings_generation` and
+  `vision_generation` do (`internal/migration/README.md`; never a numbered ID, which would collide with upstream's) (U14,
   2026-12-09; register entry owed by U14-R); a server-mode start migrates nothing:
   it refuses while `NeedsMigration` is true; only standalone runs the locked `migration.Migrate`
   (`cmd/ragflow_server.go:555-569`; U14: `autoMigrateRuntimeModels` is now a DAO test helper,
   `internal/dao/database_test.go:684`). No Go code writes it and `labdata` drops it on import. A deploy
-  that adds a fork column (through a numbered step) runs one `--migrate` with the app stopped, then starts the api: the answer worker reads the
+  that adds a fork column (through that hook) runs one `--migrate` with the app stopped, then starts the api: the answer worker reads the
   schema once at start and masks an absent column, which fails an agentic turn (`SideEffectDenied`). Pins:
   `TestKnowledgebaseStructurePublishedColumn`, sidecar `test_canonical_answer` A1/A2.
 
