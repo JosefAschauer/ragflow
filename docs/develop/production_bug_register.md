@@ -241,6 +241,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **New, later on 2026-12-08 (lab, U3 browser smoke and its cleanup):** RC-581 (C) and RC-582 (C). RC-577 gained
   prod's reach answer (light treatment, class unchanged). They are not counted in the tally below.
 - **New on 2026-12-09 (lab, U3-end Phase B, B4 MySQL tier):** RC-583 (C). It is not counted in the tally below.
+- **New on 2026-12-09 (lab, WP17 U3 diff review r1 and its tag check):** RC-584 to RC-591 (C) and RC-592, RC-593 (B,
+  in the U3 fix batch). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10698,6 +10700,166 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C.** Trigger: the MySQL tier becomes a CI gate, or the next change to one of these files. The fix would
     skip on an unreachable service or absent fixture, check the decode errors, and skip on a missing font as the
     siblings do. Check upstream first for the upstream files.
+- **RC-584 (fork and upstream web, pre-existing; found by the lab's U3 diff review S4, finding 3, 2026-12-09): a wiki
+  page with more than 100 source documents shows no reference documents.**
+  - Where (T3 = the wp17 worktree index): `web/src/hooks/use-document-request.ts:347-380` (`useFetchDocumentsByIds`)
+    sends `page_size: ids.length` and maps a non-zero code to `{docs: []}`. The Go list handler
+    (`internal/handler/document.go:586` → `common.ParsePagination`) refuses sizes above `MaxPageSize = 100`
+    (`internal/common/pagination.go:30`, checked at `:64-68`). HEAD has the same hook and `MaxPageSize = 100`.
+  - Callers (T3): the two wiki views (`compilation/wiki-history/hooks/use-wiki-detail-content.ts:194`,
+    `compilation/wiki-detail-content-basic.tsx:127`) pass `source_doc_ids`. The dataset page's log modal
+    (`dataset/dataset/hooks.ts:45`) passes one id, so it cannot exceed the cap.
+  - Production status: **same defect in prod.** The hook is identical (`ragflow_p1`
+    `web/src/hooks/use-document-request.ts:286-315`, `page_size: ids.length`), and the Python list route refuses
+    sizes above `REST_API_MAX_PAGE_SIZE = 100` (`api/utils/pagination_utils.py:19,42-43`, used at
+    `document_api.py:1033`). Prod's only multi-id caller is the wiki view (`use-wiki-detail-content.ts:163`).
+    Severity Low (Medium as graded by the review). Not exercised live.
+  - Lab: **C.** Wiki and compilation have no census use (`readiness_20261107/prod_usage_census.md:38`). Trigger: the
+    first prod wiki use, or the next change to `useFetchDocumentsByIds`. Fix direction: fetch the ids in chunks of
+    100 in the hook, with a test for 101 ids. The fix is the same in prod.
+- **RC-585 (upstream Go, arrives with v1.1.0; found by the lab's U3 diff review S1, finding 1, 2026-12-09): a connector
+  sync with `auto_parse` clears the prior parse and publishes the new source before it checks the `run`
+  permission, so a refused run leaves the document cleared and unparsed.**
+  - Where (T3): `internal/service/document/sync_document.go:264-300` (publish inside `StartParseDocuments`);
+    `document_parse.go:180-200` (clear, then `opts.Publish`, then `IngestDocuments`); `document_ingest.go:61`
+    (`CheckDocumentWrite(… OperationRun …)`). The tag `43ee1ef65` has the same order (`document_parse.go:154,160`,
+    `document_ingest.go:60`). HEAD's `IngestDocuments` had no check (`72032afa8:document_ingest.go:21-28`); HEAD
+    checked `run` only on the HTTP `Ingest` route (`:77`).
+  - Reach: in `!ee`, `OperationRun` is a dataset read (`internal/permission/policy.go:742`). The check fails only
+    when the connector's tenant has no read access to the linked dataset, for example a connector owner removed from
+    a team dataset's tenant. Prod today (read-only SELECT, 2026-12-09): 7 `connector2kb` links, 0 with a connector
+    tenant other than the dataset's tenant, 4 with `auto_parse = '1'`; `user_tenant` has 2 `normal` memberships.
+    Not executed.
+  - Production status: no twin. Prod's sync parses with no `run` check (`api/db/services/connector_service.py:545-598`,
+    `DocumentService.run` after the upload). Go-only.
+  - Severity: High effect on the document (parse cleared, not restored), with no reach in prod's data today.
+  - Lab: **C.** WP17 takes the tag's order as is; the U3 batch does not change it. Trigger: a connector linked to a
+    dataset of another tenant, a team membership removed while its connector stays linked, or the next change to
+    `document_parse.go` or `document_ingest.go`. Fix direction: run the `run` check before the clear and the
+    publish, with a pin that a refused run leaves the prior parse and source intact.
+- **RC-586 (upstream Go, arrives with v1.1.0; found by the lab's U3 diff review S1, finding 5, 2026-12-09): with
+  citations off, the stream filter can strip `ref=N` from a URL that is split across deltas.**
+  - Where (T3): `internal/service/citation.go:488-503` (`citationStreamFilter.write`: a tail ending in `?` does not
+    match `citationStreamTailPattern`, so the URL prefix is emitted before the rest arrives); `:119-137` (the URL
+    guard sees only the current buffer). The tag behaves the same. HEAD did not strip unbracketed `ref=` at all.
+  - Effect: a URL in the answer loses its `ref=N` query parameter when the split lands after `?`. Verified by
+    reading, not executed. Severity Low.
+  - Production status: no twin found. A grep of prod's `api/db/services/dialog_service.py` and
+    `rag/prompts/generator.py` shows `[ID:N]` marker handling only (`dialog_service.py:826-864`); no unbracketed
+    `ref=` strip. Go-only.
+  - Lab: **C.** Trigger: the next change to `citation.go`'s stream filter, or a report of a broken link in a chat
+    answer. Fix direction: hold a trailing URL fragment in the buffer until it is complete, with a split-URL test.
+- **RC-587 (upstream and lab Go, pre-existing at HEAD and in the tag; found by the lab's U3 diff review S3, C3,
+  2026-12-09): a task stopped just before a successful pipeline returns settles to STOPPED but records "Task
+  completed.".**
+  - Where: T3 `internal/ingestion/service/ingestion_service.go:1118` writes a fixed message beside `settled`, and
+    `:1268-1272` can yield CANCEL. The same text is at HEAD (`72032afa8:…:997`) and in the tag
+    (`43ee1ef65:…:1016`).
+  - Effect: the terminal run-log message disagrees with the run status; the status itself is right. Severity Low.
+  - Production status: not applicable (Go ingestion run log).
+  - Lab: **C.** U3 fix batch #3 (S3-C2) changes the status mapping, not the message. Trigger: the next change to
+    `runTask`'s terminal logging. Fix direction: choose the message from the settled status.
+- **RC-588 (upstream and lab Go, pre-existing at HEAD; found by the lab's U3 diff review S3, C4, 2026-12-09): the
+  agentic deep read pages by offset under a sort with no unique tiebreaker.**
+  - Where: T3 `internal/agentic_rag/grep_service.go:190-214` and `helper.go:178` sort by `doc_id, page_num_int,
+    chunk_order_int`. Past `MAX_RESULT_WINDOW`, the Elasticsearch engine switches to `search_after` on the last hit's
+    sort values (`internal/engine/elasticsearch/chunk.go:1272-1281`, `:1658-1665`), so rows tied with that tuple can
+    be skipped, and the loop then fails with a short-read error. HEAD paged the same way
+    (`72032afa8:internal/agentic_rag/grep_service.go:296`).
+  - Reach: only a document with more than 10,000 chunks and tied order tuples. The lab and prod document engine is
+    Qdrant (`docker/compose.go-lab.yml`, `qdrant-go`); the Elasticsearch half is not on that path. How the Qdrant
+    engine pages this read under ties: NOT READ. The tie behaviour is documented Elasticsearch semantics and was not
+    exercised.
+  - Production status: not applicable (Go agentic read). Severity Low.
+  - Lab: **C.** Agentic deep read has no census use. Trigger: an Elasticsearch or OpenSearch deployment, the first
+    agentic deep read over a document past 10,000 chunks, or the next change to `grep_service.go`. Fix direction:
+    add `id` as the last sort key, or page with a unique cursor.
+- **RC-589 (upstream Go, arrives with v1.1.0; found by the lab's U3 diff review, Astra A1, 2026-12-09): the
+  terminal-event writer locks run then task, while user delete locks task then run, so the two can deadlock.**
+  - Where (T3): `internal/service/ingestion_task_service.go:1617` (run row `FOR UPDATE`), then `:1630` → `:1679` (task
+    row `FOR UPDATE`, new in v1.1.0); `internal/service/user_delete.go:1123` (`lockDeletedTasks`, task `FOR UPDATE`),
+    then `:1197,1200` (run-log delete). The tag has the same orders (`ingestion_task_service.go:1459,1472,1521`;
+    `user_delete.go:584`, then `:635`). HEAD's `insertEventOnDB` took no task lock
+    (`72032afa8:…ingestion_task_service.go:1424-1466`).
+  - Reach: `runTask` commits COMPLETED (`ingestion_service.go:1105`), then `recordTerminalPipelineLog` (`:1118`);
+    `lockDeletedTasks` does not refuse a COMPLETED or FAILED row. Read, not run.
+  - Effect: a 1213. If the user delete is the victim, `RetryLockConflicts` reruns it. If the terminal writer is the
+    victim, it only logs (`ingestion_service.go:1710-1711`), and the winning delete removes that task's rows anyway.
+    No row is left inconsistent. Severity Low (Codex graded it Medium).
+  - Production status: not applicable (Go ingestion log and Go user delete).
+  - Lab: **C.** The prod census has 5 users and no user deletion. Trigger: user deletion while ingestion runs on the
+    go-live stack, or the next change to either lock order. Fix direction: take the task row first in
+    `ensureTerminalEvent` (task → run, as `ensureRunIdentity` orders document → task → run), with a MySQL concurrency
+    pin.
+- **RC-590 (upstream and lab Go, pre-existing at HEAD; found by the lab's U3 diff review S2, F2, 2026-12-09): a
+  successful `--migrate` can report "release database migration lock".**
+  - Where (T3): `internal/migration/lock.go:104-126`. The lock watcher queries `IS_USED_LOCK` with `runCtx`, and
+    `cancel(nil)` runs right after `run` returns. go-sql-driver v1.7.0 closes the socket of a query in flight on
+    cancel (`connection.go:605-625`), so the `RELEASE_LOCK` on the same `conn` (`:132-145`) fails. HEAD has the same
+    sequence (`72032afa8:internal/dao/migration.go:1396-1425`).
+  - Effect: a false failure; the lock is freed with the session, and the migration is idempotent, so a rerun
+    passes. Severity Low.
+  - Production status: not applicable (Go migration).
+  - Lab: **C.** Trigger: U13's one-off `--migrate` (if it reports this error, rerun it once and record it here), or
+    the next change to `lock.go`. Fix direction: stop the watcher before cancelling, or run the health query on a
+    context that completion does not cancel.
+- **RC-591 (upstream web test, identical in the tag; found by the lab's U3 diff review S4, finding 2, 2026-12-09): the
+  case "hides both chunker variants once one is on the canvas" cannot fail.**
+  - Where (T3): `web/src/pages/agent/utils/pipeline-connection.test.ts:129-138` starts from a `TokenChunker` source,
+    which never offers a chunker (`pipeline-connection.ts:22-36`), so a mutant that drops the `chunkerSlotTaken`
+    guard (`:47-54`) survives. The tag's test (`:130-138`) is identical.
+  - Effect: tests only. Severity Low. Production status: not applicable (no prod twin of this test was read).
+  - Lab: **C.** Trigger: the next change to `pipeline-connection.ts`. Fix: add
+    `buildPipelineNextOperators(Operator.Parser, hasTokenChunker)` → `[]`; report it to upstream if wanted.
+- **RC-592 (upstream and lab Go; the code is at HEAD, the reach arrives with the WP17 merge; found by the lab's U3
+  diff review S2, F1, 2026-12-09): a root file listing can merge a dataset folder into an older regular file of the
+  same name under `.knowledgebase`.**
+  - Where (T3): `internal/dao/file.go:601` (`newAFileFromDataset`) selects by tenant, parent and name with no
+    `type = 'folder'`, and `:607-623` keeps the oldest owned row. `dao/file_object.go:325-353`
+    (`mergeDuplicateFoldersTx`) checks parent, name, tenant and owner but not the type, reparents the children and
+    deletes the duplicate.
+  - Reach (T3): a regular file can be uploaded into the shared `.knowledgebase` row (`service/file/access.go:62-64`,
+    `file_upload.go:52`), owned by the uploader. A dataset's first document upload creates a newer folder next to it
+    (`service/document/document_upload.go:375` filters `type = folder`). `InitDatasetDocs` runs the per-dataset
+    loop on every listing (`dao/file.go:572-594`). After the merge, `LockParentFolder` refuses the non-folder
+    (`file_object.go:255`), and every root listing of the tenant fails (`file_folder.go:99-101`).
+  - HEAD: the same untyped select and merge (`72032afa8:internal/dao/file.go:576-590`), but HEAD's only caller,
+    `InitDatasetDocs` (`:520-571`), returned at `:535` once `.knowledgebase` existed. It ran the per-dataset loop only
+    right after creating an empty `.knowledgebase`, where no row can collide. The tag returns the first owned row of
+    any type but never merges (`43ee1ef65:internal/dao/file.go:626-645`). The merge widened the reach in two ways:
+    the dedup now runs on every listing, and it runs over untyped candidates.
+  - Production status: **no twin.** Prod resolves the dataset folder through `dataset_folder` (RC-126 G-3,
+    `api/db/services/file_service.py:957-997`: type FOLDER, source KNOWLEDGEBASE, no merge), from
+    `init_knowledgebase_docs` (`:418-427`) and the upload (`:1074`). The container-level dedup
+    (`new_a_file_from_kb` `:326-339`, `init_knowledgebase_docs` `:401-416`) is name-only and does merge. A second
+    `.knowledgebase` row comes only from a race there: folder create refuses a duplicate name
+    (`api/apps/services/file_api_service.py:225`), and uploads rename (`:118`). Go's container lookup at T3 filters
+    `source_type = 'knowledgebase'` (`dao/file.go:543`).
+  - Severity Medium (High as graded by the review, for its effect on listings). Not run live.
+  - Lab: **B, in WP17 U3 fix batch #5** (`u3_diff_review_dispositions.md`): `type = 'folder'` in
+    `newAFileFromDataset`'s select, and `.Type == "folder"` on keep and dup in `mergeDuplicateFoldersTx`. Each site
+    gets a pin and a mutant.
+- **RC-593 (lab and upstream Go; found by the lab's U3 diff review S1, finding 3, 2026-12-09): an overtaken sync
+  attempt writes the name, file row and metadata of an older revision.**
+  - Where (T3): `internal/service/document/sync_document.go:93-101` decides "content unchanged" outside the parse
+    lock. `ensureSyncDocumentPostWrite` (`:416-448`) re-reads the row under the lock but does not re-check
+    `ContentHash`, then renames to the caller's filename, and `:488-500` updates the linked file from the re-read
+    row. The sync runner runs batches concurrently (`internal/syncer/sync_runner.go:325`).
+  - History: the stale file-row and metadata writes are at HEAD (`72032afa8:sync_document.go:416-425`, no rename).
+    The tag renames outside any lock (`:94-102`) and serialized the whole Upsert with `acquireSyncDocumentLock`
+    (`43ee1ef65:…:80-103`), which the lab deleted (`go_lab_rebase_prompt.md:2786-2788`, which leaves "concurrent
+    revision acks" open). The merge moved the rename under the lock without a hash re-check.
+  - Reach: two in-flight revisions of one document id. SUSPECTED, not observed.
+  - Production status: **Go-only, no prod twin of this path.** Prod's refresh (`api/db/services/file_service.py:1105-1134`)
+    has no rename and writes blob and hash with no lock. Within one sync task the batches run one after another
+    (`rag/svr/sync_data_source.py:257-284`, the loop awaits `duplicate_and_parse`), and a dispatch round awaits all
+    its tasks (`:2351-2378`). Whether one round can hold two SYNC tasks of the same connector and dataset was not
+    read (`SyncLogsService.list_due_sync_tasks`).
+  - Severity Low to Medium (a stale name or metadata until the next sync).
+  - Lab: **B, in WP17 U3 fix batch #6**; closes the open item at `go_lab_rebase_prompt.md:2786-2788`.
+    `ensureSyncDocumentPostWrite` takes the attempt's `contentHash`. When the locked re-read no longer carries it,
+    the function skips the rename, the file row, the metadata and auto-parse. Pin: a newer revision interleaved
+    between the unlocked check and the lock, with a mutant.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`

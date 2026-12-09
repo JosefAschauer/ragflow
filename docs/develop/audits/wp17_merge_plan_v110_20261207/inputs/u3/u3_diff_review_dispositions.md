@@ -66,6 +66,10 @@ Not in the batch: S2-F3 and S2-F4 (recorded above, with reasons); the astra canc
 
 ## Bug register (pre-existing or upstream-own; RC-584 onward, class by `feedback_fix_all_branch_bugs`; 10 rows after the tag check)
 
+Registered 2026-12-09 (lab, handover 09h step 1), in table order: S4-3 = RC-584, S1-F1 = RC-585, S1-F5 = RC-586,
+S3-C3 = RC-587, S3-C4 = RC-588, A1 = RC-589, S2-F2 = RC-590, S4-2 = RC-591 (all C); S2-F1 = RC-592 and S1-F3 =
+RC-593 (B, batch #5 and #6). Next free number: RC-594.
+
 | Id | Tag | Item |
 |---|---|---|
 | S4-3 | PRE-EXISTING | `use-document-request.ts:367` sends `page_size: ids.length`; `ParsePagination` rejects more than 100 (`pagination.go:65`, HEAD `:49`), so a wiki page with more than 100 source docs shows no references (LV) |
