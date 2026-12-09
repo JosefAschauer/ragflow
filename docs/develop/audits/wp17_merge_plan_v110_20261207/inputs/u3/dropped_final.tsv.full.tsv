@@ -3196,6 +3196,7 @@ internal/handler/file.go	conflict	4	0	common.RespondError(c, code, err.Error())
 internal/handler/file.go	conflict	4	0	operationLog.Code = int(code)
 internal/handler/forkmode_off_test.go	clean	1	0	"h, _ := setupDifyTest(""user1"")"
 internal/ingestion/forkindex/enrichment.go	clean	1	0	// rag/svr/task_executor_refactor/artifact_enrichment.py) runs unmodified in the
+internal/ingestion/forkrun/enrichment_recovery_test.go	clean	1	0	"const enrichmentRulesDigest = ""f9f6df5f197f32ad2fa7e7f442cd959490ded0fea8878042df85f334945b4f59"""
 internal/ingestion/forkrun/vision_replay_manual_test.go	clean	1	0	if err := dao.InitDB(ctx, false); err != nil {
 internal/ingestion/service/complete_task_not_found_test.go	clean	1	0	"err := newUnitIngestor(""test"", 1, []string{""pdf""}).completeTask(t.Context(), taskID, nil)"
 internal/ingestion/service/doc_state.go	conflict	1	0	// is a full overwrite, so writing with an empty baseline would destroy existing

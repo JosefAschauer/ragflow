@@ -59,3 +59,19 @@ Plan: `u3_end_plan.md` rev 3, row A3 (gate row 9).
   - `TestBatchUpdateDocumentStatusRetainsPartialFailure`: ruled "record the removal" (PLAN §8, gate row 11), C1.
 - Not lead-read: the remaining explorer verdicts row by row. Their file-level evidence was checked by citation
   validity and the sample above; G3 and G4 assigned many rows at file or test-function level (their caveats).
+
+## Freeze 2 addendum (2026-12-09, lead)
+- **Trigger:** Phase B round 1 on T1 `8d12085b8`, B2: `TestEnrichmentRulesDigest` red. Its inputs include
+  `internal/ingestion/forkindex/enrichment.go`, whose header comment layer 5 r3e reworded (Python path dropped,
+  `report_layer5_r3e.md:29`). That layer's gate ran `forkrun` with a filter (`no tests to run`), so the pin never saw it.
+- **Fix (Phase A):** digest re-recorded at version 5, no raise (comment-only input change), reason in the const's
+  comment. Red before (`u3-work/end/fix2/digest_pin_before.log`), PASS after with the `rules:5` assertion
+  (`fix2/digest_pin.log`). Tree T2 `01ed56d39`, `refs/wp17/u3-end-code-2` = `dc649dae5` (`u3-work/end/b0_2.txt`).
+- **A3 on T2:** `dropped_lines.py` gives one new row, the old digest const (3,898 rows, 202 files).
+  Join records (reconstructed, not named before): `u1/u1_sweep.md`, `res_G1.md`, `res_G2a.md`, `res_G2b.md`,
+  `res_G3.md`, `res_G4.md`, `u3/report_layer5_r3_7.md`, `u3/report_layer6.md` (`fix2/a3/join_cmd.txt`). Check: the join on the old
+  `.full.tsv` reproduces the old classes except one row (id 3587, `chunk_image_restore_test.go`, RESIDUAL → MOVED by
+  the A3 pin file's net gain; a worktree drift since the A3 join on `90b2358`, not a record difference).
+  Verdict ids carried by key (file, merge state, line, occurrence) with `a3/remap_ids.py` (0 old keys lost); the new row
+  is lead override id 3198 (RULED). `finalize.py`: 3,898 rows, 202 files, **0 unexplained, 0 NEEDS-FIX**.
+  No web change, so A5 carries. Work files: `u3-work/end/fix2/a3/`.

@@ -1,0 +1,201 @@
+SKIP	ragflow/cmd	TestMigrateStartupAndExit		ragflow_server_integration_test.go:39: set RAGFLOW_SINGLE_PROCESS_TEST_CONFIG to an isolated service configuration
+SKIP	ragflow/cmd	TestSingleProcessStartupAndShutdown		ragflow_server_integration_test.go:65: set RAGFLOW_SINGLE_PROCESS_TEST_CONFIG to an isolated service configuration
+SKIP	ragflow/internal/agent/component	TestAnySearchAgentBatchItemIsolationLive		anysearch_batch_integration_test.go:39: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/agent/component	TestAnySearchExtractAgentLive		anysearch_extract_integration_test.go:39: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/agent/component	TestCategorizeDecisionConfiguredModel		categorize_decision_integration_test.go:44: set RAGFLOW_DECISION_LIVE=1 to call the configured SystemOne model
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_UsesGoLibrary		pdf_writer_test.go:32: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_RendersVisibleText		pdf_writer_test.go:43: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_WrapsAndPaginatesWithinMargins		pdf_writer_test.go:104: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_LargeFontStartsInsidePage		pdf_writer_test.go:183: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_LongDecorationsFitPage		pdf_writer_test.go:240: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_RejectsFontTooLargeForBody		pdf_writer_test.go:284: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_RendersMarkdownHeadings		pdf_writer_test.go:292: no local Latin PDF font available
+SKIP	ragflow/internal/agent/component/io	TestWritePDF_WatermarkOnEveryPage		pdf_writer_watermark_test.go:31: no local Latin PDF font available
+SKIP	ragflow/internal/agent/tool	TestAnySearchExtractLive		anysearch_extract_integration_test.go:42: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/agent/tool	TestAnySearchExtractLiveInvalidKey		anysearch_extract_integration_test.go:155: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/agent/tool	TestAnySearchLive		anysearch_integration_test.go:160: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/agent/tool	TestAnySearchLiveInvalidKey		anysearch_integration_test.go:273: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/agent/tool	TestHTTPHelper_DefaultTransportHasStageTimeouts		http_timeout_guard_test.go:56: transport is *otelhttp.Transport, not asserting stage timeouts
+SKIP	ragflow/internal/agentic_rag	TestDecisionLiveAgainstConfiguredModel		decision_live_test.go:44: set RAGFLOW_DECISION_LIVE=1 to run against the configured model
+SKIP	ragflow/internal/agentic_rag	TestFetchScopedIgnoreAbove_ES		deep_read_es_integration_test.go:114: Skipping ES integration test; set ES_TEST=1 to run
+SKIP	ragflow/internal/agentic_rag/decisionhead	TestDecisionheadAssemblyMatchesContract		decisionhead_integration_test.go:176: golden examples not found in the deploy bundle: open deploy_golden_examples.json: no such file or directory
+SKIP	ragflow/internal/agentic_rag/decisionhead	TestDecisionheadRanksAnsweringAboveUnrelated		decisionhead_integration_test.go:205: decision-head deploy bundle not usable at 
+SKIP	ragflow/internal/agentic_rag/decisionhead	TestDecisionheadSegmentTiming		decisionhead_integration_test.go:263: decision-head deploy bundle not usable at 
+SKIP	ragflow/internal/agentic_rag/decisionhead	TestDecisionheadWindowPolicyProbe		decisionhead_window_probe_integration_test.go:91: Laya unavailable: set RAGFLOW_DECISION_DIR and start the inference sidecar
+SKIP	ragflow/internal/cli	TestAdminUserReportsKeepListEndpoint		admin_user_list_test.go:67: enterprise report routing is covered by enterprise command tests
+SKIP	ragflow/internal/dao	TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL		add_column_mysql_integration_test.go:23: needs CREATE DATABASE on the server; FORKQUERY_TEST_MYSQL_DB grants one database only
+SKIP	ragflow/internal/dao	TestAPITokenLimitConcurrentMySQL		api_token_limit_integration_test.go:40: RAGFLOW_TEST_MYSQL_DSN is required
+SKIP	ragflow/internal/dao	TestAutoMigrateRuntimeModelsCreatesEditionRuntimeTables		database_test.go:123: edition declares no chunk-version runtime tables
+SKIP	ragflow/internal/dao	TestMigrateDSLVersionColumns_AddsAndIdempotent		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestBackfillDSLVersionBindings_BindsDataflowSkipsAgentAndBuiltin		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestBackfillDSLVersionBindings_LocksLatestVersionByCreateTime		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestBackfillDSLVersionBindings_NoVersionsStaysNil		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestBackfillDSLVersionBindings_BuiltinUnaffected		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestMigrateDSLVersionColumns_AddsAliasColumnIdempotent		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestBackfillDSLVersionBindings_CachesSharedCanvas		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestMigrateIngestionLegacyConfigs_Integration		dsl_version_migration_test.go:41: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestModifyColumnTypesHealsLegacyTenantModelIDColumns_Integration		migration_integration_test.go:83: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestRunMigrationsKeepsModelReferencesWhenWidening_Integration		migration_integration_test.go:188: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestMigrateKnowledgeCompileQueues_Integration		migration_integration_test.go:275: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestMigrateIngestionTaskDocumentIDUnique_Integration		migration_integration_test.go:431: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestMigrateColumnWidths_Integration		migration_integration_test.go:511: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestMySQLDatetimePrecision_Integration		mysql_datetime_integration_test.go:27: RAGFLOW_TEST_MYSQL_DSN unset: this test needs a throwaway MySQL database
+SKIP	ragflow/internal/dao	TestVastbaseMetaAutoMigrateAllModels		vastbase_meta_integration_test.go:95: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/dao	TestVastbaseMetaTenantLLMAutoIncrementRoundtrip		vastbase_meta_integration_test.go:114: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/dao	TestVastbaseMetaSystemSettingsUpsert		vastbase_meta_integration_test.go:147: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/dao	TestVastbaseMetaDuplicateKeyTranslation		vastbase_meta_integration_test.go:181: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/dao	TestVastbaseMetaDuplicateObjectSQLSTATE		vastbase_meta_integration_test.go:208: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/dao	TestVastbaseMetaManualMigrationsConverge		vastbase_meta_integration_test.go:247: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/dao	TestVastbaseMetaBModeMySQLSyntax		vastbase_meta_integration_test.go:336: RAGFLOW_TEST_VASTBASE_META_HOST is not set: this suite needs a live Vastbase G100 meta instance
+SKIP	ragflow/internal/deepdoc/native	TestClipperOffsetMatchesPyclipper		clipper_offset_test.go:74: fresh pyclipper oracle not found: open testdata/clipper_quads4.json: no such file or directory
+SKIP	ragflow/internal/deepdoc/native	TestTuneArcTol		clipper_offset_test.go:173: oracle not found: open testdata/clipper_quads4.json: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestDLARealEnPaperMatchesGolden	FIXTURE-ABSENT (gitignored testdata not in checkout)	dla_postprocess_test.go:45: decode: open testdata/dla_real_en_paper.png: no such file or directory
+SKIP	ragflow/internal/deepdoc/native	TestGenerateContoursFixture		gen_contours_test.go:43: set GEN_CONTOURS=1 to regenerate testdata/contours.json
+FAIL	ragflow/internal/deepdoc/native	TestPreUnclipMatchesDeepdoc	FIXTURE-ABSENT (gitignored testdata not in checkout)	minarearect_test.go:35: contours fixture not found (run with GEN_CONTOURS=1 to regenerate): open testdata/contours.json: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestModelFileDetWiredToPipeline	FIXTURE-ABSENT (gitignored testdata not in checkout)	model_file_wiring_test.go:45: decode: open testdata/page0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestDLAIntegration	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:171: decode: open testdata/page0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestTSRIntegration	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:196: decode: open testdata/table0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestTSRExtremeAspect	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:232: decode: open testdata/tsr_table_caption.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestOCRRecIntegration	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:284: decode: open testdata/line0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestOCRRecBatchIntegration	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:336: decode line_cn: open testdata/line_cn.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestDLASessionReuse	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:413: decode: open testdata/page0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestTSRSessionReuse	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:432: decode: open testdata/table0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestOCRRecSessionReuse	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:451: decode: open testdata/line0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestInferenceConcurrencyConsistent	FIXTURE-ABSENT (gitignored testdata not in checkout)	native_integration_test.go:515: decode dla: open testdata/page0.png: no such file or directory
+FAIL	ragflow/internal/deepdoc/native	TestInferenceConcurrencyMixedStress	FIXTURE-ABSENT (decode error discarded, nil image to RunDLA; pre-existing at HEAD)	panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked] | ragflow/internal/deepdoc/native.dlaGeom(0x0)
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestDLARealWorldCompare	FIXTURE-ABSENT (gitignored testdata not in checkout)	dla_real_world_test.go:42: read fixture 06_table_content.pdf: open testdata/pdfs/06_table_content.pdf: no such file or directory
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestDLATSRResponseCompare	FIXTURE-ABSENT (gitignored testdata not in checkout)	dla_tsr_compare_test.go:27: read fixture 06_table_content.pdf: open testdata/pdfs/06_table_content.pdf: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf	TestAN0590FigureBounds		figure_bounds_integration_test.go:18: AN0590_PDF is required
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestIntegration_DeepDoc_TableStructure	FIXTURE-ABSENT (gitignored testdata not in checkout)	inference_client_integration_test.go:16: read fixture 06_table_content.pdf: open testdata/pdfs/06_table_content.pdf: no such file or directory
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestIntegration_DeepDoc_TableRows	FIXTURE-ABSENT (gitignored testdata not in checkout)	inference_client_integration_test.go:50: read fixture 06_table_content.pdf: open testdata/pdfs/06_table_content.pdf: no such file or directory
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestIntegration_DeepDoc_Idempotency	FIXTURE-ABSENT (gitignored testdata not in checkout)	inference_client_integration_test.go:89: read fixture 06_table_content.pdf: open testdata/pdfs/06_table_content.pdf: no such file or directory
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestIntegration_DeepDoc_EmptyPage	FIXTURE-ABSENT (gitignored testdata not in checkout)	inference_client_integration_test.go:119: read fixture 01_english_simple.pdf: open testdata/pdfs/01_english_simple.pdf: no such file or directory
+FAIL	ragflow/internal/deepdoc/parser/pdf	TestParser_PageParallel_DeterministicOrder	FIXTURE-ABSENT (gitignored testdata not in checkout)	parser_parallel_integration_test.go:41: read fixture 03_multipage.pdf: open testdata/pdfs/03_multipage.pdf: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf/inference/native_analyzer	TestNativeAnalyzerInProcess		native_analyzer_test.go:98: fixture unavailable: open ../../../../native/testdata/page0.png: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf/inference/native_analyzer	TestAnalyzerDetGolden		native_analyzer_test.go:366: fixture unavailable: open ../../../../native/testdata/page0.png: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf/inference/native_analyzer	TestAnalyzerConcurrentBatchAndSingle		native_analyzer_test.go:428: fixture unavailable: open ../../../../native/testdata/page0.png: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf/inference/native_analyzer	TestAnalyzerOCRRecBatchIntegration		native_analyzer_test.go:633: fixture unavailable: open ../../../../native/testdata/line0.png: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf/layout	TestAssignColumnCombined_Labeled		combined_column_test.go:131: charspy corpus not found at ../testdata/charspy (run from package dir): stat ../testdata/charspy: no such file or directory
+SKIP	ragflow/internal/deepdoc/parser/pdf/pdfoxide	TestScanPageDirectivesOnRealPDFs		directives_test.go:199: no real PDFs in ../testdata/real_pdfs
+SKIP	ragflow/internal/engine/elasticsearch	TestInsertChunks_ReadBackSuffixedFields		chunk_readback_integration_test.go:37: Skipping ES integration test; set ES_TEST=1 to run
+SKIP	ragflow/internal/engine/elasticsearch	TestUpdateSingleChunkScopeRealES		chunk_update_scope_integration_test.go:25: requires ES_TEST=1 and a real Elasticsearch service
+SKIP	ragflow/internal/engine/elasticsearch	TestGroupChunksElasticsearch		group_integration_test.go:18: set ES_TEST=1 to run
+SKIP	ragflow/internal/engine/elasticsearch	TestKGSearchSelectFields		kg_test.go:35: Skipping ES integration test; set ES_TEST=1 to run
+SKIP	ragflow/internal/engine/infinity	TestGroupChunksInfinity		group_integration_test.go:18: RAGFLOW_INFINITY_URI is not set
+SKIP	ragflow/internal/engine/infinity	TestDropStoresToleratesNeverCreatedTables		integration_test.go:64: RAGFLOW_INFINITY_URI is not set
+SKIP	ragflow/internal/engine/infinity	TestDropMetadataStoreLogsAnActualDrop		integration_test.go:80: RAGFLOW_INFINITY_URI is not set
+FAIL	ragflow/internal/engine/infinity	TestSlovakChunkStoreMatchesWithAndWithoutDiacritics	SERVICE-UNREACHABLE (default localhost service absent in runner)	language_integration_test.go:46: connect to Infinity at localhost:23817: infinity not healthy: infinity not healthy after 2m0s
+FAIL	ragflow/internal/engine/infinity	TestMessageSubstringLiteralAndReadErrors	SERVICE-UNREACHABLE (default localhost service absent in runner)	message_contract_integration_test.go:43: infinity not healthy: infinity not healthy after 2m0s
+SKIP	ragflow/internal/engine/kvrocks	TestDistributedLockAgainstKvrocks		lock_integration_test.go:21: KVROCKS_LOCK_TEST_ADDR not set
+SKIP	ragflow/internal/engine/oceanbase	TestLegacyStorageRoundTrip		integration_test.go:58: RAGFLOW_TEST_OCEANBASE_HOST is not set
+SKIP	ragflow/internal/engine/oceanbase	TestChunkExtraTextUsesTableCollation		integration_test.go:314: RAGFLOW_TEST_OCEANBASE_HOST is not set
+SKIP	ragflow/internal/engine/opengauss	TestOpenGaussStorageRoundTrip		integration_test.go:47: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/engine/opensearch	TestOpenSearchChunkLifecycle		chunk_integration_test.go:111: set OS_TEST=1 (and optionally OS_HOST/OS_USERNAME/OS_PASSWORD) to run the OpenSearch integration tests
+SKIP	ragflow/internal/engine/opensearch	TestOpenSearchSQL		chunk_integration_test.go:260: set OS_TEST=1 (and optionally OS_HOST/OS_USERNAME/OS_PASSWORD) to run the OpenSearch integration tests
+SKIP	ragflow/internal/engine/opensearch	TestOpenSearchPureVectorSimilarityThreshold		chunk_integration_test.go:299: set OS_TEST=1 (and optionally OS_HOST/OS_USERNAME/OS_PASSWORD) to run the OpenSearch integration tests
+SKIP	ragflow/internal/engine/opensearch	TestOpenSearchMemoryHybridSimilarityThreshold		chunk_integration_test.go:399: set OS_TEST=1 (and optionally OS_HOST/OS_USERNAME/OS_PASSWORD) to run the OpenSearch integration tests
+SKIP	ragflow/internal/engine/opensearch	TestOpenSearchMetadataLifecycle		metadata_integration_test.go:17: set OS_TEST=1 (and optionally OS_HOST/OS_USERNAME/OS_PASSWORD) to run the OpenSearch integration tests
+SKIP	ragflow/internal/engine/qdrant	TestChunkStoreLiveGates		chunkstore_integration_test.go:105: U7IT_QDRANT_URL and U7IT_RUN are unset (docker/go-lab-qdrant-it.sh sets them)
+SKIP	ragflow/internal/engine/qdrant	TestVisionStoreQdrant119		conformance_integration_test.go:56: set both QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX
+SKIP	ragflow/internal/engine/qdrant	TestDocEngineQdrantLive		docengine_integration_test.go:27: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+SKIP	ragflow/internal/engine/qdrant	TestTextSimilarityVectorDeleteQdrant119		textvectors_integration_test.go:25: set both QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX
+SKIP	ragflow/internal/engine/qdrant	TestCountVisionPointsOnLabQdrant		vision_count_integration_test.go:25: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+SKIP	ragflow/internal/engine/serenedb	TestIntegrationChunkLifecycle		integration_test.go:100: SERENEDB_TEST_DSN not set; skipping live SereneDB integration test
+SKIP	ragflow/internal/engine/serenedb	TestIntegrationMetadata		integration_test.go:271: SERENEDB_TEST_DSN not set; skipping live SereneDB integration test
+SKIP	ragflow/internal/engine/vastbase	TestVastbaseStorageRoundTrip		integration_test.go:53: RAGFLOW_TEST_VASTBASE_HOST is not set
+SKIP	ragflow/internal/entity/models	TestGiteeListModelsIntegration		gitee_test.go:409: set GITEE_LIST_MODELS_INTEGRATION=1 to call the real Gitee models endpoint
+SKIP	ragflow/internal/entity/models	TestNaceOCRFileLive		nace_ndi_integration_test.go:113: set NACE_NDI_LIVE_INTEGRATION=1 and NACE_API_KEY to run two billed parses with the live Nace API
+SKIP	ragflow/internal/entity/models	TestShengsuanyunListModelsIntegration		shengsuanyun_integration_test.go:29: set SHENGSUANYUN_LIST_MODELS_INTEGRATION=1 to call Shengsuanyun's live models endpoint
+SKIP	ragflow/internal/forksettings/validate	TestIntegrationRealValidator		validate_integration_test.go:63: FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime
+SKIP	ragflow/internal/harness/core	TestGraphIntegration_ReActWithCheckpointResume		graph_integration_test.go:206: requires Pregel engine — run from harness root: go test ./...
+SKIP	ragflow/internal/harness/core	TestReActGraph_FullCheckpointInterruptResume		react_graph_test.go:110: requires Pregel engine — run from harness root: go test ./...
+SKIP	ragflow/internal/harness/core	TestReActGraph_SerialCheckpointCycles		react_graph_test.go:179: requires Pregel engine — run from harness root: go test ./...
+SKIP	ragflow/internal/harness/core	TestReActGraph_ConcurrentCheckpoints		react_graph_test.go:290: requires Pregel engine — run from harness root: go test ./...
+SKIP	ragflow/internal/harness/graph/graph	TestCheckpoint_InterruptAndResume		checkpoint_recovery_test.go:23: requires full Pregel engine for interrupt/resume
+SKIP	ragflow/internal/harness/graph/graph	TestFault_ConditionalEdge_MissingKey		graph_advanced_fault_edge_test.go:158: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestGraphChannel_BinaryOperator_Overwrite		graph_channel_test.go:101: inline Pregel path does not support Overwrite wrapper; use pregel.Engine instead
+SKIP	ragflow/internal/harness/graph/graph	TestGraphChannel_BinaryOperator_MultipleSteps		graph_channel_test.go:163: inline Pregel path recursion limit issue with conditional loops; use pregel.Engine instead
+SKIP	ragflow/internal/harness/graph/graph	TestGraphChannel_OverwriteConflict		graph_channel_test.go:493: inline Pregel path does not support parallel fan-in; OverwriteConflict requires AllPredecessor mode
+SKIP	ragflow/internal/harness/graph/graph	TestGraph_ConcurrentInvoke_LoopGraph		graph_concurrency_test.go:129: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestEnterprise_ConditionalEdge_MultiWay		graph_enterprise_integration_test.go:269: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestEnterprise_DAGWithConditionalEdge		graph_enterprise_integration_test.go:542: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestEnterprise_RecursionLimit_Handled		graph_enterprise_integration_test.go:656: Skipped: requires Pregel engine for conditional edge to __end__
+SKIP	ragflow/internal/harness/graph/graph	TestGraphIntegration_ConditionalEdge		graph_integration_test.go:50: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestGraphIntegration_DAGMode		graph_integration_test.go:132: DAG mode compile: graph validation failed: node node_a is not reachable from entry point (expected during validation)
+SKIP	ragflow/internal/harness/graph/graph	TestGraphIntegration_CheckpointInterruptResume		graph_integration_test.go:182: requires Pregel engine with checkpoint support — run from harness root: go test ./...
+SKIP	ragflow/internal/harness/graph/graph	TestGraphIntegration_BranchFanOut		graph_integration_test.go:426: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestSubgraphPersistence_InterruptResume_Checkpointer		graph_persistence_evolution_test.go:328: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestSubgraphState_GetState_AfterExecution		graph_subgraph_state_test.go:82: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestSubgraphState_GetStateHistory		graph_subgraph_state_test.go:155: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestSubgraphState_UpdateState_ParentLevel		graph_subgraph_state_test.go:200: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_Fork_ThenModify		graph_time_travel_test.go:57: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_Replay_AfterInject		graph_time_travel_test.go:152: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_UpdateThenResume		graph_time_travel_test.go:192: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_MultiStep_InjectionChain		graph_time_travel_test.go:225: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_SchemaEvolution		graph_time_travel_test.go:407: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_MultiStepInject		graph_timetravel_send_test.go:24: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestTimeTravel_ForkFromCheckpoint		graph_timetravel_send_test.go:81: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestConditionalEdge_Fallback		graph_timetravel_send_test.go:212: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/harness/graph/graph	TestGetState_WithCheckpointer		state_inspector_test.go:33: requires Pregel engine - see pregel/ for equivalent tests
+SKIP	ragflow/internal/ingestion/component	TestDispatchUnlimitedOCR2PDF_LiveService		pdf_vision_dispatch_unlimited_ocr_integration_test.go:35: Live Unlimited-OCR-2 service not available on 127.0.0.1:18000; skipping
+SKIP	ragflow/internal/ingestion/forkrun	TestDropDatasetVisionCollectionsOnLabQdrant		vision_lifecycle_integration_test.go:35: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+SKIP	ragflow/internal/ingestion/knowledge_compile	TestMySQLSchedulerQueues_Integration		scheduler_integration_test.go:26: RAGFLOW_TEST_MYSQL_DSN unset: requires an empty MySQL test database
+SKIP	ragflow/internal/ingestion/mediacache	TestStoreRealKvrocksLifecycle		store_integration_test.go:176: RAGFLOW_TEST_KVROCKS_ADDR is not set; set it to host:port (for example localhost:6379) to run the real-Kvrocks media cache tests
+SKIP	ragflow/internal/ingestion/pipeline	TestHTMLMediaRealServices		html_media_real_integration_test.go:13: set RAGFLOW_REAL_HTML_MEDIA_TEST=1 with configured MySQL, Kvrocks and MinIO
+SKIP	ragflow/internal/ingestion/pipeline	TestOfficeMediaRealServices		office_media_real_integration_test.go:22: set RAGFLOW_REAL_OFFICE_MEDIA_TEST=1 with configured MySQL, Kvrocks and MinIO
+FAIL	ragflow/internal/ingestion/pipeline	TestPipelineRun_TemplateGeneral_RealMySQLMinIO_OutputShape	SERVICE-UNREACHABLE (default localhost service absent in runner)	real_storage_integration_test.go:52: connect real mysql: dial tcp [::1]:3306: connect: connection refused
+FAIL	ragflow/internal/ingestion/pipeline	TestPipelineRun_TemplateOne_RealComponents_PDFDeepdocChunking	RUNNER-NO-FONT	template_integration_test.go:245: generate pdf fixture: no usable TTF font found for generated PDF fixture
+SKIP	ragflow/internal/ingestion/task	TestPipelineExecutor_Run_RealPDF_ProducesIndexedChunks		pipeline_real_integration_test.go:188: read pdf fixture /src/internal/deepdoc/parser/pdf/testdata/pdfs/01_english_simple.pdf: open /src/internal/deepdoc/parser/pdf/testdata/pdfs/01_english_simple.pdf: no such file or dir
+SKIP	ragflow/internal/ingestion/task	TestVisionSeamCapture		vision_seam_capture_test.go:31: set RAGFLOW_VISION_CAPTURE_DIR to a new capture directory
+SKIP	ragflow/internal/permission	TestDatabaseCheckerValidatesTenantRoleIDsAndLegacyMembershipRoles		database_source_test.go:120: Tenant feature roles are not enabled
+SKIP	ragflow/internal/service	TestOpenGaussAggregateReferences		opengauss_integration_test.go:70: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussSkillSearch		opengauss_integration_test.go:112: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussSkillSearchPages		opengauss_integration_test.go:158: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussParentChunkAndWikiPages		opengauss_integration_test.go:197: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussSkillNameMatchingAnotherID		opengauss_integration_test.go:253: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussHydrateChunkVectors		opengauss_integration_test.go:286: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussRetrievalAcrossDatasets		opengauss_integration_test.go:320: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestOpenGaussMetadataBeyondFirstPage		opengauss_integration_test.go:406: RAGFLOW_TEST_OPENGAUSS_HOST is not set
+SKIP	ragflow/internal/service	TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL		user_delete_mysql_integration_test.go:86: needs CREATE DATABASE on the server and SELECT on performance_schema; FORKQUERY_TEST_MYSQL_DB grants one database only
+SKIP	ragflow/internal/service	TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL		user_delete_mysql_integration_test.go:214: needs CREATE DATABASE on the server and SELECT on performance_schema; FORKQUERY_TEST_MYSQL_DB grants one database only
+SKIP	ragflow/internal/service	TestAnySearchLiveProvider		web_search_anysearch_integration_test.go:35: set RAGFLOW_TEST_ANYSEARCH=1 to call the real AnySearch API
+SKIP	ragflow/internal/service/dataset	TestCreateDataset_ParseTypePipelineIgnoresParserID		create_test.go:349: requires canvas seed data in test DB
+SKIP	ragflow/internal/service/dataset	TestIntegrationForkDatasetRoutesWithTheRealValidator		fork_routes_integration_test.go:52: FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime
+SKIP	ragflow/internal/service/dataset	TestIntegrationForkSettingsGoldensWithTheRealValidator		fork_routes_integration_test.go:145: FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime
+SKIP	ragflow/internal/service/dataset	TestIntegrationForkVisionBumpOnQdrant		fork_vision_settings_integration_test.go:184: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+SKIP	ragflow/internal/service/dataset	TestIntegrationForkVisionInPlaceOnQdrant		fork_vision_settings_integration_test.go:211: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+SKIP	ragflow/internal/service/dataset	TestSearchDatasetsSearchIDOverridesIntegration		search_integration_test.go:46: set ES_HOST and TEI_BASE_URL to run real SearchDatasets integration tests
+SKIP	ragflow/internal/service/dataset	TestSearchDatasetsEmbeddingConsistencyIntegration		search_integration_test.go:97: set ES_HOST and TEI_BASE_URL to run real SearchDatasets integration tests
+SKIP	ragflow/internal/service/dataset	TestDatasetServiceUpdateDatasetAllowsTeamMemberToResubmitUnchangedPermission		update_test.go:559: requires enterprise resource permissions
+SKIP	ragflow/internal/service/dataset	TestDatasetServiceUpdateDatasetResolvesEmbeddingInDatasetTenant		update_test.go:602: requires enterprise resource permissions
+SKIP	ragflow/internal/service/datasetartifact	TestWikiKeywordFilter_Integration		service_keyword_integration_test.go:46: no document engine: failed to create doc engine: failed to ping Elasticsearch: dial tcp [::1]:1200: connect: connection refused
+SKIP	ragflow/internal/service/document	TestIntegrationForkDocumentPatchGoldensWithTheRealValidator		fork_document_update_integration_test.go:40: FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime
+SKIP	ragflow/internal/service/document	TestIntegrationForkPatchWithTheRealValidator		fork_document_update_integration_test.go:60: FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime
+SKIP	ragflow/internal/service/document	TestIntegrationForkPatchRefusesAChunkMethodOutsideTheForkSet		fork_document_update_integration_test.go:90: FORK_VALIDATE_PYTHON and FORK_VALIDATE_SIDECAR name the lab runtime
+FAIL	ragflow/internal/service/nlp	TestDatasetNav_AvailableIntZero_Isolation	SERVICE-UNREACHABLE (default localhost service absent in runner)	datasetnav_integration_test.go:92: init document engine: failed to create doc engine: failed to ping Elasticsearch: dial tcp [::1]:1200: connect: connection refused
+SKIP	ragflow/internal/service/nlp	TestRetrievalRerankIntegration		retrieval_rerank_integration_test.go:49: set SILICONFLOW_API_KEY to run real reranker integration tests
+SKIP	ragflow/internal/service/nlp	TestRetrievalRerankThresholdIntegration		retrieval_rerank_integration_test.go:80: set SILICONFLOW_API_KEY to run real reranker integration tests
+FAIL	ragflow/internal/storage	TestMinioStorage_Health	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:117: Health check result: false
+FAIL	ragflow/internal/storage	TestMinioStorage_PutAndGet	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:134: Failed to put object: Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_Put_EmptyData	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:164: Failed to put empty object: Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_Put_LargeData	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:191: Failed to put large object: Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_Remove	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:231: Failed to put object: Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_ObjectExists	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:276: ObjectExists(test-bucket/existence-test.txt): Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_ObjectExistsOnANeverCreatedBucket	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:307: default mode: ObjectExists = (false, Get "http://localhost:9000/rc507-never-created-1796810849117446253/?location=": dial tcp [::1]:9000: connect: connection refused), want (false, nil)
+FAIL	ragflow/internal/storage	TestMinioStorage_GetPresignedURL	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:335: Failed to put object: Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_BucketExists	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:385: Failed to create bucket: Get "http://localhost:9000/test-bucket-exists-1796810862/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_RemoveBucket	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:407: Failed to put object: Get "http://localhost:9000/test-bucket-remove-1796810865/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_Copy	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:447: Failed to put source object: Get "http://localhost:9000/test-bucket-src/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_Copy_NonExistentSource	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:492: ObjectExists(test-bucket-dest/should-not-exist.txt): Get "http://localhost:9000/test-bucket-dest/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_MultipleObjectsInBucket	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:512: Failed to put object 0: Get "http://localhost:9000/test-multi-1796810871/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_SpecialCharactersInKey	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:565: Failed to put object with key 'file with spaces.txt': Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+FAIL	ragflow/internal/storage	TestMinioStorage_TenantID	SERVICE-UNREACHABLE (default localhost service absent in runner)	minio_test.go:596: Failed to put object with tenant ID: Get "http://localhost:9000/test-bucket/?location=": dial tcp [::1]:9000: connect: connection refused
+SKIP	ragflow/internal/storage	TestS3StorageCopyIntoMissingBucket		s3_copy_bucket_integration_test.go:59: Skipping test: S3 endpoint unavailable
+SKIP	ragflow/internal/syncer/connector	TestMaydayConnectorLiveAPI		mayday_integration_test.go:36: MAYDAY_CLIENT_ID and MAYDAY_CLIENT_SECRET are not set
+SKIP	ragflow/internal/tokenizer	TestModelAssetsDirIsHonoured		asset_dir_test.go:47: the SPM asset is not present here (stat ../../deps/huggingface.co/BAAI/bge-m3/sentencepiece.bpe.model: no such file or directory); run deps/download_deps.py
+SKIP	ragflow/internal/tokenizer	TestModelAssetsDirIsHonouredChild		asset_dir_test.go:77: parent process
+SKIP	ragflow/internal/tokenizer	TestMetaspaceGoldenParity		bpe_metaspace_golden_test.go:72: Laya tokenizer not found at onnx/tokenizer/tokenizer.json (set RAGFLOW_DECISION_DIR): stat onnx/tokenizer/tokenizer.json: no such file or directory
+SKIP	ragflow/internal/tokenizer	TestCountersMatchOracle		counter_oracle_test.go:84: set TOKENIZER_ORACLE_DIR to a directory of fixtures from scripts/gen_tokenizer_oracle.py
+SKIP	ragflow/internal/tokenizer	TestDATrieMatchesNaiveTrieOnXLMRSentences		datrie_test.go:266: xlmr-spm asset not present in this environment
+SKIP	ragflow/internal/tokenizer	TestSPMVocabularyStaysCompact		spm_memory_test.go:41: xlmr-spm asset not present in this environment
+SKIP	ragflow/internal/visioncanonical	TestAdmitPoolThroughTheRealWorker		admit_integration_test.go:33: FORK_ADMIT_PYTHON, FORK_ADMIT_SIDECAR and FORK_ADMIT_PDF name the lab runtime
