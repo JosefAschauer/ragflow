@@ -1,0 +1,84 @@
+npm notice run npx
+npm notice run 'jest' src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts
+PASS src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts
+  fork dataset form locale keys (RC-225)
+    ✓ scans the fork trees and the corpus gaps page (1 ms)
+    ✓ setting/fork-profile/category-panel.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/chunk-method-form.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/chunk-method-learn-more.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/chunk-methods.ts translates only keys that exist in en
+    ✓ setting/fork-profile/components/fork-layout-recognize-form-field.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/components/graph-rag-form-fields.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/components/llm-model-item.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/components/ocr-options-form-field.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/components/parent-chunks-note.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/components/raptor-form-fields.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/components/run-refusal-note.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/components/symbol-domain-options.ts translates only keys that exist in en
+    ✓ setting/fork-profile/components/tag-item.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/components/use-symbol-maps.ts translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/configuration/audio.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/book.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/common-item.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/configuration/element-grouping.ts translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/email.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/knowledge-graph.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/configuration/laws.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/manual.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/naive.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/one.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/configuration/paper.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/picture.tsx translates only keys that exist in en (2 ms)
+    ✓ setting/fork-profile/configuration/presentation.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/configuration/qa.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/resume.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/table.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/configuration/tag.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/configuration-form-container.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/dataset-context.ts translates only keys that exist in en
+    ✓ setting/fork-profile/dataset-kind-creating-dialog.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/fork-dataset-creating-form.tsx translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/fork-dataset-keys.ts translates only keys that exist in en
+    ✓ setting/fork-profile/form-defaults.ts translates only keys that exist in en
+    ✓ setting/fork-profile/form-schema.ts translates only keys that exist in en
+    ✓ setting/fork-profile/general-form.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/hooks.ts translates only keys that exist in en (1 ms)
+    ✓ setting/fork-profile/index.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/request-body.ts translates only keys that exist in en
+    ✓ setting/fork-profile/run-refusals.ts translates only keys that exist in en
+    ✓ setting/fork-profile/saving-button.tsx translates only keys that exist in en
+    ✓ setting/fork-profile/use-save-dataset-of-kind.ts translates only keys that exist in en
+    ✓ setting/fork-profile/use-update-fork-knowledge.ts translates only keys that exist in en
+    ✓ setting/fork-profile/utils.ts translates only keys that exist in en
+    ✓ dataset/fork-profile/artifact-grouping.tsx translates only keys that exist in en (1 ms)
+    ✓ dataset/fork-profile/chunk-method-dialog/dynamic-page-range.tsx translates only keys that exist in en
+    ✓ dataset/fork-profile/chunk-method-dialog/hooks.ts translates only keys that exist in en
+    ✓ dataset/fork-profile/chunk-method-dialog/index.tsx translates only keys that exist in en (1 ms)
+    ✓ dataset/fork-profile/chunk-method-dialog/use-default-parser-values.ts translates only keys that exist in en
+    ✓ dataset/fork-profile/enrichment-override-dialog.tsx translates only keys that exist in en
+    ✓ dataset/fork-profile/use-enrichment-override.ts translates only keys that exist in en
+    ✓ dataset/fork-profile/use-set-fork-document-parser.ts translates only keys that exist in en
+    ✓ corpus-gaps/index.tsx translates only keys that exist in en (1 ms)
+    ✓ corpus-gaps/use-corpus-coverage.ts translates only keys that exist in en
+    ✓ dataset/parsing-card.tsx translates only keys that exist in en
+    ✓ setting/apply-parser-config-dialog.tsx translates only keys that exist in en
+    ✓ dataset/reparse-dialog.tsx translates only keys that exist in en (1 ms)
+    ✓ every key resolves in zh (RC-231) (1 ms)
+    ✓ scans the RC-231 keys (3 ms)
+    ✓ every fork chunk method has a label in en and zh (RC-231) (1 ms)
+    ✓ graphRagEffectiveLimitsContext interpolates every option in en and zh (RC-240) (3 ms)
+    ✓ graphRagEffectiveLimitsTokens interpolates every option in en and zh (RC-240) (1 ms)
+    ✓ graphRagEffectiveLimitsConcurrency interpolates every option in en and zh (RC-240) (1 ms)
+    ✓ graphRagEffectiveLimitsCeilings interpolates every option in en and zh (RC-240)
+    ✓ the corpus gaps page translates only literal keys (1 ms)
+    ✓ the checker resolves a prefixed dotted key
+    ✓ the checker resolves a module t dotted key
+    ✓ the checker resolves a labelKey under the file prefix
+    ✓ the checker resolves a missing key with a string default
+    ✓ the checker resolves a missing key with an options argument (1 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       74 passed, 74 total
+Snapshots:   0 total
+Time:        0.505 s, estimated 1 s
+Ran all test suites matching /src\/pages\/dataset\/setting\/fork-profile\/__tests__\/locale-keys.test.ts/i.
