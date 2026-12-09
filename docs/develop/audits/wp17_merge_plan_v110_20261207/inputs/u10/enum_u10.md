@@ -39,10 +39,10 @@ value reaches its sinks only by being wrapped (`%w`), printed (`%v`), or returne
 
 | # | Sink (HEAD) | Opened by 085 | Lab producers reachable | Content class | Evidence |
 |---|---|---|---|---|---|
-| S1 | `handler/document.go:212, :227, :237` "Image not found: "+err | yes | Lab Qdrant engine via `imageDocumentID` "find document image: %w" (`document_artifact.go:174`). The `/image/:image_id` route masks the first call (`:56-57`), but the second call inside `GetDocumentImageForDocument` (`:87`) is raw. Lab permission `policy.go:538-548` "permission: load tenant membership: <DB err>". Fork-profile datasets: `unsupported: search filter map[img_id:…]` (`docengine.go:367-368`) | URL host only; collection and tenant ids; Qdrant response body; DB driver text; path-param input | g1 D1 |
+| S1 | `handler/document.go:212, :227, :237` "Image not found: "+err | yes | Lab Qdrant engine via `imageDocumentID` "find document image: %w" (`document_artifact.go:174`). The `/image/:image_id` route masks the first call (`:56-57`), but the second call inside `GetDocumentImageForDocument` (`:87`) is raw. Lab permission `policy.go:538-548` "permission: load tenant membership: <DB err>". Fork-profile datasets: `unsupported: search filter map[img_id:…]` (`docengine.go:367-368`). (r2) Router `fork profile classification: <GORM>` (`fork_qdrant_router.go:221-239`, `:257-271`) | URL host only; collection and tenant ids; **Qdrant response body: third-party text, can hold fs paths (r2)**; DB driver text; path-param input | g1 D1, sol F5 |
 | S2 | `document.go:328` preview | yes | none (service, DAO and storage `Get` identical to the tag) | upstream only | g1 D2 |
-| S3 | `document.go:575` `BatchUpdateDocumentStatus` → `partial failure: %v` of the per-document result map (`document_dataset_update.go:95`, `:196`) | yes (was "Partial failure") | `Document store update failed: <Qdrant err>` (`:141-154`). Lab `Vision availability update failed: <collection>: <client err>` (`:163-170` → `vision_lifecycle.go:236`) (lead). Lab revert suffix (`:134`, `:151`, `:165` → `revertStatusToggle` `:225`, `:244`, `:251`). `result` itself is not in the body (`RespondError`, data nil, `response.go:56-58`) | URL host only (with `?wait=true`); collection names; Qdrant response body; DB driver text | g1 D3, g2 B11 |
-| S4 | `document.go:623` document filters | yes | lab Qdrant `SearchMetadata` (`docengine.go:990-1050`) via `GetDocumentFiltersByDatasetID` / `GetMetadataByKBs` | URL host only; tenant id | g1 D4 |
+| S3 | `document.go:575` `BatchUpdateDocumentStatus` → `partial failure: %v` of the per-document result map (`document_dataset_update.go:95`, `:196`) | yes (was "Partial failure") | `Document store update failed: <Qdrant err>` (`:141-154`). Lab `Vision availability update failed: <collection>: <client err>` (`:163-170` → `vision_lifecycle.go:236`) (lead). Lab revert suffix (`:134`, `:151`, `:165` → `revertStatusToggle` `:225`, `:244`, `:251`). `result` itself is not in the body (`RespondError`, data nil, `response.go:56-58`). (r2) Router `fork profile classification: <GORM>`; `fork profile of dataset %s: %w` (`forkrun/purge.go:353-356`) | URL host only (with `?wait=true`); collection names; **Qdrant response body: third-party text, can hold fs paths (r2)**; DB driver text | g1 D3, g2 B11, sol F5 |
+| S4 | `document.go:623` document filters | yes | lab Qdrant `SearchMetadata` (`docengine.go:990-1050`) via `GetDocumentFiltersByDatasetID` / `GetMetadataByKBs` (r2: `docengine.go:1026-1032` → `service/metadata.go:152-155`) | URL host only; tenant id; **Qdrant response body (r2)** | g1 D4, sol F5 |
 | S5 | `document.go:652`, `:836` list and metadata-filter ids | yes | none (GORM, DAO bodies identical to the tag) | upstream only | g1 D4 |
 | S6 | `document.go:1334` download | yes | none | upstream only | g1 D5 |
 | S7 | `handler/api_token.go:44, :80, :107` | yes | none | upstream only | g2 A1 |
@@ -52,7 +52,7 @@ value reaches its sinks only by being wrapped (`%w`), printed (`%v`), or returne
 | S11 | `handler/memory.go:442` | yes | lab Qdrant `ErrUnsupported` with fixed text (`qdrant contract operation unsupported: retrieval search (…)`) | fixed text | g2 A5 |
 | S12 | `handler/skill_search.go:273` | yes | lab Qdrant `… : DeleteDocument` with fixed text | fixed text | g2 A6 |
 | S13 | `handler/chat_audio.go:177` TTS | yes | none (drivers are upstream) | upstream only | g2 A7 |
-| S14 | `%w` wraps in `service/{chat,chat_session,connector,bot,mcp,memory,model_service,user}.go`, `service/dataset/{ingestion,metadata,tags,update,crud}.go`, `service/document/file2document.go`, `service/file/file_folder.go`, printed by older `RespondError(c, code, err.Error())` sites | yes (the wraps) | none: each wraps a GORM error from a DAO body identical to the tag. `GetDataset` already redacts `CodeServerError` (`handler/dataset.go:405-409`) | upstream only | g2 B1-B14 |
+| S14 | `%w` wraps in `service/{chat,chat_session,connector,bot,mcp,memory,model_service,user}.go`, `service/dataset/{ingestion,metadata,tags,update,crud}.go`, `service/document/file2document.go`, `service/file/file_folder.go`, printed by older `RespondError(c, code, err.Error())` sites | yes (the wraps) | Each wraps a GORM error from a DAO body identical to the tag, **except (r2) `ListDatasets` `database operation failed: %w` (`crud.go:1099-1122` → `handler/dataset.go:219-221`), which carries the lab permission DB error (`policy.go:538-543`); the pre-merge tree masked it (`crud.go:975-991`)**. `GetDataset` already redacts `CodeServerError` (`handler/dataset.go:405-409`) | upstream only, except `ListDatasets`: C2 (r2) | g2 B1-B14, sol F4 |
 | S15 | `service/document/document_dataset_update.go:1115` (rename) and `document_parse.go:1086` (status-only) wraps | yes (the wraps) | the wrap is GORM. The Qdrant `UpdateChunks` errors next to it return **raw** through a sink that was already open (§3) | GORM: upstream only | g2 B11 |
 | S16 | `bot_completion.go:218-223` `WriteChatbotRunEvent` string arm | yes | upstream code. Real error events are JSON (`canvas/runner.go:377`); only `NewInternalRunError` causes are masked (`run_error.go:51`) | see §3 X3 | g3 S1 |
 | S17 | `agent_webhook.go:825-841` `appendWebhookRunTrace` masking (sanitize removed) | yes | The interrupted and finished traces pass through the same mask, so masking is unchanged for Kind internal (`:856-863`). Kind user or empty errors are stored raw, as before | unchanged | g3 S2 |
@@ -71,8 +71,14 @@ sinks that were already open.
 - `StatusError` (`:47`) prints method, path, status and the Qdrant response body.
 - `NewClient` refuses userinfo, query and fragment (`:62`). The client sets only `Content-Type`. `QdrantConfig` has
   URL, Host, HTTPPort, HTTPS and Timeout, and no key field (`doc_engine_config.go:103`) (g3 C1).
-- **No credential, DSN, filesystem path or stderr.** It does carry internal topology: the Qdrant host, port and
-  collection names (tenant and dataset ids).
+- ~~r1: "No credential, DSN, filesystem path or stderr."~~ **(r2) Superseded.** The request side carries no
+  credential. The reply side prints server-supplied text verbatim, bounded only in size (64 MiB, `:118`):
+  - `StatusError` body (`:47-48`);
+  - `Qdrant status %q` (`:131`);
+  - `Qdrant operation did not complete: %s` of `envelope.Result` (`:151`).
+
+  The lab cannot bound that content, so **third-party response text** is a class of its own. It also carries internal
+  topology: the Qdrant host, port and collection names (tenant and dataset ids).
 
 (r2, sol F1, F5) **C1 carries filesystem paths.** The `StatusError` body is Qdrant's REST error text. A failure in a
 `wait=true` write (`qdrant/docengine.go:593`, `vision_lifecycle.go:235`) can carry `fs_err` path text from the
@@ -124,7 +130,8 @@ upstream code adopted by D6, not lab-written.
   - "Failed to remove chunk image" is generic at HEAD (`:1756`).
   - The two "Failed to store chunk image: " sites exist with `storeErr` (`:1634`, `:2216`), but `AddChunk` and
     `UpdateChunk` run in the background and only log (`handler/chunk.go:604`, `:776`). They are not body sinks.
-  - `addChunkResponseMessage` no longer exists. `PrecheckAddChunk` errors go through `respondCodedError`
+  - (r2: this sink is OPEN; it is row S21 in §1, sol F6.) `addChunkResponseMessage` no longer exists.
+    `PrecheckAddChunk` errors go through `respondCodedError`
     (`handler/common.go:56-66`), which does not redact: lab `refuseForkChunkWrite` (`chunk.go:2334`) gives a static
     refusal, or `fork guard: <GORM err>` (C2).
 - **`deleteDataset` wraps:** the lab rewrote `deleteDataset`, so they are absent (see X1).
@@ -174,11 +181,27 @@ Recommendation: **one source-side site, not per-sink edits.**
 L-section: R1 lands with a line in the L-section that owns the Qdrant connector, plus the U14 "v1.1.0 merge
 decisions" D6 note (sinks adopted; C1 mapped at source; X1-X4 recorded as pre-existing).
 
-## 7. Open items for the reviewer
+## 7. (r2) Reach of a source-side C1 fix (input to the D6 re-review; lead, wp17 `a6ad1c9b9`)
 
-1. Completeness of §1: is any sink that 085 opened at HEAD missing, including message carriers and stream paths?
-2. §5 judgment: is C1 secret-bearing under D6? Is any lab producer on S1, S3 or S4 missed, for example the
-   fork-guard or `forkprofile` errors?
-3. §3: is each X row really open in the pre-merge lab tree (`/home/jo/rf/ragflow_go` HEAD), and not opened by the
-   merge?
-4. §6: is R1 safe for callers that type-assert `*url.Error` or `net.Error` on engine errors?
+The carrier is server-supplied reply text, not the transport error. The smallest change keeps the `StatusError` type
+and fields, and changes only what text leaves the client.
+
+| Item | Fact | Evidence |
+|---|---|---|
+| Server-text prints in `engine/qdrant` (non-test) | Three: `StatusError.Error()` prints `Body` (`connector.go:48`); `Qdrant status %q` (`:131`); `did not complete: %s` of `envelope.Result` (`:151`). There are no others. | `grep "envelope.Result\|envelope.Status\|e.Body"` over `internal/engine/qdrant/*.go` |
+| Consumers of `StatusError` | Seven, all in-package, all branch on `.Status` (404 or 409) only; none reads `Body`: `chunkstore.go:91`, `:164`, `:229`, `:443`; `docengine.go:543`; `vision.go:244`, `:339`. None outside `engine/qdrant`. | grep `StatusError` over `internal`, `cmd` |
+| Callers matching on Qdrant error text | None found. (`strings.Contains(err.Error(), …)` sites in `engine/` belong to other engines: elasticsearch, nats.) | grep |
+| Tests asserting Qdrant error text | None (no `HTTP %d` / `did not complete` / `Qdrant status` assertions on Qdrant errors) | grep `*_test.go` |
+| Persisted copies | Engine errors are persisted in ingestion progress messages (e.g. `forkrun/enrichment_marker.go:195` `attempt failed: %v`). There the body is a diagnostic, so the full detail must go to the server log at the client before the text is dropped. | grep |
+| Transport side (host:port) | `*url.Error` / `*net.OpError` carry the Qdrant address. Upstream DB and kvrocks dial errors put an address into the same bodies through the S14 wraps under D6 (INFERRED from the drivers' `net.OpError`; not fault-injected). So host:port is a class D6 already accepts, and a separate, optional row for the re-review. | sol F2; S14 |
+
+## 8. Open items for the D6 re-review (r2, replaces the r1 reviewer questions)
+
+1. Ruling: C1 reply text (fs paths possible) is the hit. Is a lab-side source fix in `engine/qdrant/connector.go`
+   (keep `StatusError` fields; `Error()` and the two envelope errors stop printing server text; the full detail is
+   logged at the client) within "adopt upstream"? If so it is a PLAN amendment with one sol pass. Otherwise the
+   operator rules.
+2. Host:port (transport side): leave it, as the same class as upstream's DB dial errors, or map it as well?
+3. C2 (DB driver text through lab permission and fork-guard code, S1, S14, S21): no redaction, the same class
+   upstream exposes under D6. Confirm.
+4. X1-X4: register handling (see the register note in `review_enum_dispositions_r1.md`).

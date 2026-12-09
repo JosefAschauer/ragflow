@@ -11087,6 +11087,50 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       insert-then-credit order was not traced.
   - Trigger: a Go path that deletes or swaps a task row while its worker runs, or chunks without a task row seen in
     the lab.
+- **RC-611 (lab Go; opened further by the v1.1.0 merge, `085dc5e88`; found by WP17 U10, sol r1 F1/F2, lead-read
+  2026-12-09): the lab Qdrant client puts Qdrant's reply text and address into API error bodies.**
+  - Where: wp17 `internal/engine/qdrant/connector.go`. The client prints server-supplied text verbatim:
+    - `StatusError.Error()` prints the response body (`:47-48`);
+    - `Qdrant status %q` (`:131`);
+    - `did not complete: %s` (`:151`);
+    - `send` returns the `http.Do` error raw, so the text carries the Qdrant host and port.
+  - Reach:
+    - bodies opened by 085: S1 image routes, S3 batch status `partial failure: %v`, S4 document filters;
+    - bodies already open before the merge: X1 `DeleteDatasets`, X2 rename, status and pagerank, X3 agent
+      retrieval tool.
+  - Content: Qdrant v1.19.0 can carry `fs_err` file paths in a WAL/segment failure body (PLAUSIBLE, from source
+    reading; not fault-injected), plus internal topology and collection names. No credential: the client sends
+    none.
+  - Severity (lab): Low-Medium (disclosure to authenticated callers).
+  - Fork: not read. The prod fork uses `qdrant_client`, whose error-to-response path was not traced.
+  - Lab: **B**, rides along in WP17 U10. It is the D6 fail state: D6 is back to review, and the proposed fix is at
+    the source, keeping the `StatusError` fields. Evidence and the fix's reach: `wp17_merge_plan_v110_20261207/inputs/u10/enum_u10.md`
+    §2, §5 and §7; `review_enum_dispositions_r1.md`.
+- **RC-612 (fork Python, pre-existing, prod reach live; mirrored by the lab Go fork route; found by WP17 U10,
+  lead-read 2026-12-09): every unhandled exception's `repr` is returned to the API caller.**
+  - Where (prod, read-only): `api/utils/api_utils.py:138-155`. `server_error_response` logs the exception and then
+    answers `message=repr(e)` for anything that is not a 401, `index_not_found_exception` or `not_found`.
+  - Content: anything an exception text holds: file paths, DSN fragments, upstream response bodies, SQL. It is
+    unbounded.
+  - Lab: the Go fork `/retrieval` shell reproduces the contract with the Python worker's `repr`
+    (wp17 `internal/forkquery/route/answers.go:159`), and the dify fork path does the same (`dify_retrieval_handler.go:482`).
+  - Severity: Low-Medium (disclosure to authenticated callers).
+  - Lab: **C** (a wire-parity contract the lab mirrors). Trigger: prod fixes it, and the lab then follows the prod
+    contract in the same change.
+  - Production fix (suggested, not designed): answer a generic message with a correlation id and keep `repr(e)` in
+    the log.
+- **RC-613 (lab Go, pre-existing before the v1.1.0 merge; found by WP17 U10 trace g2, 2026-12-09): lab-written
+  dataset-delete and file-move errors print storage bucket/key and document names into API bodies.**
+  - Where (wp17):
+    - the `deleteDataset` texts (`internal/service/dataset/crud.go:574-770`: `remove object %s/%s`,
+      `remove document <name (id)> …`), printed by `handler/dataset.go:892-894`;
+    - `MoveFiles`: `check object key %s: %w` (`service/file/file_folder.go:695-948`).
+  - The sinks were open in the pre-merge lab tree (main `handler/dataset.go:944`).
+  - Content: object-store bucket and key, document names, and the Qdrant text of RC-611. No credential.
+  - Severity: Low.
+  - Fork: not read.
+  - Lab: **C.** Trigger: the RC-611 fix lands (its Qdrant part is covered there), or the next unit that writes
+    `deleteDataset`/`MoveFiles` error handling.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`

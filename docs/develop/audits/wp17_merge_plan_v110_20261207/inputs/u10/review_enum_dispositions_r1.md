@@ -12,6 +12,12 @@ Review: `../../review_u10enum_sol_r1.md`. Codex gpt-6.2-sol 0.175.0, read-only, 
 | F5 | CHANGE | Accepted: S1 and S3 add the router's `fork profile classification: <GORM>` (`fork_qdrant_router.go:221-239`, `:257-271`), and S3 adds `fork profile of dataset %s: %w` (`forkrun/purge.go:353-356`). The S4 class adds the C1 body. |
 | F6 | CHANGE | Accepted: `PrecheckAddChunk` → `respondCodedError` moves from §4 to §1 as S21 (C2, the lab fork guard). The pre-merge tree masked it as "Failed to add chunk". |
 
+## Register (2026-12-09)
+- RC-611: C1, class B, rides along in U10 after the D6 re-review.
+- RC-612: the fork `server_error_response` `repr(e)`, prod live, mirrored by X4; class C; relayed to prod.
+- RC-613: X1/X2 storage bucket/key and document names; class C.
+- X3, the agent retrieval tool: its content is C1, so RC-611 covers it.
+
 ## Input for the D6 re-review (lead proposal, not ruled)
 
 Source-side shape: one lab site (the Qdrant client) instead of per-sink edits.
