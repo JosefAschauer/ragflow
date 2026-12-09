@@ -237,3 +237,31 @@ the unlocked tail of both modes" describes the pre-merge start path (U14 list); 
 unmigrated database" still holds at T2 through `NeedsMigration`. Retained L32 text "Not pinned: `Run` calling
 `startForkAdmission`" was checked: `TestForkAdmissionWiring` (`internal/server/api/fork_admission_test.go:38-46`) calls
 `startForkAdmission` directly, not through `Run`.
+
+## Sol r2 dispositions (lead, 2026-12-09; review cap reached)
+Review: `../../review_u3end_c1_sol_r2.md`, ACCEPT-WITH-FIXES (1 CHANGE, 7 NITs; 26/27 r1 rows FIXED, 17b WRONG-FIX).
+Every item is lead-applied by Edit after re-reading the cited T2 line. There was no third round.
+
+| Finding | Disposition | T2 evidence |
+|---|---|---|
+| 1 / 17b L29 "through a share" | APPLIED: owner, or tenant member when the dataset has team permission | `permission/database_source.go:1008-1014` (only private or tenant) |
+| N1 L34 | APPLIED: "a non-empty `chunk_method` the registry does not know" | `document_dataset_update.go:643-649` before `:655-656` |
+| N2 L18 baseline | APPLIED: "on SQLite `migrateSQLiteStore`" (two sentences) | `dao/database.go:731`, `:871` |
+| N3 R43 compile commits | APPLIED: "at most one per distinct page target"; an unchanged page records none | `service/file/file_commit.go:873-875` |
+| N4 R09 | APPLIED: in-process lock maps; exclusion within one API process | `chunk/chunk.go:2767-2784` |
+| N5 L32 sync | APPLIED: equal-hash path may commit a rename, then fail; the next sync re-runs it | `document/sync_document.go:435-455` |
+| N6 L36 | APPLIED: "or deletes its last keys" | `document_metadata.go:748-752` |
+| N7 L24 user delete | APPLIED: `:549-566` named as a `DeleteChunks` by `kb_id` | `service/user_delete.go:563` |
+
+**C1 carry (lead):**
+- Staged by name.
+- `git write-tree` = **T3 `3e38ece769197c678821e66a28105d976cd41188`**.
+- `git diff --name-only 01ed56d39 T3` = `docs/develop/go_lab_rebase_prompt.md`, `internal/migration/README.md`.
+- `git diff --quiet` rc 0.
+- The `??` lines are only under `.codegraph/` and `.serena/`.
+
+**Remaining risk from r2, carried as gaps (none is a doc defect):**
+- No RUNNING-orphan reaper (pre-existing).
+- The chunk image and edit locks are per-process; whether the lab runs more than one API process is not established (pre-existing).
+- Doc line numbers in Tables 1-4 predate the fix rounds.
+- The L41 `SeedSystemSettings` "both modes" sentence (outside the 18) goes to the U14 list.
