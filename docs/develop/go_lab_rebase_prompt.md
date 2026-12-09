@@ -2055,6 +2055,19 @@ tenant's private (`me`) datasets to its members.
   - D4: the dataset update takes the tag's `permission.NewDatabaseChecker` (no permission-row locks) and keeps the
     dataset row lock (`FOR UPDATE`) in `lockAccessibleDatasetForUpdate` (`internal/service/dataset/update.go:741-765`),
     at both sites (`update.go:212`, `fork_routes.go:582`).
+- M3 (WP17 U4; PLAN §1 D8, §8 RV-3): the lab keeps one check on top of the tag's model. The owner of a dataset or
+  document (its `user_id`, else `created_by`) has owner access only while it holds an active `TenantMember`
+  membership (a valid `user_tenant` row with role owner, admin or normal) in the resource's tenant. Without one, the
+  request is judged as a non-owner's: a private resource is denied, and a team resource needs that same
+  membership. One predicate at two sites: the owner branch of `resolveResourceForUser` and the owner arm of the CE
+  dataset listing scope (`QueryScope`, dataset read) (`internal/permission/policy.go`). So a creator who left the
+  tenant loses the dataset by id, in the listing, and for every operation. A membership read error is returned,
+  not taken as a denial. Other kinds (chat, search, agent, file, memory, …) follow upstream's owner rule: their
+  creator keeps owner access after leaving the tenant. Pins: `TestM3LeftCreatorPrivateDatasetDeniedByID`,
+  `TestM3LeftCreatorTeamDatasetDeniedByID`, `TestM3LeftCreatorCannotUpdateOwnDatasets`,
+  `TestM3LeftCreatorDatasetsExcludedFromQueryScope`, `TestM3LeftCreatorDocumentInOtherPrivateDatasetDenied`,
+  `TestM3ByIDAndQueryScopeAgree`, `TestM3MemberCreatorKeepsOwnerAccess`, `TestM3OwnerMembershipReadErrorIsReturned`
+  (`internal/permission/m3_lab_test.go`).
 - Pins: `TestKnowledgebaseDAO_Accessible`, `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors`,
   `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (forkquery's rule);
   `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`, `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`,

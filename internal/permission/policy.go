@@ -207,7 +207,7 @@ func (p *communityPolicy) QueryScope(ctx context.Context, query ScopeQuery) (Que
 		owner := "(TRIM(knowledgebase.user_id) = ? OR (NULLIF(TRIM(knowledgebase.user_id), '') IS NULL AND TRIM(knowledgebase.created_by) = ?))"
 		return query.
 			Where("knowledgebase.status = ?", string(entity.StatusValid)).
-			Where("("+owner+" OR (knowledgebase.permission = ? AND EXISTS (?)))",
+			Where("("+owner+" OR knowledgebase.permission = ?) AND EXISTS (?)",
 				userID, userID, string(entity.TenantPermissionTeam), member)
 	}}, true, nil
 }
@@ -535,7 +535,18 @@ func (e *evaluation) resolveResourceForUser(ctx context.Context, userID string, 
 		return Access{}, fmt.Errorf("%w: unknown resource visibility %q", ErrInvalidPermission, resource.Visibility)
 	}
 	if userID == resource.OwnerUserID {
-		return resourceAccess(resource, AccessSourceOwner), nil
+		ownerIsMember := true
+		if resource.Ref.Kind == ResourceKindDataset || resource.Ref.Kind == ResourceKindDocument {
+			if err := e.checkTenantForUser(ctx, userID, resource.TenantID, TenantMember); err != nil {
+				if !errors.Is(err, ErrMembershipNotFound) {
+					return Access{}, err
+				}
+				ownerIsMember = false
+			}
+		}
+		if ownerIsMember {
+			return resourceAccess(resource, AccessSourceOwner), nil
+		}
 	}
 
 	switch resource.Visibility {
