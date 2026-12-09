@@ -1,0 +1,6 @@
+bcheck c2 2026-12-09T11:32:39+00:00
+diff-quiet rc=0 extra-untracked=0 write-tree=3e38ece769197c678821e66a28105d976cd41188
+bcheck OK
+refs/wp17/u3-end=e18f828b20857e764dd7b2ac56575da9ce17096a tree=3e38ece769197c678821e66a28105d976cd41188 parents=72032afa81ebe83657a08e0a6c08fb9728b4e082 43ee1ef65c11b15f6979c7a487fed7cc47a3da98 
+T2..T3: docs/develop/go_lab_rebase_prompt.md internal/migration/README.md 
+non-doc diff T2..T3 rc=0
