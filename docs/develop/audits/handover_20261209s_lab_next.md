@@ -46,8 +46,11 @@ Supersedes 09r.
    - the L108 D6 note check and the RC-603 settle;
    - covering U12, which has landed;
    - the `rebase-invariant-verifier` run.
-2. Then U13a, then U13 (deploy). U13 runs:
+2. **Gate:** U13a waits for the operator's U10 answer. A "continue" answer changes the binary. U14 may proceed
+   without it.
+3. Then U13a, then U13 (deploy). U13 runs, all in the PLAN U13 row:
    - the 09o preflight;
-   - the U12 reindex step (PLAN U13 row);
+   - the U12 reindex step;
+   - the U12 smoke on a throwaway upstream-kind dataset;
    - the live qdrant integration run.
-3. Then U15.
+4. Then U15.
