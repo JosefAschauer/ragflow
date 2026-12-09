@@ -243,6 +243,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **New on 2026-12-09 (lab, U3-end Phase B, B4 MySQL tier):** RC-583 (C). It is not counted in the tally below.
 - **New on 2026-12-09 (lab, WP17 U3 diff review r1 and its tag check):** RC-584 to RC-591 (C) and RC-592, RC-593 (B,
   in the U3 fix batch). They are not counted in the tally below.
+- **New on 2026-12-09 (lab, U3 fix plan R1):** RC-594 (B, in the U3 fix batch #5). **Prod relay the same day (RC-573
+  U3 LIVE, `f0e68b5d0`; light lab check):** RC-595 to RC-600 (all D). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10867,6 +10869,58 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `ensureSyncDocumentPostWrite` takes the attempt's `contentHash`. When the locked re-read no longer carries it,
     the function skips the rename, the file row, the metadata and auto-parse. Pin: a newer revision interleaved
     between the unlocked check and the lock, with a mutant.
+- **RC-594 (lab Go, pre-existing at lab HEAD `72032afa8`; found by the lab's U3 fix plan, ruling R1, 2026-12-09): the
+  skills-folder dedup can merge a regular file named `skills` with the skills folder and delete one of them.**
+  - Where: `initSkillsFolder` (`internal/service/file/file_folder.go:185-200` in wp17; HEAD `:214-227`) lists the root's
+    `skills` rows with the untyped `fileDAO.Query` and passes every row after the first to `MergeDuplicateFolders`.
+    `mergeDuplicateFoldersTx` (`internal/dao/file_object.go:311-347`) has no type check: it re-parents the duplicate's
+    children to the kept row and deletes the duplicate (unscoped).
+  - Reach: SUSPECTED, race-only. Create and upload make names unique (`file_folder.go:476-489`), with the check
+    outside the parent lock, and `initSkillsFolder` is check-then-insert. A concurrent first listing and a create of
+    `skills` can leave a file and a folder, and the next listing merges them.
+  - Production status: **Go-only.** The tag (`43ee1ef65`) never merges duplicates; prod's Python was not read for a
+    skills folder.
+  - Lab: **B, in WP17 U3 fix batch #5** (the same guard as RC-592). The merge refuses a non-folder kept row or
+    duplicate. `initSkillsFolder` itself is unchanged. Pin: a file and the folder under the root both survive
+    `initSkillsFolder`, with a mutant. Plan: `wp17_merge_plan_v110_20261207/inputs/u3/u3_fix_plan.md` R1, F5.
+- **RC-595 to RC-600 (fork Python, pre-existing; prod relay 2026-12-09 with the RC-573 U3 LIVE notice
+  (`feat/artifact-enrichment-p1` @ `f0e68b5d0`, audit `b4bf8986e`); records:
+  `aftermath_cleanup_20261204/enumeration_rc573_stop_exit.md` r1, `07f7a5d14`). Prod fixes each one in the named
+  unit. Lab: light treatment (operator 2026-12-08); every Python path below is a prod service or Flask route, which no
+  canonical sidecar mode serves (INFERRED from earlier entries, not re-traced). The vendored `task_service.py` has no
+  `_fail_after_swap` or `_stamp_fail_if_rowless` (lab grep 2026-12-09).**
+  - **RC-595: a late row-less FAIL replaces a newer FAIL's reason.** `task_service.py`
+    `_stamp_fail_if_rowless_txn`: when B fails and the settle purges B's rows (`document_service.py:~1943`,
+    `:2080-2086`) before A's helper runs, A's stale `progress_msg` replaces B's. `run` and `progress` are unchanged.
+    Pre-U3 F did the same. INFERRED. Prod: RC-573 follow-up, Low. Lab: **D.** No vendored copy; Go keeps no row
+    swap (RC-578 entry).
+  - **RC-596: `run=2, delete=true` never releases the reparse counters.** `document_api.py:1637`, `:1693`: the
+    release needs `run=1` and DONE; rows and indexes are deleted at `:1704-1708`. Dataset aggregates stay inflated,
+    and `wipe_orphaned_parse_leftovers` refuses (`chunk_num != 0`). API only; the UI never sends it. INFERRED. Prod:
+    a fix next to U2. Lab: **D** for the vendored route, which Go owns. Go twin: not read.
+  - **RC-597: bulk stop returns on the first refused document.** `document_api.py:1680` `_run_sync`: earlier
+    documents are already written, and later ones (a stuck one included) are never reached. INFERRED. Prod: U2.
+    Lab: **D** for the vendored route, which Go owns. Go twin: not read.
+  - **RC-598: two concurrent `run=1, delete=true` calls can delete each other's swapped rows.**
+    `delete_tasks_for_reparse` (`document_service.py:1777`) has no `prev_ids` check. INFERRED. Prod: U2, RC-578
+    family. Lab: **D.** Go has one task row per document and no swap (RC-570, RC-578 entries).
+  - **RC-599: the enrichment enqueue-failure rollback deletes by id, with no retry.** `document_service.py:2453`
+    `TaskService.filter_delete([Task.id == …])` runs in autocommit (callers: the settle `:2171`, the resweep
+    `:2650`). A 1213 against a gap holder lands in the non-fatal except and leaves a 0.0 enrichment row with no
+    message (the RC-48 shape). SUSPECTED; lock behaviour INFERRED. Prod: RC-574 family. Lab: **D** (artifact
+    enrichment is a census route, so the Go twin was read): Go never deletes an enrichment row on a publish failure.
+    `publishPendingEnrichment` logs and leaves the row unpublished for the sweep
+    (`internal/ingestion/service/fork_enrichment.go:81-82`). Not read: `EnrichmentRows.PublishUnpublished` itself.
+  - **RC-600: stuck CANCEL creators beyond the UI stop** (VERIFIED code paths, prod).
+    - `_cancel_task` (`task_api.py:82-88`: POST /tasks/<id>/cancel, PATCH action=stop, canvas cancel) writes CANCEL
+      and leaves the rows.
+    - `remove_document` (`document_service.py:805-820`) writes CANCEL and refuses the delete when a row is at
+      [0,1). It is also reached with no user action: from file delete (`file_api_service.py:440`), file2document
+      (`file2document_api.py:74`), connector rebuild (`file_service.py:1271`, `connector_service.py:238/276`) and
+      the stale prune (`sync_data_source.py:340`).
+    - Prod: RC-573 U2 (stop exit). Lab: **D.** The vendored routes are Go-owned. Go twin, **guarded by state**: a stop
+      on CREATED or SCHEDULED goes straight to STOPPED, and cleanup supersedes those states instead of refusing
+      (RC-573 entry, `stopActiveTask`, `PrepareDocumentTaskForCleanup`). Not re-read for RUNNING/STOPPING.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
