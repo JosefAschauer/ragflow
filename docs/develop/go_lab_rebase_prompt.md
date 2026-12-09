@@ -300,7 +300,7 @@ Upstream takes no lock around metadata read-merge-write. The fork's `document_me
   for an existing record (`:741-747`). An unchanged record is not written (`:896-898`); a record left with no keys
   is a key delete with no write (`:748-752`). If the lock is unavailable the body runs unserialised
   (`metadata_lock.go:84-98`), and the lease check then refuses an existing record (`replacementLeaseValid`, `:103-110`). A read failure, a lost lease or a failed write counts the document as
-  `failed` (`:878-884`, `:899-905`), and any failed document answers `CodeServerError` after the others are written
+  `failed` (`document_metadata.go:878-884`, `:899-905`), and any failed document answers `CodeServerError` after the others are written
   (`:928-929`). A record that the search answers stale is written back from the stale read, so keys the search
   did not return are lost; no test pins the opposite. The lab test that pinned it
   (`TestBatchUpdateDocumentMetadatasDoesNotReplaceWhenCurrentSearchIsStale`, with its fake
@@ -1256,8 +1256,8 @@ stored size must equal its source's size, because the fork's task and digest car
   `TestLedgerIDsDistinguishOverlappingRanges`, `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask`, `TestForkRunWithNoParseTaskFailsLikeTheFork`. The fake
   canonical call runs the real `ValidateRequest`, so an invalid trusted expectation fails the tests.
 - Coverage gap (U0, 2026-12-08; stated in U14, 2026-12-09): no pin catches the fold order. The runner appends each
-  range's writes in range order (`runner.go:535`), and the only runner pin of the writes,
-  `TestRunnerIndexesEachRangeAndFoldsMetadata` (`runner_test.go:432`), writes the same outline from both ranges, so
+  range's writes in range order (`internal/ingestion/forkrun/runner.go:535`), and the only runner pin of the writes,
+  `TestRunnerIndexesEachRangeAndFoldsMetadata` (`internal/ingestion/forkrun/runner_test.go:432`), writes the same outline from both ranges, so
   a reversed append passes. The former fold-order pin is gone.
 
 ## L22 — The ingestor runs the sidecar as a local child process (operator, 2026-10-04)
@@ -2103,7 +2103,7 @@ status or permission, exposing a tenant's private (`me`) datasets to its members
     check, the tenant arm `:552-573`; the CE resource is only private or tenant,
     `internal/permission/database_source.go:1008-1014`).
   - D4: the dataset update takes the tag's `permission.NewDatabaseChecker` (no permission-row locks) and keeps the
-    dataset row lock (`FOR UPDATE`) in `lockAccessibleDatasetForUpdate` (`internal/service/dataset/update.go:741-765`),
+    dataset row lock (`FOR UPDATE`) in `lockAccessibleDatasetForUpdate` (`internal/service/dataset/update.go:741-764`),
     at both sites (`update.go:212`, `fork_routes.go:582`).
 - M3 (WP17 U4; PLAN §1 D8, §8 RV-3): the lab keeps one check on top of the tag's model. The owner of a dataset or
   document (its `user_id`, else `created_by`) has owner access only while it holds an active `TenantMember`
