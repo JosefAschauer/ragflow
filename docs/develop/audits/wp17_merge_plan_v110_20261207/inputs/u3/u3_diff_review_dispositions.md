@@ -26,8 +26,10 @@ Lead check column: **LV** = the lead re-read the code at T3 this session. **RV**
 ## Pin gaps (S2 P1-P7, layer 6 Neon r2 + G1-c). All are MERGE-era test robustness, and every pin matches the current code.
 
 - **P6** (G1-c `return err` while `err` is nil means a standalone start exits 0): **strengthen in the batch.** The pin must require a non-nil error value.
-- **P2 `!requireMigration` flip, P3 defer swap, P4 short-circuit, P7 `checkForkMode` after `StartServer`**: strengthen in the batch if cheap. Otherwise record them as gaps binding on U14.
-- **P1, P5**: contrived. Record them, no change.
+- **P2's `if !needsMigration { return nil }` mutant** (the regression the pin is named for): strengthen in the batch.
+- **P1, P3, P4, P5, P7 and P2's `!requireMigration` flip**: recorded, binding on U14.
+
+**Tags are provisional** until the lead reads HEAD and the tag blob for S2-F1, S1-F4, S3-C2 and S1-F2 (handover 09g step 0).
 
 ## Bug register (pre-existing or upstream-own; RC-584 onward, class by `feedback_fix_all_branch_bugs`)
 
