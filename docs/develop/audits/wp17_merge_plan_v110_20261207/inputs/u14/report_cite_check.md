@@ -87,8 +87,8 @@ writes maps SAME by construction. U14-V therefore checks against these saved out
   - AMBIG for a too-short context pick;
   - L24 in the default sections;
   - the changed filter now runs from the blame revision, not from the merge.
-- **U14-V's new baseline:** `cite_check_{scoped,all,leftovers}_c7ad78c3c.md`. The outputs at `3bc93af1a` and
+- **U14-V's new baseline:** `cite_check_{scoped,all,leftovers}_0e2a67c02.md`, the final U14-D tip, with the same rows as at `c7ad78c3c`. The outputs at `3bc93af1a` and
   `2a8f41087` come from the earlier script.
-- **Step 1** now reads `git diff --stat c7ad78c3c..<final> -- . ':!docs'`.
-- **Step 2:** the five SHIFT strings are already gone (checked at `2a8f41087`).
+- **Step 1** now reads `git diff --stat 0e2a67c02..<final> -- . ':!docs'`.
+- **Step 2:** the five SHIFT strings are already gone (checked at `2a8f41087`). The new L24 string is now `:1797-1811`, not `:1797-1812` (sol r1 #2).
 - **Step 3:** the two TOUCHED rows were read at the code in U14-D: `policy.go` (`:537-573`) and `chunk.go` R09.

@@ -244,3 +244,9 @@ Note on W6's count: verify_a's sink diff found nine new sink lines (`comm -13`);
 - **Fixes:** wp17 `1e460aeab` and `c7ad78c3c`. The final U14-D tip is **`c7ad78c3c`**.
 - **Owed by U14-R:** RC-617 (the L30 versioned-database column gap) and the #9 register line (an outer-transaction
   `DeleteTx` test).
+
+## Final
+- **U14-D is six commits on `wp17/merge-v110`,** not squashed, because the records cite the SHAs: `2a8f41087`,
+  `c4374933e`, `1e460aeab`, `c7ad78c3c`, `0e2a67c02`. The worklist's "one commit" does not hold.
+- **Final U14-D tip: `0e2a67c02`.** The non-docs diff from `3bc93af1a` is empty.
+- **The L108 record says "this commit";** read it as this U14-D series.
