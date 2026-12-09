@@ -366,43 +366,6 @@ func (dao *KnowledgebaseDAO) GetDetail(ctx context.Context, db *gorm.DB, kbID st
 	return &detail, nil
 }
 
-// Accessible checks if a knowledge base is accessible by a user.
-// This matches the Python accessible method:
-//  1. KB must exist and be VALID
-//  2. If user is the owner tenant, return true
-//  3. Non-owners require the explicit "team" permission
-//  4. Team members must have joined the owner tenant as TenantDAO.GetJoinedTenantsByUserID
-//     defines it: a valid "normal" membership of a valid tenant (an invitation not yet
-//     accepted, a revoked membership or a disabled tenant grants nothing)
-func (dao *KnowledgebaseDAO) Accessible(ctx context.Context, db *gorm.DB, datasetID, userID string) bool {
-	ok, err := dao.AccessibleE(ctx, db, datasetID, userID)
-	return ok && err == nil
-}
-
-// AccessibleE is Accessible with database errors kept apart from a denial.
-func (dao *KnowledgebaseDAO) AccessibleE(ctx context.Context, db *gorm.DB, datasetID, userID string) (bool, error) {
-	var kb entity.Knowledgebase
-	err := db.WithContext(ctx).Where("id = ? AND status = ?", datasetID, string(entity.StatusValid)).First(&kb).Error
-	if err != nil {
-		if IsNotFoundErr(err) {
-			return false, nil
-		}
-		return false, err
-	}
-
-	// User is the owner tenant itself
-	if kb.TenantID == userID {
-		return true, nil
-	}
-
-	// Fail closed for unknown, missing, or private permissions.
-	if kb.Permission != string(entity.TenantPermissionTeam) {
-		return false, nil
-	}
-
-	return NewUserTenantDAO().IsJoinedTenant(ctx, db, userID, kb.TenantID)
-}
-
 func (dao *KnowledgebaseDAO) DuplicateName(ctx context.Context, db *gorm.DB, name, tenantID string) string {
 	const maxRetries = 1000
 

@@ -2035,12 +2035,14 @@ tenant's private (`me`) datasets to its members.
   rc2 moved every access check into `internal/permission` (#20657): a membership counts only when valid and
   not `invite`, and tenant-visible resources need role `normal` (`membershipSatisfies`, `TenantNormalMember`),
   which is the fork's role rule; lookup errors stay errors. `GetKBByIDAndUserID` / `GetKBByNameAndUserID` are
-  gone; `KnowledgebaseDAO.AccessibleE` keeps the fork rule for `internal/forkquery` only. Accepted deviation:
-  rc2 never reads `tenant.status`, so a member of a disabled tenant keeps access where the fork denies it
-  (a 25-line port into `GetMembership` and the dataset `QueryScope` was declined: 27 upstream fixture files
-  carry no tenant table). Upstream also narrows connectors for members to `use`/`run` (read/manage: owner).
-- v1.1.0 (WP17 U3; PLAN §1 D8, D4): the lab takes the tag's access model; its recorded deviations, M3 and the five
-  `AccessibleE`/`IsJoinedTenant` callers are U4's. Two effects on the upstream-profile routes land in this merge:
+  gone; `KnowledgebaseDAO.AccessibleE` kept the fork rule for `internal/forkquery` only, until WP17 U4 (below)
+  deleted it. Accepted deviation: rc2 never reads `tenant.status`, so a member of a disabled tenant keeps access
+  where the fork denies it (a 25-line port into `GetMembership` and the dataset `QueryScope` was declined: 27
+  upstream fixture files carry no tenant table). Upstream also narrows connectors for members to `use`/`run`
+  (read/manage: owner).
+- v1.1.0 (WP17 U3; PLAN §1 D8, D4): the lab takes the tag's access model; its recorded deviations, M3 and the
+  fork-rule callers are U4's (the M3 and callers bullets below). Two effects on the upstream-profile routes land in
+  this merge:
   - The owner of a file is its creator: `FileOwnerUserID` is the file's `user_id`, else its `created_by`, else, for a
     legacy row with neither, the requesting user when that user's id is the row's tenant id
     (`internal/service/file/access.go:19-36`), and only that user passes the owner check (`:68-70`). File delete
@@ -2073,8 +2075,43 @@ tenant's private (`me`) datasets to its members.
   `TestM3ByIDAndQueryScopeAgree`, `TestM3MemberCreatorKeepsOwnerAccess`, `TestM3OwnerMembershipReadErrorIsReturned`,
   `TestM3LeftCreatorDeniedUnderOwnTenantIdentity`, `TestM3CanvasDependencyOnLeftOwnerDatasetDenied`
   (`internal/permission/m3_lab_test.go`).
-- Pins: `TestKnowledgebaseDAO_Accessible`, `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors`,
-  `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (forkquery's rule);
+- Callers (WP17 U4; PLAN §1 D8, §8 RV-1, RV-2): three of the five fork-rule sites move to the tag's checker through
+  one helper, `forkquery.DatasetReadable(ctx, db, kbID, userID)` (`internal/forkquery/dataset_readable.go`): the
+  route's dataset check (`route.DBStore.Accessible`, used by `Shell.serve`, `Handler.Upstream` and the fork embedding
+  check `service/dataset/fork_embedding_check.go`) and the delegation recheck (`Registry.Recheck`). The helper binds
+  its own user argument, reads the row by the request id (the database collation applies) and checks the stored id, so
+  a differently spelled id still answers the route's spelling refusal. A blank dataset id is a denial; an empty user,
+  a tenant with no active owner (M6) or a read failure is an error, not a denial. `KnowledgebaseDAO.Accessible`/
+  `AccessibleE` and `UserTenantDAO.GetJoinedTenantIDsByUserID` are deleted. The two tenant-to-tenant model-provider
+  checks (`route.DBStore.JoinedTenant`, `ingestion/forkrun/chatmodel.go`) keep `IsJoinedTenant`: CE upstream refuses
+  this case; the lab keeps the fork's join rule (`IsJoinedTenant`). Deviations from the fork rule on these routes: the
+  dataset owner is its creator; a tenant admin counts as a member; a document needs both the dataset and the document
+  check; M1 (an admin reads team datasets), M4 (a member of a disabled tenant keeps team datasets; the golden `team
+  dataset, tenant disabled` is answered by the checker), M5 (a tenant owner does not read a member's private dataset)
+  and M6 (no active owner: an error). In the `!ee` build a feature-role id is no membership, so such a member is
+  denied, as in the fork. `/retrieval` takes the API token's `user_id` (RV-2; a blank one is no user) and narrows
+  every request to the caller's readable documents (RV-1): explicit foreign ids are refused, readable disabled ids
+  dropped, and an empty readable set answers an empty result without a worker call (the delegation is still registered
+  and released, and `toc_enhance`/`use_kg` are refused first, as before). Pins: `TestU4AdminReadsTeamDataset`,
+  `TestU4FeatureRoleMemberDenied`, `TestU4MemberOfDisabledTenantReadsTeamDataset`,
+  `TestU4OwnerDeniedMembersPrivateDataset`, `TestU4NoActiveOwnerIsAnError`, `TestU4BlankDatasetIDIsADenial`,
+  `TestU4EmptyReadableSetAnswersEmpty`, `TestU4EmptyScopeStillValidatesTheDelegation`,
+  `TestU4EmptyScopeRefusesTocEnhance`, `TestU4EmptyScopeRefusesUseKG`, `TestU4FullReadabilityIsUnrestricted`,
+  `TestU4ImplicitScopeExcludesForeignDocument`, `TestU4UnreadableDisabledDocumentForcesAList`,
+  `TestU4ScopeReachesEveryConsumer`, `TestU4ExplicitForeignDocumentRefused`,
+  `TestU4ExplicitForeignDisabledDocumentRefused`, `TestU4ExplicitReadableDisabledDocumentDropped`,
+  `TestU4AllExplicitDocumentsDroppedAnswersEmpty`, `TestU4RetrieveLegsBackgroundContextNarrows`
+  (`internal/forkquery/route/u4_access_lab_test.go`); `TestU4CollatedDatasetIDMySQL` (integration tier,
+  `store_mysql_integration_test.go`); `TestGoldens/team_dataset,_tenant_disabled` (the golden class `checkerAnswers`,
+  `golden_test.go`); `TestU4DatasetReadableEmptyUserIsAnError`, `TestU4RecheckBindsTheDelegationUser`
+  (`internal/forkquery/u4_access_lab_test.go`); `TestU4APIKeyActsAsItsUser`,
+  `TestU4APIKeyUserDeniedOwnersPrivateDatasets`, `TestU4APIKeyWithoutUserIsUnauthenticated`
+  (`internal/server/api/u4_retrieval_identity_lab_test.go`), `TestRetrievalByKindOwnerAPIKeyIsUpstream`,
+  `TestRetrievalByKindMemberAPIKeyIsUpstreamAsTheMember`; `TestU4ForkCheckRefusesANonMember`,
+  `TestU4ForkCheckAdmitsATeamMember`, `TestU4ForkUpdateAdmitsATeamMember`
+  (`internal/service/dataset/u4_fork_access_lab_test.go`).
+- Pins: `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (the model-provider
+  join rule);
   `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`, `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`,
   `TestConnectorServiceCanAccessConnectorFollowsJoinRule`, `TestModelTenantReachFollowsJoinRule` (the invited
   member through `internal/permission`).
@@ -3356,7 +3393,8 @@ retrieval-entry guard bullet.
   `route.APIKeys`. `cited_content_with_weight` becomes `CitedContent` (agent `RetrievalChunk`, Ask `SourcedChunk`);
   references show it, prompts read `Content`. Labels are empty.
 - Identity: the identity the entry authorized under (ctx user; the agent's reconciled `sys.user_id`); the route's
-  `AccessibleE` runs as a second check (a shared canvas run by a user without dataset access is refused).
+  dataset check (`forkquery.DatasetReadable`, the tag's checker bound to that user) and its readable-document
+  narrowing (L29) run as a second check (a shared canvas run by a user without dataset access is refused).
 - Error mapping: the agent's tool error; RetrievalTest/SearchDatasets return the adapter's error; Ask carries
   `ErrForkRetrieval`, `ErrForkMixedRetrieval` and every `*forkretrieval.Error` verbatim; dify answers a refusal or
   fork code 102 with 400 `CodeDataError`, a failure with 500.
@@ -4852,7 +4890,8 @@ Decisions (PLAN §1), one rule each:
   lab conf template sets no `heartbeat_interval`, so the 3 s default applies
   (`internal/server/config/general_config.go:41`).
 - D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and
-  auto-parse checks `run` per document (L29). M3 and the five `AccessibleE`/`IsJoinedTenant` callers: owner U4.
+  auto-parse checks `run` per document (L29). M3 and the fork-rule callers (three on the tag's checker, two keep
+  `IsJoinedTenant`): U4, L29.
 - RV-1..RV-3 (fork `/retrieval` identity and readable set): owner U4.
 - G1-a: one idempotent lab migrate hook, run by every `--migrate` under the lock after the numbered steps, and its
   readiness checks behind `NeedsMigration` (`internal/migration/README.md`, L18, L58).

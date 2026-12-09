@@ -25,8 +25,10 @@ type AuthStore interface {
 	// UserByAccessToken is UserService.query(access_token=…, status=VALID):
 	// the first matching row in the database's own order.
 	UserByAccessToken(ctx context.Context, accessToken string) (*AuthUser, error)
-	// APITokenTenant is APIToken.query(token=…): the tenant of the first row.
-	APITokenTenant(ctx context.Context, token string) (tenantID string, found bool, err error)
+	// APITokenUser is APIToken.query(token=…): the user of the first row (RV-2:
+	// the token's user_id, not its tenant). A NULL or empty user_id is no user,
+	// the same answer as an unknown token.
+	APITokenUser(ctx context.Context, token string) (userID string, found bool, err error)
 	// UserByID is UserService.query(id=…, status=VALID).
 	UserByID(ctx context.Context, id string) (*AuthUser, error)
 }
@@ -67,7 +69,7 @@ func Authenticate(ctx context.Context, store AuthStore, secret func(context.Cont
 		return user
 	}
 	// The API-token block: an exception answers no user.
-	tenantID, found, err := store.APITokenTenant(ctx, token)
+	userID, found, err := store.APITokenUser(ctx, token)
 	if err != nil {
 		common.Warn("fork retrieval: load_user from api token failed", zap.Error(err))
 		return ""
@@ -75,7 +77,7 @@ func Authenticate(ctx context.Context, store AuthStore, secret func(context.Cont
 	if !found {
 		return ""
 	}
-	u, err := store.UserByID(ctx, tenantID)
+	u, err := store.UserByID(ctx, userID)
 	if err != nil {
 		common.Warn("fork retrieval: load_user from api token failed", zap.Error(err))
 		return ""

@@ -14,7 +14,7 @@ import (
 type fakeAuthStore struct {
 	byToken  map[string]*AuthUser
 	byID     map[string]*AuthUser
-	apiToken map[string]string // token -> tenant id
+	apiToken map[string]string // token -> user id
 	userErr  error
 	apiErr   error
 	calls    []string
@@ -28,13 +28,13 @@ func (f *fakeAuthStore) UserByAccessToken(_ context.Context, token string) (*Aut
 	return f.byToken[token], nil
 }
 
-func (f *fakeAuthStore) APITokenTenant(_ context.Context, token string) (string, bool, error) {
+func (f *fakeAuthStore) APITokenUser(_ context.Context, token string) (string, bool, error) {
 	f.calls = append(f.calls, "api_token")
 	if f.apiErr != nil {
 		return "", false, f.apiErr
 	}
-	tenant, ok := f.apiToken[token]
-	return tenant, ok, nil
+	user, ok := f.apiToken[token]
+	return user, ok, nil
 }
 
 func (f *fakeAuthStore) UserByID(_ context.Context, id string) (*AuthUser, error) {

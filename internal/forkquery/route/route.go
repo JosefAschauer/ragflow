@@ -24,6 +24,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/permission"
 	"ragflow/internal/pyvalue"
 	"ragflow/internal/visioncanonical"
 
@@ -393,6 +394,9 @@ var APIKeys = map[string]string{
 // serve is the route below its body decoding: an answer of its own (a
 // validation message, the empty success), or the worker's ranks.
 func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, payload *pyvalue.Dict, legs *FrameLegs) (Response, *ranked, error) {
+	// The request user is the identity of the readable-document reads (RV-1
+	// (c)); the dataset check binds userID itself.
+	ctx = permission.WithIdentity(ctx, userID, permission.TenantIDFromContext(ctx))
 	// Legs travel only on the probe shell, and the probe shell only with legs
 	// (L43): checked before any read.
 	if s.Probe && legs == nil {
@@ -447,6 +451,12 @@ func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, pa
 	// embedding message and the vision settings follow that order, so the shell
 	// does not rely on the store for it.
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	// The readable-document reads take the stored dataset ids, never the
+	// request's spelling (r3a): a collated id keeps the spelling refusal.
+	storedIDs := make([]string, 0, len(rows))
+	for i := range rows {
+		storedIDs = append(storedIDs, rows[i].ID)
+	}
 	configs, err := ParserConfigs(rows)
 	if err != nil {
 		return Response{}, nil, err
@@ -471,7 +481,7 @@ func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, pa
 		question = pyvalue.Strip(text)
 	}
 	if !pyvalue.Truthy(question) {
-		return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": pyvalue.NewDict()}), nil, nil
+		return emptyResult(), nil, nil
 	}
 	documentIDs := getOr(payload, "document_ids", []any{})
 	useKG := getOr(payload, "use_kg", false)
@@ -500,6 +510,19 @@ func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, pa
 	var docIDs []string
 	for _, doc := range docList {
 		docIDs = append(docIDs, doc.(string))
+	}
+	// scope is the request's document restriction after RV-1: nil (every
+	// document), []string{} (none readable) or the readable ids.
+	var scope []string
+	if len(docList) > 0 {
+		var foreign string
+		scope, foreign, err = s.explicitScope(ctx, storedIDs, docIDs)
+		if err != nil {
+			return Response{}, nil, err
+		}
+		if foreign != "" {
+			return errorData("The datasets don't own the document " + foreign), nil, nil
+		}
 	}
 	metadataCondition, _ := payload.Get("metadata_condition")
 	var metaFilter any
@@ -675,8 +698,96 @@ func (s *Shell) serve(ctx context.Context, userID string, deadline time.Time, pa
 	if !s.reachable(models) {
 		return Response{}, nil, refused(RefuseModelEndpoint)
 	}
-	return s.retrieve(ctx, userID, deadline, kbIDs, rows, configs, tenantIDs, docIDs, plan.on, models,
+	if len(docList) == 0 {
+		if scope, err = s.implicitScope(ctx, storedIDs); err != nil {
+			return Response{}, nil, err
+		}
+	}
+	// One scope for the worker's doc_ids, the delegation, the frame and the
+	// response scope check.
+	params.DocIDs = scope
+	return s.retrieve(ctx, userID, deadline, kbIDs, rows, configs, tenantIDs, scope, plan.on, models,
 		params, pyvalue.Truthy(tocEnhance), pyvalue.Truthy(useKG), enrich && !noFields, legs)
+}
+
+// explicitScope narrows the request's document ids to what the ctx user reads
+// (RV-1 (b)/(d)): a readable valid id stays, a readable non-valid id is
+// dropped, any other id is foreign and refused. Every id dropped is the empty
+// scope []string{}, never nil.
+func (s *Shell) explicitScope(ctx context.Context, kbIDs, docIDs []string) (scope []string, foreign string, err error) {
+	readable, err := s.Store.ReadableDocumentIDs(ctx, kbIDs, docIDs)
+	if err != nil {
+		return nil, "", err
+	}
+	readableSet := make(map[string]bool, len(readable))
+	for _, id := range readable {
+		readableSet[id] = true
+	}
+	var nonValid map[string]bool
+	scope = []string{}
+	for _, id := range docIDs {
+		if readableSet[id] {
+			scope = append(scope, id)
+			continue
+		}
+		if nonValid == nil {
+			_, ids, err := s.Store.DocumentCounts(ctx, kbIDs)
+			if err != nil {
+				return nil, "", err
+			}
+			nonValid = make(map[string]bool, len(ids))
+			for _, nv := range ids {
+				nonValid[nv] = true
+			}
+		}
+		if nonValid[id] {
+			ok, err := s.Store.DocumentReadable(ctx, id)
+			if err != nil {
+				return nil, "", err
+			}
+			if ok {
+				continue
+			}
+		}
+		return nil, id, nil
+	}
+	return scope, "", nil
+}
+
+// implicitScope is the scope of a request without document ids (RV-1 (a)):
+// nothing readable is the empty scope; a user who reads every document of the
+// datasets (every valid one, and each non-valid one by the document check) is
+// unrestricted (nil); otherwise the readable ids.
+func (s *Shell) implicitScope(ctx context.Context, kbIDs []string) ([]string, error) {
+	readable, err := s.Store.ReadableDocumentIDs(ctx, kbIDs, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(readable) == 0 {
+		return []string{}, nil
+	}
+	valid, nonValid, err := s.Store.DocumentCounts(ctx, kbIDs)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(readable)) != valid {
+		return readable, nil
+	}
+	for _, id := range nonValid {
+		ok, err := s.Store.DocumentReadable(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return readable, nil
+		}
+	}
+	return nil, nil
+}
+
+// emptyResult is the route's success without chunks.
+func emptyResult() Response {
+	return getResult(codeSuccess, "", map[string]any{"total": 0, "chunks": []any{}, "doc_aggs": pyvalue.NewDict()})
 }
 
 // retrieve delegates the reads, runs the worker and releases its answer.
@@ -720,12 +831,30 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 		}
 		kbs = append(kbs, kb)
 	}
+	// An empty scope (RV-1: nothing readable) runs no worker call. The
+	// delegation is still registered, unrestricted, for its validation, and
+	// released; the flags the lab refuses after a worker answer are refused
+	// first, then the route's empty answer.
+	emptyScope := docIDs != nil && len(docIDs) == 0
+	documents := docIDs
+	if emptyScope {
+		documents = nil
+	}
 	token, err := s.Delegations.Register(forkquery.Delegation{UserID: userID, TenantIDs: tenantIDs,
-		Datasets: datasets, Vision: vision, VisualGraph: visualGraph, Documents: docIDs, Deadline: deadline})
+		Datasets: datasets, Vision: vision, VisualGraph: visualGraph, Documents: documents, Deadline: deadline})
 	if err != nil {
 		return Response{}, nil, failed(FailDelegation)
 	}
 	defer s.Delegations.Release(token)
+	if emptyScope {
+		if tocEnhance {
+			return Response{}, nil, refused(RefuseTocEnhance)
+		}
+		if useKG {
+			return Response{}, nil, refused(RefuseUseKG)
+		}
+		return emptyResult(), nil, nil
+	}
 	frame := &RetrieveFrame{Type: "retrieve", RequestID: s.requestID(), Token: token, TenantIDs: tenantIDs,
 		KBs: kbs, Documents: docIDs, Models: models, Params: params, Legs: legs}
 	callCtx, cancel := context.WithDeadline(ctx, deadline)

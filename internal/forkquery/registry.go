@@ -23,7 +23,6 @@ import (
 	"sync"
 	"time"
 
-	"ragflow/internal/dao"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 
@@ -372,10 +371,10 @@ func (r *Registry) Release(token string) {
 }
 
 // Recheck re-evaluates the delegation's authorization before Go releases the
-// response (plan v2.1 R8): the deadline, KnowledgebaseDAO.AccessibleE for every
-// dataset and the delegation's user, and that every delegated document still
-// exists in a delegated dataset. A database error is returned wrapped, never
-// as a denial.
+// response (plan v2.1 R8): the deadline, DatasetReadable (the tag's checker,
+// L29) for every dataset and the delegation's user, and that every delegated
+// document still exists in a delegated dataset. A database error is returned
+// wrapped, never as a denial.
 func (r *Registry) Recheck(ctx context.Context, token string) error {
 	r.mu.Lock()
 	e, ok := r.entries[token]
@@ -391,9 +390,8 @@ func (r *Registry) Recheck(ctx context.Context, token string) error {
 	if !now.Before(deadline) {
 		return ErrDelegationExpired
 	}
-	kbDAO := dao.NewKnowledgebaseDAO()
 	for _, ds := range e.Datasets {
-		ok, err := kbDAO.AccessibleE(ctx, r.db, ds.ID, e.UserID)
+		ok, err := DatasetReadable(ctx, r.db, ds.ID, e.UserID)
 		if err != nil {
 			return fmt.Errorf("forkquery: access recheck: %w", err)
 		}

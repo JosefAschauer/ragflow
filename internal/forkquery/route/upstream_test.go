@@ -35,6 +35,8 @@ const (
 	upKB2     = "0a000000000000000000000000000002"
 	foreignKB = "0f000000000000000000000000000001"
 	unknownKB = "0e000000000000000000000000000001"
+	// foreignTenant owns foreignKB.
+	foreignTenant = "0f00000000000000000000000000000f"
 )
 
 type upstreamWorld struct {
@@ -61,13 +63,20 @@ func newUpstreamWorld(t *testing.T) *upstreamWorld {
 	for _, kb := range []struct{ id, tenant, permission string }{
 		{upKB1, kb1.TenantID, kb1.Permission},
 		{upKB2, kb1.TenantID, kb1.Permission},
-		{foreignKB, "0f00000000000000000000000000000f", string(entity.TenantPermissionMe)},
+		{foreignKB, foreignTenant, string(entity.TenantPermissionMe)},
 	} {
 		row := kb1
 		row.ID, row.TenantID, row.Permission, row.Name = kb.id, kb.tenant, kb.permission, "kb-"+kb.id[:8]
 		if err := w.db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The foreign tenant's owner membership: the tag's checker needs an active
+	// owner (L29 M6), so foreignKB is a denial, not an error.
+	valid := string(entity.StatusValid)
+	if err := w.db.Create(&entity.UserTenant{ID: "ut-foreign-owner", UserID: foreignTenant, TenantID: foreignTenant,
+		Role: "owner", InvitedBy: foreignTenant, Status: &valid}).Error; err != nil {
+		t.Fatal(err)
 	}
 	return w
 }
