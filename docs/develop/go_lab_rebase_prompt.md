@@ -262,17 +262,21 @@ the gateway stamps rows of a disabled document.
 
 ## L5 — The PDF outline goes through upstream's metadata path (2026-10-03)
 
-The sidecar returns the fork's outline write as `document_metadata`. Go applies it through the
-unchanged upstream `docStateUpdater.apply`, then `mergeDocMetadata` (L6 lock, L7 merge), then
-`SetDocumentMetadata` (L7 split, L6 lease), then `DocEngine.UpdateMetadata`. Stored system fields
-survive the merge.
+The sidecar returns the fork's outline write as one of the run's metadata writes (L21). A fork run
+replays them itself, not through upstream's merge (M9; P-PARSERS T2 D4): `runForkDocument` calls
+`replayForkMetadata` (`internal/ingestion/service/fork_document.go:293`; `doc_state.go:344-359`), which
+takes the document's metadata lock (L6), reads the stored record once, applies `forkrun.ReplayMetadata`
+(`internal/ingestion/forkrun/metadata.go:147-169`, the fork's rule per writer, L21) and writes once through
+`SetDocumentMetadata` (L7 split, L6 lease), then `DocEngine.UpdateMetadata`. Stored system fields survive
+the replay. The run's pipeline result carries no metadata (`forkPipelineResult`, `fork_document.go:309-320`),
+so upstream's `docStateUpdater.apply` skips `mergeDocMetadata` for it (`doc_state.go:93`). A replay failure
+is a warning; the run still succeeds (`fork_document.go:293-295`).
 
 - Pin: `internal/ingestion/service/fork_document_test.go` `TestForkRunOutlineReachesDocumentMetadata`:
   a fork run's three-entry outline reaches the document through the run's own replay, under the
-  metadata lock, next to the stored `_version`/`author`. (U0, 2026-12-08: the former pin
-  `fork_canonical_chain_test.go` and `ApplyForkCanonical` are gone, L4. The test's comment says the
-  pipeline result carries no metadata for a fork run, so the upstream merge path named above does not
-  run for it (M9): this section's body is stale and is rewritten in U14.)
+  metadata lock, next to the stored `_version`/`author`, and the pipeline result carries no metadata.
+  (U0, 2026-12-08: the former pin `fork_canonical_chain_test.go` and `ApplyForkCanonical` are gone, L4.
+  Body rewritten in U14, 2026-12-09.)
 
 ## L6 — Document metadata writes follow the fork's lock and lease policy (operator D2, 2026-10-03)
 
@@ -298,7 +302,11 @@ Upstream takes no lock around metadata read-merge-write. The fork's `document_me
   (`metadata_lock.go:84-98`), and the lease check then refuses an existing record (`replacementLeaseValid`, `:103-110`). A read failure, a lost lease or a failed write counts the document as
   `failed` (`:878-884`, `:899-905`), and any failed document answers `CodeServerError` after the others are written
   (`:928-929`). A record that the search answers stale is written back from the stale read, so keys the search
-  did not return are lost; no test pins the opposite. Register RC-564 (C) records the loss.
+  did not return are lost; no test pins the opposite. The lab test that pinned it
+  (`TestBatchUpdateDocumentMetadatasDoesNotReplaceWhenCurrentSearchIsStale`, with its fake
+  `staleSearchMetadataDocEngine`, in `internal/service/document/document_test.go`) was removed by upstream
+  `3d9a070f8` and the merge takes the removal; the file stays (U14 record, 2026-12-09). Register RC-564 (C) records
+  the loss.
 
 The Kvrocks `DistributedLock` gains `AcquireWithin` (bounded, cancellable, Kvrocks errors kept
 separate from contention), `Renew` (a token-checked Lua `pexpire`) and `Owned`. `Acquire` is
@@ -333,9 +341,13 @@ branch:
 
 Upstream's string-only normalization dropped stored `_isCurrent`, `_version`, dicts and outlines on
 every merge. `common.SplitCombinedMetadataValues` ports `_split_combined_values`, deduplicating by
-Python `str()` identity (`common.PythonStr`). It runs once, in `SetDocumentMetadata`, as the fork
-does in `update_document_metadata`. The duplicate split in `document_metadata.go` and the second
-split in `doc_state.go` are removed.
+Python `str()` identity (`common.PythonStr`). It runs once per store write: in `SetDocumentMetadata`
+(`internal/service/document/document_metadata.go:68`), as the fork does in `update_document_metadata`,
+and in the tag's `writeDocumentMetadataStore` (`:640`), the write of `patchDocumentMetadata` and
+`writeDocumentMetadataSnapshot`. `doc_state.go` holds no split. A fork run's replay also splits after
+each writer with its own port (`forkrun.splitCombinedValues`, `internal/ingestion/forkrun/metadata.go:441`),
+as the fork's per-writer calls do, before the setter's split; `TestReplayThenTheSettersSplit` (M14) pins
+the composition against the fork's records (U14, 2026-12-09).
 
 When upstream changes either function, re-port it against the fork source. Never revert to
 upstream's normalization.
@@ -468,28 +480,28 @@ these files, re-vendor them; the trial below re-proves the seam.
   - the isolated trial `docs/develop/audits/go_applier_20261003/index_trial.py` with
     `verify_index_readback.py`.
 
-SV-a amendment (Gate SV, 2026-10-11): the tokenizer language. The fork's tokenizer language is process
-state that its parser sets while chunking (`chunk_builder.py:111` `lang=ctx.language` → `rag/app/naive.py`
-`tokenize*(…, language=lang)` → `rag/nlp/__init__.py:427, 1123`); the refactored executor never sets it, and
-nothing between chunking (`task_handler.py:960`) and the TOC insert (`:1067`) does. Index mode chunks in
-another process, so it has one adapter, `canonical_index.set_task_language(ctx, modules["rag_tokenizer"])` (the tokenizer module comes from `load_index_modules`) =
-`rag_tokenizer.tokenizer.set_language(ctx.language)`, called once in `index()` before `embed_chunks`. The
-text sparse attach, the insert's `text_lexical`, the TOC thread and the vision step's unit `content_ltks`
-(vendored `task_executor.py:816, 855, 1315`; production's process holds the same language at
-`task_handler.py:1044`) then tokenise in the task's language. A
-language without a stemmer, or none (`TaskContext` default "Chinese"), keeps the process state, as in the
-fork; a fresh index process is English (F-Q-15). Query mode needs no adapter: the fork's query path sets the
-language itself (`Dealer._set_query_language`): the query is stemmed in the selected datasets' language, and
-datasets of different languages keep the English default (`test_the_query_tokenises_in_the_datasets_language`;
-corrected in U0, 2026-12-08). Keep the adapter the sidecar's only setter.
-If the fork moves the language out of process state (F-Q-15's fix), re-vendor and drop the adapter.
-U0 note (2026-12-08): the vendored tree already carries that fix. `rag_tokenizer.set_language` sets a
-`ContextVar`, and a language without a stemmer resets to English (`vendor/rag/nlp/rag_tokenizer.py:28-31, 65-75`);
-`search.py:934` is a second setter. The two sentences above, and "keeps the process state" earlier in this
-paragraph, are stale. U14 rewrites this paragraph and decides whether the adapter is still needed.
-- Pins: `vision_sidecar/test_canonical_index_language.py` (`SetterTests`: the adapter is the sidecar's
-  only `set_language`, the vendored setters are exactly the parsers' and the legacy executor's, and the
-  refactored executor calls `rag.nlp.tokenize` only in artifact enrichment; lab-runtime `LanguageAdapterTests`:
+SV-a amendment (Gate SV, 2026-10-11; rewritten in U14, 2026-12-09): the tokenizer language. The fork's
+stemming language is per context (F-Q-15): `rag_tokenizer.set_language` sets a `ContextVar`, a language without
+a Snowball stemmer, or none (`TaskContext` default "Chinese"), resets to the English default
+(`vendor/rag/nlp/rag_tokenizer.py:31, 65-75`), and the threads `thread_pool_exec` and `asyncio.to_thread` start
+run with a copy of the context. The fork's `TaskHandler.handle` sets the task's language once, at its start
+(vendored `task_executor_refactor/task_handler.py:256`). The sidecar runs no `TaskHandler`, so it sets the same
+value where `handle` would, at two places: index mode's adapter
+`canonical_index.set_task_language(ctx, modules["rag_tokenizer"])` (`canonical_index.py:867-877`; the tokenizer
+module comes from `load_index_modules`), called once in `index()` before `embed_chunks` (`:917`), and chunk
+mode's build (`canonical_bootstrap.py:686`). Artifact enrichment calls the same adapter
+(`canonical_enrich.py:1007`). The text sparse attach, the insert's `text_lexical`, the TOC thread and the
+vision step's unit `content_ltks` then tokenise in the task's language. The adapter stays: without it a fresh
+index process tokenises in the `ContextVar` default, English. Query mode needs no adapter: the vendored query
+path sets the language itself (`Dealer._set_query_language`, `vendor/rag/nlp/search.py:935-950`): the query is
+stemmed in the selected datasets' language, and datasets of different languages keep the English default
+(`test_the_query_tokenises_in_the_datasets_language`). Keep these two the sidecar's only setters. If the fork
+moves the task language out of `TaskHandler.handle`, re-vendor and re-check both.
+- Pins: `vision_sidecar/test_canonical_index_language.py` (`SetterTests`: the sidecar's setters are exactly
+  index mode's adapter and chunk mode's build, the vendored setters are exactly the list `VENDOR_SETTERS` (`:41-43`,
+  `task_handler.py` and `search.py` among them), the task language is set
+  once before embedding and not for an empty range, and the refactored executor calls `rag.nlp.tokenize` only
+  in artifact enrichment; lab-runtime `LanguageAdapterTests`:
   German rows tokenised by the fork's own `rag.nlp.tokenize`, then a fresh process runs `index()`; the
   language is German when `embed_chunks` starts and at insert, and the `sparse` and `text_lexical` vectors
   of the fork's own `_make_point` equal the German encodings and differ from the English ones); and
@@ -835,7 +847,7 @@ twice. This applies to every document, not only fork-profile ones.
 
 Operator decision: engine route C, split by operation. `doc_engine: qdrant` registers
 `internal/engine/qdrant.DocEngine` (`NewDocEngine(client, fence)`). Upstream hunks:
-- the `qdrant` case in `internal/engine/global.go`;
+- the `qdrant` case in `internal/engine/backends_default.go` (`newDocEngine`, `//go:build !desktop`, `:73-86`);
 - the `qdrant` config section with the fork's keys and defaults (`host` qdrant, `http_port` 6333,
   `https`, `timeout` 10, `url` override; gRPC keys are not read);
 - `DOC_ENGINE=qdrant` accepted in `server/config/environments.go`;
@@ -871,7 +883,7 @@ Recorded divergences:
 - The fork's lexical-readiness check is not replicated; only the write fence is.
 
 Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §3.1-§3.4); it takes effect
-with units C1-C3. Until they land, the text above describes HEAD. After them, `InitDocEngine`'s `qdrant` case builds a
+with units C1-C3. Until they land, the text above describes HEAD. After them, `newDocEngine`'s `qdrant` case (`internal/engine/backends_default.go:73`, reached from `InitDocEngine`, `global.go:46`) builds a
 fork-owned router in front of two surfaces. The bounded `DocEngine` described here keeps serving fork-profile
 datasets, with every refusal above unchanged. A new `qdrant.ChunkStore` serves datasets without a profile row. It
 uses one collection per dataset, `chunks_ragflow_<tenant>_<dataset>`, and has its own validated point path. The
@@ -895,7 +907,7 @@ Error text: the Qdrant client returns no server text, host or address; the detai
   the request is built (body encoding, request construction) stay unchanged.
 - Pins: `internal/engine/qdrant/send_errors_test.go`, `internal/syncer/qdrant_transient_test.go`.
 
-- Anchors: `internal/engine/qdrant/docengine.go`, `internal/engine/global.go`,
+- Anchors: `internal/engine/qdrant/docengine.go`, `internal/engine/backends_default.go`,
   `internal/ingestion/forkindex/fence.go`, `internal/server/config/doc_engine_config.go`.
 - Pins:
   - `internal/engine/qdrant/docengine_test.go` (wire, 20 mutations caught);
@@ -972,7 +984,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   review_f_d_fix.md "Fix round 9" and Part A of the lock-order design. The deletes keep the
   document rows before the knowledgebase row, because a single document delete takes them in that
   order without a run lease on non-fork datasets. Known exception: the non-fork
-  `applyDatasetParserConfig` locks the knowledgebase row before the documents (upstream code,
+  `DocumentService.ApplyDatasetParserConfig` (`internal/service/document/document_apply_parser_config.go:43`, non-fork branch) locks the knowledgebase row before the documents (upstream code,
   unreachable on the qdrant engine while every dataset has a profile; once unit 7's D1 lets upstream datasets exist
   on qdrant, it is reachable there too, see design v2.1 §11); the fix shape is the fork
   apply's. Admin user delete refuses, before any external delete and again under the row lock,
@@ -1042,6 +1054,11 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   A second `--migrate` started together with the first waits, then reads the first one's schema and backfill row
   and skips the backfill, so a config a server stored in between stays as stored. A migrator that dies drops the
   lock with its connection.
+  - Cut-over (PLAN.md:717; recorded in U14, 2026-12-09): the pre-merge lab build locked
+    `GET_LOCK('ragflow_migrate:<database>')` (`withMigrateLock`, pre-merge `internal/dao/migration.go`), this build
+    `ragflow:migrate:` (`lock.go:36`; Postgres `:153`). The two names do not exclude each other, so a pre-merge
+    `--migrate` beside a merged one is not serialised; the deploy stops the app first (PLAN's sequence, not a code
+    guard).
 - Migrate first: every mode other than standalone and `--migrate` refuses to start while `migration.NeedsMigration`
   is true (`cmd/ragflow_server.go:551-566`, "database migration required"). It is true for an unversioned or older
   database and while a lab step is pending (`forkStepsReady`, `internal/migration/fork_steps.go:38`: the two
@@ -1095,8 +1112,10 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
 `defaultRunDocumentTask` routes a document whose dataset has a fork profile (L18) to
 `runForkDocument` (`internal/ingestion/service/fork_document.go`). This is the only branch in the
 upstream function. Claim, lease, cancel polling, terminal status, the pipeline log and the ack stay
-upstream. The run's result reaches the document through the unchanged `docState.apply`: absolute
-counts (with L16) and the folded metadata delta. A fork-profile document never falls back to the
+upstream. The run's result reaches the document through `docState.apply` (`internal/ingestion/service/doc_state.go:83-120`;
+it now also calls `recordParseVersion` and `removeDroppedChunks`, `:114-118`): absolute counts (with L16). A fork
+run replays its metadata itself (`replayForkMetadata`, `fork_document.go:293`, L5); its result carries none
+(`forkPipelineResult`, `fork_document.go:309`). A fork-profile document never falls back to the
 canvas pipeline, and a custom pipeline (`pipeline_id`) in a fork-profile dataset is refused.
 
 The sidecar's plan mode refuses every stage the Go lifecycle does not run yet, using the fork's own
@@ -1233,11 +1252,13 @@ stored size must equal its source's size, because the fork's task and digest car
 - Anchors: `internal/ingestion/forkrun/runner.go`, `store.go`.
 - Pins: `TestRunnerIndexesEachRangeAndFoldsMetadata`, `TestRunnerStoresNoObjectItCouldNotInventory`
   (storing before inventorying is caught), `TestRunnerRefusesASourceOfAnotherSize`,
-  (U0, 2026-12-08: the former fold-order pin is gone; `TestRunnerIndexesEachRangeAndFoldsMetadata` writes the same
-  outline from both ranges, so a reversed fold is not caught: coverage gap),
   `TestRunnerReadsAvailabilityPerRange` (reading the status once is caught),
   `TestLedgerIDsDistinguishOverlappingRanges`, `TestRunnerFailsWithTheForksMessageWhenItPlansNoTask`, `TestForkRunWithNoParseTaskFailsLikeTheFork`. The fake
   canonical call runs the real `ValidateRequest`, so an invalid trusted expectation fails the tests.
+- Coverage gap (U0, 2026-12-08; stated in U14, 2026-12-09): no pin catches the fold order. The runner appends each
+  range's writes in range order (`runner.go:535`), and the only runner pin of the writes,
+  `TestRunnerIndexesEachRangeAndFoldsMetadata` (`runner_test.go:432`), writes the same outline from both ranges, so
+  a reversed append passes. The former fold-order pin is gone.
 
 ## L22 — The ingestor runs the sidecar as a local child process (operator, 2026-10-04)
 
@@ -1351,8 +1372,8 @@ never resets the document under a running owner. Each delivery uses a unique own
 - Other datasets run unleased, as before.
 - v1.1.0 (WP17 U3, DL, DZ): `handleAndExecute` passes the tag's `taskRootCtx` to `leaseForkRun`
   (`ingestion_service.go:666`), and all three of its returns derive from it: no database, no profile, and the lease
-  (`fork_document.go:331-343`). The startup `recoverStoppingTasks` (`ingestion_service.go:1777`) finalizes each
-  STOPPING task through `finalizeStoppingTask` (`:1801-1816`): a fork-profile task only under its document's run
+  (`fork_document.go:331-343`). The startup `recoverStoppingTasks` (`ingestion_service.go:1773`) finalizes each
+  STOPPING task through `finalizeStoppingTask` (`:1797-1812`): a fork-profile task only under its document's run
   lease; a held lease skips it with nothing written, an unreadable lease or profile is returned with nothing
   written. The purge sweep (`startForkPurgeSweep`, at start and every 30 s) also finalizes the STOPPING tasks of
   fork-profile datasets the same way (`sweepForkStoppingTasks`, `fork_document.go:390-417`).
@@ -1393,7 +1414,9 @@ rows are gone, so no delivery starts between the purge and the row deletion.
   (`defer forkGuard.Release()`, `:167`); only that transaction is retried on a lock conflict
   (`RetryLockConflicts`, `:171`). Run images live in the shared bucket, named only by the inventory and the
   chunks' image references. On qdrant every dataset's store is dropped in the pre-stage, while the profile rows
-  still route a fork dataset to the bounded engine (`:244-248`); other engines drop after the commit
+  still route a fork dataset to the bounded engine (`:244-248`). A nil engine skips the qdrant memory refusal
+  (`:214`) and these drops (`:233`); with fork targets, `guardForkDocuments` refuses it (`:651-652`). Other
+  engines drop after the commit
   (`:535-539`), and the chunks of the user's datasets in other tenants are deleted by `kb_id` (`DeleteChunks`,
   `:549-566`). `CleanupUserExternal` (`:267-272`) runs the post-commit removals and logs a
   failure and returns it as a warning.
@@ -1857,7 +1880,7 @@ dataset's visual graph (L39).
 - Anchors: `internal/engine/qdrant/vision_lifecycle.go`; `internal/ingestion/forkrun/purge.go`
   (`EnginePurger`, `DropDatasetVisionCollections` (every owned generation, after the row transaction; P-RC267 U6,
   L107), `SetVisionDocAvailability`); `internal/service/dataset/crud.go`
-  (`deleteDataset`); `internal/admin/user_delete.go`; `internal/service/document/`
+  (`deleteDataset`); `internal/service/user_delete.go` (`preStageExternal` `:229`, legacy-vision loop `:234-240`, `dropDatasetVisionAfterDelete` `:684`); `internal/service/document/`
   (`document_dataset_update.go`, `document_parse.go`).
 - Pins: `TestDeleteVisionDocumentPointsCoversBothCollections`,
   `TestDeleteVisionDocumentPointsFailsWhenPointsRemain`,
@@ -1983,8 +2006,13 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   and the vision step. Cache: Go-owned and namespaced by chat mode, the lab starts cold per mode. The fork's
   defects F-T-1, F-T-2 (the vision-stamp race of the copied row) and F-T-3 are listed in
   `docs/develop/audits/fork_defects_for_production.md` and were mirrored, not fixed. U0 (2026-12-08): F-T-1 no
-  longer shows (the toggle leaves the TOC row alone, Lifecycle above); whether F-T-2 still shows, given the TOC
-  stamp refusal above, is re-checked in U14.
+  longer shows (the toggle leaves the TOC row alone, Lifecycle above). U14 (2026-12-09): F-T-2 no longer shows
+  either. The vendored fork hands the TOC thread a snapshot of the rows taken before the insert and the vision
+  step (vendored `task_executor_refactor/task_handler.py:1090-1093`, `[dict(c) for c in chunks]`), and index mode
+  does the same (`canonical_index.py:930`), so the stamp the vision step adds to the original rows never reaches
+  the TOC copy; the gateway refuses a stamped TOC point (`forkindex/toc.go:383-387`,
+  `TestTOCWithTheVisionStampIsRefused`). Coverage gap: `TestRefusedBodiesLeaveNoTOCEvidence` pins that a refused
+  body leaves no canonical digest and no admitted TOC id; no pin covers the region stamps of a refused body.
 - **Anchors:** `vision_sidecar/canonical_index.py` (`index`, `install_chat_resolver`,
   `install_chat_adapters`, `CreditLedger`, `serialize_index_result`), `canonical_bootstrap.py`
   (`load_index_modules`), `canonical_plan.py` (`admission`); `internal/ingestion/forkindex/toc.go`,
@@ -2028,14 +2056,16 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
 
 ## L29 — Dataset access follows the fork's rule (lab fix of upstream Go, 2026-10-08)
 
-`KnowledgebaseDAO.Accessible` (`internal/dao/kb.go`) grants a non-owner a `team` dataset only through a valid
-`normal` membership of a valid tenant — the predicate of `TenantDAO.GetJoinedTenantsByUserID` and of the fork's
-`KnowledgebaseService.accessible` (`get_joined_tenants_by_user_id`: role `normal`, both statuses). Upstream checked
-only the membership status, so an invitation not yet accepted (`role invite`), a non-`normal` role or a disabled
-tenant granted access through every caller (search, chat, document list/preview/artifacts, connectors, ingest, …).
-`GetKBByIDAndUserID` / `GetKBByNameAndUserID` answer through `Accessible`, as the fork's `get_kb_by_id` /
-`get_kb_by_name` do; upstream joined `user_tenant` without status, role, dataset status or permission, exposing a
-tenant's private (`me`) datasets to its members.
+Since WP17 U4 the lab takes the tag's access model (`internal/permission`) with the lab's M3 check, and the fork
+routes reach it through `forkquery.DatasetReadable` (the v1.1.0, M3 and Callers bullets below). History (until
+U4): `KnowledgebaseDAO.Accessible` (`internal/dao/kb.go`, deleted in U4) granted a non-owner a `team` dataset only
+through a valid `normal` membership of a valid tenant — the predicate of `TenantDAO.GetJoinedTenantsByUserID` and
+of the fork's `KnowledgebaseService.accessible` (`get_joined_tenants_by_user_id`: role `normal`, both statuses).
+Upstream checked only the membership status, so an invitation not yet accepted (`role invite`), a non-`normal`
+role or a disabled tenant granted access through every caller (search, chat, document list/preview/artifacts,
+connectors, ingest, …). Until rc2, `GetKBByIDAndUserID` / `GetKBByNameAndUserID` answered through `Accessible`, as
+the fork's `get_kb_by_id` / `get_kb_by_name` do; upstream joined `user_tenant` without status, role, dataset
+status or permission, exposing a tenant's private (`me`) datasets to its members.
 
 - Until rc2 (history; the call sites below now go through `internal/permission`, see the superseded bullet):
   one rule, one place: `UserTenantDAO.IsJoinedTenant` (`internal/dao/user_tenant.go`). It is used by `Accessible`,
@@ -2062,14 +2092,15 @@ tenant's private (`me`) datasets to its members.
   this merge:
   - The owner of a file is its creator: `FileOwnerUserID` is the file's `user_id`, else its `created_by`, else, for a
     legacy row with neither, the requesting user when that user's id is the row's tenant id
-    (`internal/service/file/access.go:19-36`), and only that user passes the owner check (`:68-70`). File delete
+    (`internal/service/file/access.go:20-37`), and only that user passes the owner check (`:68-70`). File delete
     checks every file of the tree that way (`checkFileTreeAccess`, `file_delete.go:44`), so a tenant owner cannot
     delete a member's file through these routes.
   - Auto-parse after a connector sync checks the dataset's `run` for every document, for the identity in the
     context (`StartParseDocuments` → `IngestDocuments`, `CheckDocumentWrite(..., OperationRun, "")`,
     `internal/service/document/document_ingest.go:61`; `internal/service/stub.go:87-98`), so a connector owner is
     refused unless the dataset grants it `run`: as the dataset's owner, or as a tenant member when the dataset has
-    team permission (`internal/permission/policy.go:537-576`; the CE resource is only private or tenant,
+    team permission (`internal/permission/policy.go:537-573`: the owner arm `:537-550` with M3's membership
+    check, the tenant arm `:552-573`; the CE resource is only private or tenant,
     `internal/permission/database_source.go:1008-1014`).
   - D4: the dataset update takes the tag's `permission.NewDatabaseChecker` (no permission-row locks) and keeps the
     dataset row lock (`FOR UPDATE`) in `lockAccessibleDatasetForUpdate` (`internal/service/dataset/update.go:741-765`),
@@ -2127,6 +2158,24 @@ tenant's private (`me`) datasets to its members.
   `TestRetrievalByKindMemberAPIKeyIsUpstreamAsTheMember`; `TestU4ForkCheckRefusesANonMember`,
   `TestU4ForkCheckAdmitsATeamMember`, `TestU4ForkUpdateAdmitsATeamMember`
   (`internal/service/dataset/u4_fork_access_lab_test.go`).
+- Edges of the Callers (U4 review F1, F2; `inputs/u4/review_callers_dispositions_r1.md`; recorded in U14):
+  - F1: `permission.ListReadableDocumentIDs` (`internal/permission/query_scope.go:76`) builds one `IN` over every
+    readable id of a partly readable dataset, and that list goes into `Delegation.Documents` and the `Recheck` `IN`.
+    Upstream does the same (`43ee1ef65:internal/service/nlp/retrieval.go:183`). The lab maximum is 55 documents per
+    dataset (2026-12-09). Re-check when a lab dataset passes about 10,000 documents, or when an upstream
+    `documentReadScope` implementation lands.
+  - F2 (Low, known gap): `Shell.implicitScope` (`internal/forkquery/route/route.go:761`) reads the readable list
+    (`:762`) and the document counts (`:769`) separately, so a swap between the two reads can widen the scope to nil
+    (unrestricted). It is the same kind of exposure as RV-1 (a)2's accepted window (a nil scope covers documents
+    added after the check), so D8's flip condition is not hit. `Recheck` does not re-check per-document readability
+    (pre-existing). The optional hardening, one id-set read, is not scheduled.
+- A1, D8's second exception (PLAN.md:74; `inputs/wp17s2_access.md` A1): the tag narrows `GetSession`, and the lab
+  takes it unchanged. A non-embed session needs session `Update` (`ChatSessionService.GetSession`,
+  `internal/service/chat_session.go:212-218`, through the CE `authorizeChatSessionOwner`,
+  `internal/service/stub.go:430-435`); the session resource's owner is the chat's tenant id, its creator holds
+  every operation and other tenant members `Read` only (`internal/permission/database_source.go:1133-1150`). So a
+  chat owner who neither created the session nor is the tenant loses `GET` of it; the session list still filters
+  by `Read`. No lab code and no lab pin.
 - Pins: `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (the model-provider
   join rule);
   `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`, `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`,
@@ -2213,8 +2262,8 @@ run does not catch a missing entry; `bash build.sh --go` does).
   session service's predicate before any session or question write (one SSE frame with code 102
   and the text as the answer, no `**ERROR**`, or JSON code 102); by `ChatbotCompletion` before it
   creates a session or writes the question (JSON code 102); by
-  `ChatChannelService.HandleIncomingMessage` before it creates a channel session (the user gets the
-  channel's apology reply); and on the OpenAI route by `ChatPipelineService.AsyncChat`'s backstop
+  `PrepareChatChannelCompletion` (`internal/service/chat_channel_context.go:40`, guard `:93`) before it creates a
+  channel session (a chat channel's user gets the apology reply, `chat_channel_rest.go:56-61`); and on the OpenAI route by `ChatPipelineService.AsyncChat`'s backstop
   guard (JSON code 102 in both modes). A mixed fork/upstream dataset set on the served route is
   refused `fork_profile`. Ask carries the refusal's text and `/searchbots/ask` sends no code-0 frame after an error.
   The canvas Retrieval component and an Agent's retrieval tools end the run with a terminal error
@@ -2267,7 +2316,7 @@ run does not catch a missing entry; `bash build.sh --go` does).
   `TestHandleNoRouteMatchesPythonMethodNotAllowed`),
   `internal/service` (`TestAsyncChatRefusesForkProfileChats`, `TestAgenticChatIsRefusedBeforeTheAgent` (the guard precedes the agentic branch, L36),
   `TestChatCompletionsUnservedForkChatRefusesBeforeAnyWrite`,
-  `TestChannelMessageRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`,
+  `TestChannelCompletionRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`,
   `TestOpenAIChatCompletionsRefusesForkChatByName`, `TestAskServiceNamesTheForkRefusal`), the
   service subpackages' `*RefusesForkProfileDatasets`, `internal/agent/tool`
   (`TestNLPRetrievalAdapterRefusesForkProfileDatasets`, `TestAgentToolsCarryTheForkRefusal`,
@@ -2761,7 +2810,10 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   (`document_dataset_update_test.go:161`, `not supported yet`). The check also runs for fork-profile documents: it
   sits in `validateDatasetDocumentUpdate` (`document_dataset_update.go:604`, called at `:277`), and the by-name
   refusal (`dao.ErrForkDocumentPatch`, L38) follows it (`:283`), so a fork document with a non-empty `chunk_method`
-  the registry does not know is answered `unknown builtin parser_id`.
+  the registry does not know is answered `unknown builtin parser_id`. Behaviour change (WP17 U3, F-R3-3; recorded in
+  U14): an unknown non-empty `chunk_method` is no line of the multi-field error. With another field error the PATCH
+  answers the multi-field message (`fieldErrors`, `:874-934`, checked at `:618-620`) and the registry check is not
+  reached; alone, it answers `unknown builtin parser_id` (`:655-657`).
 - `internal/syncer/connector/rest_api.go`: `restAPIPyValue` makes the json.loads value of a decoded field (a
   `json.Number` integer literal is an int, `-0` is `0`; a map's keys sorted, encoding/json keeps no key order);
   `restAPIValueText` is str() of it, `coerceRestAPIToText` is `_coerce_to_text` (json.dumps of a list or a dict).
@@ -3061,7 +3113,7 @@ branch reviews `review_d15_branch_r{1,2}.md`.
 - Unit 8 (2026-11-17, design `audits/unit8_modeltype_20261117/design.md` v3, operator option (b)): `--migrate` moves
   upstream's stored decision models from bit 128 to 512 once per database. `migrateModelTypeLayout`
   (`internal/dao/model_type_layout_migration.go`) is the first step of `dao.MigrateLegacy` on its non-SQLite branch
-  (`database.go:724-741`), ahead of `RunMigrations` and AutoMigrate; since v1.1.0 that baseline runs only on an
+  (`database.go:737-741`), ahead of `RunMigrations` and AutoMigrate; since v1.1.0 that baseline runs only on an
   unversioned database (`internal/migration/runner.go:104-116`), and the lab hook never runs it (WP17 U3 G1-a), so it reads the origin
   before the same run creates it: S1 the lab's `fork_settings.backfill` row (by name, any value), S2 column
   `dialog.decision_id`, S3 its own `system_settings` row `model_type.layout` = `vision128-decision512` (never the
@@ -3091,10 +3143,18 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   - L38-g (R2-1): E1 also refuses, on every retry, an upstream database on which a pre-WP17 lab server mode was
     started before its first lab `--migrate` (that server path created the fork tables before it refused). Since
     v1.1.0 a server mode refuses on `NeedsMigration`, which only reads (`cmd/ragflow_server.go:551-566`,
-    `internal/migration/runner.go:53-76,130-144`), so a merged build does not create this state. Recovery, named in
+    `internal/migration/runner.go:53-73,131-145`), so a merged build does not create this state. Recovery, named in
     the refusal: after reading the listed rows, drop the Go-created fork tables (`fork_dataset_profile`,
     `fork_document_config`, `fork_object_inventory`, `fork_enrichment_decision`) only if all are empty, then re-run
     `--migrate`.
+  - L38-h (WP17 U14, 2026-12-09; `inputs/u2/report_layer2.md:55-56`; PLAN.md:67, D2): on a versioned database
+    without the fork tables, `migrateForkSettingsBackfill` returns before it writes the `fork_settings.backfill`
+    marker (`internal/dao/migration.go:1554-1556`); `requireForkSettingsBackfill` (`:1494-1501`) then keeps
+    `NeedsMigration` true (`internal/migration/runner.go:68`), so every server mode refuses and `--migrate` does not
+    clear it. The fork tables come only from the baseline's AutoMigrate (`internal/dao/database.go:623-624`), so a
+    database this build baselined cannot reach this state. A versioned database that a build without the lab tables
+    migrated (the foreign-database case, D2) can: a recorded limit, not changed in this merge (read from the code,
+    not run).
 - chunk_method values on the upstream-profile document PATCH: the builtin registry decides since v1.1.0 (L34).
   `arch_test` whitelists five lab fork files that still use singletons (`internal/ingestion/arch_test.go:81-85`; moving them onto
   `ingestion.Deps` is a follow-up). `resetDocumentTasks` deletes through `DeleteIfTerminal`.
@@ -3158,7 +3218,7 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   the purge runs `DetachDocumentOwner` (`engine/qdrant/visual_graph.go`) under the detach mutex `forkvg_detach_<kb>`
   (`detachUnderMutex`, renewed lease, wait bounded at 2 min whatever the caller's deadline; a timeout fails the purge
   and keeps the purge-open row). The detach is the fork's `detach_document_qdrant_ownership`
-  (`document_service.py:951-1023`) field for field (`source_doc_ids`, `source_id`, `doc_ids_kwd`; 1,000 per page;
+  (`detach_document_qdrant_ownership`, vendored `api/db/services/document_service.py:1023`) field for field (`source_doc_ids`, `source_id`, `doc_ids_kwd`; 1,000 per page;
   every page read before any write; Python truthiness for the remaining owners), except that every rewrite and delete
   goes through the filter `kb_id = kb ∧ id ∈ ids`, never bare point ids, so a row wiped concurrently stays deleted;
   then each field is verified empty. The fork serialises nothing (register RC-116); the fork detaches first, the lab
@@ -3192,9 +3252,11 @@ exist whether or not the build sweep is on (L40): purges always bump and detach,
   `TestDeleteDatasetFenceRefusalChangesNothing`, `TestDeleteDatasetWipeErrorKeepsTheDataset`,
   `TestDeleteDatasetWithoutForkProfileSkipsTheVisualGraph`, `TestDeleteDatasetFollowsTheLockOrder`,
   `TestWipeVisualGraphDeletesOnlyTheDatasetsMarkedRows`, `TestWipeVisualGraphFailsWhenARowSurvives`.
-- **Admin user delete** (`admin/user_delete.go` `deleteDatabaseRows`): the deleted datasets' marker and build rows go
+- **Admin user delete** (`internal/service/user_delete.go` `deleteDatabaseRows`, `:921`): the deleted datasets' marker and build rows go
   (`DeleteDatasetRows`, 1,000 ids per statement) after every L18-ranked row; their `vg1` points went with
-  `deleteExternalData`'s per-dataset chunk delete. Surviving datasets that lose a COMPLETED ingestion task (a member's
+  their chunks: on qdrant in the pre-stage's per-dataset store drop (`preStageExternal`,
+  `internal/service/user_delete.go:245-249`), on the other engines after the commit in `deleteExternalData` (`:439`, the
+  non-qdrant branch `:537-538`). Surviving datasets that lose a COMPLETED ingestion task (a member's
   parse in another user's dataset) get `MarkVisualGraphDue` in the same transaction (R3-2). The statuses that decide
   this are read with every to-be-deleted `ingestion_task` row locked `FOR UPDATE` (`lockDeletedTasks`, after the
   document rows, L18), right before the rows' delete: a parse that completes meanwhile waits for the commit, so no
@@ -3224,7 +3286,7 @@ Branch `feat/vg-followup` (units U8-U13). Contract `vision_sidecar/CANONICAL.md`
 Purge side: L39.
 
 - **Admission.** `visual_graph_enabled` is no refusal (`canonical_plan.py` `admission()`); the fork's settle hook
-  `_maybe_queue_visual_graph` (`document_service.py:1826-1830`, `:1842`) is the dataset build below. Pins (P20):
+  `_maybe_queue_visual_graph` (`_maybe_queue_visual_graph`, vendored `api/db/services/document_service.py:2155`, called at `:1999`) is the dataset build below. Pins (P20):
   `test_canonical_plan.py` (`test_refusal_predicates`, `test_other_stages_still_refuse_beside_vision`,
   `test_epub_other_stages_still_refuse`), the admit corpus case `visual_graph admitted` (`test_canonical_admit.py`,
   lab runtime), integration `TestAdmitPoolThroughTheRealWorker`. Go tests that used `visual_graph` as a sample
@@ -3372,9 +3434,11 @@ L37, L38 this section supersedes); silent-blend hunt `d16_silent_blend_hunt.md`;
   (#22031, operator O-e) return before the dialog guard; their retrieval is refused by the L30 adapter guard.
 - Migrate (`--migrate`, marker `v1.0.0.1`): one model list `autoMigrateModels` (the lab's fork tables + upstream's,
   pin `TestAutoMigrateModelsHoldsTheForkTablesAndUpstreams`); `migrateResourceUserIDs` after
-  `migrateConversationReferences`, `migrateNameColumnWidths` in `RunMigrations`, all inside the L18 lock;
-  `SeedSystemSettings` in the unlocked tail of both modes (the deploy migrates before any server starts, so the seed
-  race of processes starting together cannot occur). Nothing dropped or renamed; fork tables byte-identical in the dry
+  `migrateConversationReferences`, `migrateColumnWidths` (the tag's rename of `migrateNameColumnWidths`,
+  `internal/dao/migration.go:166`, called at `:87`) in `RunMigrations`, all inside the L18 lock;
+  `SeedSystemSettings` (`internal/dao/database.go:827`) runs only in the baseline `MigrateLegacy`, under the same lock
+  (`internal/migration/runner.go:84-89`, `:104-116`; corrected in U14, 2026-12-09: no unlocked tail runs it, and
+  every server mode refuses on `NeedsMigration`, `cmd/ragflow_server.go:560-563`). Nothing dropped or renamed; fork tables byte-identical in the dry
   run. L33: `createOwnerTenant` truncates the tenant name to 128 characters.
 - Build: office_oxide 0.1.16 (build root `build-v100`; archive sha256 in the merge log), gorm postgres driver (vastbase
   metadata DB, unused by the lab). `pipeline_e2e_test.go` still does not compile upstream.
@@ -3590,7 +3654,7 @@ Design `audits/rc153_items13_20261116/design.md` v2 §2 Q3/Q4, §3.3; review r2 
   (bounded walk) and the name check, then updates rows.
 - A folder keeps its id: its row is re-parented (and renamed); no object of its subtree moves, its commits, grants and
   `skill_space.folder_id` keep pointing at it. A File with a new parent is copied from the locked
-  `(parent_id, location)` to a fresh key of the destination (`moveDestinationKey`: the upload key function on the last
+  `(parent_id, location)` to a fresh key of the destination (`folderObjectKey`: the upload key function on the last
   `/`-segment of the name, free of objects and of File rows), its row re-pointed, and its source released with
   `dao.ReleaseFileObject` after the commit. A failed transaction releases its copies. 1213/1205 answer `CodeConflict`.
 - The rename-only branch (no destination) wraps its database errors, so a lock conflict there answers `CodeConflict`
@@ -3824,12 +3888,12 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
 - Signal (D1): `internal/forkmode` decides fork mode once at process start from `Config.DocEngineType()` (the
   `DOC_ENGINE` environment variable over service_conf `doc_engine`; `cmd/fork_mode.go` `initForkMode`, before
   `dao.InitDB`). A process that never decided answers on, so the fork-table reads run (fail closed). The
-  `ForkSettingsMode` methods of `DatasetService` and `DocumentService` read it, not the engine type; their callers
-  (`handler/dataset.go`, `handler/document.go`, `crud.go:64, :869`, `document_dataset_update.go:600`,
-  `server/api/fork_models.go`) are unchanged. The two `VisionStore` probes (`forkrun.engineVision`,
+  `ForkSettingsMode` method of `DatasetService` (`internal/service/dataset/fork_routes.go:41`; `DocumentService`'s is
+  gone) reads it, not the engine type; its callers (`crud.go` `ListDatasets` `:1134`, `handler/dataset.go:286`,
+  `server/api/fork_models.go:22`) are unchanged. The two `VisionStore` probes (`forkrun.engineVision`,
   `dataset.forkVisionStoreOf`) answer none off fork mode. Engine-capability checks stay engine checks
-  (`document_dataset_update.go` rename, `admin/user_delete.go` memory refusal and chunk-store drop).
-- Startup check (D2): `dao.CheckForkProfiles` refuses an api, ingestor, admin or syncer start (`cmd/fork_mode.go`
+  (`document_dataset_update.go` rename, `internal/service/user_delete.go` memory refusal, `:213-215`, and per-dataset chunk-store drop, `:245-249`).
+- Startup check (D2): `dao.CheckForkProfiles` refuses an api, ingestor, admin, syncer, chatter or standalone start (`cmd/fork_mode.go`
   `checkForkMode`, after `dao.InitDB`) with fork mode off and any `fork_dataset_profile` row. Preconditions, not
   enforced: P1 every process of a stack runs one effective engine (the lab: one shared service_conf, no `DOC_ENGINE`;
   an engine change stops the whole stack); P2 the lab-data import, its rollback and a backup restore run with the app
@@ -3851,11 +3915,11 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   `forkprofile.Of`/`Config`/`Scope`, not a new read.
 - Pins: `forkmode` `TestInitAndUnsetMode`; `forkprofile` `TestShapesOffForkModeReadNothing`,
   `TestShapesInForkModeRunTheQuery`, `TestGuardReadsTheModeWhenItRuns`; `cmd`
-  `TestMainWiresForkModeAroundInitDB` (reads `main`'s body), `TestInitForkModeFollowsDocEngineOverServiceConf`, `TestCheckForkModeRunsInTheFourUpstreamProcesses`; `dao`
+  `TestRunServerWiresForkModeAroundInitDB` (reads `runServer`'s body), `TestInitForkModeFollowsDocEngineOverServiceConf`, `TestCheckForkModeRunsInTheServingProcesses`; `dao`
   `TestCheckForkProfiles`, `TestIngestionTaskDeleteOffForkModeReadsNoProfile`,
   `TestRebuildConnectorOffForkModeTouchesNoForkTable`; and `*OffForkMode*` pins in `service`, `service/nlp`,
   `service/chunk`, `service/dataset`, `service/document`, `service/file`, `agent/tool`, `handler`,
-  `ingestion/service`, `ingestion/forkrun`, `admin`, each over a database holding a fork profile with the
+  `ingestion/service`, `ingestion/forkrun`, each over a database holding a fork profile with the
   `forkmodetest.ForbidForkTables` tripwire (all four fork tables) armed; `TestDatasetForkSettingsModeFollowsForkMode`,
   `TestDocumentForkDatasetFollowsTheProfile` (L65), `TestForkVisionStoreProbeFollowsForkMode`,
   `TestEngineVisionFollowsForkMode`. The off pins run the entry, except: the chat, retrieval and navigation guards
@@ -3874,7 +3938,7 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   - `ForkSettingsMode` stays for `ListDatasets` and `wireForkModels`.
   - The rename check in `document_dataset_update.go` (`checkRename`) becomes per-dataset: only a fork dataset is
     probed.
-  - The memory refusal and the per-dataset chunk-store drop in `admin/user_delete.go` stay engine checks.
+  - The memory refusal and the per-dataset chunk-store drop in `internal/service/user_delete.go` stay engine checks.
   - The `VisionStore` probes keep working through the engine router, which passes `VisionStore()` on (design §3.2,
     review r2 N1).
 - Tests: fork mode is process-wide; a test that needs upstream routing declares it off (`forkmodetest.Off`, or the
@@ -3895,8 +3959,8 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, �
 - Lexical spec (`chunkstore_lexical.go`, `lexicalSpecVersion` = `u7-lexical-2-fnv1a32`): QueryBuilder's seven fields
   and boosts (titles `^2`/`^2`, the tag's); token fields split on whitespace, a `*_kwd` value one term as stored;
   FNV-1a 32 term index; weight = Σ boost × tf-part (min(tf, 1), or tf/(tf+1.2) for `*_ltks`). The set no longer
-  equals the Elasticsearch empty-Fields default (`esoscommon/chunkfuncs.go`, titles `^10`/`^5`); an empty Fields list
-  still means the indexed set, which keeps the raw BM25 fallback (`bm25_service.go`) served. A QueryBuilder field
+  equals the Elasticsearch empty-Fields default (`internal/engine/internal/esoscommon/chunkfuncs.go`, titles `^10`/`^5`); an empty Fields list
+  still means the indexed set, which keeps the raw BM25 fallback (`internal/agentic_rag/bm25_service.go`) served. A QueryBuilder field
   list with other boosts is refused by the gate, pinned across packages by
   `TestQueryBuilderFieldsPassLexicalGate` (`lexical_querybuilder_test.go`). Changing any rule changes the version
   constant; stored points then need a rewrite.
@@ -3925,7 +3989,7 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, �
 
 Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r1/r2, sol C0/v3).
 
-- `internal/engine/fork_qdrant_router.go`: `InitDocEngine`'s qdrant case builds `forkQdrantRouter` in front of the
+- `internal/engine/fork_qdrant_router.go`: `newDocEngine`'s qdrant case (`internal/engine/backends_default.go:73`) builds `forkQdrantRouter` in front of the
   bounded `*qdrant.DocEngine` and the upstream store (`qdrant.ChunkStore`, the `upstreamChunkStore` interface). It is
   an explicit type with named fields, never an embedding: every `engine.DocEngine` method is written out, so a new
   interface method does not compile without a routing rule, and an optional interface of the bounded engine is not
@@ -3956,7 +4020,7 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
 - Service-side rules: `deleteDataset` drops a profile-less dataset's store on qdrant before the row transaction, with
   or without documents, and stops on a failed drop; it drops it again after the commit (review r1 finding 2: until
   the commit the row exists, so a write in flight can recreate and fill the collection; after it `AdmitCreate`
-  refuses any recreate; a failed second drop is logged and leaves an orphan no route selects); admin user delete
+  refuses any recreate; a failed second drop is logged and leaves an orphan no route selects); user delete (`service.UserDeletionService`, `internal/service/user_delete.go`)
   drops a dataset the user created in another tenant per dataset on qdrant (finding 3), and on qdrant drops every
   deleted dataset's store again after its commit (`dropDatasetStoresAfterDelete`, the finding 2 rule; with the
   profile rows gone each drop routes to the upstream store, which names only `chunks_` collections; a failure is
@@ -3968,7 +4032,7 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
 - Pins: `engine` `TestRouter*`, `TestQdrantEngineAdmitsCreatesByTheDatasetRow`, `TestRefuseDatasetFeature`; `service/nlp` `TestScoreSearchResultKNNScoresFailure`,
   `TestNavKeywordSearchGate`; `service/dataset` `TestDeleteDatasetDropsTheUpstreamStore`,
   `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`,
-  `TestDeleteDatasetDropsTheUpstreamStoreAgainAfterTheCommit`, `TestDeleteDatasetPostCommitDropFailureIsLogged`; `admin`
+  `TestDeleteDatasetDropsTheUpstreamStoreAgainAfterTheCommit`, `TestDeleteDatasetPostCommitDropFailureIsLogged`; `service`
   `TestDeleteUserDropsBeforeTheProfileRowGoes`, `TestDeleteUserDropsOtherTenantDatasetsPerDataset`,
   `TestDeleteUserDropsUpstreamStoresAgainAfterTheCommit`, `TestDeleteUserPostCommitDropFailureIsLogged`; `engine/qdrant`
   `TestChunkStoreLexicalUpdateKeepsAConcurrentWrite`, `TestChunkStoreDenseVectorWildcardResolves`;
@@ -3976,7 +4040,7 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   `TestWikiMapRowsPreCreateTheQdrantStore`; `agentic_rag` `TestDeepRead*`, `TestGrepWithoutRegexpStaysRefused`,
   `TestStructureNodeLoaderScopesItsDatasets`, `TestGraphExploreRefusesUnservedGraphSearch`; `service`
   `TestAsyncChatRefusesUnservedFeaturesBeforeAnyModel`, `TestChatFeatureGateAdmitsServedChats`,
-  `TestDeepResearchRefusesGraphSearchFirst`, `TestWikiGraphKeywordSearchGate`; `service/wikisearch`
+  `TestDeepResearchRefusesGraphSearchFirst`; `service/datasetartifact` `TestWikiGraphKeywordSearchGate`; `service/wikisearch`
   `TestQueryPagesRefusesUnservedWikiSearch`; `agent/tool` `TestWikiQueryToolRefusesUnservedWikiSearch`; `handler`
   `TestDifyRetrievalRefusesGraphSearchByName`.
 - Fork-path change, deliberate (review r1 finding 5): the bounded engine's `GetFields` renders a map value (such as
@@ -4076,7 +4140,7 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   hold); `CodeRunner` is its own family (`runner:<childIdentity>`): a row failed on the runner re-runs once under the
   next built runner (a runner failure carries no child identity, so any built runner is new to it; the review
   asked for the rules family, which would re-arm only on a Go rules bump, not on a deployment fix);
-  `enrichmentRulesVersion` = 2. (F3) a code re-arm records `rearm {for, cause, code}`; `Claim` under another identity
+  `enrichmentRulesVersion` = 5. (F3) a code re-arm records `rearm {for, cause, code}`; `Claim` under another identity
   is `foreign` (no write, the handler nacks); a run that ends with an outcome spends it, one that waits or is requeued
   on a settings change keeps it. A re-armed row its identity has not claimed within
   `EnrichmentStaleAfter` (that build is gone) is re-decided by the live sweep: re-armed for the live identity when
@@ -4216,16 +4280,16 @@ Record `audits/rc144_lab_port_20261118/port.md`; review `review_sol_plan.md` (SH
   - prompt content coupled to moved code (`vision_multimodal_grounding.md` rule 23);
   - `follow_up.py` with `prior_section_unit_header.md`, found by a delta-debugging reduction over the full fork
     overlay.
-- Pins: `vision_sidecar/test_vendor.py` `PER_FILE_COMMITS` (the 34 at `RC144_COMMIT`, less those moved on later:
+- Pins: `vision_sidecar/test_vendor.py` `PER_FILE_COMMITS` (empty since the L105 re-vendor; the 34 files are base entries at `de13f98db`, the moved-on ones included:
   `vision_pipeline.py` to `3aad236e8` by RC-224, `chat_model.py`, `llm_service.py` and `dialog_service.py` to
   `1d2360ebc` by L76, `answer_faithfulness.py`, `generator.py` and `test_dialog_service_final_answer.py` to
   `606afdaa5` by L79), plus the vendored RC-144 tests: `test_chat_model_rc144_stop.py`,
   `test_text_repetition_rc144.py` and `test_rc144_answer_sites.py`.
 - The lab harness pins vendored line numbers. `harness/q1e_prod_retrieval.py` names the `llm_service.py` usage
-  lines (now 260/266/349/368/416, since L76), and `test_q1e_prod.py` and `q1e_driver.py` assert or cite them. A vendor update that moves those lines must
+  lines (now 260/266/349/368/421 in the vendored file at `de13f98db`), and `test_q1e_prod.py` and `q1e_driver.py` assert or cite them. A vendor update that moves those lines must
   move the pins in the same change.
 - On a re-vendor or whole-tree update, keep these 34 files at `488e7379c` or later. Moving the base past
-  `488e7379c` makes them plain base entries.
+  `488e7379c` makes them plain base entries (done: the L105 re-vendor's base is `de13f98db`).
 - Only `OpenAI_APIChat` opts in to the in-attempt stop (production's limitation). The lab answer models (TCM's
   `qwen…@OpenAI-API-Compatible`, `lab-chat-stub`) resolve to it.
 
@@ -4239,9 +4303,9 @@ folded, runs).
 - Code outside `ROOTS` stays in `EXACT`, name by name. New entries: `scripts/audit_vision_image_refs.py`,
   `scripts/purge_undeclared_metadata.py`, `scripts/backfill_text_provenance.py` and `docker/jina_runtime/server.py`.
 - Each file is vendored at its reader's commit:
-  - at the base `22bb64331`: the two `test/fixtures/` JSONs, the three scripts and `server.py`. `server.py` differs at
+  - at the then base `22bb64331` (all base entries at `de13f98db` since L105): the two `test/fixtures/` JSONs, the three scripts and `server.py`. `server.py` differs at
     `488e7379c`, and all three of its readers are base entries.
-  - at `488e7379c`: `test/unit_test/api/db/services/inv231_stub_turn_golden.json` (`PER_FILE_COMMITS`), the golden
+  - at `488e7379c`, now a base entry at `de13f98db`: `test/unit_test/api/db/services/inv231_stub_turn_golden.json`, the golden
     of `test_dialog_service_final_answer.py`.
 - On a re-vendor, move each of these files together with its reader.
   - A new fork fixture in another format (`.pdf`, `.txt`) needs its own allowlist decision.
@@ -4256,8 +4320,8 @@ Record: `audits/rc134_136_pins_20261119/README.md`.
   `488e7379c`, which contains the fork fix `20f1a44f6`. Its closure did not list the base tests whose blob differs
   at the target commit, so those tests stayed behind, passing (lacking newer pins) or failing.
 - Enumeration (`stale_test_enumeration.txt`): 22 test files at the base differ at `488e7379c`. Five have every
-  touching fork commit's code at `488e7379c` already (or byte-identical to it), judged per hunk, and are now plain `PER_FILE_COMMITS` entries at
-  `RC144_COMMIT`:
+  touching fork commit's code at `488e7379c` already (or byte-identical to it), judged per hunk, and are now plain base entries at
+  `de13f98db` (`PER_FILE_COMMITS` is empty):
   - `test_normalize_markdown_structure.py` (RC-134's pins, `20f1a44f6`);
   - `test_follow_up_policy.py` (`ccd7aeb1a`);
   - `test_section_span_evidence.py` (slice A, `348ecb09f`);
@@ -4277,7 +4341,7 @@ Record: `audits/rc216_fork_tests_20261119/` (design, sol plan review folded, ful
 - `EXACT` admits `test/unit_test/_db_isolation.py` and `test/unit_test/test_db_isolation_rc166.py` by name. The rest
   of `test/unit_test/` stays closed, and so do `test/unit_test/benchmark/`, `test/unit_test/jina_runtime/` and
   `test/benchmark/`.
-- 24 files are at `488e7379c` (`PER_FILE_COMMITS`):
+- 24 files are base entries at `de13f98db` (`PER_FILE_COMMITS` is empty):
   - the 14 base tests whose only fork change is RC-166, both conftests among them;
   - the isolation module and its pins;
   - 8 inv-231 tests.
@@ -4313,8 +4377,8 @@ Record: `audits/rc226_display_math_20261119/` (design, sol design review folded,
 
 Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pass, forktest before/after).
 
-- 11 files sat at fork `1d2360ebc` (`RC211_COMMIT` in `PER_FILE_COMMITS`; `dialog_service.py` moved on to `606afdaa5`
-  by L79, so 10 remain): `rag/llm/chat_model.py`,
+- 11 files sat at fork `1d2360ebc` (now base entries at `de13f98db`; `PER_FILE_COMMITS` is empty; `dialog_service.py`
+  moved on to `606afdaa5` by L79 before that): `rag/llm/chat_model.py`,
   `api/db/services/{llm_service,dialog_service}.py`, `rag/advanced_rag/harness/stats.py`,
   `agent/component/{llm,agent_with_tools,message}.py`, `api/apps/services/provider_api_service.py`, and the pin files
   `test_chat_model_rc211_stream_close.py` (35), `test_stream_close_rc211.py` (6), `test_chat_model_rc210_stream_retry.py`
@@ -4374,7 +4438,7 @@ Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pas
 
 Record: `audits/rc209_232a_vendor_20261121/` (design, sol review, forktest before/after, sidecar suite, stub e2e).
 
-- 11 files sit at fork `606afdaa5` (`RC232A_COMMIT` in `PER_FILE_COMMITS`): `api/apps/restful_apis/openai_api.py`,
+- 11 files sat at fork `606afdaa5` (now base entries at `de13f98db`; `PER_FILE_COMMITS` is empty): `api/apps/restful_apis/openai_api.py`,
   `api/db/services/{dialog_service,answer_faithfulness}.py`, `rag/prompts/generator.py`, the prompts
   `vision_grounded_answer.md`, `answer_revision.md` and the new `grounded_evidence_with_prior.md`, and the tests
   `test_openai_stream_no_duplicate.py`, `test_dialog_service_final_answer.py`, `test_rc209_answer_tail.py` (6),
@@ -4618,7 +4682,15 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
   `str.isspace` set, as the fork's `str.strip`; a fork divergence from upstream's `" "`), the vendored `_wrap_separator` and `_naive_vertical_merge`
   join equal fork e167b23bc's hunks byte-for-byte, and the vendored `_chars_text` joins its lines with
   `_wrap_separator` on the text joined so far (no `_CJK_PATTERN` line join). Not covered: line breaks inside one
-  Go detect box, which `LineToTextBox` reads as one glyph run under the gap rule (RC-411). An upstream change of
+  Go detect box, which `LineToTextBox` reads as one glyph run under the gap rule (RC-411). Not covered either
+  (RC-614, C, pre-existing; recorded in U14, 2026-12-09): the Go cross-page prose join, a fourth writer, uses its
+  own separator (`lyt.JoinPageContinuations`, `internal/deepdoc/parser/pdf/parser.go:635`;
+  `pageContinuationSeparator`, `layout/page_continuations.go:155-163`), not `wrapSeparator`. The separator is
+  pre-existing (at BASE the same join sat in the General chunker,
+  `72032afa8:internal/ingestion/component/chunker/general_pdf_continuation.go:19`); upstream `df95cdb6b` moved it into the
+  DeepDOC parser and so changed its reach twice: the non-DeepDOC backends, which return before the DeepDOC branch
+  (`internal/parser/parser/pdf_parser_common.go:477-497`), lost the join, and DeepDOC parses outside the General
+  chunker's default-delimiter path gained it. Upstream-profile PDFs only; fork-profile PDFs run the sidecar. An upstream change of
   `mergeTwoBoxes` keeps `wrapSeparator`; pins `TestWrapSeparatorCells` (shared
   `layout/testdata/rc408_wrap_cells.json`), `TestMergeTwoBoxesWrapSeparator`, `TestNaiveVerticalMergeWrapSeparator`,
   sidecar `test_rc408_wrap_separator.py`. An upstream change of the gap rule keeps the class table as the guard. Pins `TestLineToTextBoxGapGuardByScript` (23 script cells, 8 D1
@@ -4917,7 +4989,8 @@ Decisions (PLAN §1), one rule each:
 - D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and
   auto-parse checks `run` per document (L29). M3 and the fork-rule callers (three on the tag's checker, two keep
   `IsJoinedTenant`): U4, L29.
-- RV-1..RV-3 (fork `/retrieval` identity and readable set): owner U4.
+- RV-1..RV-3 (fork `/retrieval` identity and readable set): done in U4 (`a6ad1c9b9`); L29's M3 and Callers
+  bullets.
 - G1-a: one idempotent lab migrate hook, run by every `--migrate` under the lock after the numbered steps, and its
   readiness checks behind `NeedsMigration` (`internal/migration/README.md`, L18, L58).
 - G1-b: one migrate lock in `internal/migration/lock.go` under the tag's name, its context passed to every step; on
@@ -4976,8 +5049,10 @@ Behaviour changes of the merged tree:
   chunk's edit lock, in `AddChunk` (chunk id from `common.ChunkID(docID, content)`, `:2143`, lock `:2145-2148`) and
   `UpdateChunk` (`:1475-1479`, the replaced-image removal at `:1752`); each restore is a deferred call registered
   after the lock (`:2222-2224`, `:1638-1642`), so it runs before the unlock. Both lock maps are in-process
-  (`:2770-2787`): the exclusion holds within one API process. The comments at `:2605-2606` and
-  `:2710-2711` claim one per-chunk image lock for both. Removals outside the chunk service (`deleteDocumentChunkImages`,
+  (`:2770-2787`): the exclusion holds within one API process. The store comment (`:2605-2606`, "Every mode holds
+  the same per-chunk lock") is true of the store's own modes. The remove comment claimed that lock for the removal
+  too; U14-C (`b69712df5`, `3bc93af1a`) corrected it (`:2707-2712`: it locks `bucket/objectKey`, and its
+  `AddChunk` and `UpdateChunk` callers hold the chunk's edit lock). Removals outside the chunk service (`deleteDocumentChunkImages`,
   `document_parse.go:999`; the fork purge) take neither lock: both locks live only in `chunk.go`.
 - R15: the standalone process runs `checkForkMode` (`cmd/fork_mode.go:26-31`, called at `cmd/ragflow_server.go:573`):
   with fork mode off and a fork profile present it refuses to start (`dao.CheckForkProfiles`,
@@ -5022,12 +5097,15 @@ Deferred refusals (refused in this merge, recorded for a later unit):
 - (b) R03: a chunk PATCH carrying only `available` on a fork-profile dataset is refused.
 - (c) C23: a channel turn over fork-profile datasets is refused by name before the channel session is written (L37).
 - (d) the standalone process is refused under fork mode (`cmd/ragflow_server.go:544-546`;
-  `TestRunServerRefusesStandaloneUnderForkMode`, `cmd/fork_mode_wiring_test.go:304`).
+  `TestRunServerRefusesStandaloneUnderForkMode`, `cmd/fork_mode_wiring_test.go:412`).
 
 Seams (PLAN §1 "How kept capabilities are carried"; one line per call site). Upstream's `!ee` stubs stay
 byte-identical and are no-ops; the lab's code runs beside them in every build:
 - `internal/router/router.go:537` `registerWikiPageVersionRoutesEE(v1)` (stub `router/stub.go:60`, registers
-  nothing): the lab's commit routes are registered above it (`router.go:494-532`); the comment `router.go:534-536` says so.
+  nothing): the lab's commit routes are registered above it (`router.go:494-532`); the comment `router.go:534-536` says so ("The lab serves the file commit routes above itself (D1). Only the wiki
+  page version routes are enterprise-only"); the tag's comment at the same call
+  (`43ee1ef65:internal/router/router.go:438`, "Wiki page history and workspace commit routes are enterprise-only.")
+  is replaced, because the lab serves the commit routes (U3 C46; recorded in U14).
 - `internal/handler/dataset_artifact.go:313` `recordWikiPageEditVersionEE` (stub `handler/stub.go:146`, no-op): a
   wiki page Save (`UpdateArtifact`, `dataset_artifact.go:243`) that changes a non-empty body (`:292`) first records
   the lab's page-edit commit (`fileCommitSvc.RecordPageEdit`, `dataset_artifact.go:299-311`; a failure is logged).
@@ -5059,11 +5137,11 @@ Fix batch after the tag check (U3 Phase A round 3; `inputs/u3/u3_fix_plan.md`, r
   `(string, error)` (`internal/service/ingestion_task_service.go:763`), the locked row's COMPLETED, STOPPED or
   FAILED with no write (`:779`), COMPLETED after its update (`:808`), `""` with every error; lock order, transaction
   body and permanent cases are unchanged. `completeOrSettle` maps it through `terminalRunStatus`
-  (`internal/ingestion/service/ingestion_service.go:1227,1284`), the mapping `settleToTerminal` uses for its
+  (`internal/ingestion/service/ingestion_service.go:1223,1280`), the mapping `settleToTerminal` uses for its
   terminal cases, so a stamped fork task that another writer stopped or failed records CANCEL or FAIL in the run log
   and STOPPED or FAILED in the progress snapshot (`progressTerminalStatus`), not DONE and COMPLETED. Pins `TestStampedRunRecordsThePersistedStatus`, `TestGateLeavesATerminalTask`.
 - S3-C1: the vision-generation failure flips the progress snapshot to FAILED with its run log
-  (`markProgressTerminal`, `ingestion_service.go:1149`, inside the written-FAILED branch); a lost lease or a failed
+  (`markProgressTerminal`, `ingestion_service.go:1145`, inside the written-FAILED branch); a lost lease or a failed
   FAILED write leaves it RUNNING. Pins `TestMismatchFailsTheTaskOnce`, `TestMismatchAfterALostLeaseLeavesTheTask`,
   `TestMismatchWithAFailedWriteLeavesTheSnapshotRunning`.
 - S1-F4: the replaced-image comparison is by object name (R03 above). Pin
@@ -5114,3 +5192,43 @@ Records from the U3 run:
 - R30 (operator decision B): the order after U3 is U4, U10, U11, U12 (when its reindex is approved), U14, U13a,
   U13, U15, then the measurement against `docs/develop/vision_rag_goal.md`, then U7-U9. U13, U13a and U14 do not
   depend on U7-U9.
+
+U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip `3bc93af1a` before this doc commit):
+- Verifier (the lab's form of `rebase-invariant-verifier`, which exists only in ragflow_p1's agents): four
+  read-only agents checked L1-L108 at `b3435a7e5`, base `72032afa8` (`verify_{a,b,c,d}_*.md`). No behaviour
+  regression. The rule text the merge made false (L7, L41) and the stale anchors (L17-L19, L24, L27, L29, L30,
+  L38-L41, L47, L57, L58, L60, L64, L71-L79) are corrected in this commit (`report_docs.md`). L96: the cross-page
+  join's separator is pre-existing, its reach changed by upstream (RC-614, C; L96). The lead checked L60's content
+  (lexical spec `u7-lexical-2-fnv1a32`, the QueryBuilder fields, the Elasticsearch default): with it U14 covers U12
+  at the doc level; the live Qdrant integration run stays with U13.
+- U14-T (`71a56c403`, `c2aabebc2`; test files only, every mutant red, `report_tests.md`): P1, P2, P5 (one level of
+  alias of `common.ServerTypeMigrate` counts) and P7 in `TestRunServerWiresForkModeAroundInitDB` and
+  `TestRunServerMigratesOnEveryMigrateRun` (`cmd/fork_mode_wiring_test.go:292`, `:366`); P4 through the shared
+  `topLevelCalls` (`:62`) of `TestRunServerInstallsKnowledgeCompilePublisherAfterQueue`
+  (`cmd/knowledge_compile_wiring_test.go:17`); P3 (the starter `if` tests the handle its Init assigns) in
+  `TestServerRunsStartAdminHeartbeat` (`internal/server/bootstrap/admin_heartbeat_test.go:217`); RV-2's
+  `APITokenUser` cells (NULL, `''`, a real user, an unknown token) in `TestAPITokenUser`
+  (`internal/forkquery/route/api_token_user_test.go:66`, SQLite) and `TestAPITokenUserMySQL`
+  (`store_mysql_integration_test.go:53`, integration tier).
+- U14-C (`b69712df5`, `3bc93af1a`; `*.go` comments only, proven mechanically, `report_comments.md`): the
+  `removeChunkImage` lock comment (R09 above); the removed-flag clauses of `internal/server/config/ingestor_config.go`
+  and `internal/common/environments.go`; the duplicated paragraph in `ingestion_service.go`; the `DeleteTx`
+  outer-transaction sentence in `user_delete.go` (its CE caller `admin/service.go:328` passes `dao.DB`).
+- Q-TT: the tag tests that run under `forkmodetest.Off` are the three of R21; the earlier count of two predates the
+  bootstrap test (U3 layer 5 r3a).
+- S2-F3 (not restored): `internal/service/user_delete_keep_test.go` (package `service`) reads D2's storage address
+  by DAO calls instead of `document.GetDocumentStorageAddress` (`internal/service/document/document_crud.go:27`),
+  because `service/document` imports `service` (`document.go:23`, `document_list.go:13`). An external
+  `service_test` form would need the unexported fixture (`newKeepFixture`) and the storage double
+  (`deletionStorage`, `user_delete_test.go:79`) exported or copied.
+- Run in U14-D: the L77 locale pin (`locale-keys.test.ts`, 74/74, `u14d_l77_jest.txt`); the R16 probe log
+  `build-wp17/u3-work/end/b5.log` was read (every mode's help, the compose lines, the unknown-flag control).
+- UNVERIFIED, with the reason: L68 `pipeline_replay.mjs` and the R32 red-set gate (owner U13, deploy tree); the `ee`
+  build claims (D7, R28: enterprise repository only); the verifiers' unchecked items: L1 `vendor_tool.py verify`,
+  the L9 manual entrypoint pin, the L10 weight hashes and the L14 runtime probes (not run read-only); the L18/L38
+  `deleteDatabaseRows` row order (read from comments only); L26's gateway text against U10; the L37 PUT caller; L38
+  and L41 (checked by caller listing only); the L31 historical rename gap; the sidecar beyond its bytes (verify_b).
+- SUSPECTED, owner U14-V (before U13a): six new engine-delete sites outside L23's document paths (from nine new
+  sink lines in verify_a's sink diff): `internal/ingestion/knowledge_compile/writer.go:1150,1967,1979,2006`,
+  `internal/ingestion/task/knowledge_compiler_wiring.go:635`, `internal/ingestion/task/pipeline_executor.go:967`.
+  U14-V checks each against L23/L24's engine-delete rule; a gap gets a register entry and its class decides any gate.
