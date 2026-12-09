@@ -10943,6 +10943,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - **RC-598: two concurrent `run=1, delete=true` calls can delete each other's swapped rows.**
     `delete_tasks_for_reparse` (`document_service.py:1777`) has no `prev_ids` check. INFERRED. Prod: U2, RC-578
     family. Lab: **D.** Go has one task row per document and no swap (RC-570, RC-578 entries).
+    - Prod owner update (relay 2026-12-09, session 26): out of the RC-575/577/578 plan, into its own prod unit. Its
+      input is that plan's sol r1 F10:
+      - the canvas/agent post-W2 log update sits outside the try;
+      - R-ingest's stamp cannot come before R3's wipe or the counter release;
+      - the R-dsparse CAS must sit outside the invariant 320 span;
+      - the stop's CAS must come before `cancel_all_task_of`.
   - **RC-599: the enrichment enqueue-failure rollback deletes by id, with no retry.** `document_service.py:2453`
     `TaskService.filter_delete([Task.id == …])` runs in autocommit (callers: the settle `:2171`, the resweep
     `:2650`). A 1213 against a gap holder lands in the non-fatal except and leaves a 0.0 enrichment row with no
@@ -11023,11 +11029,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
-    row per document and no swap (RC-570, RC-578 entries).
+    row per document and no swap (RC-570, RC-578 entries). Prod owner update (relay 2026-12-09, session 26): not in
+    that plan. The fix needs the stop's CANCEL write bound to `stop_ids` inside RC-573 U2's exit transaction.
   - **RC-607: double purge on an immediate delete retry.** After a stop writes -1 rows, an immediate S6
     (`remove_document`) retry enters the document-wide purge while the settle may purge the same document (sol r2
     Q4a); the same state as any stopped document whose workers wrote -1. Prod: RC-578 (unlocked settle purge by
-    doc_id). Lab: **D**, vendored route Go-owned.
+    doc_id). Lab: **D**, vendored route Go-owned. Prod owner update (relay 2026-12-09, session 26): covered by the
+    RC-575/577/578 plan, through a per-document purge lease.
   - **RC-608 (cosmetic): collect's unknown-task path overwrites a -1 row's message** with "Task could not be resolved
     (document gone?)." (`rag/svr/task_executor.py:429-432`). Prod: no owner planned. Lab: **D**: the vendored
     `task_executor.py` exists, but the lab's ingestion queue is consumed by the Go ingestor (INFERRED, not re-traced).
@@ -11062,7 +11070,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `wipe_orphaned_parse_leftovers`, and only when `chunk_num == 0`.
   - Reach: any row delete under a live worker, for example the connector's unguarded swap of in-flight rows (RC-578's
     start side). This is outside the RC-578 plan's scope.
-  - Production status: open, pre-existing. Severity: not set by prod.
+  - Production status: open, pre-existing.
+  - Severity (prod, 2026-12-09): **Low**. The orphaned chunks belong to a parse that was already failed or replaced,
+    so they show up only as retrieval noise.
+  - The RC-575/577/578 plan (`aftermath_cleanup_20261204/plan_rc575_577_578.md`) is FINAL at the review cap and
+    waits for the operator's OK.
   - Lab: **D (light check, no new trace).**
     - Vendored: INFERRED D, as for RC-608. The vendored `task_executor` exists, but the lab's ingestion queue is
       consumed by the Go ingestor.
