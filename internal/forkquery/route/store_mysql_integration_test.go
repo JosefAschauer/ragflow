@@ -48,6 +48,23 @@ func TestDBStoreReadsEachRowsVisionGenerationMySQL(t *testing.T) {
 	checkStoreVisionGenerations(t, openTestDB(t))
 }
 
+// RV-2 on MySQL: api_token.user_id is nullable after AutoMigrate, and
+// DBStore.APITokenUser answers the SQLite twin's cells (TestAPITokenUser).
+func TestAPITokenUserMySQL(t *testing.T) {
+	db := mysqlTestDB(t)
+	if err := db.AutoMigrate(&entity.APIToken{}); err != nil {
+		t.Fatal(err)
+	}
+	var columns []struct{ Field, Null string }
+	if err := db.Raw("SHOW COLUMNS FROM api_token LIKE 'user_id'").Scan(&columns).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(columns) != 1 || columns[0].Null != "YES" {
+		t.Fatalf("api_token.user_id columns %+v; want one nullable column", columns)
+	}
+	checkAPITokenUser(t, db)
+}
+
 // What MySQL does that SQLite does not, and the shell relies on.
 func TestDBStoreMySQLCollation(t *testing.T) {
 	db := mysqlTestDB(t)

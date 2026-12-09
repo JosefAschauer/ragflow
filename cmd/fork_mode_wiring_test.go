@@ -54,38 +54,33 @@ func callPositions(body *ast.BlockStmt) map[string][]token.Pos {
 	return positions
 }
 
-// mentionsIdent reports whether the expression refers to the identifier.
-func mentionsIdent(expr ast.Expr, name string) bool {
-	found := false
-	ast.Inspect(expr, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id.Name == name {
-			found = true
-		}
-		return !found
-	})
-	return found
-}
-
 // topLevelCalls records the named calls of the body's own statements: an
 // expression statement, an assignment, or the Init and Cond of an if. Calls in
-// a nested block, a defer, a go statement or a closure are not recorded.
+// a nested block, a defer, a go statement, a closure or the right operand of
+// && or || (it runs only on one outcome of the left) are not recorded.
 func topLevelCalls(body *ast.BlockStmt) map[string][]token.Pos {
 	positions := map[string][]token.Pos{}
-	record := func(node ast.Node) {
-		if node == nil {
-			return
-		}
-		ast.Inspect(node, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.FuncLit:
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BinaryExpr:
+			if n.Op == token.LAND || n.Op == token.LOR {
+				ast.Inspect(n.X, visit)
 				return false
-			case *ast.CallExpr:
-				if name := callName(n); name != "" {
-					positions[name] = append(positions[name], n.Pos())
-				}
 			}
-			return true
-		})
+		case *ast.CallExpr:
+			if name := callName(n); name != "" {
+				positions[name] = append(positions[name], n.Pos())
+			}
+		}
+		return true
+	}
+	record := func(node ast.Node) {
+		if node != nil {
+			ast.Inspect(node, visit)
+		}
 	}
 	for _, stmt := range body.List {
 		switch s := stmt.(type) {
@@ -182,11 +177,73 @@ func isIdent(expr ast.Expr, name string) bool {
 	return ok && id.Name == name
 }
 
+// mentionsServerTypeMigrate reports whether node refers to
+// common.ServerTypeMigrate.
+func mentionsServerTypeMigrate(node ast.Node) bool {
+	found := false
+	ast.Inspect(node, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok && isIdent(sel.X, "common") && sel.Sel.Name == "ServerTypeMigrate" {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// containsReturn reports whether node holds a return of the enclosing
+// function (a closure's returns are its own).
+func containsReturn(node ast.Node) bool {
+	found := false
+	ast.Inspect(node, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// returnsForMigrate reports whether stmt holds a return of the enclosing
+// function under a condition that mentions common.ServerTypeMigrate: the Init
+// or Cond of an if (its body or else), the Init or Tag of a switch, or a case
+// list (that case's body).
+func returnsForMigrate(stmt ast.Stmt) bool {
+	found := false
+	ast.Inspect(stmt, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.IfStmt:
+			if (n.Init != nil && mentionsServerTypeMigrate(n.Init)) || mentionsServerTypeMigrate(n.Cond) {
+				found = containsReturn(n.Body) || (n.Else != nil && containsReturn(n.Else))
+			}
+		case *ast.SwitchStmt:
+			if (n.Init != nil && mentionsServerTypeMigrate(n.Init)) || (n.Tag != nil && mentionsServerTypeMigrate(n.Tag)) {
+				found = containsReturn(n.Body)
+			}
+		case *ast.CaseClause:
+			if slices.ContainsFunc(n.List, func(e ast.Expr) bool { return mentionsServerTypeMigrate(e) }) {
+				found = slices.ContainsFunc(n.Body, func(s ast.Stmt) bool { return containsReturn(s) })
+			}
+		}
+		return !found
+	})
+	return found
+}
+
 // runServer decides the fork mode before the database opens, reads whether
 // the database needs migration, migrates, and runs the fork-profile startup
 // check after it (fork predicate design D1, D2): each call once, in that order,
 // each on runServer's own path (Migrate in the body of its top-level guard),
-// and checkForkMode's error is returned, so the start stops.
+// checkForkMode before the doc engine and the services start, and its error is
+// returned wrapped by fmt.Errorf with err itself as an argument, so the start
+// stops.
 func TestRunServerWiresForkModeAroundInitDB(t *testing.T) {
 	fn := parseRunServer(t)
 	positions := callPositions(fn.Body)
@@ -209,7 +266,17 @@ func TestRunServerWiresForkModeAroundInitDB(t *testing.T) {
 		}
 		previous = positions[name][0]
 	}
-	// if err = checkForkMode(...); err != nil { return ...err... }, top level.
+	for _, later := range []string{"engine.InitDocEngine", "server.StartServer"} {
+		if len(positions[later]) == 0 {
+			t.Fatalf("runServer does not call %s", later)
+		}
+		for _, at := range positions[later] {
+			if at < positions["checkForkMode"][0] {
+				t.Fatalf("runServer calls %s before checkForkMode: the fork profiles are checked after the services start", later)
+			}
+		}
+	}
+	// if err = checkForkMode(...); err != nil { return fmt.Errorf(..., err) }, top level.
 	for _, stmt := range fn.Body.List {
 		node, ok := stmt.(*ast.IfStmt)
 		if !ok {
@@ -228,15 +295,14 @@ func TestRunServerWiresForkModeAroundInitDB(t *testing.T) {
 			t.Fatal("the checkForkMode statement is not `if err = checkForkMode(...); err != nil`")
 		}
 		if len(node.Body.List) > 0 {
-			if ret, ok := node.Body.List[0].(*ast.ReturnStmt); ok {
-				for _, result := range ret.Results {
-					if mentionsIdent(result, "err") {
-						return
-					}
+			if ret, ok := node.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) > 0 {
+				wrap, ok := ret.Results[len(ret.Results)-1].(*ast.CallExpr)
+				if ok && callName(wrap) == "fmt.Errorf" && slices.ContainsFunc(wrap.Args, func(arg ast.Expr) bool { return isIdent(arg, "err") }) {
+					return
 				}
 			}
 		}
-		t.Fatal("runServer does not return checkForkMode's error")
+		t.Fatal("runServer does not return checkForkMode's error: want `return fmt.Errorf(..., err)` with err itself as an argument")
 	}
 	t.Fatal("no top-level `if err = checkForkMode(...); err != nil` statement in runServer")
 }
@@ -244,7 +310,8 @@ func TestRunServerWiresForkModeAroundInitDB(t *testing.T) {
 // --migrate runs migration.Migrate on every call, not only when
 // NeedsMigration answers "needed": the top-level if that guards the Migrate
 // call has serverType == common.ServerTypeMigrate as an || operand, no
-// earlier top-level statement returns for --migrate, and requireMigration,
+// earlier top-level statement holds a return under an if, switch or case
+// naming common.ServerTypeMigrate, and requireMigration,
 // the refusal inside the guard, holds for --migrate. Inside the guard the
 // first statement is `if !requireMigration { return <error> }` and the second
 // is the Migrate call, so no statement between them can skip Migrate. The
@@ -277,17 +344,11 @@ func TestRunServerMigratesOnEveryMigrateRun(t *testing.T) {
 	}
 	requireMigration := false
 	for _, stmt := range fn.Body.List[:at] {
-		switch s := stmt.(type) {
-		case *ast.IfStmt:
-			if isServerTypeMigrate(s.Cond) && len(s.Body.List) > 0 {
-				if _, ok := s.Body.List[0].(*ast.ReturnStmt); ok {
-					t.Fatal("runServer returns for --migrate before the guard of migration.Migrate")
-				}
-			}
-		case *ast.AssignStmt:
-			if len(s.Lhs) == 1 && isIdent(s.Lhs[0], "requireMigration") && len(s.Rhs) == 1 {
-				requireMigration = slices.ContainsFunc(orOperands(s.Rhs[0]), isServerTypeMigrate)
-			}
+		if returnsForMigrate(stmt) {
+			t.Fatal("runServer can return for --migrate before the guard of migration.Migrate: a statement before it returns under a condition or case naming common.ServerTypeMigrate")
+		}
+		if s, ok := stmt.(*ast.AssignStmt); ok && len(s.Lhs) == 1 && isIdent(s.Lhs[0], "requireMigration") && len(s.Rhs) == 1 {
+			requireMigration = slices.ContainsFunc(orOperands(s.Rhs[0]), isServerTypeMigrate)
 		}
 	}
 	if !requireMigration {
