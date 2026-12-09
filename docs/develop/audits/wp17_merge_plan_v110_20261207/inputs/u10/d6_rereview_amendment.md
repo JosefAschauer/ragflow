@@ -22,8 +22,13 @@ PLAN §7 U10 fail state.
 
 ### 2.1 Shape (one shape; supersedes enum §7 "smallest change" and the dispositions file's wrapper sketch)
 
-Every non-nil error `send` returns (`connector.go:84-151`) is one of two lab types. Neither prints server text,
-host or port. A row in §3 is the only exception.
+(r3, sol r2 F4) Every `send` error that can carry server or transport text is one of two lab types. Neither prints
+server text, host or port. Four returns stay plain, and §3 lists them: `:93` and `:99` happen before anything is
+sent, and `:111` and `:118` are lab constants. **The order in `send` is unchanged.** The status check still comes
+after the body read and the size check (`:113-121`), so a cut or oversized 404 stays a read or size failure and never
+becomes a handled "missing".
+**`Path` in both types is the operation `target` path**: the part before `?`, without the configured endpoint's
+base prefix (`:87`).
 - **`*StatusError`, any non-2xx reply.** It keeps `Method`, `Path` and `Status`. **`Body` is deleted.** No reader
   exists: the seven consumers branch on `.Status` only (enum §7), and no test builds the type with `Body` (lead grep,
   `StatusError{` over `internal`). `Error()` prints `qdrant <Method> <Path>: HTTP <Status>`.
@@ -39,8 +44,15 @@ host or port. A row in §3 is the only exception.
   prefix.
   - **Level:** Debug for a `StatusError` with 404 or 409, the two statuses the seven consumers handle as expected
     outcomes (enum §7). Warn for everything else. So no expected path logs at Warn.
-  - **Body in the log:** bounded by a named constant (`logBodyBytes`, 4096). It bounds a log line, not data or a
-    result: `MaxResponseBytes` allows 64 MiB, which is not a log line.
+    - (r3, sol r2 F3) A 404 that a caller propagates as a failure (`TestA404OutsideGetChunkStaysAnError`) still
+      carries method, operation path and `HTTP 404` in its error text. That text names the missing collection or
+      point, and it is persisted. Only the body moves to Debug. Qdrant's 404/409 bodies name the missing or
+      conflicting object, which the path already gives. This trade-off is accepted and recorded; consumers do not
+      re-log.
+  - **Body and cause in the log:** both are bounded by one named constant (`logBodyBytes`, 4096). The cause is
+    logged as a truncated string, not `zap.Error`, because a JSON number error quotes the whole literal (sol r2 F3).
+    The bound applies to a log line, not to data or a result: `MaxResponseBytes` allows 64 MiB, which is not a log
+    line.
   - **Logger in unit tests:** `common.Warn` and `common.Debug` return when `common.Logger == nil`
     (`internal/common/logger.go:305-309`, `:312-316`), so a test with no logger is safe. The log pin installs a zap observer
     core and restores the global logger.
@@ -66,6 +78,30 @@ host or port. A row in §3 is the only exception.
 | `:143` | `Qdrant returned false result` | no | `RequestError{Class: operation not completed}` (one class for both "not completed" returns) |
 | `:151` | `did not complete: %s` of `envelope.Result` | **yes**: the result JSON | `RequestError{Class: operation not completed}` |
 
+`:99` is "no" only because the validated base URL always parses. If it ever failed, the `*url.Error` would carry
+host and port (sol r2 F4d). That is recorded, and `:99` is left unchanged.
+
+**(r3, sol r2 F1) Reply-decoded values after a successful `send`.** A sweep of every formatted `Errorf` in
+`internal/engine/qdrant` (non-test) found these values decoded from replies:
+- point IDs in "duplicate … point %s" (`docengine.go:435`, `chunkstore_update.go:307`, `connector.go:442`,
+  `storage.go:160`, `:301`, `visual_graph.go:124`);
+- `docengine.go:709` duplicate metadata id;
+- `visual_graph.go:61` `row.ID`;
+- vector names (`chunkstore.go:144`, `:174`, `chunkstore_update.go:204`);
+- the vision schema `%+v` (`connector.go:320`);
+- the batch op `status %q` (`chunkstore_update.go:263`).
+
+**Rule:** a value the lab itself wrote, or mapped onto a lab enum, is in the enum's "identifiers" class and may
+stay:
+- point IDs are written only through `StorageID` (UUID or non-negative integer, `connector.go:157` ff.);
+- metadata ids and `row.ID` are lab-written payload or IDs;
+- vector names are created by the lab;
+- the schema's quantization is mapped by `quantMode` (`vision.go:130-137`), and the sizes are integers.
+
+A raw Qdrant string the lab did not write is server text. **`chunkstore_update.go:263` is the only one, and it gets
+the §2.1 treatment:** the text becomes `Qdrant payload batch on <name>: not completed`, and the status value is
+logged. So the source fix spans one lab package, `internal/engine/qdrant`, at `send` plus `:263`.
+
 `request` (`:77-81`) returns `invalid collection name %q` before `send`. That text is a collection identifier (enum
 class "identifiers"), and it stays.
 
@@ -83,8 +119,8 @@ dial errors expose the same" is no longer needed for C1.
 | `forkquery/labdata.Qdrant` prints `%.300s` of the body (`labdata/qdrant.go:82`) | no: no non-test importer of `forkquery/labdata` in the module (lead grep) | n/a |
 | sidecar `ProcessError` | no: prints a regex-bounded code only (enum §2, `caller.go:133`) | n/a |
 
-So "one lab site" holds for every route that D6 opened. The only other carrier is X4, which is pre-existing and
-registered.
+So one lab package (`send` plus `chunkstore_update.go:263`, §3 r3) covers every Qdrant-text route that D6 opened.
+The only other carrier is X4, which is pre-existing and registered.
 
 ## 5. C2 against D6's test (enum §8 item 3)
 
@@ -93,11 +129,20 @@ registered.
 ER_ERROR_ON_READ "Error reading file '%s'"). That comes from the MySQL error reference, not from a fault injection.
 So by D6's test **C2 can carry a server path**, just as C1 can.
 
-**But it is not a lab class.** The producer is the DB driver. It reaches bodies through every upstream DAO wrap that
-`085dc5e88` opened: S14's wraps print GORM errors from DAO bodies identical to the tag (enum S14, g2 B1-B14). Redacting
-the lab wraps alone would close nothing. A DB failure that prints a path reaches upstream routes the same way, and the
-lab sites are 11 wraps (`permission/policy.go:652`, `dao/fork_profile.go:580`, `forkprofile/forkprofile.go:89`, and
-eight `fork profile of dataset %s: %w` wraps). A fix at the driver or GORM layer touches upstream code, which changes the adopt ruling.
+**But it is not a lab class.** The producer is the DB driver.
+- **Lab sites:** 11 wraps: `permission/policy.go:652`, `dao/fork_profile.go:580`, `forkprofile/forkprofile.go:89`,
+  and eight `fork profile of dataset %s: %w` wraps.
+- **Sinks C2 reaches (r3, sol r2 F2, read by the reviewing agent).** Upstream DB text reaches each of them, so a lab-only
+  redaction would not close the sink:
+  - **S14** `ListDatasets`: `kbDAO.ListByQuery` under the same wrap (`service/dataset/crud.go:1122`). This is the
+    F4 exception's own sink. The wrap prints the lab permission error *and* upstream DAO text.
+  - **S21:** `checkChunkEditableDSL` → `loadCanvasDSLJSON` "load canvas %s: %w" of `UserCanvasDAO.GetByID`
+    (`handler/chunk.go:1985-1986`, present at `v1.1.0`).
+  - **S3:** `document_dataset_update.go:126`.
+  - **S1: not checked.** The router's GORM text may be its only DB-text producer. If so, a C2 redaction there would
+    close S1. **The implementer checks this in the impact step (§7).** If the lab router is S1's only DB-text producer,
+    the result goes to the operator item below with that fact. It is not redacted in U10.
+- **Driver or GORM layer:** a fix there touches upstream code, which changes the adopt ruling.
 
 **Proposed.** No lab redaction for C2. Record it as an **operator item**: "D6 adopts upstream sinks that print MySQL
 server text, which can name server file paths. Raise it upstream, or redact at a shared layer later?" It does not
@@ -110,32 +155,42 @@ failures are injected through the `http.Client` transport, not resolved.
 
 | Pin | Cell | Assert | Mutant |
 |---|---|---|---|
-| Q1 | closed port (`httptest` server closed) | text is `qdrant <M> <path>: transport`, with no host and no port; `errors.As(err, &net.Error)` holds | return the `Do` error raw |
+| Q1 | closed port (`httptest` server closed) | text is `qdrant <M> <path>: transport`, with no host and no port; `errors.As(err, &*net.OpError)` holds (the cause under the `*url.Error`; r3, F6d) | return the `Do` error raw; `Unwrap` returns nil |
 | Q2 | DNS failure (transport `DialContext` returns a `*net.DNSError` for a sentinel host name) | no sentinel host in the text; `errors.As(*net.DNSError)` holds | `Error()` appends `Err` |
-| Q3 | timeout (client timeout below a handler that blocks) | class `timeout`; `errors.Is(err, context.DeadlineExceeded)` or `net.Error.Timeout()` | class always `transport` |
+| Q3 | timeout (client timeout below a handler that blocks on a channel; the channel is closed in `t.Cleanup` before `Server.Close`, r3 F6e) | class `timeout`; `errors.Is(err, context.DeadlineExceeded)` | class always `transport` |
 | Q4 | refused redirect (`302` with `Location: http://sentinel-loc/…`) | no `sentinel-loc` in the text | return the `Do` error raw |
 | Q5 | body-read cut (a transport whose body `Read` returns a `*net.OpError` with sentinel addresses) | class `response read`, no sentinel address | return the `ReadAll` error raw |
-| Q6 | 500 whose body holds a path (`/qdrant/storage/sentinel/wal`) | text `qdrant <M> <path>: HTTP 500`, no sentinel; `errors.As(*StatusError)` with `Status==500` | re-add the body to `Error()` (re-add the field) |
-| Q7 | 2xx envelope `status:"error"` with sentinel text; 2xx with result `{"status":"sentinel-acknowledged"}` | no sentinel in either text | restore `%q` / `%s` of server text |
-| Q8 | log: Q6 at Warn, with the sentinel path in the body field; a 404 at Debug, not Warn | zap observer | log 404 at Warn; drop the body field |
-| Q9 | consumer: one of the seven 404 branches (e.g. `chunkstore.go:91`) still treats a 404 as handled | existing behaviour | `StatusError` replaced by `RequestError` for non-2xx |
+| Q6 | 500 whose body holds a path (`/qdrant/storage/sentinel/wal`) | text `qdrant <M> <path>: HTTP 500`, no sentinel; `errors.As(*StatusError)` with `Status==500`; `Path` has no base prefix (endpoint with a sentinel base path) | re-add the body to `Error()` (re-add the field); `Path = u.Path` |
+| Q7 | 2xx envelope whose `status` **is** the sentinel string (r3, F6a); 2xx with result `{"status":"sentinel-acknowledged"}` | no sentinel in either text | restore `%q` of `envelope.Status`; restore `%s` of `envelope.Result` |
+| Q7b | (r3, F6b) `:128` a non-JSON 2xx body whose first byte is a sentinel character; `:136` a result whose type mismatches `out`; `:143` result `false` | class `invalid response` / `invalid response` / `operation not completed`; no reply bytes in the text | return the json error raw (`%w` in text); return `Decode` error raw; old fixed text (pin asserts the class) |
+| Q7c | (r3, F1) `chunkstore_update.go:263` batch op with status the sentinel string | text `… not completed`, no sentinel; status in the log | restore `status %q` |
+| Q8 | log (zap observer): Q6 at Warn with the sentinel path in the body field; a 404 and a 409 at Debug, not Warn; an over-cap body and an over-cap cause truncated to `logBodyBytes` (r3, F3/F6c) | as stated | log 404 or 409 at Warn; drop the body field; drop the truncation |
+| Q9 | consumer: a 404 branch still treats a 404 as handled | held by existing tests (`getchunk_missing_test.go`, `vision_quantization_test.go:204`; r3, F6f) | `StatusError` replaced by `RequestError` for non-2xx, run against those tests |
 
-Q9 may already be held by an existing test. If so, the implementer names that test and runs the mutant against it
-instead of writing a new pin.
+**Existing assertion that changes (r3, F5):** `getchunk_missing_test.go:72` asserts the old text
+`qdrant POST /collections/ragflow_t1/points: HTTP 500: boom`. U10 rewrites it to the new text, keeps its
+`errors.As` status check, and adds that `boom` is absent. This is an expected edit. It is neither fail state (a) nor a
+surviving mutant.
 
 ## 7. Implementer's first step and records
 
 1. Impact: `codegraph callers send` / `request`, Serena `find_referencing_symbols` on `StatusError` and on `Body`.
    Re-run the enum §6 grep for `*url.Error` or `net.Error` callers on engine errors. If anything reads `Body` or
    matches Qdrant text, stop and report.
+   - Known and not a stop: `document_dataset_update.go:146` matches `"3022"`, an Infinity code, on errors that can
+     come from the Qdrant route. That is not Qdrant text (r3, F5).
+   - The S1 C2 check (§5): trace S1's DB-text producers and report whether the lab router is the only one.
 2. L-section: **L17** (Qdrant DocEngine, `go_lab_rebase_prompt.md:834`) gains a line in the same commit: "the Qdrant
    client returns no server text, host or address; the detail is logged at the client (D6, U10)". The U14
    "v1.1.0 merge decisions" D6 note: sinks adopted; C1 closed at source; C2 an operator item; X1-X4 registered
    (RC-611 closes with U10; RC-612, RC-613 stay).
-3. Verify: `bash build.sh --test ./internal/engine/qdrant/...`, then the full unit tier, then the binary's help for
-   `--api`/`--ingestor` (the engine is shared), with `ld.lld` checked.
+3. Verify, through the wp17 runner (`inputs/u3/wp17run.sh`):
+   - `test` on `./internal/engine/qdrant/...`;
+   - the full unit tier;
+   - `build --go` (r3, F7);
+   - then the built binary's help for `--api` and `--ingestor` (the engine is shared), with `ld.lld` checked.
 
-## 8. Questions for sol (round 2 of 2, the last)
+## 8. Questions for sol (round 2 of 2, the last; answered in `../../review_u10d6_sol_r2.md`, dispositions in §9)
 
 1. Is §2 within the D6 adopt ruling (lab-only file, no upstream line), so that it needs no operator ruling?
 2. Is the §3 table complete for `send`? Does any row leak server or address text after the change?
@@ -143,3 +198,28 @@ instead of writing a new pin.
 4. Log design (§2.1): the level split, the body bound, the logger-nil safety.
 5. Do the pins Q1-Q9 cover the cells, and does each mutant bite?
 6. Were the r1 dispositions F1-F6 applied in enum r2 (§1 S1, S3, S4, S14, S20, S21; §2; §6 withdrawn)?
+
+## 9. r3: sol r2 dispositions (lead, 2026-12-09; the review cap is reached, so no round 3)
+
+Review: `../../review_u10d6_sol_r2.md`. Codex said REVISE (F1, F2 BLOCKER). The reviewing agent said APPROVE WITH
+CHANGES: F1 downgraded, F2 rejected after reading the sole producers. `.serena/project.yml` is unchanged in both
+trees.
+
+| # | Disposition |
+|---|---|
+| F1 | **Accepted in part.** The lead re-read the three cited sites and swept every formatted `Errorf` in the package (§3 r3). The typing premise is not needed. The rule is "lab-written or lab-mapped values are identifiers", and each site is checked against it. `chunkstore_update.go:263` is the one raw Qdrant string, and it is redacted (pin Q7c). The others stay. §4 now says "one lab package". |
+| F2 | **Accepted as wording plus a check.** §5 cites the upstream DB-text producers per sink (S14, S21, S3). S1 is checked in the impact step. C2 stays an operator item. |
+| F3 | **Accepted in part.** The cause is bounded together with the body (truncated string). Q8 gains a 409 cell and over-cap cells. The level split stays, and the trade-off is recorded in §2.1: a propagated 404 keeps method, path and status in its persisted text. |
+| F4 | **Accepted.** §2.1 states which returns stay plain, that the order is unchanged, and that `Path` is the operation path. `:99` is recorded in §3. |
+| F5 | **Accepted.** The changing assertion is named in §6. The `3022` match is recorded in §7. |
+| F6 | **Accepted.** Q1, Q3 and Q7 are fixed. Q7b and Q7c are added. Q9 points at the existing tests. |
+| F7 | **Accepted.** §7 step 3 builds before the help checks. |
+
+**Remaining risk (round 2 close):**
+- F1's identifier values: pre-existing lab code that `085dc5e88` made reachable; accepted under the rule.
+- S1's C2 exposure: pending the impact-step check. It would be a D6 consequence, and it goes to the operator item.
+- C2 on S3, S14 and S21: adopted upstream behaviour.
+- X4: pre-existing (RC-612).
+- The body at Warn level in log files: new and intended, outside D6's body scope.
+
+None blocks U10 code.
