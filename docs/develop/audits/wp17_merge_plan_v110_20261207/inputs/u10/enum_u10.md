@@ -1,4 +1,10 @@
-# U10 enumeration: lab-written error values behind the `085dc5e88` body sinks (2026-12-09, lead; r1)
+# U10 enumeration: lab-written error values behind the `085dc5e88` body sinks (2026-12-09, lead; r2)
+
+**r2 (sol r1 dispositions, `review_enum_dispositions_r1.md`):**
+- F1: C1 can carry Qdrant-container filesystem paths in the `StatusError` body. **The fail state is hit and D6
+  goes back to review. No U10 code.**
+- F2: R1 is withdrawn.
+- F3-F6: rows S20 and S21 are added, and S1, S3, S4 and S14 are amended. Changed parts are marked "(r2)".
 
 Tree: `wp17/merge-v110` at `a6ad1c9b9` (U4 closed), worktree `/home/jo/rf/ragflow_go-wp17`. CodeGraph index synced
 to that HEAD this session. Rulings: PLAN §1 row D6 (line 72), §7 row U10 (line 339). This is the enumeration
@@ -51,6 +57,8 @@ value reaches its sinks only by being wrapped (`%w`), printed (`%v`), or returne
 | S16 | `bot_completion.go:218-223` `WriteChatbotRunEvent` string arm | yes | upstream code. Real error events are JSON (`canvas/runner.go:377`); only `NewInternalRunError` causes are masked (`run_error.go:51`) | see §3 X3 | g3 S1 |
 | S17 | `agent_webhook.go:825-841` `appendWebhookRunTrace` masking (sanitize removed) | yes | The interrupted and finished traces pass through the same mask, so masking is unchanged for Kind internal (`:856-863`). Kind user or empty errors are stored raw, as before | unchanged | g3 S2 |
 | S18 | api `gin.CustomRecovery` `fmt.Sprint(recovered)` (`server/api/server.go:290-295`, before `r.Setup` `:298`). Admin: same at `internal/admin/server.go:64` | yes | Lab explicit `panic(`: four run at package init only (`text_layer_space.go:55`, `:62`, `:66`, `labdata/statements.go:95`). One is request-reachable: `route/pyjson.go:91`, which prints a Go type name. No lab route installs its own recover | type name only | g3 R |
+| S20 (r2) | `handler/agent.go:877-879` `CreateAgentSession` prints the model-validation cause (`agent_sessions.go:738-741`; pre-merge `:654` was fixed text) | yes | none (lab `policy.go` hunk is Dataset/Document only) | upstream only | sol F3 |
+| S21 (r2) | `handler/chunk.go:763-764` `PrecheckAddChunk` → `respondCodedError` (`handler/common.go:56-66`, no redaction); pre-merge masked it as "Failed to add chunk" | yes | lab `refuseForkChunkWrite` (`chunk.go:2334-2344`): `fork guard: <GORM err>` | C2 | sol F6 |
 | S19 | bind-error sinks (`ShouldBind*` + `err.Error()`): `admin/handler.go` ×9, `api_token.go:69`, `chat_audio.go:243`, `chat_recommendation.go:49`, `connector.go:419`, `:456`, `dataset.go:441`, `:451`, `dify_retrieval_handler.go:214`, `:236`, `memory.go:500`, `search.go:363`, `system.go:151` | yes | none: the lab changed none of these handlers (`git diff --stat v1.1.0 HEAD` is empty for them) | user input | lead |
 
 ## 2. Classes found among lab producers that reach a sink 085 opened
@@ -65,6 +73,17 @@ sinks that were already open.
   URL, Host, HTTPPort, HTTPS and Timeout, and no key field (`doc_engine_config.go:103`) (g3 C1).
 - **No credential, DSN, filesystem path or stderr.** It does carry internal topology: the Qdrant host, port and
   collection names (tenant and dataset ids).
+
+(r2, sol F1, F5) **C1 carries filesystem paths.** The `StatusError` body is Qdrant's REST error text. A failure in a
+`wait=true` write (`qdrant/docengine.go:593`, `vision_lifecycle.go:235`) can carry `fs_err` path text from the
+Qdrant v1.19.0 WAL/segment code. That text names paths inside the Qdrant container. The REST-body step is PLAUSIBLE,
+from the reviewer's source reading, and was not fault-injected. Further producers on S1, S3 and S4 (r2):
+- the router's `fork profile classification: <GORM>` (`fork_qdrant_router.go:221-239`, `:257-271`), on S1 and S3;
+- `fork profile of dataset %s: %w` (`forkrun/purge.go:353-356`), on S3;
+- S4 also carries the C1 body (`qdrant/docengine.go:1026-1032` → `service/metadata.go:152-155`).
+
+S14 (r2, sol F4): `ListDatasets` `database operation failed: %w` (`crud.go:1099-1122` → `handler/dataset.go:219-221`)
+carries the lab permission DB error from `policy.go:538-543`. The pre-merge tree masked it (`crud.go:975-991`).
 
 **C2, identifiers and DB driver text**, from lab permission and fork-guard code. No credential: the MySQL driver
 text is INFERRED to carry no DSN (driver source not read).
@@ -115,6 +134,10 @@ upstream code adopted by D6, not lab-written.
 
 ## 5. D6 fail-state check (PLAN §7 U10: "a non-per-site class sends D6 back to review")
 
+**(r2) Result: HIT.** C1 can carry filesystem paths to S1, S3 and S4 (sol F1), so D6 goes back to review. The
+r1 text below is kept as the record of the r1 judgment, which is superseded. §6 is withdrawn (sol F2). The
+re-review input is in `review_enum_dispositions_r1.md`.
+
 - **Recovery (S18):** it is a central sink, but no lab-written panic value carries a credential, DSN, path or
   secret. **Not a secret-bearing class.**
 - **C1 Qdrant:** it is the only lab class that crosses several opened sinks (S1, S3, S4, plus X1-X3). It carries
@@ -122,7 +145,7 @@ upstream code adopted by D6, not lab-written.
   names. Under D6's stated criteria it is **not secret-bearing**, so the fail state is **not hit**. This is the one
   judgment for review: if host:port counts as a DSN, C1 is a non-per-site class and D6 goes back to review.
 
-## 6. Proposed U10 code (after this review)
+## 6. Proposed U10 code — WITHDRAWN in r2 (sol F2: R1 leaves the address in `*net.OpError` and does not cover the body read or the `StatusError` body)
 
 Recommendation: **one source-side site, not per-sink edits.**
 - **R1:** in `engine/qdrant/connector.go` `send`, map a `*url.Error` from `c.http.Do` to
