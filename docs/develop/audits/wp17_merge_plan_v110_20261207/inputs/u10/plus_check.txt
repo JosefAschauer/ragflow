@@ -1,0 +1,227 @@
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "Username and password are required: "+err.Error()) @279
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "New password is required: "+err.Error()) @378
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "Activation status is required: "+err.Error()) @409
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "Invalid request body: "+err.Error()) @686
+OK internal/admin/handler.go :: common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid JSON request: provider_type must be a nonempty string, config  @888
+OK internal/admin/handler.go :: common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid JSON request: provider_type must be a nonempty string and conf @922
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "Level is required: "+err.Error()) @1010
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "Message is required: "+err.Error()) @1058
+OK internal/admin/handler.go :: common.RespondError(c, common.CodeBadRequest, "Ingestor ID is required: "+err.Error()) @1195
+OK internal/handler/agent.go :: common.Error("Failed to access agent storage", err) @241
+OK internal/handler/agent.go :: return common.CodeServerError, canvas.InternalRunErrorMessage @242
+OK internal/handler/agent_attachment.go :: "ragflow/internal/storage" @42
+OK internal/handler/agent_attachment.go :: if storage.IsNotFound(err) { @95
+OK internal/handler/agent_attachment.go :: common.RespondError(c, common.CodeDataError, "Attachment not found!") @96
+OK internal/handler/agent_attachment.go :: common.Error("Failed to download agent attachment", err) @99
+OK internal/handler/agent_attachment.go :: common.RespondError(c, common.CodeServerError, "Failed to download attachment") @100
+OK internal/handler/agent_webhook.go :: h.appendWebhookInterruptedTrace(ctx, cv.ID, startTs, sessionID, ev) @619
+OK internal/handler/agent_webhook.go :: h.appendWebhookRunTrace(ctx, cv.ID, startTs, ev) @621
+OK internal/handler/agent_webhook.go :: h.appendWebhookRunTrace(ctx, cv.ID, startTs, ev) @621
+OK internal/handler/agent_webhook.go :: h.appendWebhookInterruptedTrace(ctx, cv.ID, startTs, sessionID, ev) @619
+OK internal/handler/agent_webhook.go :: h.appendWebhookRunTrace(ctx, cv.ID, startTs, ev) @621
+OK internal/handler/agent_webhook.go :: if ev.Type == "error" { @829
+OK internal/handler/agent_webhook.go :: var payload canvas.ErrorEvent @830
+OK internal/handler/agent_webhook.go :: if err := json.Unmarshal([]byte(ev.Data), &payload); err == nil && payload.Kind == canvas.RunErrorKindInternal { @831
+OK internal/handler/agent_webhook.go :: payload.Message = canvas.InternalRunErrorMessage @832
+MISSING internal/handler/agent_webhook.go :: ev.Data = mustJSON(payload)
+OK internal/handler/api_token.go :: common.Respond(c, http.StatusInternalServerError, 500, nil, "Failed to list keys: "+err.Error()) @44
+OK internal/handler/api_token.go :: common.Respond(c, http.StatusBadRequest, 400, nil, "Invalid request: "+err.Error()) @69
+OK internal/handler/api_token.go :: common.Respond(c, http.StatusInternalServerError, 500, nil, "Failed to create key: "+err.Error()) @80
+OK internal/handler/api_token.go :: common.Respond(c, http.StatusInternalServerError, 500, nil, "Failed to delete key: "+err.Error()) @107
+OK internal/handler/chat_audio.go :: common.RespondError(c, common.CodeServerError, fmt.Sprintf("TTS synthesis failed for model %s (%s): %v", modelName, providerName, firstSynth @177
+OK internal/handler/chat_audio.go :: common.RespondError(c, common.CodeArgumentError, "Missing 'file' in multipart form-data: "+err.Error()) @243
+OK internal/handler/chat_recommendation.go :: common.RespondError(c, common.CodeArgumentError, "question is required: "+err.Error()) @49
+OK internal/handler/connector.go :: common.RespondError(c, common.CodeDataError, "required argument is missing: kb_id: "+err.Error()) @419
+OK internal/handler/connector.go :: common.RespondError(c, common.CodeDataError, "required argument is missing: kb_id or task_id: "+err.Error()) @456
+OK internal/handler/dataset.go :: if code == common.CodeServerError { @405
+OK internal/handler/dataset.go :: common.Error("Failed to get dataset", err) @406
+OK internal/handler/dataset.go :: common.RespondError(c, code, common.CodeServerError.Message()) @407
+OK internal/handler/dataset.go :: if err != nil { @100
+OK internal/handler/dataset.go :: common.RespondError(c, common.CodeArgumentError, "Failed to read request body: "+err.Error()) @441
+OK internal/handler/dataset.go :: return nil, nil, err @442
+OK internal/handler/dataset.go :: if len(body) == 0 { @444
+OK internal/handler/dataset.go :: common.RespondError(c, common.CodeArgumentError, "Malformed JSON syntax: "+err.Error()) @451
+OK internal/handler/dataset_artifact.go :: common.Error("failed to resolve dataset", err) @65
+OK internal/handler/dify_retrieval_handler.go :: common.Respond(c, http.StatusBadRequest, common.CodeArgumentError, nil, "invalid query parameters: "+err.Error()) @214
+OK internal/handler/dify_retrieval_handler.go :: common.Respond(c, http.StatusBadRequest, common.CodeArgumentError, nil, "invalid request body: "+err.Error()) @236
+OK internal/handler/dify_retrieval_handler.go :: common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, "failed to query knowledge base: "+err.Error()) @256
+OK internal/handler/document.go :: if dao.IsNotFoundErr(err) { @141
+OK internal/handler/document.go :: common.RespondError(c, common.CodeNotFound, "document not found") @142
+OK internal/handler/document.go :: jsonInternalError(c, err) @144
+OK internal/handler/document.go :: common.RespondError(c, common.CodeDataError, "Image not found: "+err.Error()) @212
+OK internal/handler/document.go :: common.RespondError(c, common.CodeDataError, "Image not found: "+err.Error()) @212
+OK internal/handler/document.go :: common.RespondError(c, common.CodeDataError, "Image not found: "+err.Error()) @212
+OK internal/handler/document.go :: common.RespondError(c, common.CodeServerError, "Failed to load document preview: "+err.Error()) @328
+OK internal/handler/document.go :: if dao.IsNotFoundErr(err) { @141
+OK internal/handler/document.go :: common.Respond(c, http.StatusBadRequest, 1, nil, "document not found!") @369
+OK internal/handler/document.go :: jsonInternalError(c, err) @144
+OK internal/handler/document.go :: if dao.IsNotFoundErr(err) { @141
+OK internal/handler/document.go :: common.Respond(c, http.StatusBadRequest, 1, nil, "document not found!") @369
+OK internal/handler/document.go :: jsonInternalError(c, err) @144
+OK internal/handler/document.go :: common.RespondError(c, code, err.Error()) @575
+OK internal/handler/document.go :: common.RespondError(c, common.CodeExceptionError, "failed to get document filters: "+err.Error()) @623
+OK internal/handler/document.go :: common.RespondError(c, 1, "failed to get documents: "+err.Error()) @652
+OK internal/handler/document.go :: return opts, "failed to get documents: " + err.Error() @836
+OK internal/handler/document.go :: common.RespondError(c, common.CodeServerError, "Failed to download document: "+err.Error()) @1334
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, fmt.Sprintf("%s folder not found: %v", entityType, err))
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+MISSING internal/handler/file_commit.go :: common.RespondError(c, common.CodeNotFound, "Commit not found: "+err.Error())
+OK internal/handler/memory.go :: common.RespondError(c, common.CodeServerError, err.Error()) @320
+OK internal/handler/memory.go :: common.RespondError(c, common.CodeArgumentError, "body arguments is required: "+err.Error()) @500
+OK internal/handler/search.go :: common.RespondError(c, common.CodeArgumentError, "question is required: "+err.Error()) @363
+OK internal/handler/skill_search.go :: common.RespondError(c, common.CodeOperatingError, "failed to delete skill index: "+err.Error()) @273
+OK internal/handler/system.go :: common.Respond(c, http.StatusInternalServerError, 500, nil, "Failed to get system configuration: "+err.Error()) @80
+OK internal/handler/system.go :: common.Respond(c, http.StatusInternalServerError, 500, nil, "Failed to get version: "+err.Error()) @112
+OK internal/handler/system.go :: common.RespondError(c, common.CodeDataError, "pkg_name and level are required: "+err.Error()) @151
+OK internal/handler/user.go :: common.RespondError(c, common.CodeServerError, "Failed to generate auth token: "+err.Error()) @117
+OK internal/handler/user.go :: common.RespondError(c, common.CodeServerError, "Failed to generate auth token: "+err.Error()) @117
+OK internal/handler/user.go :: common.RespondError(c, common.CodeServerError, "Failed to generate auth token: "+err.Error()) @117
+MISSING internal/server/admin/server.go :: ginEngine.Use(gin.CustomRecovery(func(c *gin.Context, recovered interface{}) {
+MISSING internal/server/admin/server.go :: if !c.Writer.Written() {
+MISSING internal/server/admin/server.go :: common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprint(recovered))
+MISSING internal/server/admin/server.go :: c.Abort()
+MISSING internal/server/admin/server.go :: }))
+OK internal/server/api/server.go :: ginEngine.Use(gin.CustomRecovery(func(c *gin.Context, recovered interface{}) { @290
+OK internal/server/api/server.go :: if !c.Writer.Written() { @291
+OK internal/server/api/server.go :: common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprint(recovered)) @292
+OK internal/server/api/server.go :: c.Abort() @294
+OK internal/server/api/server.go :: })) @295
+OK internal/service/agent_sessions.go :: return nil, common.CodeServerError, err @286
+OK internal/service/bot.go :: return nil, common.CodeServerError, fmt.Errorf("failed to read agent logs: %w", err) @202
+OK internal/service/bot.go :: return nil, common.CodeServerError, fmt.Errorf("failed to decode agent logs: %w", err) @209
+OK internal/service/bot_completion.go :: common.Error("Chatbot pipeline failed", f.Err) @96
+OK internal/service/bot_completion.go :: } else if s, ok := data.(string); ok && s != "" { @223
+OK internal/service/bot_completion.go :: msg = s @221
+OK internal/service/chat.go :: return nil, fmt.Errorf("failed to update chat: %w", err) @1116
+OK internal/service/chat.go :: return nil, fmt.Errorf("failed to retrieve updated chat: %w", err) @1122
+OK internal/service/chat.go :: return fmt.Errorf("failed to delete chat %s: %w", chatID, err) @1564
+OK internal/service/chat.go :: errorsList = append(errorsList, fmt.Sprintf("Failed to delete chat %s: %v", chatID, err)) @1613
+OK internal/service/chat_session.go :: return nil, common.CodeDataError, fmt.Errorf("fail to create a session: %w", err) @286
+OK internal/service/chat_session.go :: return nil, common.CodeDataError, fmt.Errorf("fail to create a session: %w", err) @286
+MISSING internal/service/chunk/chunk.go :: return updateChunkError{code: common.CodeDataError, message: "Failed to store chunk image: " + err.Error()}
+MISSING internal/service/chunk/chunk.go :: return updateChunkError{code: common.CodeDataError, message: "Failed to remove chunk image: " + err.Error()}
+MISSING internal/service/chunk/chunk.go :: return nil, addChunkError{code: common.CodeDataError, message: "Failed to store chunk image: " + err.Error()}
+OK internal/service/connector.go :: return nil, fmt.Errorf("get connector: %w", err) @373
+OK internal/service/connector.go :: return nil, common.CodeServerError, fmt.Errorf("failed to initialize Google OAuth flow. Please verify the uploaded client configuration: %w" @620
+OK internal/service/dataset/crud.go :: if err != nil { @60
+OK internal/service/dataset/crud.go :: return nil, common.CodeServerError, fmt.Errorf("load created dataset: %w", err) @313
+OK internal/service/dataset/crud.go :: if createdKB == nil { @315
+OK internal/service/dataset/crud.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @427
+OK internal/service/dataset/crud.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @427
+OK internal/service/dataset/crud.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @427
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+MISSING internal/service/dataset/crud.go :: return fmt.Errorf("delete dataset error for %s: %w", kb.ID, err)
+OK internal/service/dataset/crud.go :: return nil, 0, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @1122
+OK internal/service/dataset/crud.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @427
+OK internal/service/dataset/ingestion.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @61
+OK internal/service/dataset/ingestion.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @61
+OK internal/service/dataset/ingestion.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @61
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @26
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", kbErr) @48
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, errors.New("dataset not found") @51
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", tenantErr) @54
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @26
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @26
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @26
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @26
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", tenantErr) @54
+OK internal/service/dataset/metadata.go :: return nil, common.CodeServerError, fmt.Errorf("update auto-metadata error.(Database error): %w", err) @176
+OK internal/service/dataset/tags.go :: return nil, common.CodeServerError, fmt.Errorf("Database operation failed: %w", err) @90
+OK internal/service/dataset/tags.go :: return nil, common.CodeServerError, fmt.Errorf("Database operation failed: %w", err) @90
+OK internal/service/dataset/update.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @46
+OK internal/service/dataset/update.go :: return fmt.Errorf("database operation failed: %w", nameErr) @275
+OK internal/service/dataset/update.go :: return fmt.Errorf("database operation failed: %w", renameErr) @295
+OK internal/service/dataset/update.go :: return fmt.Errorf("dataset update error. (database error): %w", err) @555
+OK internal/service/dataset/update.go :: return fmt.Errorf("database operation failed: %w", err) @577
+OK internal/service/dataset/update.go :: return fmt.Errorf("dataset updated failed: %w", err) @584
+OK internal/service/dataset/update.go :: return fmt.Errorf("database operation failed: %w", err) @577
+OK internal/service/dataset/update.go :: return nil, common.CodeServerError, fmt.Errorf("database operation failed: %w", err) @46
+OK internal/service/document/document_artifact.go :: permissionresponse "ragflow/internal/permission/response" @35
+OK internal/service/document/document_artifact.go :: if err != nil { @54
+OK internal/service/document/document_artifact.go :: if !errors.Is(err, ErrDocumentImageNotFound) { @55
+OK internal/service/document/document_artifact.go :: common.Error("Failed to find document image", err) @56
+OK internal/service/document/document_artifact.go :: return nil, errors.New("Failed to find document image") @57
+OK internal/service/document/document_artifact.go :: return nil, err @57
+OK internal/service/document/document_artifact.go :: if docID == "" { @61
+OK internal/service/document/document_artifact.go :: if err != nil && !dao.IsNotFoundErr(err) { @71
+OK internal/service/document/document_artifact.go :: return nil, fmt.Errorf("load image document: %w", err) @72
+OK internal/service/document/document_artifact.go :: if err != nil || doc == nil { @74
+OK internal/service/document/document_artifact.go :: return nil, ErrDocumentImageNotFound @48
+OK internal/service/document/document_artifact.go :: if err := service.CheckDocumentAccess(ctx, doc.ID, doc.KbID, permission.OperationRead); err != nil { @77
+OK internal/service/document/document_artifact.go :: if !permissionresponse.IsPermissionError(err) { @78
+OK internal/service/document/document_artifact.go :: return nil, err @57
+OK internal/service/document/document_artifact.go :: if err != nil { @54
+OK internal/service/document/document_artifact.go :: return nil, err @57
+OK internal/service/document/document_artifact.go :: if ownerID != doc.ID { @91
+OK internal/service/document/document_artifact.go :: if err != nil { @54
+OK internal/service/document/document_artifact.go :: return nil, fmt.Errorf("load document image: %w", err) @102
+OK internal/service/document/document_artifact.go :: if len(data) == 0 { @104
+OK internal/service/document/document_artifact.go :: if err != nil && !dao.IsNotFoundErr(err) { @71
+OK internal/service/document/document_artifact.go :: return nil, fmt.Errorf("load thumbnail document: %w", err) @119
+OK internal/service/document/document_artifact.go :: if err != nil || doc == nil { @74
+OK internal/service/document/document_artifact.go :: return nil, ErrDocumentImageNotFound @48
+OK internal/service/document/document_artifact.go :: if err := service.CheckDocumentAccess(ctx, doc.ID, doc.KbID, permission.OperationRead); err != nil { @77
+OK internal/service/document/document_artifact.go :: if !permissionresponse.IsPermissionError(err) { @78
+OK internal/service/document/document_artifact.go :: return nil, err @57
+OK internal/service/document/document_artifact.go :: return nil, ErrDocumentImageNotFound @48
+OK internal/service/document/document_artifact.go :: if doc.Thumbnail == nil || *doc.Thumbnail == "" || strings.HasPrefix(*doc.Thumbnail, imgBase64Prefix) { @130
+OK internal/service/document/document_artifact.go :: if err != nil { @54
+OK internal/service/document/document_artifact.go :: return nil, fmt.Errorf("load document thumbnail: %w", err) @139
+OK internal/service/document/document_artifact.go :: if len(data) == 0 { @104
+OK internal/service/document/document_artifact.go :: if !dao.IsNotFoundErr(err) { @157
+OK internal/service/document/document_artifact.go :: return "", fmt.Errorf("load image dataset tenant: %w", err) @158
+OK internal/service/document/document_artifact.go :: if err != nil { @54
+OK internal/service/document/document_artifact.go :: return "", fmt.Errorf("find document image: %w", err) @174
+OK internal/service/document/document_artifact.go :: if result == nil { @176
+OK internal/service/document/document_dataset_update.go :: _, normalizedErr := permissionresponse.Normalize(err) @77
+OK internal/service/document/document_dataset_update.go :: result[docID] = map[string]string{"error": normalizedErr.Error()} @78
+OK internal/service/document/document_dataset_update.go :: return result, common.CodeServerError, fmt.Errorf("partial failure: %v", result) @95
+OK internal/service/document/document_dataset_update.go :: result[docID] = map[string]string{"error": "Database error (Document update): " + err.Error()} @126
+OK internal/service/document/document_dataset_update.go :: return result, common.CodeServerError, fmt.Errorf("partial failure: %v", result) @95
+OK internal/service/document/document_dataset_update.go :: return nil, common.CodeDataError, fmt.Errorf("database operation failed: %w", err) @534
+OK internal/service/document/document_dataset_update.go :: return fmt.Errorf("database error (Document rename): %w", err) @1115
+OK internal/service/document/document_parse.go :: return fmt.Errorf("database error (Document update): %w", err) @1086
+OK internal/service/document/file2document.go :: "fmt" @22
+OK internal/service/document/file2document.go :: return fmt.Errorf("load files: %w", err) @88
+OK internal/service/document/file2document.go :: return fmt.Errorf("expand folder: %w", err) @145
+OK internal/service/file/file_folder.go :: return fmt.Errorf("Database error (File rename)!: %w", err) @658
+OK internal/service/file/file_folder.go :: return fmt.Errorf("Database error (Document rename)!: %w", err) @661
+OK internal/service/file/file_folder.go :: return false, "failed to check source folder hierarchy: " + err.Error() @970
+OK internal/service/mcp.go :: return nil, common.CodeDataError, fmt.Errorf("failed to create MCP server: %w", err) @180
+OK internal/service/memory.go :: return nil, fmt.Errorf("could not create new memory: %w", err) @621
+OK internal/service/memory.go :: return nil, fmt.Errorf("could not create new memory: %w", err) @621
+OK internal/service/memory.go :: return nil, fmt.Errorf("failed to update memory: %w", err) @942
+OK internal/service/memory.go :: return nil, fmt.Errorf("failed to get updated memory: %w", err) @947
+OK internal/service/memory.go :: return fmt.Errorf("failed to delete memory: %w", err) @1020
+OK internal/service/model_service.go :: return common.CodeServerError, fmt.Errorf("fail to marshal extra: %w", err) @853
+OK internal/service/model_service.go :: return common.CodeServerError, fmt.Errorf("fail to marshal extra: %w", err) @853
+OK internal/service/user.go :: return nil, common.CodeServerError, fmt.Errorf("fail to crypt password: %w", err) @316
+OK internal/storage/gcs.go :: "net/url" @24
+OK internal/storage/gcs.go :: func (m *GCSStorage) Put(ctx context.Context, bucket, fnm string, binary []byte, tenantID ...string) (err error) { @77
+OK internal/storage/gcs.go :: defer func() { @78
+OK internal/storage/gcs.go :: var transportErr *url.Error @81
+OK internal/storage/gcs.go :: if errors.As(err, &transportErr) { @82
+OK internal/storage/gcs.go :: err = fmt.Errorf("GCS upload %s: %w", transportErr.Op, transportErr.Err) @83
+OK internal/storage/gcs.go :: }() @85
+OK internal/storage/storage_common.go :: "errors" @21
+OK internal/storage/storage_common.go :: gcs "cloud.google.com/go/storage" @25
+OK internal/storage/storage_common.go :: "github.com/minio/minio-go/v7" @26
+OK internal/storage/storage_common.go :: func IsNotFound(err error) bool { @31
+MISSING internal/storage/storage_common.go :: if errors.Is(err, ErrMemoryNotFound) || errors.Is(err, gcs.ErrObjectNotExist) || errors.Is(err, gcs.ErrBucketNotExist) || isS3NotFound(err) 
+OK internal/storage/storage_common.go :: return true @33
+OK internal/storage/storage_common.go :: var minioErr minio.ErrorResponse @35
+OK internal/storage/storage_common.go :: if errors.As(err, &minioErr) { @36
+OK internal/storage/storage_common.go :: return minioErr.Code == "NoSuchKey" || minioErr.Code == "NoSuchBucket" || minioErr.Code == "NotFound" @37
+OK internal/storage/storage_common.go :: return false @39
