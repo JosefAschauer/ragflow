@@ -2334,8 +2334,10 @@ run does not catch a missing entry; `bash build.sh --go` does).
   it. An old gateway with a new sidecar (or the reverse) refuses every text retrieval: deploy them together. Pin:
   `TestStructureRowExclusion` and the recorded bodies in `forkquery/testdata/recorded_requests.json`.
 - `knowledgebase.structure_published` (r36, fork inv-230): Go declares the nullable column (`type:text`, the fork's
-  `TextField(null=True)`, `json:"-"`) so `ragflow_server --migrate` adds it; a server-mode start does not migrate
-  `knowledgebase` (only `autoMigrateRuntimeModels`). No Go code writes it and `labdata` drops it on import. A deploy
+  `TextField(null=True)`, `json:"-"`) so `ragflow_server --migrate` adds it; a server-mode start migrates nothing:
+  it refuses while `NeedsMigration` is true; only standalone runs the locked `migration.Migrate`
+  (`cmd/ragflow_server.go:555-569`; U14: `autoMigrateRuntimeModels` is now a DAO test helper,
+  `internal/dao/database_test.go:684`). No Go code writes it and `labdata` drops it on import. A deploy
   that adds a fork column runs one `--migrate` with the app stopped, then starts the api: the answer worker reads the
   schema once at start and masks an absent column, which fails an agentic turn (`SideEffectDenied`). Pins:
   `TestKnowledgebaseStructurePublishedColumn`, sidecar `test_canonical_answer` A1/A2.
@@ -3437,8 +3439,9 @@ L37, L38 this section supersedes); silent-blend hunt `d16_silent_blend_hunt.md`;
   `migrateConversationReferences`, `migrateColumnWidths` (the tag's rename of `migrateNameColumnWidths`,
   `internal/dao/migration.go:166`, called at `:87`) in `RunMigrations`, all inside the L18 lock;
   `SeedSystemSettings` (`internal/dao/database.go:827`) runs only in the baseline `MigrateLegacy`, under the same lock
-  (`internal/migration/runner.go:84-89`, `:104-116`; corrected in U14, 2026-12-09: no unlocked tail runs it, and
-  every server mode refuses on `NeedsMigration`, `cmd/ragflow_server.go:560-563`). Nothing dropped or renamed; fork tables byte-identical in the dry
+  (`internal/migration/runner.go:84-89`, `:104-116`; corrected in U14, 2026-12-09: no unlocked tail runs it: the
+  server modes refuse on `NeedsMigration`, and standalone runs the same locked `migration.Migrate`,
+  `cmd/ragflow_server.go:555-569`). Nothing dropped or renamed; fork tables byte-identical in the dry
   run. L33: `createOwnerTenant` truncates the tenant name to 128 characters.
 - Build: office_oxide 0.1.16 (build root `build-v100`; archive sha256 in the merge log), gorm postgres driver (vastbase
   metadata DB, unused by the lab). `pipeline_e2e_test.go` still does not compile upstream.
