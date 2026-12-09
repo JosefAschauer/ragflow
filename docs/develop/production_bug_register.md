@@ -10747,8 +10747,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Production status: no twin found. A grep of prod's `api/db/services/dialog_service.py` and
     `rag/prompts/generator.py` shows `[ID:N]` marker handling only (`dialog_service.py:826-864`); no unbracketed
     `ref=` strip. Go-only.
-  - Lab: **C.** Trigger: the next change to `citation.go`'s stream filter, or a report of a broken link in a chat
-    answer. Fix direction: hold a trailing URL fragment in the buffer until it is complete, with a split-URL test.
+  - Lab: **C.** No census use of citations off: every prod dialog has `prompt_config.quote = true` (read-only
+    SELECT, 2026-12-09: 22 dialogs; the 73 conversations updated in the last 90 days are all on such dialogs).
+    Trigger: a dialog with citations off, the next change to `citation.go`'s stream filter, or a report of a broken
+    link in a chat answer. Fix direction: hold a trailing URL fragment in the buffer until it is complete, with a split-URL test.
 - **RC-587 (upstream and lab Go, pre-existing at HEAD and in the tag; found by the lab's U3 diff review S3, C3,
   2026-12-09): a task stopped just before a successful pipeline returns settles to STOPPED but records "Task
   completed.".**
@@ -10766,10 +10768,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     sort values (`internal/engine/elasticsearch/chunk.go:1272-1281`, `:1658-1665`), so rows tied with that tuple can
     be skipped, and the loop then fails with a short-read error. HEAD paged the same way
     (`72032afa8:internal/agentic_rag/grep_service.go:296`).
-  - Reach: only a document with more than 10,000 chunks and tied order tuples. The lab and prod document engine is
-    Qdrant (`docker/compose.go-lab.yml`, `qdrant-go`); the Elasticsearch half is not on that path. How the Qdrant
-    engine pages this read under ties: NOT READ. The tie behaviour is documented Elasticsearch semantics and was not
-    exercised.
+  - Reach: only a document with more than 10,000 chunks and tied order tuples. Which engine serves this read on the
+    lab is NOT VERIFIED: the lab runs `qdrant-go` behind `internal/engine/fork_qdrant_router.go`, while
+    `docker/.env:36` defaults `DOC_ENGINE` to elasticsearch, and the router's choice for this read was not traced.
+    How the Qdrant engine pages it under ties: NOT READ. The tie behaviour is documented Elasticsearch semantics and
+    was not exercised.
   - Production status: not applicable (Go agentic read). Severity Low.
   - Lab: **C.** Agentic deep read has no census use. Trigger: an Elasticsearch or OpenSearch deployment, the first
     agentic deep read over a document past 10,000 chunks, or the next change to `grep_service.go`. Fix direction:
@@ -10787,7 +10790,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     victim, it only logs (`ingestion_service.go:1710-1711`), and the winning delete removes that task's rows anyway.
     No row is left inconsistent. Severity Low (Codex graded it Medium).
   - Production status: not applicable (Go ingestion log and Go user delete).
-  - Lab: **C.** The prod census has 5 users and no user deletion. Trigger: user deletion while ingestion runs on the
+  - Lab: **C.** Low, and the race needs a user delete inside a task's terminal write (the prod census counts 5
+    active users, `prod_usage_census.md:137-142`). Trigger: user deletion while ingestion runs on the
     go-live stack, or the next change to either lock order. Fix direction: take the task row first in
     `ensureTerminalEvent` (task → run, as `ensureRunIdentity` orders document → task → run), with a MySQL concurrency
     pin.
@@ -10830,7 +10834,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     the dedup now runs on every listing, and it runs over untyped candidates.
   - Production status: **no twin.** Prod resolves the dataset folder through `dataset_folder` (RC-126 G-3,
     `api/db/services/file_service.py:957-997`: type FOLDER, source KNOWLEDGEBASE, no merge), from
-    `init_knowledgebase_docs` (`:418-427`) and the upload (`:1074`). The container-level dedup
+    `init_knowledgebase_docs` (`:418-427`) and from every caller of `get_kb_folder`: the upload (`:1072-1074`), the
+    document copy (`:625-627`) and both document-create routes (`api/apps/restful_apis/document_api.py:683-685`,
+    `:746-750`). A full grep of `api`, `rag`, `common` and `agent` finds no other caller of `new_a_file_from_kb` or
+    `get_kb_folder`. The container-level dedup
     (`new_a_file_from_kb` `:326-339`, `init_knowledgebase_docs` `:401-416`) is name-only and does merge. A second
     `.knowledgebase` row comes only from a race there: folder create refuses a duplicate name
     (`api/apps/services/file_api_service.py:225`), and uploads rename (`:118`). Go's container lookup at T3 filters
