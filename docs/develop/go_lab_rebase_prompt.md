@@ -485,12 +485,12 @@ stemming language is per context (F-Q-15): `rag_tokenizer.set_language` sets a `
 a Snowball stemmer, or none (`TaskContext` default "Chinese"), resets to the English default
 (`vendor/rag/nlp/rag_tokenizer.py:31, 65-75`), and the threads `thread_pool_exec` and `asyncio.to_thread` start
 run with a copy of the context. The fork's `TaskHandler.handle` sets the task's language once, at its start
-(vendored `task_executor_refactor/task_handler.py:256`). The sidecar runs no `TaskHandler`, so it sets the same
-value where `handle` would, at two places: index mode's adapter
+(vendored `task_executor_refactor/task_handler.py:256`). The sidecar never runs `handle` (it builds a `TaskHandler`
+only to call single steps, `canonical_index.py:926`), so it sets the same value where `handle` would, at two places: index mode's adapter
 `canonical_index.set_task_language(ctx, modules["rag_tokenizer"])` (`canonical_index.py:867-877`; the tokenizer
 module comes from `load_index_modules`), called once in `index()` before `embed_chunks` (`:917`), and chunk
-mode's build (`canonical_bootstrap.py:686`). Artifact enrichment calls the same adapter
-(`canonical_enrich.py:1007`). The text sparse attach, the insert's `text_lexical`, the TOC thread and the
+mode's build (`canonical_bootstrap.py:686`). Artifact enrichment and the visual graph call the same adapter
+(`canonical_enrich.py:1007`, `canonical_vg.py:464`). The text sparse attach, the insert's `text_lexical`, the TOC thread and the
 vision step's unit `content_ltks` then tokenise in the task's language. The adapter stays: without it a fresh
 index process tokenises in the `ContextVar` default, English. Query mode needs no adapter: the vendored query
 path sets the language itself (`Dealer._set_query_language`, `vendor/rag/nlp/search.py:935-950`): the query is
@@ -1373,7 +1373,7 @@ never resets the document under a running owner. Each delivery uses a unique own
 - v1.1.0 (WP17 U3, DL, DZ): `handleAndExecute` passes the tag's `taskRootCtx` to `leaseForkRun`
   (`ingestion_service.go:666`), and all three of its returns derive from it: no database, no profile, and the lease
   (`fork_document.go:331-343`). The startup `recoverStoppingTasks` (`ingestion_service.go:1773`) finalizes each
-  STOPPING task through `finalizeStoppingTask` (`:1797-1812`): a fork-profile task only under its document's run
+  STOPPING task through `finalizeStoppingTask` (`:1797-1811`): a fork-profile task only under its document's run
   lease; a held lease skips it with nothing written, an unreadable lease or profile is returned with nothing
   written. The purge sweep (`startForkPurgeSweep`, at start and every 30 s) also finalizes the STOPPING tasks of
   fork-profile datasets the same way (`sweepForkStoppingTasks`, `fork_document.go:390-417`).
@@ -2334,11 +2334,15 @@ run does not catch a missing entry; `bash build.sh --go` does).
   it. An old gateway with a new sidecar (or the reverse) refuses every text retrieval: deploy them together. Pin:
   `TestStructureRowExclusion` and the recorded bodies in `forkquery/testdata/recorded_requests.json`.
 - `knowledgebase.structure_published` (r36, fork inv-230): Go declares the nullable column (`type:text`, the fork's
-  `TextField(null=True)`, `json:"-"`) so `ragflow_server --migrate` adds it; a server-mode start migrates nothing:
+  `TextField(null=True)`, `json:"-"`), so the baseline AutoMigrate adds it. Since v1.1.0 `--migrate` runs that
+  baseline only on an unversioned database (`internal/migration/runner.go:104-116`; `dataModels` AutoMigrate,
+  `internal/dao/database.go:759-763`), and the lab's fork steps add no `knowledgebase` column
+  (`internal/dao/fork_steps.go:19-31`): on a versioned database a new fork column needs a numbered step (U14,
+  2026-12-09; register entry owed by U14-R); a server-mode start migrates nothing:
   it refuses while `NeedsMigration` is true; only standalone runs the locked `migration.Migrate`
   (`cmd/ragflow_server.go:555-569`; U14: `autoMigrateRuntimeModels` is now a DAO test helper,
   `internal/dao/database_test.go:684`). No Go code writes it and `labdata` drops it on import. A deploy
-  that adds a fork column runs one `--migrate` with the app stopped, then starts the api: the answer worker reads the
+  that adds a fork column (through a numbered step) runs one `--migrate` with the app stopped, then starts the api: the answer worker reads the
   schema once at start and masks an absent column, which fails an agentic turn (`SideEffectDenied`). Pins:
   `TestKnowledgebaseStructurePublishedColumn`, sidecar `test_canonical_answer` A1/A2.
 
@@ -2813,9 +2817,10 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   sits in `validateDatasetDocumentUpdate` (`document_dataset_update.go:604`, called at `:277`), and the by-name
   refusal (`dao.ErrForkDocumentPatch`, L38) follows it (`:283`), so a fork document with a non-empty `chunk_method`
   the registry does not know is answered `unknown builtin parser_id`. Behaviour change (WP17 U3, F-R3-3; recorded in
-  U14): an unknown non-empty `chunk_method` is no line of the multi-field error. With another field error the PATCH
-  answers the multi-field message (`fieldErrors`, `:874-934`, checked at `:618-620`) and the registry check is not
-  reached; alone, it answers `unknown builtin parser_id` (`:655-657`).
+  U14): an unknown non-empty `chunk_method` is no line of the multi-field error. The registry check runs last: a
+  null name (`:615-617`), a field error (the multi-field message, `fieldErrors`, `:874-934`, checked at `:618-620`),
+  an immutable field or the name check (`:624-637`) and the visual/presentation refusal (`not supported yet`,
+  `:647-648`) each answer first; only then does an unknown value answer `unknown builtin parser_id` (`:655-657`).
 - `internal/syncer/connector/rest_api.go`: `restAPIPyValue` makes the json.loads value of a decoded field (a
   `json.Number` integer literal is an int, `-0` is `0`; a map's keys sorted, encoding/json keeps no key order);
   `restAPIValueText` is str() of it, `coerceRestAPIToText` is `_coerce_to_text` (json.dumps of a list or a dict).
@@ -3152,7 +3157,7 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   - L38-h (WP17 U14, 2026-12-09; `inputs/u2/report_layer2.md:55-56`; PLAN.md:67, D2): on a versioned database
     without the fork tables, `migrateForkSettingsBackfill` returns before it writes the `fork_settings.backfill`
     marker (`internal/dao/migration.go:1554-1556`); `requireForkSettingsBackfill` (`:1494-1501`) then keeps
-    `NeedsMigration` true (`internal/migration/runner.go:68`), so every server mode refuses and `--migrate` does not
+    `NeedsMigration` true (`internal/migration/runner.go:68`), so every server mode but standalone refuses (standalone runs the same `migration.Migrate`) and `--migrate` does not
     clear it. The fork tables come only from the baseline's AutoMigrate (`internal/dao/database.go:623-624`), so a
     database this build baselined cannot reach this state. A versioned database that a build without the lab tables
     migrated (the foreign-database case, D2) can: a recorded limit, not changed in this merge (read from the code,
