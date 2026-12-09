@@ -2063,10 +2063,15 @@ tenant's private (`me`) datasets to its members.
   dataset listing scope (`QueryScope`, dataset read) (`internal/permission/policy.go`). So a creator who left the
   tenant loses the dataset by id, in the listing, and for every operation. A membership read error is returned,
   not taken as a denial. Other kinds (chat, search, agent, file, memory, …) follow upstream's owner rule: their
-  creator keeps owner access after leaving the tenant. Pins: `TestM3LeftCreatorPrivateDatasetDeniedByID`,
+  creator keeps owner access after leaving the tenant. The canvas dependency check evaluates a canvas's dataset
+  dependencies against the canvas owner (`checkDependencyLoaded`), so an agent whose creator left the tenant loses
+  that creator's datasets. M3 does not remove the File grant of a dataset-linked share: `fileResource` lists the
+  dataset owner in `SharedWithUserIDs`, so a creator who left keeps owner operations on other users' Files linked
+  into the dataset (RC-160 items 1 and 4, operator decision open). Pins: `TestM3LeftCreatorPrivateDatasetDeniedByID`,
   `TestM3LeftCreatorTeamDatasetDeniedByID`, `TestM3LeftCreatorCannotUpdateOwnDatasets`,
   `TestM3LeftCreatorDatasetsExcludedFromQueryScope`, `TestM3LeftCreatorDocumentInOtherPrivateDatasetDenied`,
-  `TestM3ByIDAndQueryScopeAgree`, `TestM3MemberCreatorKeepsOwnerAccess`, `TestM3OwnerMembershipReadErrorIsReturned`
+  `TestM3ByIDAndQueryScopeAgree`, `TestM3MemberCreatorKeepsOwnerAccess`, `TestM3OwnerMembershipReadErrorIsReturned`,
+  `TestM3LeftCreatorDeniedUnderOwnTenantIdentity`, `TestM3CanvasDependencyOnLeftOwnerDatasetDenied`
   (`internal/permission/m3_lab_test.go`).
 - Pins: `TestKnowledgebaseDAO_Accessible`, `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors`,
   `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (forkquery's rule);

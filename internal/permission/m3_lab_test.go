@@ -14,9 +14,16 @@ package permission
 //	s2 status invalid   |  x   |     x     |  x   |  x   |  x   |     x     |        |
 //	s3 role invite      |  x   |     x     |  x   |  x   |  x   |     x     |        |
 //	s4 feature-role id  |  x   |     x     |  x   |  x   |  x   |     x     |        |
+//	s5 owner elsewhere  |  x   |     x     |  x   |  x   |  x   |     x     |        |
 //	ctl role owner      |      |           |      |      |      |     x     |   x    |
 //	ctl role admin      |      |           |      |      |      |     x     |   x    |
 //	ctl role normal     |      |           |      |      |      |     x     |   x    |   x
+//
+// s5 holds a valid owner row in a second tenant and none in the resource
+// tenant; M3-tenant runs it by id with that second tenant as the identity
+// tenant. M3-dep pins the canvas dependency path (checkDependencyLoaded): a
+// canvas whose owner left cannot use that owner's dataset, while a member
+// owner's canvas can.
 //
 // The feature-role id of s4 is not a tenant role in the !ee build
 // (isTenantRoleID returns false), so this file carries the !ee tag.
@@ -33,7 +40,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const m3Tenant = "m3-tenant"
+const (
+	m3Tenant      = "m3-tenant"
+	m3OtherTenant = "m3-other-tenant"
+)
 
 type m3Shape struct {
 	name   string
@@ -48,6 +58,7 @@ var m3LeftShapes = []m3Shape{
 	{name: "s2-status-invalid", userID: "left-invalid"},
 	{name: "s3-role-invite", userID: "left-invite"},
 	{name: "s4-feature-role-id", userID: "left-feature-role"},
+	{name: "s5-owner-elsewhere", userID: "left-owner-elsewhere"},
 }
 
 // m3Controls are current members; each owns one private dataset.
@@ -69,7 +80,7 @@ func openM3Fixture(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.UserTenant{}); err != nil {
+	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.UserTenant{}, &entity.UserCanvas{}); err != nil {
 		t.Fatalf("migrate permission tables: %v", err)
 	}
 	valid := string(entity.StatusValid)
@@ -82,6 +93,8 @@ func openM3Fixture(t *testing.T) *gorm.DB {
 		{ID: "m3-invalid-row", UserID: "left-invalid", TenantID: m3Tenant, Role: string(RoleNormal), Status: &invalid},
 		{ID: "m3-invite-row", UserID: "left-invite", TenantID: m3Tenant, Role: "invite", Status: &valid},
 		{ID: "m3-feature-row", UserID: "left-feature-role", TenantID: m3Tenant, Role: "feature-role-0001", Status: &valid},
+		// s5 owns a second tenant and has no row in m3Tenant.
+		{ID: "m3-elsewhere-row", UserID: "left-owner-elsewhere", TenantID: m3OtherTenant, Role: string(RoleOwner), Status: &valid},
 	}
 	for i := range memberships {
 		if err := db.Create(&memberships[i]).Error; err != nil {
@@ -120,8 +133,20 @@ func openM3Fixture(t *testing.T) *gorm.DB {
 			t.Fatalf("create document %q: %v", documents[i].ID, err)
 		}
 	}
+	tenantID := m3Tenant
+	canvases := []entity.UserCanvas{
+		{ID: m3Canvas("left-no-row"), UserID: "left-no-row", TenantID: &tenantID, Permission: string(entity.TenantPermissionTeam)},
+		{ID: m3Canvas("m3-admin"), UserID: "m3-admin", TenantID: &tenantID, Permission: string(entity.TenantPermissionTeam)},
+	}
+	for i := range canvases {
+		if err := db.Create(&canvases[i]).Error; err != nil {
+			t.Fatalf("create canvas %q: %v", canvases[i].ID, err)
+		}
+	}
 	return db
 }
+
+func m3Canvas(userID string) string { return userID + "-canvas" }
 
 func m3AllDatasetIDs(t *testing.T, db *gorm.DB) []string {
 	t.Helper()
@@ -170,9 +195,14 @@ func m3Allowed(t *testing.T, checker *Checker, userID string, ref ResourceRef, o
 
 func m3WantDenied(t *testing.T, checker *Checker, userID string, ref ResourceRef, operation Operation) {
 	t.Helper()
-	err := checker.CheckResource(WithIdentity(context.Background(), userID, m3Tenant), ref, operation)
+	m3WantDeniedAs(t, checker, userID, m3Tenant, ref, operation)
+}
+
+func m3WantDeniedAs(t *testing.T, checker *Checker, userID, identityTenantID string, ref ResourceRef, operation Operation) {
+	t.Helper()
+	err := checker.CheckResource(WithIdentity(context.Background(), userID, identityTenantID), ref, operation)
 	if !errors.Is(err, ErrPermissionDenied) {
-		t.Errorf("CheckResource(%s %s, %s) for %s error = %v, want permission denied", ref.Kind, ref.ID, operation, userID, err)
+		t.Errorf("CheckResource(%s %s, %s) for %s (identity tenant %s) error = %v, want permission denied", ref.Kind, ref.ID, operation, userID, identityTenantID, err)
 	}
 }
 
@@ -308,5 +338,43 @@ func TestM3OwnerMembershipReadErrorIsReturned(t *testing.T) {
 	}
 	if fired == 0 {
 		t.Fatalf("membership read injector never fired")
+	}
+}
+
+// M3-tenant: the membership is checked in the resource's tenant, not in the
+// identity tenant. The s5 user, acting from the tenant they own, is still
+// denied their datasets in the tenant they left.
+func TestM3LeftCreatorDeniedUnderOwnTenantIdentity(t *testing.T) {
+	db := openM3Fixture(t)
+	checker := newCommunityDatabaseChecker(db)
+	userID := "left-owner-elsewhere"
+	for _, id := range []string{m3PrivateDataset(userID), m3TeamDataset(userID)} {
+		m3WantDeniedAs(t, checker, userID, m3OtherTenant, ResourceRef{Kind: ResourceKindDataset, ID: id}, OperationRead)
+	}
+	m3WantDeniedAs(t, checker, userID, m3OtherTenant, ResourceRef{Kind: ResourceKindDocument, ID: m3Document(userID)}, OperationRead)
+}
+
+// M3-dep: a team canvas is evaluated against its owner's access to each
+// dataset dependency (checkDependencyLoaded). A member runs a canvas whose
+// owner left the tenant: the owner's own team dataset is denied, although
+// the running member can use it. A member owner's canvas keeps its dataset.
+func TestM3CanvasDependencyOnLeftOwnerDatasetDenied(t *testing.T) {
+	db := openM3Fixture(t)
+	checker := newCommunityDatabaseChecker(db)
+	ctx := WithIdentity(context.Background(), "m3-normal", m3Tenant)
+	dataset := ResourceRef{Kind: ResourceKindDataset, ID: m3TeamDataset("left-no-row")}
+	if err := checker.CheckResource(ctx, dataset, OperationUse); err != nil {
+		t.Fatalf("precondition: member use of %s error = %v, want nil", dataset.ID, err)
+	}
+	err := checker.CheckDependencies(ctx, ResourceRef{Kind: ResourceKindCanvas, ID: m3Canvas("left-no-row")},
+		[]ResourceRef{dataset}, OperationRun, OperationUse)
+	if !errors.Is(err, ErrPermissionDenied) {
+		t.Errorf("CheckDependencies(canvas of a left owner, its dataset) error = %v, want permission denied", err)
+	}
+
+	adminCtx := WithIdentity(context.Background(), "m3-admin", m3Tenant)
+	if err := checker.CheckDependencies(adminCtx, ResourceRef{Kind: ResourceKindCanvas, ID: m3Canvas("m3-admin")},
+		[]ResourceRef{{Kind: ResourceKindDataset, ID: m3PrivateDataset("m3-admin")}}, OperationRun, OperationUse); err != nil {
+		t.Errorf("CheckDependencies(canvas of a member owner, its private dataset) error = %v, want nil", err)
 	}
 }
