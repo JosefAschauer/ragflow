@@ -17,9 +17,8 @@ const (
 
 // The global builder that retrieval reads through GetQueryBuilder is built by
 // InitQueryBuilder, not by NewQueryBuilder. Its query fields must carry the
-// title boosts title_tks^10 and title_sm_tks^5 and equal NewQueryBuilder's
-// list. The ^10/^5 values are a recorded divergence until the boost unit
-// changes them on purpose.
+// title boosts title_tks^2 and title_sm_tks^2 and equal NewQueryBuilder's
+// list.
 //
 // InitQueryBuilder runs under a package sync.Once and other tests in this
 // package replace globalQueryBuilder, so the check runs in a child process of
@@ -51,7 +50,7 @@ func checkInitQueryBuilderGlobalQueryFields(t *testing.T) {
 	if qb == nil {
 		t.Fatal("GetQueryBuilder returned nil after InitQueryBuilder")
 	}
-	for _, field := range []string{"title_tks^10", "title_sm_tks^5"} {
+	for _, field := range []string{"title_tks^2", "title_sm_tks^2"} {
 		if !slices.Contains(qb.queryFields, field) {
 			t.Errorf("global query fields %v lack %q", qb.queryFields, field)
 		}

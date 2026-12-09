@@ -3892,10 +3892,14 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, �
   `available_int` (integer). The `chunks_` prefix keeps these collections out of every `ragflow_` predicate
   (`TextCollection`, the fork's migration scripts). Fork collections, their writer and `qdrant.DocEngine` are
   untouched.
-- Lexical spec (`chunkstore_lexical.go`, `lexicalSpecVersion`): QueryBuilder's seven fields and boosts; token fields
-  split on whitespace, a `*_kwd` value one term as stored; FNV-1a 32 term index; weight = Σ boost × tf-part
-  (min(tf, 1), or tf/(tf+1.2) for `*_ltks`). Changing any rule changes the version constant; stored points then
-  need a rewrite.
+- Lexical spec (`chunkstore_lexical.go`, `lexicalSpecVersion` = `u7-lexical-2-fnv1a32`): QueryBuilder's seven fields
+  and boosts (titles `^2`/`^2`, the tag's); token fields split on whitespace, a `*_kwd` value one term as stored;
+  FNV-1a 32 term index; weight = Σ boost × tf-part (min(tf, 1), or tf/(tf+1.2) for `*_ltks`). The set no longer
+  equals the Elasticsearch empty-Fields default (`esoscommon/chunkfuncs.go`, titles `^10`/`^5`); an empty Fields list
+  still means the indexed set, which keeps the raw BM25 fallback (`bm25_service.go`) served. A QueryBuilder field
+  list with other boosts is refused by the gate, pinned across packages by
+  `TestQueryBuilderFieldsPassLexicalGate` (`lexical_querybuilder_test.go`). Changing any rule changes the version
+  constant; stored points then need a rewrite.
 - Write side: create on the first write carrying a vector; a vectorless first write is refused
   (`ErrStoreMissing`); another dense size is refused when the collection holds points (`ErrStoreSize`), recreated
   when it is empty. `UpdateChunks` on a missing collection is a nil no-op; a lexical or dense change is two writes
@@ -4938,10 +4942,12 @@ Decisions (PLAN §1), one rule each:
 - DS: the sync name re-align runs inside `ensureSyncDocumentPostWrite`, under the parse lock it holds (L32).
 - DM: the lab's store rule decides `content`; the tag's `content_display` is written only where it differs (L101).
 - DC: chunk add and edit refuse fork-profile datasets (R03 below).
-- DB title boosts: the merge keeps `title_tks^10`, `title_sm_tks^5` (`internal/service/nlp/query_builder.go:79-80,
+- DB title boosts: U12 took the tag's `title_tks^2`, `title_sm_tks^2` (`internal/service/nlp/query_builder.go:79-80,
   113-114`), pinned on the builder retrieval uses (`TestInitQueryBuilderGlobalQueryFields`,
   `query_builder_init_lab_test.go:27`, which checks `InitQueryBuilder`'s global, in a child process because of its
-  `sync.Once`) and in `query_builder_test.go:33-34,386-387`. U12 takes `^2/^2` and its reindex.
+  `sync.Once`) and in `query_builder_test.go:33-34,386-387`. The Qdrant ChunkStore lexical spec follows it at v2
+  (`u7-lexical-2-fnv1a32`). The reindex is a U13 step by stamp count: re-parse every document with a `chunks_*`
+  point off the v2 stamp.
 - DV `image2text` → `vlm`: taken; `entity` maps `vlm`, `vision` and `image2text` to the image-to-text bit
   (`internal/entity/types.go:162`).
 - L34 (§1) / RV-4: the upstream-profile document PATCH validates `chunk_method` with the tag's registry (L34).

@@ -98,7 +98,9 @@ func TestChunkStoreInsertCreatesAndStamps(t *testing.T) {
 		t.Fatalf("payload indexes = %v, want %v", c.indexes, want)
 	}
 	p := storedPoint(t, f, u7Coll, "c1")
-	if p.payload["kb_id"] != u7DS || p.payload["available_int"] != 1.0 || p.payload["id"] != "c1" || p.payload[lexSpecField] != lexicalSpecVersion {
+	// The stamp is compared to the literal, so a spec change that does not
+	// bump lexicalSpecVersion fails here together with TestLexicalSpecFixture.
+	if p.payload["kb_id"] != u7DS || p.payload["available_int"] != 1.0 || p.payload["id"] != "c1" || p.payload[lexSpecField] != "u7-lexical-2-fnv1a32" {
 		t.Fatalf("payload = %v", p.payload)
 	}
 	if _, ok := p.payload["q_4_vec"]; ok {
@@ -637,7 +639,7 @@ func TestLexicalSpecFixture(t *testing.T) {
 		t.Fatalf("terms = %v", terms)
 	}
 	want := map[string]float64{
-		"guide":      10*1 + 5*1 + 30*1 + 2*(1/2.2),
+		"guide":      2*1 + 2*1 + 30*1 + 2*(1/2.2),
 		"body":       2*(2/3.2) + 1*(1/2.2),
 		"key phrase": 30,
 		"key":        20,

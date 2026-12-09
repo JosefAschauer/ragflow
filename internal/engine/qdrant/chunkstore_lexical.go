@@ -25,7 +25,7 @@ import (
 // lexicalSpecVersion is stamped on every point (lexical_spec_kwd), so a later
 // change of any rule above is detectable in stored data.
 const (
-	lexicalSpecVersion = "u7-lexical-1-fnv1a32"
+	lexicalSpecVersion = "u7-lexical-2-fnv1a32"
 	lexicalVector      = "lexical"
 	lexTermsField      = "lex_terms"
 	lexSpecField       = "lexical_spec_kwd"
@@ -37,11 +37,12 @@ type lexicalField struct {
 	boost float64
 }
 
-// lexicalFields is QueryBuilder's field set (nlp/query_builder.go queryFields)
-// and the Elasticsearch engine's default for an empty Fields list.
+// lexicalFields is QueryBuilder's field set with its boosts
+// (nlp/query_builder.go queryFields). The Elasticsearch engine's default for an
+// empty Fields list (esoscommon/chunkfuncs.go) differs in the two title boosts.
 var lexicalFields = []lexicalField{
-	{"title_tks", 10},
-	{"title_sm_tks", 5},
+	{"title_tks", 2},
+	{"title_sm_tks", 2},
 	{"important_kwd", 30},
 	{"important_tks", 20},
 	{"question_tks", 20},
