@@ -878,6 +878,10 @@ uses one collection per dataset, `chunks_ragflow_<tenant>_<dataset>`, and has it
 three-vector rule and the write fence stay with the fork's collections. "Refused" in this section then means
 "refused for a fork dataset".
 
+Error text: the Qdrant client returns no server text, host or address; the detail is logged at the client (D6, U10).
+A non-2xx answer is `*StatusError` (method, operation path, status); every other failure after the request is sent
+is `*RequestError` with a fixed class, unwrapping to its cause. Pins: `internal/engine/qdrant/send_errors_test.go`.
+
 - Anchors: `internal/engine/qdrant/docengine.go`, `internal/engine/global.go`,
   `internal/ingestion/forkindex/fence.go`, `internal/server/config/doc_engine_config.go`.
 - Pins:
@@ -4879,7 +4883,11 @@ Decisions (PLAN §1), one rule each:
 - D4 permission row locks: the tag's `permission.NewDatabaseChecker`, without permission-row locks; the dataset row
   lock stays at both `lockAccessibleDatasetForUpdate` sites (L29).
 - D5 document-graph delete CE gap: owner the operator (outward report); not part of this merge.
-- D6 error-text redaction: owner U10.
+- D6 error-text redaction: the `085dc5e88` body sinks are adopted. C1 (Qdrant reply text) is closed at source in
+  `internal/engine/qdrant`: `send` returns `StatusError` without body or `RequestError` with a fixed class, and the
+  payload-batch status (`chunkstore_update.go`) is logged, not returned (L17, U10). C2 (MySQL server text through
+  adopted upstream sinks) is an operator item. X1-X4 are registered: RC-611 closes with U10; RC-612 and RC-613
+  stay.
 - D7 heartbeat (the other D7 capabilities are U7-U9): the lab starter `bootstrap.StartAdminHeartbeat`
   (`internal/server/bootstrap/admin_heartbeat.go:41`) runs in api (`internal/server/api/server.go:381`), ingestor
   (`internal/ingestion/ingestor/server.go:209`), syncer (`internal/syncer/server.go:133`) and chatter

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -60,7 +61,8 @@ func TestGetChunkReadsAMissingCollectionAsNoChunk(t *testing.T) {
 	}
 }
 
-// G2: a server error is returned, with the client's error text unchanged.
+// G2: a server error is returned, with the client's error text unchanged; the
+// text holds no reply body.
 func TestGetChunkReturnsOtherStatusErrors(t *testing.T) {
 	e, _ := newStatusEngine(t, map[string]statusAnswer{
 		"POST /collections/ragflow_t1/points": {http.StatusInternalServerError, "boom"},
@@ -69,8 +71,11 @@ func TestGetChunkReturnsOtherStatusErrors(t *testing.T) {
 	if got != nil || err == nil {
 		t.Fatalf("server error: %v %v", got, err)
 	}
-	if want := "qdrant POST /collections/ragflow_t1/points: HTTP 500: boom"; err.Error() != want {
+	if want := "qdrant POST /collections/ragflow_t1/points: HTTP 500"; err.Error() != want {
 		t.Fatalf("error = %q, want %q", err.Error(), want)
+	}
+	if strings.Contains(err.Error(), "boom") {
+		t.Fatalf("error %q carries the reply body", err.Error())
 	}
 	var status *StatusError
 	if !errors.As(err, &status) || status.Status != http.StatusInternalServerError {
