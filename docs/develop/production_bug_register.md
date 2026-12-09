@@ -250,7 +250,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-602 are **FIXED in the WP17 merge commit `4d904b8ed`** (branch `wp17/merge-v110`, tree `848a38697` = staged
   fix tree `4578af07d` plus the round-2 pin and doc fixes). Not counted in the tally below.
 - **New on 2026-12-09 (lab, U3 diff review round 2):** RC-603 (C, provisional). **Prod relay the same day (RC-573
-  U2 design, light lab check):** RC-604 to RC-608 (all D). They are not counted in the tally below.
+  U2 design, light lab check):** RC-604 to RC-608 (all D). They are not counted in the tally below. **Later (lab, U4
+  M3 diff review):** RC-609 (C), plus RC-160 item 4 (the M3 leaver keeps the dataset-linked File grant). Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -4127,6 +4128,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
      is checked before membership (`policy.go:590-597`).
   3. S7 (review R6): Read on the tenant root, which every member has, exposes the commit history, trees and committed
      content at the root, although file listing filters by per-File Read (`handler/file_commit.go:256-629`).
+  4. (Added 2026-12-09, U4 M3 diff review F1.) The lab check M3 (wp17 `a8a27c49d`) removes owner access to a
+     dataset whose creator left the tenant. It does not remove item 1's grant: `fileResource` still lists the dataset
+     owner in `SharedWithUserIDs` (`database_source.go:1213-1215, 1254-1255`). The shared arm (`policy.go:575`) has no
+     membership check. So a leaver keeps every owner operation on other users' Files linked into that dataset, for
+     example the file version history (`handler/file_commit.go:682-685`). The decision is item 1's; M3 adds this case.
   - Recorded as decisions O1, O2 and O9 in `audits/rc153_commit_authz_20261116/design.md` §8.
   - Operator, 2026-11-16: unchanged in RC-153 unit 1. RC-160 gets its own unit after unit 1, enumeration first, with
     its plan by Claude-Mythos-5-2 (security).
@@ -11002,6 +11008,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `task_executor.py` exists, but the lab's ingestion queue is consumed by the Go ingestor (INFERRED, not re-traced).
   - Prod decisions relayed the same day (record): build U2 now and RC-578 before U2's cutover (both go live
     together); RC-596 becomes its own unit after U2; RC-598 stays with the RC-575+577+578 plan.
+- **RC-609 (upstream Go, pre-existing at the v1.1.0 tag and in wp17 `4d904b8ed`; found by the U4 M3 diff review (sol
+  r1, F3), lead-read 2026-12-09): the chat list shows the names and ids of every dataset a chat references, with no
+  dataset read check.**
+  - Where: `ChatService.loadDatasetNames` (wp17 `internal/service/chat.go:840-850`, `v1.1.0` `:824`). It calls
+    `kbDAO.GetByIDs` for the chat's `kb_ids`, and the result goes into the chat list enrichment (`:163`, `:838`).
+  - Effect: a chat owner who lost read access to a dataset (another user's private dataset, or under M3 after
+    leaving the tenant) still sees that dataset's name and id. Names only, no content. Severity (lab): Low.
+  - Fork: not read.
+  - Lab: **C.** Upstream code; no census use is affected. Trigger: the next upstream tag that changes
+    `loadDatasetNames`, or the chat unit that next touches the list. Check upstream first.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
