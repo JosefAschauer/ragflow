@@ -19,6 +19,25 @@ logged `bcheck OK` at its start and end (`git diff --quiet` rc 0, `??` lines onl
 | B6 web | jest 15 suites / 32 tests failed, 2,552 passed; red set == `web_known_red_tag_v110.txt` (0 extra, 0 now green; suite›test from `--json`); tsc 69 error lines, new vs HEAD ∪ tag = 5 == the Q-4 set; `vite build` rc 0, bundle copy in `b6/src/web/dist` (631 js, raw API reference bundled); oxfmt on 983 files: only `instance-name-section.tsx`; `oxlint src` rc 0 | `b6.log`, `b6/` |
 | B7 A4 on T2 | `doc_it.test` recompiled from T2 (rc 0); the three tests `--- PASS`; mutant not repeated (`git diff --quiet 90b2358 T2 -- vision_sidecar <test file>` rc 0) | `b7.log`, `b7/real.log` |
 
+## Round 4 on T5 (freeze 4, after the review round-2 fixes) and the merge commit
+**Phase B passes on T5 `848a3869724dee357f5dbb63d5d66e0a52028ba0`.** T5 is T4 plus sol r2 findings 1-6 (three test
+files' pins tightened, three doc lines; operator: "fix all 6"; `../../review_u3diff_fix_sol_r2.md` "Lead
+disposition"). `refs/wp17/u3-end-code-4` = `abf2cff1a` (`u3-work/end/b0_4.txt`); final snapshot `refs/wp17/u3-end-3` =
+`0635e64b1`. Logs in `u3-work/end/r4/`, scripts in `b/r3/` (T and paths substituted, `r4/`). Every unit logged
+`bcheck OK` at its start and end.
+- B1: rc 0, LLD 20.1.8. sha256 `11047fe3…7a61` equals T4's, as expected: only test files and docs changed.
+- B2: rc 0, 189 ok, 0 FAIL/build-failed/panic lines. The three tightened pins pass, anchored.
+- B3: 187/190/188 ok, rc 0.
+- B4: 186 packages (== round 2), 180 ok / 6 FAIL. The red/skip table (kind, package, test, reason) == round 2's;
+  cleanup clean. The four gate and two dedup MySQL pins PASS.
+- B5: all cells as in round 3.
+- B6: identical to round 3.
+- B7: the three tests PASS.
+
+**Merge commit `4d904b8edce6917aa88a8e8712270edeeaa6f69d`** on `wp17/merge-v110` (lead, 2026-12-09): the
+`web/node_modules` symlink was removed first (`bcheck OK` after it). `HEAD^{tree}` == T5, parents `72032afa8` and
+`43ee1ef65`, no MERGE_HEAD, clean status. Not pushed. Not merged back to the lab main line (`integrate/…`).
+
 ## Round 3 on T4 (freeze 3, after the U3 fix batch)
 **Phase B passes on T4 `4578af07d64c7c17c610e2e4dc94dcfe2bb32252`** (`refs/wp17/u3-end-code-3` = `11afe29b2`,
 `u3-work/end/b0_3.txt`; final snapshot `refs/wp17/u3-end-2` = `88148c47e`). Logs in `u3-work/end/r3/` (driver

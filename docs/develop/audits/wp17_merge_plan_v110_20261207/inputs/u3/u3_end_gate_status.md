@@ -1,5 +1,17 @@
 # U3 gate status (read-only enumeration, 2026-12-08; revision 2, 2026-12-09; revision 3, 2026-12-09)
 
+## Revision 5 (lead, 2026-12-09): U3 closed by the merge commit
+
+- **Row 14 DONE:** round 2 (sol, the cap) gave ACCEPT-WITH-FIXES with 6 Low findings
+  (`../../review_u3diff_fix_sol_r2.md`). The operator decided "fix all 6". Each fix was lead-verified: three pin
+  tightenings, each with a mutant red and a T4-test control green, and three doc lines (review file, "Lead
+  disposition"). Out-of-diff SUSPECTED item → RC-603 (C, provisional).
+- **Every gated row re-run on T5 `848a38697`** (freeze 4, `refs/wp17/u3-end-code-4` = `abf2cff1a`): Phase B round 4
+  passes as round 3 did (`u3_end_b.md` "Round 4"). Row 9: A3 on T5 is byte-identical to T4, with 0 class changes
+  (`u3_end_a3.md` "Freeze 4 addendum"). Final snapshot `refs/wp17/u3-end-3` = `0635e64b1`.
+- **Row 17 DONE:** merge commit `4d904b8ed` (tree T5, parents `72032afa8`, `43ee1ef65`); the symlink was removed
+  first. Not pushed.
+
 ## Revision 4 (freeze 3, lead, 2026-12-09): status on the final tree T4
 
 **Final tree T4 = `4578af07d64c7c17c610e2e4dc94dcfe2bb32252`**: T3 plus the U3 fix batch (F1-F7 and D,

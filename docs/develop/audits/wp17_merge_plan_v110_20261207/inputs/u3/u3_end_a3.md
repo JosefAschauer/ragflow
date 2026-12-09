@@ -94,3 +94,11 @@ Plan: `u3_end_plan.md` rev 3, row A3 (gate row 9).
   other differences are gaining-file lists of MOVED rows and the file order of RECORDED rows, with the same class.
 - **`finalize.py`:** 3,959 rows, 204 files, **0 unexplained, 0 NEEDS-FIX** (MOVED 261, RECORDED 37, RESIDUAL RULED
   808).
+
+## Freeze 4 addendum (2026-12-09, lead)
+- **Trigger:** the sol round-2 findings 1-6, fixed on the operator's decision. Three pins were tightened (test files
+  only) and three doc lines changed. Tree T5 `848a38697` (`refs/wp17/u3-end-code-4` = `abf2cff1a`,
+  `u3-work/end/b0_4.txt`). Work files: `u3-work/end/fix4/a3/`.
+- **`dropped_lines.py` on T5:** `dropped_final.tsv` and `.full.tsv` are byte-identical to T4's. The join on T5 gives
+  0 class changes against T4's classes table (3,959 rows). T4's verdict tables and `finalize.py` result therefore
+  hold unchanged: **0 unexplained, 0 NEEDS-FIX**. No web change, so A5 carries (B6 re-runs it).

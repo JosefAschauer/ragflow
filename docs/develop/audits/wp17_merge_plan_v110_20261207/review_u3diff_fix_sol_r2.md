@@ -94,3 +94,18 @@ pending events is intended was not checked.
 **ACCEPT-WITH-FIXES.** Six Low findings, all test assertions (F6 R2 cell, F3 RUNNING cell, RC-602 duplicate window) and
 L108/L32 wording; none touches production code or needs a lock, query or reorder. None is a regression of the merge;
 findings 1-3 are pin-strength gaps, 4-6 are text in this diff.
+
+## Lead disposition (2026-12-09)
+All six findings were verified at T4 by the lead. The operator decided to fix all six before the merge. There is no
+further review round (cap); the lead verified each fix. Tree T5 `848a38697`, `refs/wp17/u3-end-code-4` = `abf2cff1a`.
+
+| # | Fix | Proof (`build-wp17/u3-work/fix/r2fix/`, `run.sh`, `run.out`) |
+|---|---|---|
+| 1 F6 | The R2 cell also asserts the name `skipped.pdf`, which only the skip writes (`sync_document_test.go:1319-1324`) | Mutant m1 (`if err == nil {`: every skip returns early) is red on the new cell (`name "source.pdf"`). The control, the same mutant with T4's test, is green: the blind spot is confirmed |
+| 2 F3 | The RUNNING cell requires COMPLETED; the other cells require their status (`fork_done_gate_test.go:334-340`) | Mutant m2 (the gate's update replaced by `true, nil`: reports COMPLETED, writes nothing) is red (`task RUNNING; want COMPLETED`); the control is green |
+| 3 RC-602 | After the first event, `waitFailed(2, 500ms)` must still return exactly one (`fork_done_gate_test.go:393-397`) | Mutant m3 (a second FAILED emit 100 ms later) is red (`want exactly one`, two events); the control is green |
+| 4 D | L108 S3-C2: the run log records CANCEL or FAIL, the snapshot STOPPED or FAILED (`progressTerminalStatus`) | Text checked against `progress_kv.go:52-59` |
+| 5 D | L32: the skip starts its parse only with `auto_parse` on and no ingestion task row (`sync_document.go:464-475`) | Text checked against the code |
+| 6 D | L108 tag citation widened to `chat_tools.go:312-327` (it now includes the `</think>` send) | `git show 43ee1ef65:…` read |
+
+The reviewer's out-of-diff SUSPECTED item is registered as RC-603 (C, provisional; intent not established).

@@ -247,8 +247,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   U3 LIVE, `f0e68b5d0`; light lab check):** RC-595 to RC-600 (all D). **Then (lab, U3 fix plan sol r1 Q3):** RC-601 (C). They are not counted in the tally
   below.
 - **Later on 2026-12-09 (lab, U3 fix batch, lead check):** RC-602 (B, fixed in the batch). RC-592, RC-593, RC-594 and
-  RC-602 are **FIXED in the staged U3 tree `4578af07d`** (wp17 worktree, merge uncommitted; they land with the WP17
-  merge commit). Not counted in the tally below.
+  RC-602 are **FIXED in the WP17 merge commit `4d904b8ed`** (branch `wp17/merge-v110`, tree `848a38697` = staged
+  fix tree `4578af07d` plus the round-2 pin and doc fixes). Not counted in the tally below.
 - **New on 2026-12-09 (lab, U3 diff review round 2):** RC-603 (C, provisional). **Prod relay the same day (RC-573
   U2 design, light lab check):** RC-604 to RC-608 (all D). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
@@ -10851,8 +10851,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (`api/apps/services/file_api_service.py:225`), and uploads rename (`:118`). Go's container lookup at T3 filters
     `source_type = 'knowledgebase'` (`dao/file.go:543`).
   - Severity Medium (High as graded by the review, for its effect on listings). Not run live.
-  - Lab: **B, FIXED in the staged U3 tree `4578af07d`** (fix batch F5, plan `u3_fix_plan.md` R1; lands with the WP17
-    merge commit). `type = 'folder'` on `newAFileFromDataset`'s select and on `InitDatasetDocs`' `.knowledgebase`
+  - Lab: **B, FIXED in the WP17 merge commit `4d904b8ed`** (fix batch F5, plan `u3_fix_plan.md` R1). `type = 'folder'` on `newAFileFromDataset`'s select and on `InitDatasetDocs`' `.knowledgebase`
     container select (`dao/file.go`); `mergeDuplicateFoldersTx` refuses a non-folder kept row (`ErrDedupSkipped`) and
     skips a non-folder duplicate (`dao/file_object.go`). Pins `TestDatasetFolderWritersSelectFoldersOnly`,
     `TestMergeDuplicateFoldersRefusesANonFolder` (`internal/dao/file_object_test.go`), each site killed by its
@@ -10875,8 +10874,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     its tasks (`:2351-2378`). Whether one round can hold two SYNC tasks of the same connector and dataset was not
     read (`SyncLogsService.list_due_sync_tasks`).
   - Severity Low to Medium (a stale name or metadata until the next sync).
-  - Lab: **B, FIXED in the staged U3 tree `4578af07d`** (fix batch F6, plan R5 and §3a; lands with the WP17 merge
-    commit). `ensureSyncDocumentPostWrite` takes the attempt's `contentHash` and the location `Upsert` read;
+  - Lab: **B, FIXED in the WP17 merge commit `4d904b8ed`** (fix batch F6, plan R5 and §3a; the R2 cell was
+    tightened in review round 2). `ensureSyncDocumentPostWrite` takes the attempt's `contentHash` and the location `Upsert` read;
     `syncSkipOwnsRow` lets the skip proceed only when the locked re-read carries that hash, or a NULL hash at the
     same location (a failed update of this content); otherwise it writes no name, file row or metadata, starts no
     parse, and answers Skipped. No new query or lock. This holds within one syncer process (the parse lock is
@@ -10895,8 +10894,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `skills` can leave a file and a folder, and the next listing merges them.
   - Production status: **Go-only.** The tag (`43ee1ef65`) never merges duplicates; prod's Python was not read for a
     skills folder.
-  - Lab: **B, FIXED in the staged U3 tree `4578af07d`** (fix batch F5 with RC-592; plan
-    `wp17_merge_plan_v110_20261207/inputs/u3/u3_fix_plan.md` R1 r2, §3a; lands with the WP17 merge commit). The merge
+  - Lab: **B, FIXED in the WP17 merge commit `4d904b8ed`** (fix batch F5 with RC-592; plan
+    `wp17_merge_plan_v110_20261207/inputs/u3/u3_fix_plan.md` R1 r2, §3a). The merge
     refuses a non-folder kept row or duplicate, and `initSkillsFolder` now keeps and merges only the folder-typed rows
     of the result it already fetched (no new query); the duplicate-folders Warn fires only with two or more folders
     and logs their count. The early return on any non-empty result stays (RC-601, C). Pin
@@ -10961,7 +10960,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     isolated `-count=200` run. A 200 ms delay overlaid at the top of `emitLifecycleEventAsync` reproduces it on the
     unfixed test (`build-wp17/u3-work/fix/lead/mut/L-emit-sleep-unfixed/run.log`).
   - Effect: tests only (a flaky pin, which is the F2 pin since the U3 batch). Production status: not applicable.
-  - Lab: **B, FIXED in the staged U3 tree `4578af07d`**: `lifecycleSpy.waitFailed` polls for up to 5 s, after the
+  - Lab: **B, FIXED in the WP17 merge commit `4d904b8ed`** (round 2 added a 500 ms exactly-one window, mutant m3
+    killed): `lifecycleSpy.waitFailed` polls for up to 5 s, after the
     package's `waitForRunning` (`handle_and_execute_test.go:614`); the same delay overlay is green on the fixed test
     (`L-emit-sleep-fixed`). The file has no other read of the spy.
 - **RC-603 (lab Go, pre-existing at T3 `3e38ece76`; SUSPECTED by the U3 diff review round 2 (sol), 2026-12-09):
