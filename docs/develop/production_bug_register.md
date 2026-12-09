@@ -246,6 +246,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **New on 2026-12-09 (lab, U3 fix plan R1):** RC-594 (B, in the U3 fix batch #5). **Prod relay the same day (RC-573
   U3 LIVE, `f0e68b5d0`; light lab check):** RC-595 to RC-600 (all D). **Then (lab, U3 fix plan sol r1 Q3):** RC-601 (C). They are not counted in the tally
   below.
+- **Later on 2026-12-09 (lab, U3 fix batch, lead check):** RC-602 (B, fixed in the batch). RC-592, RC-593, RC-594 and
+  RC-602 are **FIXED in the staged U3 tree `4578af07d`** (wp17 worktree, merge uncommitted; they land with the WP17
+  merge commit). Not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10846,9 +10849,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (`api/apps/services/file_api_service.py:225`), and uploads rename (`:118`). Go's container lookup at T3 filters
     `source_type = 'knowledgebase'` (`dao/file.go:543`).
   - Severity Medium (High as graded by the review, for its effect on listings). Not run live.
-  - Lab: **B, in WP17 U3 fix batch #5** (`u3_diff_review_dispositions.md`): `type = 'folder'` in
-    `newAFileFromDataset`'s select, and `.Type == "folder"` on keep and dup in `mergeDuplicateFoldersTx`. Each site
-    gets a pin and a mutant.
+  - Lab: **B, FIXED in the staged U3 tree `4578af07d`** (fix batch F5, plan `u3_fix_plan.md` R1; lands with the WP17
+    merge commit). `type = 'folder'` on `newAFileFromDataset`'s select and on `InitDatasetDocs`' `.knowledgebase`
+    container select (`dao/file.go`); `mergeDuplicateFoldersTx` refuses a non-folder kept row (`ErrDedupSkipped`) and
+    skips a non-folder duplicate (`dao/file_object.go`). Pins `TestDatasetFolderWritersSelectFoldersOnly`,
+    `TestMergeDuplicateFoldersRefusesANonFolder` (`internal/dao/file_object_test.go`), each site killed by its
+    overlay mutant (implementer and lead runs, `build-wp17/u3-work/fix/`). Rebase prompt: L49 ("Only folders are
+    merged"), L108 fix-batch block (S2-F1).
 - **RC-593 (lab and upstream Go; found by the lab's U3 diff review S1, finding 3, 2026-12-09): an overtaken sync
   attempt writes the name, file row and metadata of an older revision.**
   - Where (T3): `internal/service/document/sync_document.go:93-101` decides "content unchanged" outside the parse
@@ -10866,10 +10873,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     its tasks (`:2351-2378`). Whether one round can hold two SYNC tasks of the same connector and dataset was not
     read (`SyncLogsService.list_due_sync_tasks`).
   - Severity Low to Medium (a stale name or metadata until the next sync).
-  - Lab: **B, in WP17 U3 fix batch #6**; closes the open item at `go_lab_rebase_prompt.md:2786-2788`.
-    `ensureSyncDocumentPostWrite` takes the attempt's `contentHash`. When the locked re-read no longer carries it,
-    the function skips the rename, the file row, the metadata and auto-parse. Pin: a newer revision interleaved
-    between the unlocked check and the lock, with a mutant.
+  - Lab: **B, FIXED in the staged U3 tree `4578af07d`** (fix batch F6, plan R5 and §3a; lands with the WP17 merge
+    commit). `ensureSyncDocumentPostWrite` takes the attempt's `contentHash` and the location `Upsert` read;
+    `syncSkipOwnsRow` lets the skip proceed only when the locked re-read carries that hash, or a NULL hash at the
+    same location (a failed update of this content); otherwise it writes no name, file row or metadata, starts no
+    parse, and answers Skipped. No new query or lock. This holds within one syncer process (the parse lock is
+    in-process). Pin `TestSyncSkipProceedsOnlyOnItsOwnContent` (five cells, four overlay mutants red). The open item
+    at the old `:2786-2788` is **narrowed, not closed** (R6): a metadata-only change under an unchanged hash, the
+    Skipped-vs-error ack of an overtaken revision, and cross-process publish ordering stay open. Rebase prompt: L32
+    (skip path and the pre-existing residual risks), L36 (narrowed item), L108 fix-batch block (S1-F3).
 - **RC-594 (lab Go, pre-existing at lab HEAD `72032afa8`; found by the lab's U3 fix plan, ruling R1, 2026-12-09): the
   skills-folder dedup can merge a regular file named `skills` with the skills folder and delete one of them.**
   - Where: `initSkillsFolder` (`internal/service/file/file_folder.go:185-200` in wp17; HEAD `:214-227`) lists the root's
@@ -10881,9 +10893,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `skills` can leave a file and a folder, and the next listing merges them.
   - Production status: **Go-only.** The tag (`43ee1ef65`) never merges duplicates; prod's Python was not read for a
     skills folder.
-  - Lab: **B, in WP17 U3 fix batch #5** (the same guard as RC-592). The merge refuses a non-folder kept row or
-    duplicate. `initSkillsFolder` itself is unchanged. Pin: a file and the folder under the root both survive
-    `initSkillsFolder`, with a mutant. Plan: `wp17_merge_plan_v110_20261207/inputs/u3/u3_fix_plan.md` R1, F5.
+  - Lab: **B, FIXED in the staged U3 tree `4578af07d`** (fix batch F5 with RC-592; plan
+    `wp17_merge_plan_v110_20261207/inputs/u3/u3_fix_plan.md` R1 r2, §3a; lands with the WP17 merge commit). The merge
+    refuses a non-folder kept row or duplicate, and `initSkillsFolder` now keeps and merges only the folder-typed rows
+    of the result it already fetched (no new query); the duplicate-folders Warn fires only with two or more folders
+    and logs their count. The early return on any non-empty result stays (RC-601, C). Pin
+    `TestInitSkillsFolderMergesFoldersOnly` (`internal/service/file/file_move_test.go`; the file-listed-first cell
+    asserts its order precondition), both overlay mutants red. Rebase prompt: L49, L108 fix-batch block.
 - **RC-595 to RC-600 (fork Python, pre-existing; prod relay 2026-12-09 with the RC-573 U3 LIVE notice
   (`feat/artifact-enrichment-p1` @ `f0e68b5d0`, audit `b4bf8986e`); records:
   `aftermath_cleanup_20261204/enumeration_rc573_stop_exit.md` r1, `07f7a5d14`). Prod fixes each one in the named
@@ -10932,6 +10948,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Production status: Go-only (prod's Python not read for a skills folder).
   - Lab: **C, Low.** Not fixed in U3 (the batch keeps the early return; plan R1 r2). Trigger: a skills space or index
     that finds no skills folder for a tenant, or the next unit that writes `initSkillsFolder`.
+- **RC-602 (lab Go test, pre-existing at lab HEAD `72032afa8`; found by the lead check of the U3 fix batch,
+  2026-12-09): `TestMismatchFailsTheTaskOnce` reads the asynchronous lifecycle event without waiting, so it fails
+  under load.**
+  - Where: `internal/ingestion/service/fork_done_gate_test.go` (HEAD `:274`, T3 `:298`) asserts `f.events.failed()`
+    right after `runTask`; `emitLifecycleEvent` sends the event from a goroutine
+    (`internal/service/ingestion_task_service.go:223`). The emit always reaches `EmitIngestLog` (no early return), so
+    the event is late, never dropped.
+  - Observed: one failure (`failed events []`) in the seven-package lead run on tree `e18a2099d`; 0 of 200 in an
+    isolated `-count=200` run. A 200 ms delay overlaid at the top of `emitLifecycleEventAsync` reproduces it on the
+    unfixed test (`build-wp17/u3-work/fix/lead/mut/L-emit-sleep-unfixed/run.log`).
+  - Effect: tests only (a flaky pin, which is the F2 pin since the U3 batch). Production status: not applicable.
+  - Lab: **B, FIXED in the staged U3 tree `4578af07d`**: `lifecycleSpy.waitFailed` polls for up to 5 s, after the
+    package's `waitForRunning` (`handle_and_execute_test.go:614`); the same delay overlay is green on the fixed test
+    (`L-emit-sleep-fixed`). The file has no other read of the spy.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
