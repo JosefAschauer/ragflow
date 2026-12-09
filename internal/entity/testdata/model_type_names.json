@@ -1,0 +1,13 @@
+{
+  "ModelTypeChat": "chat",
+  "ModelTypeEmbedding": "embedding",
+  "ModelTypeSpeech2Text": "asr",
+  "ModelTypeImage2Text": "vlm",
+  "ModelTypeRerank": "rerank",
+  "ModelTypeTTS": "tts",
+  "ModelTypeOCR": "ocr",
+  "ModelTypeVisionRetrieval": "vision_retrieval",
+  "ModelTypeVisionRerank": "vision_rerank",
+  "ModelTypeDecision": "decision",
+  "ModelTypeScoring": "scoring"
+}

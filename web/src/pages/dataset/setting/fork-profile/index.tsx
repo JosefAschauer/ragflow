@@ -128,7 +128,7 @@ export default function ForkProfileDatasetSetting() {
       <Card className="p-0 h-full flex flex-col bg-transparent shadow-none">
         <CardHeader className="p-5 border-b-0.5 border-border-button">
           <header>
-            <CardTitle as="h1">{t('knowledgeDetails.configuration')}</CardTitle>
+            <CardTitle as="h1">{t('common.configuration')}</CardTitle>
 
             <CardDescription>
               {t('knowledgeConfiguration.titleDescription')}
@@ -154,7 +154,7 @@ export default function ForkProfileDatasetSetting() {
 
                     <Divider />
                     <div className="text-base font-medium text-text-primary">
-                      {t('knowledgeConfiguration.dataPipeline')}
+                      {t('knowledgeConfiguration.parsingMode')}
                     </div>
                     <ChunkMethodItem line={1} name="chunk_method" />
                     <ChunkMethodForm />

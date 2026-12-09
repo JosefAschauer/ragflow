@@ -295,7 +295,9 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	}
 	result := forkPipelineResult(docTaskCtx, out, start)
 	e.stagePendingCompileEvent(ingestionTask.ID, docTaskCtx.Tenant.ID, result)
-	e.docState.apply(ctx, result)
+	if err := e.docState.apply(ctx, result); err != nil {
+		return err
+	}
 	e.setPendingVisionStamp(ingestionTask.ID, stamp)
 	return nil
 }
@@ -322,23 +324,23 @@ func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, st
 var forkSweepInterval = 30 * time.Second
 
 // leaseForkRun takes the per-document run lease for a fork-profile document.
-// It returns the context the run must use (cancelled with a lease-lost cause
-// when the lease may have expired) and its release. forkrun.ErrLeaseUnavailable
-// means another delivery or a purge holds the lease; any other error means the
-// lease could not be checked. Other datasets run unleased on the ingestor
-// context.
-func (e *Ingestor) leaseForkRun(task *entity.IngestionTask) (context.Context, func(), error) {
+// It returns the context the run must use, derived from parent (cancelled
+// with a lease-lost cause when the lease may have expired), and its release.
+// forkrun.ErrLeaseUnavailable means another delivery or a purge holds the
+// lease; any other error means the lease could not be checked. Other datasets
+// run unleased on parent.
+func (e *Ingestor) leaseForkRun(parent context.Context, task *entity.IngestionTask) (context.Context, func(), error) {
 	if dao.DB == nil {
-		return e.ctx, func() {}, nil
+		return parent, func() {}, nil
 	}
-	profile, err := forkProfileOf(e.ctx, task.DatasetID)
+	profile, err := forkProfileOf(parent, task.DatasetID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read fork profile: %w", err)
 	}
 	if profile == nil {
-		return e.ctx, func() {}, nil
+		return parent, func() {}, nil
 	}
-	return forkrun.HoldRunLease(e.ctx, task.DocumentID, fmt.Sprintf("%s:%s:%d", e.id, task.ID, time.Now().UnixNano()))
+	return forkrun.HoldRunLease(parent, task.DocumentID, fmt.Sprintf("%s:%s:%d", e.id, task.ID, time.Now().UnixNano()))
 }
 
 // startForkSweeps starts the fork's purge and visual-graph sweeps; both read
@@ -357,7 +359,8 @@ func (e *Ingestor) startForkSweeps() {
 // (_purge_document_chunks), never leaving a partial index searchable. It also
 // re-runs every purge that failed after it opened (a purge-open row), so the
 // dataset's visual-graph builds are unblocked. Each pass then sweeps the
-// enrichment rows (sweepForkEnrichment).
+// enrichment rows (sweepForkEnrichment) and the STOPPING tasks of fork-profile
+// datasets (sweepForkStoppingTasks).
 func (e *Ingestor) startForkPurgeSweep() {
 	db := dao.DB
 	if db == nil {
@@ -368,6 +371,7 @@ func (e *Ingestor) startForkPurgeSweep() {
 		defer e.forkSweepWg.Done()
 		e.sweepForkPurges(db)
 		e.sweepForkEnrichment(db)
+		e.sweepForkStoppingTasks(db)
 		ticker := time.NewTicker(forkSweepInterval)
 		defer ticker.Stop()
 		for {
@@ -377,9 +381,39 @@ func (e *Ingestor) startForkPurgeSweep() {
 			case <-ticker.C:
 				e.sweepForkPurges(db)
 				e.sweepForkEnrichment(db)
+				e.sweepForkStoppingTasks(db)
 			}
 		}
 	}()
+}
+
+// sweepForkStoppingTasks finalizes the STOPPING tasks of fork-profile datasets
+// under their documents' run leases (finalizeStoppingTask). The startup pass
+// skips a task whose lease is held, and a crashed holder's lease outlives it
+// for up to forkrun.RunLeaseTTL, so without this pass such a task would stay
+// STOPPING when no delivery comes.
+func (e *Ingestor) sweepForkStoppingTasks(db *gorm.DB) {
+	if e.ingestionTaskSvc == nil {
+		return
+	}
+	var tasks []*entity.IngestionTask
+	err := db.WithContext(e.ctx).
+		Where("status = ? AND dataset_id IN (SELECT kb_id FROM fork_dataset_profile)", common.STOPPING).
+		Order("create_time ASC").Find(&tasks).Error
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			common.Warn(fmt.Sprintf("fork stopping sweep: %v", err))
+		}
+		return
+	}
+	for _, task := range tasks {
+		if e.ctx.Err() != nil {
+			return
+		}
+		if err := e.finalizeStoppingTask(e.ctx, task); err != nil {
+			common.Warn(fmt.Sprintf("fork stopping sweep: %v", err))
+		}
+	}
 }
 
 type forkPurgeCandidate struct {

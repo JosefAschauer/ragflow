@@ -69,7 +69,7 @@ func difyPost(t *testing.T, h *DifyRetrievalHandler, body string) (int, map[stri
 // embedding model, Go retrieval and metadata enrichment fail the test.
 func forkDifyHandler(t *testing.T, fork forkretrieval.Retriever) (*DifyRetrievalHandler, *[]string) {
 	t.Helper()
-	h, _ := setupDifyTest("user1")
+	h, _ := setupDifyTest(t, "user1")
 	var classified []string
 	h.forkScope = forkScopeOf(dao.ForkAll, &classified)
 	h.modelFactory = refusingModelFactory{t: t}
@@ -134,7 +134,7 @@ func (f refusingModelFactory) NewDefaultChatModel(context.Context) (*modelModule
 
 // P1d: a dataset without a profile takes the upstream path.
 func TestDifyRetrievalPlainDatasetTakesTheUpstreamPath(t *testing.T) {
-	h, _ := setupDifyTest("user1")
+	h, _ := setupDifyTest(t, "user1")
 	fork := &difyForkRetrieval{}
 	h.SetForkRetrieval(fork)
 	status, resp := difyPost(t, h, `{"knowledge_id": "kb1", "query": "q", "retrieval_setting": {"top_k": 5}}`)
@@ -175,39 +175,46 @@ func TestDifyRetrievalForkRequestMapping(t *testing.T) {
 		{`{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":101}}`, 101, 0},
 		{`{"knowledge_id":"kb1","query":"q"}`, 1024, 0},
 	} {
-		fork := &difyForkRetrieval{res: &forkretrieval.Result{}}
-		h, _ := forkDifyHandler(t, fork)
-		if status, resp := difyPost(t, h, tc.body); status != http.StatusOK || len(fork.reqs) != 1 {
-			t.Errorf("%s: status %d body %v", tc.body, status, resp)
-			continue
-		}
-		got := fork.reqs[0]
-		if got.Page != 1 || got.PageSize != tc.page || got.TopK != tc.page || got.Similarity == nil ||
-			*got.Similarity != tc.threshold || got.RerankID != "" || got.RerankCandidates != nil ||
-			!reflect.DeepEqual(got.DatasetIDs, []string{"kb1"}) || got.Question != "q" || got.UserID != "user1" {
-			t.Errorf("%s: request %+v", tc.body, got)
-		}
+		// Each handler seeds its own database, named after its test.
+		t.Run(tc.body, func(t *testing.T) {
+			fork := &difyForkRetrieval{res: &forkretrieval.Result{}}
+			h, _ := forkDifyHandler(t, fork)
+			if status, resp := difyPost(t, h, tc.body); status != http.StatusOK || len(fork.reqs) != 1 {
+				t.Errorf("%s: status %d body %v", tc.body, status, resp)
+				return
+			}
+			got := fork.reqs[0]
+			if got.Page != 1 || got.PageSize != tc.page || got.TopK != tc.page || got.Similarity == nil ||
+				*got.Similarity != tc.threshold || got.RerankID != "" || got.RerankCandidates != nil ||
+				!reflect.DeepEqual(got.DatasetIDs, []string{"kb1"}) || got.Question != "q" || got.UserID != "user1" {
+				t.Errorf("%s: request %+v", tc.body, got)
+			}
+		})
 	}
 	for _, body := range []string{`{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":0}}`,
 		`{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":-1}}`} {
+		t.Run(body, func(t *testing.T) {
+			fork := &difyForkRetrieval{res: &forkretrieval.Result{}}
+			h, classified := forkDifyHandler(t, fork)
+			status, resp := difyPost(t, h, body)
+			if status != http.StatusBadRequest || resp["code"] != float64(common.CodeArgumentError) || len(*classified) != 0 ||
+				len(fork.reqs) != 0 {
+				t.Errorf("%s: status %d body %v, classified %v", body, status, resp, *classified)
+			}
+		})
+	}
+	t.Run("metadata_condition and use_kg", func(t *testing.T) {
 		fork := &difyForkRetrieval{res: &forkretrieval.Result{}}
-		h, classified := forkDifyHandler(t, fork)
-		status, resp := difyPost(t, h, body)
-		if status != http.StatusBadRequest || resp["code"] != float64(common.CodeArgumentError) || len(*classified) != 0 ||
-			len(fork.reqs) != 0 {
-			t.Errorf("%s: status %d body %v, classified %v", body, status, resp, *classified)
+		h, _ := forkDifyHandler(t, fork)
+		difyPost(t, h, `{"knowledge_id":"kb1","query":"q","use_kg":true,"retrieval_setting":{"top_k":8},`+
+			`"metadata_condition":{"logic":"or","conditions":[{"name":"a","comparison_operator":"is","value":"b"}]}}`)
+		difyPost(t, h, `{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":8},"metadata_condition":{"conditions":[]}}`)
+		want := map[string]any{"logic": "or", "conditions": []any{map[string]any{"name": "a", "comparison_operator": "is", "value": "b"}}}
+		if len(fork.reqs) != 2 || !fork.reqs[0].UseKG || !reflect.DeepEqual(fork.reqs[0].MetadataCondition, want) ||
+			len(fork.reqs[1].MetadataCondition["conditions"].([]any)) != 0 {
+			t.Errorf("requests %+v", fork.reqs)
 		}
-	}
-	fork := &difyForkRetrieval{res: &forkretrieval.Result{}}
-	h, _ := forkDifyHandler(t, fork)
-	difyPost(t, h, `{"knowledge_id":"kb1","query":"q","use_kg":true,"retrieval_setting":{"top_k":8},`+
-		`"metadata_condition":{"logic":"or","conditions":[{"name":"a","comparison_operator":"is","value":"b"}]}}`)
-	difyPost(t, h, `{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":8},"metadata_condition":{"conditions":[]}}`)
-	want := map[string]any{"logic": "or", "conditions": []any{map[string]any{"name": "a", "comparison_operator": "is", "value": "b"}}}
-	if len(fork.reqs) != 2 || !fork.reqs[0].UseKG || !reflect.DeepEqual(fork.reqs[0].MetadataCondition, want) ||
-		len(fork.reqs[1].MetadataCondition["conditions"].([]any)) != 0 {
-		t.Errorf("requests %+v", fork.reqs)
-	}
+	})
 }
 
 // P11, P16: over the real adapter a top_k past the worker's bound (and the
@@ -216,14 +223,17 @@ func TestDifyRetrievalForkRequestMapping(t *testing.T) {
 func TestDifyRetrievalForkErrors(t *testing.T) {
 	for _, body := range []string{`{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":101}}`,
 		`{"knowledge_id":"kb1","query":"q"}`} {
-		// The adapter refuses before it reads anything from the shell.
-		h, _ := forkDifyHandler(t, forkretrieval.New(&route.Shell{}))
-		status, resp := difyPost(t, h, body)
-		msg, _ := resp["message"].(string)
-		if status != http.StatusBadRequest || resp["code"] != float64(common.CodeDataError) ||
-			!strings.HasPrefix(msg, "lab refused "+forkretrieval.RefusePageSize+":") {
-			t.Errorf("%s: status %d body %v", body, status, resp)
-		}
+		// Each handler seeds its own database, named after its test.
+		t.Run(body, func(t *testing.T) {
+			// The adapter refuses before it reads anything from the shell.
+			h, _ := forkDifyHandler(t, forkretrieval.New(&route.Shell{}))
+			status, resp := difyPost(t, h, body)
+			msg, _ := resp["message"].(string)
+			if status != http.StatusBadRequest || resp["code"] != float64(common.CodeDataError) ||
+				!strings.HasPrefix(msg, "lab refused "+forkretrieval.RefusePageSize+":") {
+				t.Errorf("%s: status %d body %v", body, status, resp)
+			}
+		})
 	}
 	for _, tc := range []struct {
 		err    error
@@ -236,10 +246,12 @@ func TestDifyRetrievalForkErrors(t *testing.T) {
 		{dao.ErrForkRetrieval, http.StatusBadRequest, common.CodeDataError},
 		{errors.New("transport"), http.StatusInternalServerError, common.CodeServerError},
 	} {
-		h, _ := forkDifyHandler(t, &difyForkRetrieval{err: tc.err})
-		status, resp := difyPost(t, h, `{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":8}}`)
-		if status != tc.status || resp["code"] != float64(tc.code) || resp["message"] != tc.err.Error() {
-			t.Errorf("%v: status %d body %v", tc.err, status, resp)
-		}
+		t.Run(tc.err.Error(), func(t *testing.T) {
+			h, _ := forkDifyHandler(t, &difyForkRetrieval{err: tc.err})
+			status, resp := difyPost(t, h, `{"knowledge_id":"kb1","query":"q","retrieval_setting":{"top_k":8}}`)
+			if status != tc.status || resp["code"] != float64(tc.code) || resp["message"] != tc.err.Error() {
+				t.Errorf("%v: status %d body %v", tc.err, status, resp)
+			}
+		})
 	}
 }

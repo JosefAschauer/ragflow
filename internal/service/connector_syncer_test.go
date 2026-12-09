@@ -60,7 +60,7 @@ func TestUpdateConnectorSchedulePublishesSyncerTask(t *testing.T) {
 		Name:        "conn-1",
 		Source:      "rss",
 		InputType:   "poll",
-		Config:      entity.JSONMap{},
+		Config:      entity.ConnectorConfig{},
 		Status:      string(entity.TaskStatusCancel),
 		RefreshFreq: 0,
 		PruneFreq:   0,
@@ -127,7 +127,7 @@ func TestResumeFailedSyncSchedulesOriginalTaskFromCheckpoint(t *testing.T) {
 		Name:        "conn-1",
 		Source:      "gmail",
 		InputType:   "poll",
-		Config:      entity.JSONMap{},
+		Config:      entity.ConnectorConfig{},
 		Status:      string(entity.TaskStatusFail),
 		RefreshFreq: 0,
 		PruneFreq:   0,
@@ -223,7 +223,7 @@ func TestRebuildConnectorDeletesOldSyncCheckpointsBeforePublishing(t *testing.T)
 		Name:        "conn-1",
 		Source:      "gmail",
 		InputType:   "poll",
-		Config:      entity.JSONMap{},
+		Config:      entity.ConnectorConfig{},
 		Status:      string(entity.TaskStatusFail),
 		RefreshFreq: 0,
 		PruneFreq:   0,
@@ -304,7 +304,7 @@ func TestRebuildConnectorRejectsCrossTenantAndUnboundKB(t *testing.T) {
 	}
 	if err := db.Create(&entity.Connector{
 		ID: "conn-1", TenantID: "user-1", Name: "conn-1", Source: "gmail",
-		InputType: "poll", Config: entity.JSONMap{}, Status: string(entity.TaskStatusSchedule),
+		InputType: "poll", Config: entity.ConnectorConfig{}, Status: string(entity.TaskStatusSchedule),
 		RefreshFreq: 0, PruneFreq: 0, TimeoutSecs: 60,
 	}).Error; err != nil {
 		t.Fatalf("insert connector: %v", err)
@@ -375,7 +375,7 @@ func TestRebuildConnectorFenceRefusalChangesNoConnectorRow(t *testing.T) {
 	}
 	for _, row := range []any{
 		&entity.Connector{ID: "conn-1", TenantID: "user-1", Name: "conn-1", Source: "gmail", InputType: "poll",
-			Config: entity.JSONMap{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},
+			Config: entity.ConnectorConfig{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},
 		&entity.Knowledgebase{ID: "kb-1", TenantID: "user-1", Name: "kb-1", CreatedBy: "user-1", EmbdID: "embd",
 			Permission: string(entity.TenantPermissionMe), Status: sptr(string(entity.StatusValid))},
 		&entity.UserTenant{ID: "ut-owner", UserID: "user-1", TenantID: "user-1", Role: "owner", Status: sptr(string(entity.StatusValid))},
@@ -458,7 +458,7 @@ func TestUpdateConnectorScheduleDoesNotDuplicateRunningTask(t *testing.T) {
 		Name:        "conn-1",
 		Source:      "rss",
 		InputType:   "poll",
-		Config:      entity.JSONMap{},
+		Config:      entity.ConnectorConfig{},
 		Status:      string(entity.TaskStatusRunning),
 		RefreshFreq: 0,
 		PruneFreq:   0,

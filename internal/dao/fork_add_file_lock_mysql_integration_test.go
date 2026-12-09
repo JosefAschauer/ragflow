@@ -150,7 +150,7 @@ func TestDAOAddFileFromKBWaitsForTheFolderLockOnMySQL(t *testing.T) {
 	var addErr error
 	go func() {
 		defer close(done)
-		addErr = NewFileDAO().addFileFromKB(context.Background(), db, doc, folderID, "tenant-1", NewFile2DocumentDAO())
+		addErr = NewFileDAO().addFileFromKB(context.Background(), db, doc, folderID, "tenant-1", "user-1", NewFile2DocumentDAO())
 	}()
 	waited := awaitDAOAddFileFolderWait(t, db, folderID, done)
 	var filesWhileHeld int64

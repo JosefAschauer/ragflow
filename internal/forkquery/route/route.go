@@ -1,7 +1,7 @@
 // Package route is the Go route shell of the fork's POST /api/v1/retrieval
 // (Gate Q1, slice Q1-d; plan gate_q1_plan_v2*.md, invariant L30). It answers
-// exactly as the vendored route (vision_sidecar/vendor/api/apps/restful_apis/
-// chunk_api.py retrieval_test) does — request decoding, every validation
+// exactly as the vendored route (retrieval_test in the sidecar's REST API
+// chunk_api.py) does — request decoding, every validation
 // message in the fork's order, model resolution with the fork's exception
 // texts, the error mapping, the key mapping and the envelope — pinned by
 // vision_sidecar/testdata/q1_retrieval_goldens.json. The fork's retrieval core

@@ -65,7 +65,7 @@ type hfRuntimeGolden struct {
 
 func loadHFRuntimeGolden(t *testing.T) hfRuntimeGolden {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(findRepoRoot(), "vision_sidecar", "testdata", "hf_runtime_embed_golden.json"))
+	raw, err := os.ReadFile("../../../vision_sidecar/testdata/hf_runtime_embed_golden.json")
 	if err != nil {
 		t.Fatal(err)
 	}

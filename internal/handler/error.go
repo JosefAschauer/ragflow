@@ -19,6 +19,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"ragflow/internal/license"
 	"regexp"
 	"strings"
 
@@ -30,9 +31,19 @@ import (
 	"go.uber.org/zap"
 )
 
-// jsonInternalError logs the original error while returning a generic message
-// to avoid exposing internal implementation details in API responses.
+func respondFeatureDisabled(c *gin.Context, err error) bool {
+	if !errors.Is(err, license.ErrFeatureDisabled) {
+		return false
+	}
+	common.Respond(c, http.StatusForbidden, common.CodeForbidden, nil, err.Error())
+	return true
+}
+
+// jsonInternalError logs the original error without exposing internal details.
 func jsonInternalError(c *gin.Context, err error) {
+	if respondFeatureDisabled(c, err) {
+		return
+	}
 	common.Warn("handler internal error",
 		zap.Error(err),
 		zap.String("method", c.Request.Method),
@@ -51,7 +62,7 @@ var repeatedSlashes = regexp.MustCompile(`/{2,}`)
 
 // forkRulePath is path as the fork's Werkzeug map matches it against a rule:
 // repeated slashes merged (merge_slashes) and trailing slashes dropped
-// (app.url_map.strict_slashes = False, api/apps/__init__.py).
+// (app.url_map.strict_slashes = False in the fork's API app setup).
 func forkRulePath(path string) string {
 	return strings.TrimRight(repeatedSlashes.ReplaceAllString(path, "/"), "/")
 }

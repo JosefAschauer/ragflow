@@ -19,20 +19,10 @@ package engine
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sync"
-	"time"
 
 	"ragflow/internal/common"
-	"ragflow/internal/dao"
-	"ragflow/internal/engine/elasticsearch"
-	"ragflow/internal/engine/infinity"
 	"ragflow/internal/engine/nats"
-	"ragflow/internal/engine/oceanbase"
-	"ragflow/internal/engine/qdrant"
-	"ragflow/internal/engine/serenedb"
-	"ragflow/internal/engine/vastbase"
-	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/server"
 	"ragflow/internal/tokenizer"
 
@@ -51,48 +41,17 @@ func InitDocEngine(ctx context.Context) error {
 
 	var initErr error
 	once.Do(func() {
-		globalConfig := server.GetConfig()
-		engineType = globalConfig.DocEngineType()
+		engineType = server.GetConfig().DocEngineType()
 		tokenizer.SetEngineType(engineType)
-		var err error
-		switch engineType {
-		case "elasticsearch":
-			globalEngine, err = elasticsearch.NewEngine(ctx, globalConfig.GetElasticsearchConfig())
-		case "infinity":
-			globalEngine, err = infinity.NewEngine(ctx, globalConfig.GetInfinityConfig())
-		case "oceanbase", "seekdb":
-			connectionConfig, resolveErr := globalConfig.ResolveOceanBaseConnection(engineType)
-			if resolveErr != nil {
-				err = resolveErr
-			} else {
-				globalEngine, err = oceanbase.NewEngine(engineType, connectionConfig)
-			}
-		case "serenedb":
-			globalEngine, err = serenedb.NewEngine(globalConfig.GetSereneDBConfig())
-		case "qdrant":
-			qdrantConfig := globalConfig.GetQdrantConfig()
-			var client *qdrant.Client
-			client, err = qdrant.NewClient(qdrantConfig.Endpoint(),
-				&http.Client{Timeout: time.Duration(qdrantConfig.Timeout) * time.Second})
-			if err == nil {
-				// Ordinary text writes honour the fork's lexical-migration fence,
-				// read from the same system_settings row the forkindex gateway
-				// writes. Fork-profile datasets keep the bounded engine; every
-				// other dataset goes to the upstream chunk store.
-				globalEngine = newQdrantEngine(client, forkindex.TextWriteFence(func() forkindex.StateStore {
-					return forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}
-				}))
-			}
-		case "vastbase":
-			globalEngine, err = vastbase.NewEngine(globalConfig.GetVastbaseConfig())
-		default:
-			err = fmt.Errorf("unsupported doc engine type: %s", engineType)
-		}
+		engine, err := newDocEngine(ctx, engineType)
+		globalEngine = engine
 
 		if err != nil {
 			initErr = fmt.Errorf("failed to create doc engine: %w", err)
 			return
 		}
+		registerChunkHistory(globalEngine)
+		registerMetadataHistory(globalEngine)
 		common.Info("Doc engine initialized", zap.String("type", engineType))
 	})
 	return initErr

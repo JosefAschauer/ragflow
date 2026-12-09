@@ -61,16 +61,23 @@ func gateStatus(t *testing.T, db *gorm.DB, taskID string) string {
 	return statuses[0]
 }
 
-// runGate runs the gate in a goroutine; the channel yields its error. The
+// gateResult is one gate call's two results: the persisted status and the error.
+type gateResult struct {
+	status string
+	err    error
+}
+
+// runGate runs the gate in a goroutine; the channel yields its result. The
 // test's cleanup waits for the goroutine (bounded) before gateMySQL's restores
 // dao.DB, so a gate a failed test left waiting never outlives its database.
-func runGate(t *testing.T, ctx context.Context, taskID string, stamp int32) <-chan error {
+func runGate(t *testing.T, ctx context.Context, taskID string, stamp int32) <-chan gateResult {
 	t.Helper()
-	done := make(chan error, 1)
+	done := make(chan gateResult, 1)
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
-		done <- NewIngestionTaskService().MarkCompletedIfGeneration(ctx, taskID, stamp)
+		status, err := NewIngestionTaskService().MarkCompletedIfGeneration(ctx, taskID, stamp)
+		done <- gateResult{status: status, err: err}
 	}()
 	t.Cleanup(func() {
 		select {
@@ -82,24 +89,24 @@ func runGate(t *testing.T, ctx context.Context, taskID string, stamp int32) <-ch
 	return done
 }
 
-// awaitGate waits for the gate's error, at most within.
-func awaitGate(t *testing.T, done <-chan error, within time.Duration) (error, bool) {
+// awaitGate waits for the gate's result, at most within.
+func awaitGate(t *testing.T, done <-chan gateResult, within time.Duration) (gateResult, bool) {
 	t.Helper()
 	select {
-	case err := <-done:
-		return err, true
+	case result := <-done:
+		return result, true
 	case <-time.After(within):
-		return nil, false
+		return gateResult{}, false
 	}
 }
 
 // closed returns a channel closed when done yields, keeping the value.
-func closedOn(done <-chan error) (<-chan struct{}, <-chan error) {
+func closedOn(done <-chan gateResult) (<-chan struct{}, <-chan gateResult) {
 	signal := make(chan struct{})
-	value := make(chan error, 1)
+	value := make(chan gateResult, 1)
 	go func() {
-		err := <-done
-		value <- err
+		result := <-done
+		value <- result
 		close(signal)
 	}()
 	return signal, value
@@ -126,15 +133,15 @@ func TestGateWaitsForARouteAndSeesItsBumpOnMySQL(t *testing.T) {
 	if err := route.Commit().Error; err != nil {
 		t.Fatal(err)
 	}
-	gateErr, ok := awaitGate(t, value, 30*time.Second)
+	gate, ok := awaitGate(t, value, 30*time.Second)
 	if !ok {
 		t.Fatal("the gate did not return after the route committed")
 	}
 	if !waiting {
-		t.Fatalf("the gate never waited on the route's lock (gate = %v)", gateErr)
+		t.Fatalf("the gate never waited on the route's lock (gate = %q, %v)", gate.status, gate.err)
 	}
-	if !errors.Is(gateErr, ErrVisionGenerationChanged) {
-		t.Fatalf("gate = %v; want ErrVisionGenerationChanged after the route's bump", gateErr)
+	if !errors.Is(gate.err, ErrVisionGenerationChanged) || gate.status != "" {
+		t.Fatalf("gate = %q, %v; want \"\" and ErrVisionGenerationChanged after the route's bump", gate.status, gate.err)
 	}
 	if got := gateStatus(t, db, "task-1"); got != common.RUNNING {
 		t.Fatalf("task status %s; want RUNNING (nothing written)", got)
@@ -162,12 +169,12 @@ func TestGateQueuesBehindTheTaskRowWithoutADeadlockOnMySQL(t *testing.T) {
 	if err := deleter.Commit().Error; err != nil {
 		t.Fatal(err)
 	}
-	gateErr, ok := awaitGate(t, value, 30*time.Second)
+	gate, ok := awaitGate(t, value, 30*time.Second)
 	if !ok {
 		t.Fatal("the gate did not return after the task row was released")
 	}
-	if !waiting || gateErr != nil {
-		t.Fatalf("waited = %v, gate = %v; want the gate queued on the task row and then nil", waiting, gateErr)
+	if !waiting || gate.err != nil || gate.status != common.COMPLETED {
+		t.Fatalf("waited = %v, gate = %q, %v; want the gate queued on the task row and then COMPLETED, nil", waiting, gate.status, gate.err)
 	}
 	if got := gateStatus(t, db, "task-1"); got != common.COMPLETED {
 		t.Fatalf("task status %s; want COMPLETED", got)
@@ -207,18 +214,18 @@ func TestGatesOfOneDatasetShareTheKnowledgebaseRowOnMySQL(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("gate 1 never reached its knowledgebase read")
 	}
-	secondErr, secondDone := awaitGate(t, runGate(t, context.Background(), "task-2", 4), 10*time.Second)
+	second, secondDone := awaitGate(t, runGate(t, context.Background(), "task-2", 4), 10*time.Second)
 	secondStatus := gateStatus(t, db, "task-2")
 	releaseGate()
-	firstErr, firstDone := awaitGate(t, first, 30*time.Second)
+	firstGate, firstDone := awaitGate(t, first, 30*time.Second)
 	if !secondDone {
 		t.Fatal("gate 2 did not complete while gate 1 held its knowledgebase lock; want a shared lock")
 	}
-	if secondErr != nil || secondStatus != common.COMPLETED {
-		t.Fatalf("gate 2 = %v, status %s while gate 1 was held; want nil, COMPLETED", secondErr, secondStatus)
+	if second.err != nil || second.status != common.COMPLETED || secondStatus != common.COMPLETED {
+		t.Fatalf("gate 2 = %q, %v, status %s while gate 1 was held; want COMPLETED, nil, COMPLETED", second.status, second.err, secondStatus)
 	}
-	if !firstDone || firstErr != nil || gateStatus(t, db, "task-1") != common.COMPLETED {
-		t.Fatalf("gate 1 = %v (returned %v); want nil and COMPLETED", firstErr, firstDone)
+	if !firstDone || firstGate.err != nil || firstGate.status != common.COMPLETED || gateStatus(t, db, "task-1") != common.COMPLETED {
+		t.Fatalf("gate 1 = %q, %v (returned %v); want COMPLETED, nil and COMPLETED", firstGate.status, firstGate.err, firstDone)
 	}
 }
 

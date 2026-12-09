@@ -124,9 +124,12 @@ func TestCanvasRunServesAForkDataset(t *testing.T) {
 	t.Cleanup(func() { dao.DB = previousDB })
 	refused := func() { t.Fatal("a fork retrieval resolved a model") }
 	adapter := agenttool.NewNLPRetrievalAdapterFromDeps(nil, nil, agenttool.RetrievalModelConstructors{
-		Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { refused(); return nil, nil },
-		Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },
-		Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },
+		Embedding: func(context.Context, *entity.Knowledgebase) (*modelModule.EmbeddingModel, error) {
+			refused()
+			return nil, nil
+		},
+		Chat:   func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },
+		Rerank: func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },
 	}, nil)
 	serving := &servingForkRetrieval{}
 	adapter.SetForkRetrieval(serving)

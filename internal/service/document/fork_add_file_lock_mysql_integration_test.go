@@ -154,7 +154,7 @@ func TestServiceAddFileFromKBWaitsForTheFolderLockOnMySQL(t *testing.T) {
 	var addErr error
 	go func() {
 		defer close(done)
-		addErr = svc.addFileFromKB(context.Background(), doc, folderID, "tenant-1")
+		addErr = svc.addFileFromKB(context.Background(), doc, folderID, "tenant-1", "tenant-1")
 	}()
 	waited := awaitAddFileFolderWait(t, db, folderID, done)
 	var filesWhileHeld int64

@@ -14,13 +14,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ragflow/internal/common"
 	"ragflow/internal/engine/types"
 
 	"gorm.io/gorm"
 )
 
 // The Python oracle is vision_sidecar/vendor/rag/utils/qdrant_conn.py
-// (qdrant_conn.py below) and api/db/services/doc_metadata_service.py.
+// (qdrant_conn.py below) and the fork's DocMetadataService
+// (doc_metadata_service.py).
 const (
 	metadataCollectionPrefix = "ragflow_doc_meta_" // DocMetadataService._get_doc_meta_index_name
 	metadataVectorSize       = 1                   // METADATA_VECTOR_SIZE
@@ -556,7 +558,7 @@ func (e *DocEngine) GetChunk(ctx context.Context, baseName, chunkID string, data
 	}
 	chunk := normalizeNumbers(p.Payload).(map[string]any)
 	if dense, ok := normalizeNumbers(p.Vector[DenseVector]).([]any); ok && len(dense) > 0 {
-		chunk[fmt.Sprintf("q_%d_vec", len(dense))] = dense
+		chunk[common.VectorColumnName(len(dense))] = dense
 	}
 	chunk["id"] = chunkID
 	return chunk, nil

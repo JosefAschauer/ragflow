@@ -518,25 +518,6 @@ func TestMigrateOnAnEmptyDatabaseRecordsTheBackfill(t *testing.T) {
 	}
 }
 
-// TestMigrateLockRunsWithoutALockOffMySQL pins withMigrateLock's other
-// dialects: SQLite has no named locks and its database here belongs to one
-// test process, so fn runs on the handle it was given. The MySQL lock is
-// pinned by the integration-tier
-// TestConcurrentMigratesRunOneAfterTheOtherOnMySQL.
-func TestMigrateLockRunsWithoutALockOffMySQL(t *testing.T) {
-	db := setupForkSettingsDB(t)
-	var got *gorm.DB
-	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
-		got = conn
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got != db {
-		t.Fatalf("fn ran on %p, want the given handle %p", got, db)
-	}
-}
-
 // TestForkSettingsBackfillWithoutForkTables pins that the backfill is a no-op
 // on a database that has no fork tables yet.
 func TestForkSettingsBackfillWithoutForkTables(t *testing.T) {

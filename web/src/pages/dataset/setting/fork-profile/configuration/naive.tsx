@@ -11,7 +11,7 @@ import {
   ConfigurationFormContainer,
   MainContainer,
 } from '../configuration-form-container';
-import { useOwnerTenantId } from '../../../contexts/knowledge-base-context';
+import { useResourceTenantId } from '../../../contexts/knowledge-base-context';
 import {
   ArtifactEnrichmentToggle,
   ArtifactEnrichmentVlmModelItem,
@@ -32,7 +32,7 @@ import { useFormContext } from 'react-hook-form';
 import { ParentChunksNote } from '../components/parent-chunks-note';
 
 export function NaiveConfiguration() {
-  const ownerTenantId = useOwnerTenantId();
+  const ownerTenantId = useResourceTenantId();
   const form = useFormContext();
   // Element-grouping mode is derived, not a separate persisted flag: it is ON exactly when the
   // backend eligibility gate (enrichment_ungrouped_by_config) is open — chunk_token_num===0 AND
@@ -46,7 +46,7 @@ export function NaiveConfiguration() {
       <ConfigurationFormContainer>
         <ForkLayoutRecognizeFormField
           testId="ds-settings-parser-pdf-parser-select"
-          ownerTenantId={ownerTenantId}
+          resourceTenantId={ownerTenantId}
         ></ForkLayoutRecognizeFormField>
         <ElementGroupingToggle />
         <MaxTokenNumberFormField

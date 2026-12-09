@@ -19,7 +19,7 @@ import { DocumentParserType } from '@/constants/knowledge';
 import { useTranslate } from '@/hooks/common-hooks';
 import type { GraphRagEffectiveLimits } from '@/interfaces/database/dataset';
 import { cn } from '@/lib/utils';
-import { useOwnerTenantId } from '@/pages/dataset/contexts/knowledge-base-context';
+import { useResourceTenantId } from '@/pages/dataset/contexts/knowledge-base-context';
 import { LLMModelItem } from './llm-model-item';
 import { upperFirst } from 'lodash';
 import { UnavailableNote } from './run-refusal-note';
@@ -114,7 +114,7 @@ const GraphRagItems = function GraphRagItems({
 }: GraphRagItemsProps) {
   const { t } = useTranslate('knowledgeConfiguration');
   const form = useFormContext();
-  const ownerTenantId = useOwnerTenantId();
+  const ownerTenantId = useResourceTenantId();
 
   const useRaptor = useWatch({
     control: form.control,

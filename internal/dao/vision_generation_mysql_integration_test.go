@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"ragflow/internal/entity"
-
-	"gorm.io/gorm"
 )
 
 // MySQL pins of migrateVisionGeneration (P-RC267 U1, PLAN §4): for each
@@ -105,10 +103,13 @@ func TestMigrateVisionGenerationConvergesOnMySQL(t *testing.T) {
 	}
 }
 
-// TestMigrateSchemaConvergesNullableVisionGenerationOnMySQL runs the real
-// --migrate work (migrateSchema under the migrate lock) on a NULL-able column
-// holding a NULL: AutoMigrate's MODIFY fails there with Error 1138, which
-// autoMigrateSafely swallows, so only migrateVisionGeneration converges it.
+// TestMigrateSchemaConvergesNullableVisionGenerationOnMySQL runs the dao
+// half of the real --migrate work on a NULL-able column holding a NULL: the
+// first run as migration.Migrate runs a database without a version (the
+// baseline, then the lab hook's steps), the second as it runs a versioned one
+// (the hook's steps only). AutoMigrate's MODIFY fails there with Error 1138,
+// which autoMigrateSafely swallows, so only migrateVisionGeneration converges
+// it.
 func TestMigrateSchemaConvergesNullableVisionGenerationOnMySQL(t *testing.T) {
 	for _, table := range []string{"knowledgebase", "task"} {
 		t.Run(table, func(t *testing.T) {
@@ -117,9 +118,11 @@ func TestMigrateSchemaConvergesNullableVisionGenerationOnMySQL(t *testing.T) {
 			visionGenerationFixture(m, table, visionGenerationShapes[1].degrade)
 			db := m.migrateHandle(2)
 			for run := 1; run <= 2; run++ {
-				if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
-					return layoutCall(func() error { return migrateSchema(t.Context(), conn) })
-				}); err != nil {
+				step := func() error { return MigrateForkSteps(t.Context(), db) }
+				if run == 1 {
+					step = func() error { return migrateFreshDatabase(t.Context(), db) }
+				}
+				if err := layoutCall(step); err != nil {
 					t.Fatalf("migrate %d: %v", run, err)
 				}
 				wantVisionGenerationConverged(m, fmt.Sprintf("after migrate %d", run))

@@ -39,8 +39,8 @@ func (FileCommit) TableName() string {
 
 // FileCommitItem represents a single file change within a commit.
 //
-// Python declares the same pair unique and Peewee names it
-// file_commit_item_commit_id_file_id. Both runtimes match an existing index by
+// The sidecar's ORM model declares the same pair unique, and its ORM names the
+// index file_commit_item_commit_id_file_id. Both runtimes match an existing index by
 // column set rather than by name, so the two names are equivalent and one of
 // them appearing in the database is not a bug. See the "Shared database schema"
 // section of AGENTS.md before renaming either.
@@ -57,7 +57,7 @@ type FileCommitItem struct {
 	// OldBucket and NewBucket are the storage buckets (folder ids) of OldHash
 	// and NewHash: the object of a hash is (bucket, ".objects/"+hash). An item
 	// that names a hash without its bucket has no readable content. Go-only
-	// columns: the vendored Peewee model does not declare them.
+	// columns: the sidecar's ORM model does not declare them.
 	OldBucket            *string `gorm:"column:old_bucket;size:32" json:"-"`
 	NewBucket            *string `gorm:"column:new_bucket;size:32" json:"-"`
 	OldName              *string `gorm:"column:old_name;size:255" json:"old_name,omitempty"`

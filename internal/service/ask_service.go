@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"ragflow/internal/common"
+	"ragflow/internal/compliance"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	modelModule "ragflow/internal/entity/models"
@@ -31,7 +32,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// Defaults for the Ask pipeline — match Python bot_api.py.
+// Defaults for the Ask pipeline.
 const (
 	DefaultAskPage                   = 1
 	DefaultAskPageSize               = 12
@@ -41,8 +42,7 @@ const (
 	DefaultAskVectorSimilarityWeight = 0.3
 	DefaultAskTokenBudget            = 4096
 	DefaultAskStreamMinTokens        = 16
-	// DefaultAskTemperature and DefaultAskTopP mirror Python's
-	// LLM_SETTING_DEFAULTS in api/db/services/llm_service.py.
+	// DefaultAskTemperature and DefaultAskTopP are the default LLM settings.
 	DefaultAskTemperature = 0.1
 	DefaultAskTopP        = 0.3
 )
@@ -59,9 +59,10 @@ const (
 
 // AskDelta is a single streaming event from AskService.Stream.
 type AskDelta struct {
-	Kind  AskDeltaKind
-	Value string
-	Refs  interface{} // populated on AskDeltaFinal: {chunks, doc_aggs}
+	Kind    AskDeltaKind
+	Value   string
+	Message string
+	Refs    interface{} // populated on AskDeltaFinal: {chunks, doc_aggs}
 }
 
 // AskStreamOptions carries optional retrieval settings supplied by saved
@@ -160,14 +161,25 @@ func (s *AskService) Stream(ctx context.Context, llm StreamingLLM, question stri
 // apps to pass search_config retrieval options through to RetrievalTest.
 func (s *AskService) StreamWithOptions(ctx context.Context, llm StreamingLLM, question string, datasetIDs []string, opts AskStreamOptions) <-chan AskDelta {
 	out := make(chan AskDelta, 32)
+	ctx, err := compliance.WithOutputFilter(ctx)
+	if err != nil {
+		out <- AskDelta{Kind: AskDeltaError, Value: err.Error()}
+		close(out)
+		return out
+	}
 	go func() {
 		defer close(out)
 		s.run(ctx, llm, question, datasetIDs, opts, out)
 	}()
-	return out
+	return filterAskOutput(ctx, out)
 }
 
 func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string, datasetIDs []string, opts AskStreamOptions, out chan<- AskDelta) {
+	if err := compliance.ValidateQuestion(ctx, question); err != nil {
+		s.sendOrCancel(out, AskDelta{Kind: AskDeltaFinal, Message: err.Error(), Refs: map[string]interface{}{"chunks": []map[string]interface{}{}, "doc_aggs": []map[string]interface{}{}}}, ctx)
+		return
+	}
+
 	// Phase 0: the datasets' embedding binding, refused before anything
 	// streams (fork async_ask, dialog_service.py:5104-5128).
 	var embedding *AskEmbedding
@@ -334,7 +346,7 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 	if strings.Contains(lower, "invalid key") || strings.Contains(lower, "invalid api") {
 		visible += apiKeyHint
 	}
-	s.sendOrCancel(out, AskDelta{Kind: AskDeltaFinal, Value: visible, Refs: refs}, ctx)
+	s.sendOrCancel(out, AskDelta{Kind: AskDeltaFinal, Value: visible, Message: "success", Refs: refs}, ctx)
 }
 
 // insertCitations scores answer against the kept chunks (fork insert_citations

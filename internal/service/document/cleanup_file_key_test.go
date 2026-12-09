@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 
+	"ragflow/internal/dao"
+
 	"gorm.io/gorm"
 )
 
@@ -35,11 +37,20 @@ func cleanupKeyFixture(t *testing.T) *linkFixture {
 	return f
 }
 
+// cleanup deletes deleted-doc the way DeleteDocument does: the row and its
+// mappings in one transaction, then the best-effort File and object cleanup.
 func (f *linkFixture) cleanup() {
 	f.t.Helper()
-	if err := f.svc.documentSvc.cleanupFileReferences(f.t.Context(), "deleted-doc", "kb-b"); err != nil {
+	svc := f.svc.documentSvc
+	doc, err := dao.NewDocumentDAO().GetByID(f.t.Context(), f.db, "deleted-doc")
+	if err != nil {
 		f.t.Fatal(err)
 	}
+	fileIDs, err := svc.deleteDocRecordWithCounters(f.t.Context(), doc, "kb-b", true)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	svc.cleanupDocumentFiles(f.t.Context(), "deleted-doc", "kb-b", fileIDs)
 }
 
 func (f *linkFixture) fileRows(id string) int64 {
@@ -53,7 +64,7 @@ func (f *linkFixture) fileRows(id string) int64 {
 
 // P23: the last link of a File no other document names: the File row and
 // the object go (the deleted document's own row does not keep it).
-func TestCleanupFileReferencesRemovesAnUnnamedObject(t *testing.T) {
+func TestCleanupDocumentFilesRemovesAnUnnamedObject(t *testing.T) {
 	f := cleanupKeyFixture(t)
 	f.cleanup()
 	if objectPresent(t, f.store, "kb-b", "k.pdf") {
@@ -66,7 +77,7 @@ func TestCleanupFileReferencesRemovesAnUnnamedObject(t *testing.T) {
 
 // P22: a legacy key another document of the dataset names keeps its object;
 // the unmapped File row still goes.
-func TestCleanupFileReferencesKeepsAnObjectAnotherDocumentNames(t *testing.T) {
+func TestCleanupDocumentFilesKeepsAnObjectAnotherDocumentNames(t *testing.T) {
 	f := cleanupKeyFixture(t)
 	f.doc("upload", "kb-b", "upload.pdf", "k.pdf", 500)
 	f.cleanup()
@@ -79,7 +90,7 @@ func TestCleanupFileReferencesKeepsAnObjectAnotherDocumentNames(t *testing.T) {
 }
 
 // P24: a failed key lookup keeps the object.
-func TestCleanupFileReferencesKeepsTheObjectWhenTheKeyLookupFails(t *testing.T) {
+func TestCleanupDocumentFilesKeepsTheObjectWhenTheKeyLookupFails(t *testing.T) {
 	f := cleanupKeyFixture(t)
 	if err := f.db.Callback().Query().After("gorm:query").Register("test:fail-key-lookup", func(tx *gorm.DB) {
 		if tx.Statement.Table == "document" && strings.Contains(tx.Statement.SQL.String(), "location =") {

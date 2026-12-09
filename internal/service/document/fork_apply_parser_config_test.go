@@ -70,7 +70,7 @@ func forkApply(t *testing.T, svc *DocumentService) (*ApplyDatasetParserConfigRes
 	if svc == nil {
 		svc = testDocumentService(t)
 	}
-	return svc.ApplyDatasetParserConfig(documentTestContext(t.Context()), "kb-1")
+	return svc.ApplyDatasetParserConfig(documentTestContext(t.Context()), "kb-1", nil)
 }
 
 // forkDocState is a document's parser_id, parse state and fork row (JSON in
@@ -466,7 +466,7 @@ func TestForkApplyChecksPermissionFirst(t *testing.T) {
 		forkApplyDoc{"doc-1", "a.pdf", "pdf", "general", 0, 0, `{}`})
 	locks := locktest.Record(t, db)
 	result, code, err := testDocumentService(t).ApplyDatasetParserConfig(
-		documentTestActorContext(t.Context(), "outsider", "tenant-other"), "kb-1")
+		documentTestActorContext(t.Context(), "outsider", "tenant-other"), "kb-1", nil)
 	if code != common.CodeNotFound || err == nil || err.Error() != "Resource not found" || result != nil {
 		t.Fatalf("outsider apply = %+v, %d, %v; want CodeNotFound, Resource not found", result, code, err)
 	}
@@ -503,7 +503,7 @@ func TestForkApplyRechecksTheGrantBeforeWriting(t *testing.T) {
 				}
 			}
 			result, code, err := svc.ApplyDatasetParserConfig(
-				documentTestActorContext(t.Context(), "member-1", "tenant-1"), "kb-1")
+				documentTestActorContext(t.Context(), "member-1", "tenant-1"), "kb-1", nil)
 			parserID, row, _, _ := forkDocState(t, db, "doc-1")
 			if !revoke {
 				if err != nil || code != common.CodeSuccess || parserID != "book" {

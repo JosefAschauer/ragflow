@@ -33,8 +33,8 @@ func TestForkRunLeaseOffForkModeReadsNoProfile(t *testing.T) {
 	if profile, err := forkProfileOf(t.Context(), kbID); profile != nil || err != nil {
 		t.Fatalf("forkProfileOf = %+v, %v; want none", profile, err)
 	}
-	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
-	if _, release, err := ingestor.leaseForkRun(&entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: kbID}); err != nil || locks != 0 {
+	ingestor := newUnitIngestor("test", 1)
+	if _, release, err := ingestor.leaseForkRun(t.Context(), &entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: kbID}); err != nil || locks != 0 {
 		t.Fatalf("leaseForkRun = %v after %d lock calls; want an unleased run", err, locks)
 	} else {
 		release()
@@ -50,7 +50,7 @@ func TestForkSweepsOffForkModeDoNotStart(t *testing.T) {
 	f := newVGFixture(t, vgOn())
 	forkmodetest.Off(t)
 	forkmodetest.ForbidForkTables(t, f.db)
-	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test", 1)
 	ingestor.visualGraphSweep, ingestor.vgSweep = true, f.sweep
 	ingestor.startForkSweeps()
 	time.Sleep(100 * time.Millisecond)
@@ -70,7 +70,7 @@ func TestForkSweepsInForkModeStart(t *testing.T) {
 	t.Cleanup(func() { visualGraphSweepInterval = previous })
 	f := newVGFixture(t, vgOn())
 	forkmodetest.On(t)
-	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test", 1)
 	ingestor.visualGraphSweep, ingestor.vgSweep = true, f.sweep
 	ingestor.startForkSweeps()
 	deadline := time.Now().Add(2 * time.Second)

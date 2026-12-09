@@ -166,7 +166,7 @@ export function VisionChatRetrievalSettings() {
               <ModelTreeSelect
                 allowClear
                 {...field}
-                modelTypes={['vision']}
+                modelTypes={['vlm']}
                 onChange={(value) => {
                   field.onChange(value);
                   form.setValue(

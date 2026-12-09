@@ -163,7 +163,7 @@ func vgToken(t *testing.T, db *gorm.DB, kb string) string {
 func sweepIngestor(t *testing.T, purger forkrun.Purger) *Ingestor {
 	t.Helper()
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
-	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test", 1)
 	ingestor.fork = &forkrun.Runner{Purger: purger}
 	return ingestor
 }
@@ -376,7 +376,7 @@ func TestParseAfterAFailedPurgeLeavesNothingToSweep(t *testing.T) {
 	}
 	eng.failText = false
 	handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
-	f.ingestor.handleAndExecute(handle)
+	f.ingestor.handleAndExecute(nil, handle)
 	chunks, tokens := docCounts(t, f.db, f.docID)
 	ledger := ledgerRows(t, f.db, f.docID)
 	texts, _ := eng.steps()

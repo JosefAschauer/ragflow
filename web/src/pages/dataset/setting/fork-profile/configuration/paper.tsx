@@ -7,17 +7,17 @@ import {
   ConfigurationFormContainer,
   MainContainer,
 } from '../configuration-form-container';
-import { useOwnerTenantId } from '../../../contexts/knowledge-base-context';
+import { useResourceTenantId } from '../../../contexts/knowledge-base-context';
 import { AutoMetadata, GlobalIndexModelItem } from './common-item';
 import { FormLayout } from '@/constants/form';
 
 export function PaperConfiguration() {
-  const ownerTenantId = useOwnerTenantId();
+  const ownerTenantId = useResourceTenantId();
   return (
     <MainContainer>
       <ConfigurationFormContainer>
         <ForkLayoutRecognizeFormField
-          ownerTenantId={ownerTenantId}
+          resourceTenantId={ownerTenantId}
         ></ForkLayoutRecognizeFormField>
         <GlobalIndexModelItem />
       </ConfigurationFormContainer>

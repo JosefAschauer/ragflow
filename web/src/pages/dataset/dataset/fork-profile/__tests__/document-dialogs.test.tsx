@@ -171,13 +171,21 @@ async function waitForDetail() {
 }
 
 async function openChunkMethodDialog(chunkMethodLabel: string) {
-  // The parser button shows the method's label (rc3: "General", "Book").
+  // The parser button shows the method's label (rc3: "General", "Book") and
+  // opens the dialog on click.
   const trigger = screen.getByRole('button', {
     name: new RegExp(`^${chunkMethodLabel}$`, 'i'),
   });
-  fireEvent.keyDown(trigger, { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('menuitem'));
+  fireEvent.click(trigger);
   return screen.findByRole('dialog');
+}
+
+// The row actions sit in a dropdown behind the "Action" more button; Radix
+// opens it on ArrowDown (jsdom pointer events do not drive it).
+function openActionMenu() {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Action' }), {
+    key: 'ArrowDown',
+  });
 }
 
 async function saveChunkMethodDialog(dialog: HTMLElement) {
@@ -367,6 +375,7 @@ describe('enrichment override through the documents table', () => {
       parser_config: { ...rest, ...config },
     });
     await waitForDetail();
+    openActionMenu();
     fireEvent.click(await screen.findByTestId('document-enrichment-override'));
     fireEvent.click(await screen.findByTestId('enrichment-override-save'));
     await waitFor(() =>
@@ -423,6 +432,7 @@ describe('enrichment override through the documents table', () => {
       { ...baseDocument, parser_config: {} },
     );
     await waitForDetail();
+    openActionMenu();
     fireEvent.click(await screen.findByTestId('document-enrichment-override'));
     const modal = await screen.findByTestId('enrichment-override-modal');
 
@@ -450,6 +460,7 @@ describe('enrichment override through the documents table', () => {
       { ...baseDocument, parser_config: {} },
     );
     await waitForDetail();
+    openActionMenu();
     fireEvent.click(await screen.findByTestId('document-enrichment-override'));
     const modal = await screen.findByTestId('enrichment-override-modal');
 
@@ -475,6 +486,7 @@ describe('enrichment override through the documents table', () => {
       },
     );
     await waitForDetail();
+    openActionMenu();
     fireEvent.click(await screen.findByTestId('document-enrichment-override'));
     const modal = await screen.findByTestId('enrichment-override-modal');
 
@@ -503,6 +515,7 @@ describe('enrichment override through the documents table', () => {
       },
     );
     await waitForDetail();
+    openActionMenu();
     fireEvent.click(await screen.findByTestId('document-enrichment-override'));
     const modal = await screen.findByTestId('enrichment-override-modal');
 
@@ -518,6 +531,11 @@ describe('enrichment override through the documents table', () => {
     renderTable(detail, baseDocument);
     await waitForDetail();
     await screen.findByRole('button', { name: 'General' });
+    openActionMenu();
+    // The menu is open: its info item renders, the override item does not.
+    expect(
+      await screen.findByRole('menuitem', { name: 'Info' }),
+    ).toBeInTheDocument();
 
     expect(screen.queryByTestId('document-enrichment-override')).toBeNull();
   });

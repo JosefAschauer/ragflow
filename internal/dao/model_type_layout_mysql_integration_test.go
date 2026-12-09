@@ -3,13 +3,13 @@
 package dao
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
 	"strings"
 	"testing"
-	"time"
 
 	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
@@ -33,6 +33,18 @@ func layoutCall(fn func() error) (err error) {
 		}
 	}()
 	return fn()
+}
+
+// migrateFreshDatabase runs the dao half of what migration.Migrate runs on a
+// database without a version, in Migrate's order: the baseline
+// (MigrateLegacy), then the lab hook's schema and data steps
+// (MigrateForkSteps). The migrate lock and the version records are
+// migration's and are pinned there (internal/migration).
+func migrateFreshDatabase(ctx context.Context, db *gorm.DB) error {
+	if err := MigrateLegacy(ctx, db); err != nil {
+		return err
+	}
+	return MigrateForkSteps(ctx, db)
 }
 
 // layoutMySQL opens the test database twice: plain for fixtures and checks,
@@ -160,9 +172,7 @@ func TestModelTypeLayoutRunsBeforeTheBackfillOnMySQL(t *testing.T) {
 	m.row("a", 128)
 	m.row("c", 1)
 	db := m.migrateHandle(2)
-	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
-		return layoutCall(func() error { return migrateSchema(t.Context(), conn) })
-	}); err != nil {
+	if err := layoutCall(func() error { return migrateFreshDatabase(t.Context(), db) }); err != nil {
 		t.Fatal(err)
 	}
 	m.wantTypes(map[string]int{"a": 512, "c": 1})
@@ -181,9 +191,7 @@ func TestModelTypeLayoutRunsBeforeAutoMigrateOnMySQL(t *testing.T) {
 	m.upstreamShaped(false)
 	m.row("a", 128)
 	db := m.migrateHandle(2)
-	err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {
-		return layoutCall(func() error { return migrateSchema(t.Context(), conn) })
-	})
+	err := layoutCall(func() error { return migrateFreshDatabase(t.Context(), db) })
 	var refusal *modelTypeLayoutRefusal
 	if !errors.As(err, &refusal) || refusal.Code != layoutOriginUndetermined {
 		t.Fatalf("err = %v, want refusal %s", err, layoutOriginUndetermined)
@@ -194,6 +202,72 @@ func TestModelTypeLayoutRunsBeforeAutoMigrateOnMySQL(t *testing.T) {
 	}
 	if m.plain.Migrator().HasTable("dialog") {
 		t.Fatal("the run went on past the refusal")
+	}
+}
+
+// P17 (sequential, WP17 U3): the layout decision is made once. A fresh
+// baseline interrupted after the layout step or after MigrateLegacy leaves
+// the database unversioned with its layout already decided, so the next
+// --migrate runs MigrateLegacy again; that re-run converts nothing and
+// rewrites nothing. The row z, stored at 128 after the decision, is a lab
+// vision-retrieval row. Interrupted after the layout step, the marker alone
+// guards it: without the marker the re-run reads the database as
+// upstream-written (no fork tables, no fork backfill marker yet) and moves z
+// to 512 in cell C, or refuses on the renumbered row in cell E. Interrupted
+// after MigrateLegacy, the fork tables the run created refuse it as well.
+func TestModelTypeLayoutRerunBaselineDecidesOnceOnMySQL(t *testing.T) {
+	cases := []struct {
+		name  string
+		rows  map[string]int
+		after map[string]int
+	}{
+		{"cell C", map[string]int{"c": 1}, map[string]int{"c": 1}},
+		{"cell E", map[string]int{"a": 128, "c": 1}, map[string]int{"a": 512, "c": 1}},
+	}
+	interruptions := []struct {
+		name  string
+		first func(context.Context, *gorm.DB) error
+	}{
+		{"after the layout step", migrateModelTypeLayout},
+		{"after MigrateLegacy", MigrateLegacy},
+	}
+	for _, tc := range cases {
+		for _, interrupted := range interruptions {
+			t.Run(tc.name+" "+interrupted.name, func(t *testing.T) {
+				m := openLayoutMySQL(t, "u8_layout_p17_it")
+				m.upstreamShaped(true)
+				for id, modelType := range tc.rows {
+					m.row(id, modelType)
+				}
+				db := m.migrateHandle(2)
+				if err := layoutCall(func() error { return interrupted.first(t.Context(), db) }); err != nil {
+					t.Fatalf("first run: %v", err)
+				}
+				m.wantTypes(tc.after)
+				m.row("z", 128)
+				before := m.snapshot()
+				if before.Marker != modelTypeLayoutValue {
+					t.Fatalf("marker after the first run = %q, want %q", before.Marker, modelTypeLayoutValue)
+				}
+				if err := layoutCall(func() error { return MigrateLegacy(t.Context(), db) }); err != nil {
+					t.Fatalf("re-run baseline: %v", err)
+				}
+				want := map[string]int{"z": 128}
+				for id, modelType := range tc.after {
+					want[id] = modelType
+				}
+				m.wantTypes(want)
+				after := m.snapshot()
+				for id, updated := range before.UpdateTimes {
+					if after.UpdateTimes[id] != updated {
+						t.Fatalf("the re-run wrote tenant_model %s: %+v -> %+v", id, before, after)
+					}
+				}
+				if after.Marker != before.Marker || after.MarkerTime != before.MarkerTime {
+					t.Fatalf("the re-run rewrote the marker: %+v -> %+v", before, after)
+				}
+			})
+		}
 	}
 }
 
@@ -216,120 +290,6 @@ func TestModelTypeLayoutCreatesSettingsBeforeTheTransactionOnMySQL(t *testing.T)
 	m.wantTypes(map[string]int{"a": 128, "b": 128})
 	if s := m.snapshot(); s.Marker != "" {
 		t.Fatalf("marker = %q written by a failed run", s.Marker)
-	}
-}
-
-// P17: two migrators under the migrate lock, cell E and cell D. The second
-// waits in GET_LOCK, then finds the marker and changes nothing.
-func TestModelTypeLayoutConcurrentMigratesDecideOnceOnMySQL(t *testing.T) {
-	cases := []struct {
-		name      string
-		labMarker bool
-		rows      map[string]int
-		want      map[string]int
-	}{
-		{"cell E", false, map[string]int{"a": 128, "c": 1}, map[string]int{"a": 512, "c": 1}},
-		{"cell D", true, map[string]int{"a": 130, "c": 1}, map[string]int{"a": 130, "c": 1}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m := openLayoutMySQL(t, "u8_layout_p17_it")
-			m.upstreamShaped(true)
-			if tc.labMarker {
-				m.exec("INSERT INTO system_settings (name, source, data_type, value) VALUES (?, 'migration', 'string', ?)",
-					forkSettingsBackfillMarker, forkSettingsBackfillVersion)
-			}
-			for id, modelType := range tc.rows {
-				m.row(id, modelType)
-			}
-			dbA, dbB := m.migrateHandle(2), m.migrateHandle(2)
-			ctx := t.Context()
-
-			const wait = 5 * time.Minute
-			aLocked, proceedA, aMigrated, releaseA := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
-			aErr := make(chan error, 1)
-			go func() {
-				aErr <- withMigrateLock(ctx, dbA, migrateLockTimeout, func(conn *gorm.DB) error {
-					close(aLocked)
-					<-proceedA
-					if err := layoutCall(func() error { return migrateSchema(ctx, conn) }); err != nil {
-						return err
-					}
-					close(aMigrated)
-					<-releaseA
-					return nil
-				})
-			}()
-			await := func(ch <-chan struct{}, what string) {
-				t.Helper()
-				select {
-				case <-ch:
-				case err := <-aErr:
-					t.Fatalf("migrator A ended before %s: %v", what, err)
-				case <-time.After(wait):
-					t.Fatalf("timed out waiting for %s", what)
-				}
-			}
-			await(aLocked, "A to take the lock")
-
-			bEntered := make(chan struct{})
-			bErr := make(chan error, 1)
-			go func() {
-				bErr <- withMigrateLock(ctx, dbB, migrateLockTimeout, func(conn *gorm.DB) error {
-					close(bEntered)
-					return layoutCall(func() error { return migrateSchema(ctx, conn) })
-				})
-			}()
-			database := m.plain.Migrator().CurrentDatabase()
-			waiting := func() int64 {
-				var n int64
-				if err := m.plain.Raw("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE 'SELECT GET_LOCK%'",
-					database).Row().Scan(&n); err != nil {
-					t.Fatal(err)
-				}
-				return n
-			}
-			for deadline := time.Now().Add(30 * time.Second); waiting() != 1; time.Sleep(100 * time.Millisecond) {
-				select {
-				case <-bEntered:
-					t.Fatal("migrator B ran while A held the migrate lock")
-				case err := <-bErr:
-					t.Fatalf("migrator B ended while A held the migrate lock: %v", err)
-				default:
-				}
-				if time.Now().After(deadline) {
-					t.Fatal("migrator B is not waiting for the migrate lock")
-				}
-			}
-			close(proceedA)
-			await(aMigrated, "A to migrate")
-			afterA := m.snapshot()
-			if afterA.Marker != modelTypeLayoutValue {
-				t.Fatalf("marker after A = %q, want %q", afterA.Marker, modelTypeLayoutValue)
-			}
-			m.wantTypes(tc.want)
-			close(releaseA)
-			if err := <-aErr; err != nil {
-				t.Fatalf("migrator A: %v", err)
-			}
-			select {
-			case err := <-bErr:
-				if err != nil {
-					t.Fatalf("migrator B: %v", err)
-				}
-			case <-time.After(wait):
-				t.Fatal("timed out waiting for migrator B")
-			}
-			afterB := m.snapshot()
-			for id, updated := range afterA.UpdateTimes {
-				if afterB.UpdateTimes[id] != updated || afterB.Types[id] != afterA.Types[id] {
-					t.Fatalf("migrator B changed tenant_model %s: %+v -> %+v", id, afterA, afterB)
-				}
-			}
-			if afterB.Marker != afterA.Marker || afterB.MarkerTime != afterA.MarkerTime {
-				t.Fatalf("migrator B rewrote the marker: %+v -> %+v", afterA, afterB)
-			}
-		})
 	}
 }
 

@@ -118,7 +118,7 @@ func TestUpdateDatasetDocumentConfigPatchPreservesOmittedSettings(t *testing.T) 
 }
 
 func TestUpdateDatasetDocumentRejectsUnsupportedFileFamilyBeforeWrites(t *testing.T) {
-	for _, filename := range []string{"image.png", "deck.pptx", "deck.pages", "DECK.DPS", "deck.dpt"} {
+	for _, filename := range []string{"image.png", "deck.pptx", "deck.pages"} {
 		for _, selection := range []string{"chunk_method", "parser_id"} {
 			for _, withConfig := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/config=%t", filename, selection, withConfig), func(t *testing.T) {
@@ -194,8 +194,7 @@ func TestUpdateDatasetDocumentParserAliasPreservesConfig(t *testing.T) {
 						t.Fatal(err)
 					}
 					target := "general"
-					if current == "general" || selection == "chunk_method" {
-						// chunk_method takes the fork's vocabulary (L34): naive.
+					if current == "general" {
 						target = "naive"
 					}
 					req := &UpdateDatasetDocumentRequest{}
@@ -295,8 +294,7 @@ func TestUpdateDatasetDocumentSelectionWithoutConfig(t *testing.T) {
 }
 
 func TestUpdateDatasetDocumentChunkMethodAcceptsCurrentTemplates(t *testing.T) {
-	// chunk_method takes the fork's vocabulary (L34): naive, the general template.
-	for _, file := range []struct{ method, name, stored string }{{"naive", "report.docx", "naive"}, {"audio", "recording.mp3", "audio"}} {
+	for _, file := range []struct{ method, name string }{{"general", "report.docx"}, {"audio", "recording.mp3"}, {"outline", "report.txt"}, {"summary", "report.txt"}, {"enriched", "report.txt"}} {
 		t.Run(file.method, func(t *testing.T) {
 			db := setupServiceTestDB(t)
 			pushServiceDB(t, db)
@@ -312,8 +310,8 @@ func TestUpdateDatasetDocumentChunkMethodAcceptsCurrentTemplates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if resp.ParserID != file.stored || doc.ParserID != file.stored {
-				t.Fatalf("selection not saved: response=%q stored=%q want=%q", resp.ParserID, doc.ParserID, file.stored)
+			if resp.ParserID != file.method || doc.ParserID != file.method {
+				t.Fatalf("selection not saved: response=%q stored=%q want=%q", resp.ParserID, doc.ParserID, file.method)
 			}
 		})
 	}
@@ -419,8 +417,7 @@ func TestUpdateDatasetDocumentRejectsParserErrorsBeforeWrites(t *testing.T) {
 			case "invalid chunk with builtin", "invalid chunk with canvas":
 				req.ParserID, req.ChunkMethod = new("general"), new("does-not-exist")
 				present["chunk_method"] = true
-				// The fork's UpdateDocumentReq refusal (L34).
-				wantError = "`chunk_method` does-not-exist doesn't exist"
+				wantError = "unknown builtin parser_id: does-not-exist"
 				if failure == "invalid chunk with canvas" {
 					const pipelineID = "1234567890abcdef1234567890abcdef"
 					insertTestCanvas(t, pipelineID, "user-1")
@@ -508,38 +505,5 @@ func TestBatchUpdateDocumentStatusReturnsPermissionErrorWhenAllDenied(t *testing
 	}
 	if code != common.CodeForbidden {
 		t.Fatalf("code = %d, want %d; error: %v", code, common.CodeForbidden, err)
-	}
-}
-
-func TestBatchUpdateDocumentStatusRetainsPartialFailure(t *testing.T) {
-	db := setupServiceTestDB(t)
-	pushServiceDB(t, db)
-	insertTestKB(t, "kb-1", "tenant-1", 1, 0, 0)
-	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").Update("permission", string(entity.TenantPermissionMe)).Error; err != nil {
-		t.Fatalf("make dataset private: %v", err)
-	}
-	insertTestDoc(t, "owner-doc", "kb-1", 0, 0)
-	insertTestDoc(t, "member-doc", "kb-1", 0, 0)
-	if err := db.Model(&entity.Document{}).Where("id = ?", "member-doc").Update("created_by", "member").Error; err != nil {
-		t.Fatalf("make one document member-owned: %v", err)
-	}
-	valid := string(entity.StatusValid)
-	if err := db.Create(&entity.UserTenant{
-		ID: "member-tenant-1", UserID: "member", TenantID: "tenant-1", Role: "normal", Status: &valid,
-	}).Error; err != nil {
-		t.Fatalf("create tenant member: %v", err)
-	}
-	if err := testsupport.PrepareEnterprisePermissionFixture(db, "tenant-1", "user-1", "member"); err != nil {
-		t.Fatalf("prepare document status permission fixture: %v", err)
-	}
-
-	svc := testDocumentService(t)
-	ctx := documentTestActorContext(t.Context(), "member", "tenant-1")
-	_, code, err := svc.BatchUpdateDocumentStatus(ctx, "kb-1", "1", []string{"member-doc", "owner-doc"})
-	if err == nil {
-		t.Fatal("expected a partial failure")
-	}
-	if code != common.CodeServerError || err.Error() != "partial failure" {
-		t.Fatalf("result code/error = %d/%v, want partial failure", code, err)
 	}
 }

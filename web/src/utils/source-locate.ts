@@ -20,6 +20,7 @@ import {
   HtmlExtensions,
   VideoExtensions,
 } from '@/constants/common';
+import { supportsAdditionalSourceLocate } from '@/ee/utils/source-locate-private';
 
 /**
  * Open a cited document that the locate drawer does not handle: a web page
@@ -56,13 +57,14 @@ export const supportsSourceLocate = (ext?: string) => {
   );
 
   return (
-    !!ext &&
-    (
-      [
-        ...filteredExceptiveType,
-        ...AudioExtensions,
-        ...VideoExtensions,
-      ] as readonly string[]
-    ).includes(ext.toLowerCase())
+    supportsAdditionalSourceLocate(ext) ||
+    (!!ext &&
+      (
+        [
+          ...filteredExceptiveType,
+          ...AudioExtensions,
+          ...VideoExtensions,
+        ] as readonly string[]
+      ).includes(ext.toLowerCase()))
   );
 };

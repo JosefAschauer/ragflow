@@ -291,7 +291,7 @@ func (f *reparseFixture) document(docID, kbID string) {
 	f.t.Helper()
 	name, location, status := docID+".pdf", docID+".pdf", "1"
 	for _, row := range []any{
-		&entity.Document{ID: docID, KbID: kbID, ParserID: "naive", ParserConfig: entity.JSONMap{"from": "row"}, TokenNum: 30, ChunkNum: 10,
+		&entity.Document{ID: docID, KbID: kbID, UserID: "user-1", CreatedBy: "user-1", ParserID: "naive", ParserConfig: entity.JSONMap{"from": "row"}, TokenNum: 30, ChunkNum: 10,
 			Suffix: ".pdf", Type: "pdf", Name: &name, Location: &location, Size: int64(len(reparseSource)), Status: &status, Progress: 1},
 		&entity.Task{ID: "range-" + docID, DocID: docID},
 		&entity.ForkObjectInventory{DocID: docID, Bucket: kbID, Key: "obj-" + docID, KbID: kbID, TaskID: "range-" + docID},

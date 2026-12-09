@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/permission"
@@ -368,6 +370,81 @@ func (f *syncFixture) assertOnlyObject(kbID, docID string) {
 	f.t.Helper()
 	if keys := f.stagedKeys(kbID, docID); len(keys) != 1 || keys[0] != stringValue(f.row(docID).Location) {
 		f.t.Fatalf("staged objects %v; want only the one the row names", keys)
+	}
+}
+
+// TestSyncDocumentUpsertUTF8Filename pins the synced name's byte limit: it is
+// cut at a rune boundary, keeps the extension and stays valid UTF-8.
+func TestSyncDocumentUpsertUTF8Filename(t *testing.T) {
+	tests := []struct {
+		name      string
+		title     string
+		extension string
+		want      string
+	}{
+		{
+			name:      "cyrillic_page_hierarchy",
+			title:     "Wiki / Parent / " + strings.Repeat("П", 150),
+			extension: ".txt",
+			want:      "Wiki _ Parent _ " + strings.Repeat("П", 117) + ".txt",
+		},
+		{
+			name:      "chinese_inside_rune",
+			title:     strings.Repeat("文", 100),
+			extension: ".txt",
+			want:      strings.Repeat("文", 83) + ".txt",
+		},
+		{
+			name:      "emoji_with_existing_extension",
+			title:     strings.Repeat("📄", 80) + ".TXT",
+			extension: ".txt",
+			want:      strings.Repeat("📄", 62) + ".TXT",
+		},
+		{
+			name:      "cut_at_rune_boundary",
+			title:     "AB" + strings.Repeat("文", 84),
+			extension: ".txt",
+			want:      "AB" + strings.Repeat("文", 83) + ".txt",
+		},
+		{
+			name:      "already_at_byte_limit",
+			title:     "AB" + strings.Repeat("文", 83) + ".txt",
+			extension: ".txt",
+			want:      "AB" + strings.Repeat("文", 83) + ".txt",
+		},
+		{
+			name:      "ascii_over_byte_limit",
+			title:     strings.Repeat("a", 260),
+			extension: ".md",
+			want:      strings.Repeat("a", 252) + ".md",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newSyncFixture(t)
+			insertTestKB(t, "kb-1", "tenant-1", 0, 0, 0)
+			input := f.input("kb-1", "doc-1", syncBlob0, "", false)
+			input.SourceDocument.SemanticIdentifier = tt.title
+			input.SourceDocument.Extension = tt.extension
+			result, err := f.upsert(input)
+			if err != nil || result.Action != service.DocumentActionAdded {
+				t.Fatalf("Upsert = %+v, err = %v, want added document", result, err)
+			}
+			doc := f.row("doc-1")
+			if doc.Name == nil {
+				t.Fatal("persisted document has no name")
+			}
+			got := *doc.Name
+			if !utf8.ValidString(got) {
+				t.Fatalf("persisted document name is invalid UTF-8 (last bytes %q)", got[max(0, len(got)-8):])
+			}
+			if len(got) > 255 {
+				t.Fatalf("persisted document name is %d bytes, want at most 255", len(got))
+			}
+			if got != tt.want {
+				t.Fatalf("persisted document name = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1025,10 +1102,13 @@ func (f *syncFixture) assertOneAttemptCommitted(kbID, docID string, results map[
 	}
 }
 
-// TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow pins L32's skip path: a
-// sync of unchanged content that read the row before another attempt
-// published over it writes the file row from the row re-read under the parse
-// lock, so the file row never names the object that attempt retired.
+// TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow pins L32's skip path
+// against a change of the content. A change that commits after the skip's
+// unlocked read moves the hash: the skip's re-read under the parse lock sees
+// it and writes nothing (RC-593), so the change's file row stands. A change
+// held by the parse lock after the re-read runs after the skip, whose file row
+// came from the re-read row; either way the file row never names the object
+// the change retired.
 func TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow(t *testing.T) {
 	for _, autoParse := range []bool{true, false} {
 		t.Run(fmt.Sprintf("auto_parse=%v/change after the skip's read", autoParse), func(t *testing.T) {
@@ -1074,6 +1154,176 @@ func TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow(t *testing.T) {
 			f.assertCommitted("kb-1", "doc-1", syncBlob1, contentHashHex([]byte(syncBlob1)))
 		})
 	}
+}
+
+// withSyncMetadata gives the service the package's observing metadata engine
+// (metadataLockFixture's), so the skip's metadata write is stored and seen.
+func (f *syncFixture) withSyncMetadata() *metadataDocEngine {
+	f.t.Helper()
+	engine := newMetadataDocEngine(map[string]map[string]interface{}{}, map[string]string{"doc-1": "kb-1"})
+	f.svc.docEngine = engine
+	f.svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), engine)
+	f.svc.metadataLock = newMemoryMetadataLock().lock
+	return engine
+}
+
+// afterSkipRead runs fn once, right after the first document read: the
+// skip's unlocked read of the row in Upsert.
+func (f *syncFixture) afterSkipRead(fn func()) {
+	f.t.Helper()
+	ran := false
+	if err := f.db.Callback().Query().After("gorm:query").Register("sync_hook:after_skip_read", func(tx *gorm.DB) {
+		if tx.Statement.Table == "document" && !ran {
+			ran = true
+			fn()
+		}
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = f.db.Callback().Query().Remove("sync_hook:after_skip_read") })
+}
+
+// TestSyncSkipProceedsOnlyOnItsOwnContent pins R5 (RC-593): after the re-read
+// under the parse lock, an unchanged-content skip writes its name, file row
+// and metadata and starts its parse only while the row still holds the
+// attempt's content: the same hash, or a NULL hash (a failed update cleared
+// it before its publish) at the location the unlocked read saw. A different
+// hash, or a NULL at a moved location, is a newer revision's row, and the skip
+// writes nothing. Every skip carries a new name and metadata, auto-parse on,
+// on a document whose ingestion task is gone (so a parse would start).
+func TestSyncSkipProceedsOnlyOnItsOwnContent(t *testing.T) {
+	setup := func(t *testing.T) (*syncFixture, *metadataDocEngine, service.DocumentUpsertInput) {
+		f, _ := newInterleavedSync(t)
+		engine := f.withSyncMetadata()
+		if err := f.db.Where("id = ?", "it-doc-1").Delete(&entity.IngestionTask{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		skip := f.input("kb-1", "doc-1", syncBlob0, "", true)
+		skip.SourceDocument.SemanticIdentifier = "skipped"
+		skip.SourceDocument.Metadata = map[string]any{"rev": "skip"}
+		return f, engine, skip
+	}
+	upsertSkip := func(t *testing.T, f *syncFixture, skip service.DocumentUpsertInput) {
+		t.Helper()
+		result, err := f.upsert(skip)
+		if err != nil || result.Action != service.DocumentActionSkipped {
+			t.Fatalf("skip = %+v, %v; want Skipped", result, err)
+		}
+	}
+	metadataRev := func(engine *metadataDocEngine) any {
+		return engine.records["doc-1"]["rev"]
+	}
+	setRow := func(t *testing.T, f *syncFixture, values map[string]any) {
+		t.Helper()
+		if err := f.db.Session(&gorm.Session{NewDB: true}).Model(&entity.Document{}).Where("id = ?", "doc-1").UpdateColumns(values).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("different hash", func(t *testing.T) {
+		f, engine, skip := setup(t)
+		change := f.input("kb-1", "doc-1", syncBlob1, "", false)
+		change.SourceDocument.SemanticIdentifier = "changed"
+		change.SourceDocument.Metadata = map[string]any{"rev": "change"}
+		var inner service.DocumentUpsertResult
+		var innerErr error
+		f.afterSkipRead(func() { inner, innerErr = f.upsert(change) })
+		upsertSkip(t, f, skip)
+		if innerErr != nil || inner.Action != service.DocumentActionUpdated {
+			t.Fatalf("change = %+v, %v; want Updated", inner, innerErr)
+		}
+		f.assertCommitted("kb-1", "doc-1", syncBlob1, contentHashHex([]byte(syncBlob1)))
+		if name := stringValue(f.row("doc-1").Name); name != "changed.pdf" {
+			t.Errorf("name %q; want the change's changed.pdf", name)
+		}
+		if rev := metadataRev(engine); rev != "change" {
+			t.Errorf("metadata rev %v; want the change's", rev)
+		}
+		if task := f.task("doc-1"); task != nil {
+			t.Errorf("ingestion task %+v; want none (no parse started for the overtaken skip)", task)
+		}
+	})
+	t.Run("new-null: NULL hash at a moved location", func(t *testing.T) {
+		f, engine, skip := setup(t)
+		moved := stagedKey("doc-1", "t1")
+		f.afterSkipRead(func() { setRow(t, f, map[string]any{"content_hash": nil, "location": moved}) })
+		upsertSkip(t, f, skip)
+		if name := stringValue(f.row("doc-1").Name); name != "source.pdf" {
+			t.Errorf("name %q; want it unchanged", name)
+		}
+		if location := f.fileLocation("doc-1"); location == moved {
+			t.Errorf("file row names %q; want it unchanged", location)
+		}
+		if rev, ok := engine.records["doc-1"]; ok {
+			t.Errorf("metadata %v; want none written", rev)
+		}
+		if task := f.task("doc-1"); task != nil {
+			t.Errorf("ingestion task %+v; want no parse started", task)
+		}
+	})
+	t.Run("old-null: NULL hash at the read location", func(t *testing.T) {
+		f, engine, skip := setup(t)
+		f.afterSkipRead(func() { setRow(t, f, map[string]any{"content_hash": nil}) })
+		upsertSkip(t, f, skip)
+		if name := stringValue(f.row("doc-1").Name); name != "skipped.pdf" {
+			t.Fatalf("name %q; want skipped.pdf", name)
+		}
+		if rev := metadataRev(engine); rev != "skip" {
+			t.Fatalf("metadata rev %v; want the skip's", rev)
+		}
+		if task := f.task("doc-1"); task == nil {
+			t.Fatal("no ingestion task; want the skip's parse started")
+		}
+	})
+	t.Run("equal hash (control)", func(t *testing.T) {
+		f, engine, skip := setup(t)
+		upsertSkip(t, f, skip)
+		if name := stringValue(f.row("doc-1").Name); name != "skipped.pdf" {
+			t.Fatalf("name %q; want skipped.pdf", name)
+		}
+		if rev := metadataRev(engine); rev != "skip" {
+			t.Fatalf("metadata rev %v; want the skip's", rev)
+		}
+		if task := f.task("doc-1"); task == nil {
+			t.Fatal("no ingestion task; want the skip's parse started")
+		}
+	})
+	// R2: H0 -> H1 -> H0 both commit after the skip's unlocked read: the
+	// re-read hash equals the skip's, but the row names the second change's
+	// object; the skip's file row must name that location.
+	t.Run("same hash at a moved location", func(t *testing.T) {
+		f, _, skip := setup(t)
+		first := f.input("kb-1", "doc-1", syncBlob1, "", false)
+		second := f.input("kb-1", "doc-1", syncBlob0, "", false)
+		var errs []error
+		f.afterSkipRead(func() {
+			for _, in := range []service.DocumentUpsertInput{first, second} {
+				result, err := f.upsert(in)
+				if err == nil && result.Action != service.DocumentActionUpdated {
+					err = fmt.Errorf("change %+v; want Updated", result)
+				}
+				errs = append(errs, err)
+			}
+		})
+		upsertSkip(t, f, skip)
+		if len(errs) != 2 || errs[0] != nil || errs[1] != nil {
+			t.Fatalf("changes %v; want both Updated", errs)
+		}
+		row := f.row("doc-1")
+		if stringValue(row.ContentHash) != contentHashHex([]byte(syncBlob0)) {
+			t.Fatalf("hash %q; want H0 again", stringValue(row.ContentHash))
+		}
+		if location := f.fileLocation("doc-1"); location != stringValue(row.Location) {
+			t.Fatalf("file row names %q, the document %q; want the document's location", location, stringValue(row.Location))
+		}
+		// Only the skip writes this name: the two changes left the file row on
+		// the current location already, so the location alone passes a skip
+		// that wrote nothing.
+		if name := stringValue(row.Name); name != "skipped.pdf" {
+			t.Fatalf("name %q; want skipped.pdf (the skip proceeds on its own content)", name)
+		}
+		f.assertCommitted("kb-1", "doc-1", syncBlob0, contentHashHex([]byte(syncBlob0)))
+	})
 }
 
 // syncEndState is one row of the end-state table (A4.3 with v2.2 Q2 and #6):
@@ -1333,6 +1583,13 @@ func TestSyncDocumentReenqueuesParseWithConnectorOwner(t *testing.T) {
 	}
 	in := f.input("kb-1", "doc-new", syncBlob0, "", true)
 	in.TaskContext.Connector.UserID = "connector-owner"
+	// The parse runs the dataset's run check as the connector owner, so the
+	// owner is a member of the tenant.
+	status := string(entity.StatusValid)
+	if err := f.db.Create(&entity.UserTenant{ID: "ut-connector-owner", UserID: "connector-owner", TenantID: "tenant-1",
+		Role: "normal", InvitedBy: "tenant-1", Status: &status}).Error; err != nil {
+		t.Fatal(err)
+	}
 	result, err := f.upsert(in)
 	if err != nil || result.Action != service.DocumentActionSkipped {
 		t.Fatalf("parse retry = %+v, %v; want skipped", result, err)

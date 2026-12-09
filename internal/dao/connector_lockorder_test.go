@@ -31,7 +31,7 @@ func TestRebuildConnectorFollowsTheLockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	connector := &entity.Connector{ID: "conn-1", TenantID: "tenant-1", Name: "c", Source: "rest_api", InputType: "poll",
-		Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}
+		Config: entity.ConnectorConfig{}, Status: string(entity.TaskStatusDone)}
 	if err := db.Create(connector).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestRebuildConnectorDecrementsOnlyTheDocumentsItDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	connector := &entity.Connector{ID: "conn-1", TenantID: "tenant-1", Name: "c", Source: "rest_api", InputType: "poll",
-		Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}
+		Config: entity.ConnectorConfig{}, Status: string(entity.TaskStatusDone)}
 	if err := db.Create(connector).Error; err != nil {
 		t.Fatal(err)
 	}

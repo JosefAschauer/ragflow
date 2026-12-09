@@ -51,11 +51,11 @@ func TestForkDeliveryLeasesBeforeTheTaskRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		return taskID, newUnitIngestor("test-fork-delivery", 1, []string{"pdf"})
+		return taskID, newUnitIngestor("test-fork-delivery", 1)
 	}
 	deliver := func(ingestor *Ingestor, taskID string) *fakeTaskHandle {
 		handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: taskID, TaskType: common.TaskTypeIngestionTask}}
-		ingestor.handleAndExecute(handle)
+		ingestor.handleAndExecute(nil, handle)
 		return handle
 	}
 	for _, queued := range []string{common.CREATED, common.SCHEDULED} {
@@ -254,6 +254,11 @@ func TestForkBatchReparseKeepsAQueuedDeliveryWaiting(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The dataset's own owner, which the permission policy requires of every
+	// resource it authorizes.
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", kbID).Update("created_by", tenantID).Error; err != nil {
+		t.Fatal(err)
+	}
 	const source = "%PDF-1.7 batch"
 	runCount, runB := 1, "run-task-b"
 	nameB, locationB := "b.pdf", "doc_store/doc-b"
@@ -297,7 +302,7 @@ func TestForkBatchReparseKeepsAQueuedDeliveryWaiting(t *testing.T) {
 		return exclusiveForkLock{locks: locks, doc: docID, owner: fmt.Sprint(locks.n)}, nil
 	})
 	purger := &recordingPurger{}
-	ingestor := newUnitIngestor("test-batch-delivery", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test-batch-delivery", 1)
 	ingestor.runDocumentTask = func(context.Context, *entity.IngestionTask) error {
 		t.Error("B's queued task ran during the request")
 		return nil
@@ -309,7 +314,7 @@ func TestForkBatchReparseKeepsAQueuedDeliveryWaiting(t *testing.T) {
 			return doc.KbID, *doc.Location, nil
 		},
 		Admitter: deliveringAdmitter{deliver: func() {
-			ingestor.handleAndExecute(handle)
+			ingestor.handleAndExecute(nil, handle)
 			statusAfterDelivery = taskStatus(t, "task-b")
 		}}}
 	previousPurgers, previousAdmitters := forkrun.Purgers, forkrun.Admitters

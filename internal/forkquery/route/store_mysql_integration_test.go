@@ -84,7 +84,8 @@ func TestDBStoreMySQLCollation(t *testing.T) {
 		}
 	})
 	t.Run("legacy id cast to the integer key", func(t *testing.T) {
-		// peewee passes "7abc" through (IntegerField.adapt), MySQL compares it as 7:
+		// The fork's ORM passes "7abc" through (IntegerField.adapt), MySQL compares
+		// it as 7:
 		// the fork resolves legacy row 7, which the lab refuses by name.
 		v := newT1(t, "T1 text, one dataset")
 		if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", v.g.IDMap["KB1"]).

@@ -43,7 +43,7 @@ func TestBatchMetadataUpdateWritesNothingAfterALostLease(t *testing.T) {
 				svc, engine, locks := metadataLockFixture(t, map[string]map[string]interface{}{"doc-1": stored})
 				locks.loseLease = mode == "lease lost"
 				locks.unavailable = mode == "lock unavailable"
-				resp, code, err := svc.BatchUpdateDocumentMetadatas(t.Context(), "kb-1",
+				resp, code, err := svc.BatchUpdateDocumentMetadatas(documentTestContext(t.Context()), "kb-1",
 					&MetadataSelector{DocumentIDs: []string{"doc-1"}}, test.updates, test.deletes)
 				updated := 0
 				if resp != nil {

@@ -76,9 +76,7 @@ func observeLogs(t *testing.T) *observer.ObservedLogs {
 	t.Helper()
 	previous := common.Logger
 	initTestLogger.Do(func() {
-		if err := common.InitLogger("info", common.FileOutput{}, ""); err != nil {
-			t.Fatal(err)
-		}
+		common.InitLogger("info", common.FileOutput{}, "")
 	})
 	core, logs := observer.New(zap.DebugLevel)
 	common.Logger = zap.New(core)

@@ -121,7 +121,7 @@ func TestForkEnrichmentShutdownHandsBackOnNATS(t *testing.T) {
 	f.awaitRow(t, "handed back", 5*time.Second, func(row *entity.Task, v forkrun.EnrichmentVerdict) bool {
 		return row.Progress == 0 && v.Published && v.Executions == 1
 	})
-	next := newUnitIngestor("test-enrich-2", 1, []string{"pdf"})
+	next := newUnitIngestor("test-enrich-2", 1)
 	next.fork = f.ingestor.fork
 	startIngestor(t, next)
 	f.awaitRow(t, "run by the next delivery", 30*time.Second, func(row *entity.Task, v forkrun.EnrichmentVerdict) bool {

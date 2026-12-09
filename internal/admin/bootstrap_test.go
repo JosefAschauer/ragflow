@@ -184,7 +184,7 @@ func TestBootstrapRefusesBlankIdentity(t *testing.T) {
 			t.Setenv(tc.env, tc.value)
 			t.Setenv(envAdminDefaultPassword, "pw")
 
-			// Validated on every start, with or without --init-superuser.
+			// Validated on every start, whether or not the default admin is created.
 			for _, create := range []bool{false, true} {
 				err := (&Service{}).Bootstrap(create)
 				if err == nil {
@@ -407,10 +407,10 @@ func TestBootstrapNeedsInitSuperuserToCreate(t *testing.T) {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	if n := countRows(t, db, &entity.User{}); n != 0 {
-		t.Fatalf("users = %d without --init-superuser", n)
+		t.Fatalf("users = %d without createDefaultAdmin", n)
 	}
 	if _, err := os.Stat(filepath.Join(base, "logs")); !os.IsNotExist(err) {
-		t.Fatalf("logs directory touched without --init-superuser: %v", err)
+		t.Fatalf("logs directory touched without createDefaultAdmin: %v", err)
 	}
 }
 
@@ -1075,7 +1075,7 @@ func TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds(t *testing.T) {
 		if err := db.AutoMigrate(&entity.File{}); err != nil {
 			t.Fatal(err)
 		}
-		created, err := NewService().CreateUser(t.Context(), "new@example.com", "plain-password", "user")
+		created, err := NewService().CreateUser(t.Context(), "new@example.com", "plain-password", "user", "")
 		if err != nil {
 			t.Fatal(err)
 		}

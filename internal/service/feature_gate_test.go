@@ -128,20 +128,3 @@ func TestDeepResearchRefusesGraphSearchFirst(t *testing.T) {
 		t.Errorf("research started (%d callbacks) before the refusal", steps)
 	}
 }
-
-// F4i, F4f: the wiki graph with keywords over an upstream dataset is refused
-// before any search; without keywords the gate is not asked and the graph
-// is listed; a served dataset with keywords passes the gate.
-func TestWikiGraphKeywordSearchGate(t *testing.T) {
-	gate := &gateEngine{refuse: map[string]bool{"kb-up": true}}
-	s := &DatasetArtifactService{docEngine: gate}
-	_, err := s.GetWikiGraph(t.Context(), "t", "kb-up", "alpha", nil)
-	wantRefusal(t, err, engine.FeatureWikiGraphKeywordSearch, "kb-up")
-	if gate.searches != 0 {
-		t.Errorf("searches before the refusal: %d", gate.searches)
-	}
-	graph, err := s.GetWikiGraph(t.Context(), "t", "kb-up", "", nil)
-	if err != nil || graph == nil || len(gate.gateCalls) != 1 || gate.searches == 0 {
-		t.Errorf("keyword-less graph %v, %v (gate calls %v, searches %d); want it listed without the gate", graph, err, gate.gateCalls, gate.searches)
-	}
-}

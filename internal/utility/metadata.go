@@ -16,7 +16,11 @@
 
 package utility
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"ragflow/internal/common"
+)
 
 // UpdateMetadataTo merges meta into target and returns target, mirroring the
 // fork's common.metadata_utils.update_metadata_to exactly (rebase invariant L7):
@@ -124,13 +128,8 @@ func isMetadataScalar(v any) bool {
 
 // dedupeStrings removes duplicates while preserving first occurrence order.
 func dedupeStrings(input []string) []string {
-	seen := make(map[string]struct{}, len(input))
-	out := make([]string, 0, len(input))
-	for _, s := range input {
-		if _, ok := seen[s]; !ok {
-			seen[s] = struct{}{}
-			out = append(out, s)
-		}
+	if input == nil {
+		return []string{}
 	}
-	return out
+	return common.Deduplicate(input)
 }

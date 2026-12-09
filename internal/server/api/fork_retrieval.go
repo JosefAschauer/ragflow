@@ -23,6 +23,7 @@ import (
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/pyvalue"
 	"ragflow/internal/server"
+	"ragflow/internal/server/bootstrap"
 	"ragflow/internal/server/config"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
@@ -90,6 +91,13 @@ func wireForkRetrieval(gw *forkGateway, agent, retrievalTest, datasetSearch, dif
 	for _, owner := range []forkRetrievalOwner{agent, retrievalTest, datasetSearch, dify} {
 		owner.SetForkRetrieval(adapter)
 	}
+}
+
+// wireForkRetrievalEntries gives the fork retrieval to the upstream retrieval
+// entries. The agent entry is the adapter bootstrap registered: the agent tools
+// and the agentic-RAG bridge both hold that instance.
+func wireForkRetrievalEntries(gw *forkGateway, agents *bootstrap.AgentServices, retrievalTest, datasetSearch, dify forkRetrievalOwner) {
+	wireForkRetrieval(gw, agents.RetrievalAdapter, retrievalTest, datasetSearch, dify)
 }
 
 // forkModelKeyPath is the query workers' embedding and vision key

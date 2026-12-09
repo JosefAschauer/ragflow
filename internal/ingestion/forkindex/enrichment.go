@@ -15,7 +15,7 @@ import (
 )
 
 // The fork's artifact enrichment (task_handler._run_artifact_enrichment and
-// rag/svr/task_executor_refactor/artifact_enrichment.py) runs unmodified in the
+// the refactored task executor's artifact_enrichment.py) runs unmodified in the
 // sidecar's fork-enrich mode against this gateway. An Enrichment attempt admits
 // exactly the writes that run makes, scoped to one document: group points in
 // the text and vision collections (W1, W2), member stamps and their clearing

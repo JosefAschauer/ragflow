@@ -50,17 +50,22 @@ export interface IDataset {
   tenant_avatar: string;
   tenant_embd_id: number;
   tenant_id: string;
+  user_id?: string;
   operator_permission: number;
   token_num: number;
   update_date: string;
   update_time: number;
+  // version is the dataset's own change sequence. Every recorded version — a
+  // settings change, an upload, a parse, a chunk edit — advances it, and the
+  // sidebar shows it beside "Updated".
+  version?: number;
   keywords_similarity_weight: number;
   connectors: IConnector[];
   // Fork-profile datasets: the profile marker and the fork config the
   // settings form edits (chunk_method is then in the fork's vocabulary;
   // parser_config stays the upstream column).
   fork_profile?: string;
-  fork_parser_config?: Parserconfig;
+  fork_parser_config?: ForkParserConfig;
   // GET-only diagnostics. This must never be copied into parser_config or an
   // update request: the backend keeps parser_config strict and persistable.
   graphrag_effective_limits?: GraphRagEffectiveLimits;
@@ -103,8 +108,6 @@ interface Parserconfig {
   delimiter: string;
   from_page?: number;
   to_page?: number;
-  graphrag: Graphrag;
-  html4excel: boolean;
   image_context_size: number;
   layout_recognize: string;
   llm_id: string;
@@ -112,7 +115,6 @@ interface Parserconfig {
   built_in_metadata?: Array<{ key: string; type: string }>;
   enable_metadata?: boolean;
   parent_child: Parentchild;
-  raptor: Raptor;
   table_context_size: number;
   tag_kb_ids?: string[];
   topn_tags: number;
@@ -157,6 +159,13 @@ interface Parserconfig {
   vision_iou_threshold?: number;
   vision_patch_percentile?: number;
   vision_patch_snap?: boolean;
+}
+
+// The fork config of a fork-profile dataset: the upstream parser config plus
+// the RAPTOR and GraphRAG settings the fork parser keeps.
+interface ForkParserConfig extends Parserconfig {
+  graphrag?: Graphrag;
+  raptor?: Raptor;
 }
 
 interface Raptor {
@@ -204,7 +213,7 @@ interface Graphrag {
 
 export interface IDatasetListResult {
   kbs: IDataset[];
-  total_datasets: number;
+  total: number;
 }
 
 // Types migrated from knowledge.ts
@@ -213,7 +222,6 @@ export interface IKnowledgeFileParserConfig {
   chunk_token_num: number;
   layout_recognize: boolean;
   pages: number[][];
-  task_page_size: number;
 }
 
 export interface IKnowledgeFile {
@@ -244,6 +252,7 @@ export interface IKnowledgeFile {
   update_date: string;
   update_time: number;
   parser_config: IKnowledgeFileParserConfig;
+  operator_permission?: number;
 }
 
 export interface ITenantInfo {
@@ -258,6 +267,9 @@ export type ChunkDocType = 'image' | 'table' | 'text';
 export interface IChunk {
   available_int: number; // Whether to enable, 0: not enabled, 1: enabled
   chunk_id: string;
+  // Version of the text shown: 0 for the parser's output, higher after edits.
+  // Absent on editions that keep no chunk history.
+  content_version?: number;
   content_with_weight: string;
   doc_id: string;
   doc_name: string;
@@ -342,26 +354,6 @@ export interface IArtifactPage {
   related_kb_pages: string[];
   source_chunk_ids: string[];
   source_doc_ids: string[];
-}
-
-export interface IWikiCommit {
-  id: string;
-  title: string;
-  comments: string;
-  user_id: string;
-  create_time: number;
-  create_date: string;
-  user_nickname: string;
-}
-
-export interface IWikiCommitDetail extends IWikiCommit {
-  diff: string;
-  content_after: string;
-}
-
-export interface IWikiCommitListResponse {
-  total: number;
-  items: IWikiCommit[];
 }
 
 export interface IArtifactGraphEntity {

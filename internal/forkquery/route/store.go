@@ -245,7 +245,7 @@ var _ AuthStore = DBStore{}
 
 // authScan is the user row _load_user reads; the queries carry the fork's
 // status condition (upstream's user DAO filters no status) and no ORDER BY,
-// as peewee's query() does.
+// as the fork's ORM query() does.
 type authScan struct {
 	ID          string
 	AccessToken *string

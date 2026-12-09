@@ -52,7 +52,7 @@ var (
 	ErrOverflow = errors.New("forksettings: number out of range")
 )
 
-// File types the chunk-method check reads (api/db FileType).
+// File types the chunk-method check reads (the fork's FileType enum).
 const (
 	FileTypeVisual = "visual"
 	FileTypeAural  = "aural"

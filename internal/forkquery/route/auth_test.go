@@ -61,7 +61,7 @@ func goldenToken(t *testing.T, name string) (token, secret, accessToken string) 
 	return "", "", ""
 }
 
-// Authenticate follows _load_user (vendor/api/apps/__init__.py:150-235):
+// Authenticate follows _load_user (the fork's request user loader):
 // bearer split, the JWT block (decoded tokens answer there, exceptions fall
 // through), the API-token block, each with the fork's status and token rules.
 func TestAuthenticate(t *testing.T) {

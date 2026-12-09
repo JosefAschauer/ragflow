@@ -662,7 +662,7 @@ func TestVGSweepShutdownOnTheRealStopPathIsNotCounted(t *testing.T) {
 			<-ctx.Done()
 			return forkrun.VisualGraphRun{Outcome: forkrun.VisualGraphShutdown}
 		})
-		ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+		ingestor := newUnitIngestor("test", 1)
 		ingestor.visualGraphSweep, ingestor.vgSweep = true, f.sweep
 		ingestor.startForkVisualGraphSweep()
 		select {
@@ -847,7 +847,7 @@ func TestVGSweepRunsOnlyBehindTheFlag(t *testing.T) {
 	t.Cleanup(func() { visualGraphSweepInterval = previous })
 	for _, on := range []bool{false, true} {
 		f := newVGFixture(t, vgOn())
-		ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+		ingestor := newUnitIngestor("test", 1)
 		ingestor.visualGraphSweep, ingestor.vgSweep = on, f.sweep
 		ingestor.startForkVisualGraphSweep()
 		deadline := time.Now().Add(300 * time.Millisecond)
@@ -876,7 +876,7 @@ func TestVGSweepFlagComesFromTheConfig(t *testing.T) {
 		if err := server.Init(path); err != nil {
 			t.Fatalf("server.Init: %v", err)
 		}
-		if got := newUnitIngestor("test", 1, []string{"pdf"}).visualGraphSweep; got != want {
+		if got := newUnitIngestor("test", 1).visualGraphSweep; got != want {
 			t.Fatalf("config %q: flag %v, want %v", body, got, want)
 		}
 	}

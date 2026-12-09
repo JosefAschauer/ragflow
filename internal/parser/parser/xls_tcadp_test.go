@@ -268,3 +268,69 @@ func TestSpreadsheetParserWarnsForDeprecatedChunkRows(t *testing.T) {
 		t.Fatalf("logs = %v, want deprecated chunk_rows warning", logs.All())
 	}
 }
+
+// Only an enabled html4excel flag warns, once, naming the parser; false, an
+// absent key and a non-bool value stay silent.
+func TestSpreadsheetParserWarnsForDeprecatedHTML4Excel(t *testing.T) {
+	const message = "spreadsheet parser ignored deprecated html4excel; spreadsheet tables are always emitted as segmented HTML"
+	type spreadsheetParser interface {
+		ConfigureFromSetup(map[string]any)
+		String() string
+	}
+	parsers := []struct {
+		name string
+		make func(t *testing.T) spreadsheetParser
+	}{
+		{"csv", func(*testing.T) spreadsheetParser { return NewCSVParser() }},
+		{"xls", func(t *testing.T) spreadsheetParser {
+			p, err := NewXLSParser("")
+			if err != nil {
+				t.Fatalf("NewXLSParser: %v", err)
+			}
+			return p
+		}},
+		{"xlsx", func(t *testing.T) spreadsheetParser {
+			p, err := NewXLSXParser("")
+			if err != nil {
+				t.Fatalf("NewXLSXParser: %v", err)
+			}
+			return p
+		}},
+	}
+	values := []struct {
+		name  string
+		setup map[string]any
+		warns bool
+	}{
+		{"true", map[string]any{"html4excel": true}, true},
+		{"false", map[string]any{"html4excel": false}, false},
+		{"absent", map[string]any{}, false},
+		{"string", map[string]any{"html4excel": "true"}, false},
+	}
+	for _, parser := range parsers {
+		for _, value := range values {
+			t.Run(parser.name+"/"+value.name, func(t *testing.T) {
+				core, logs := observer.New(zap.WarnLevel)
+				originalLogger := common.Logger
+				common.Logger = zap.New(core)
+				t.Cleanup(func() { common.Logger = originalLogger })
+
+				p := parser.make(t)
+				p.ConfigureFromSetup(value.setup)
+				entries := logs.FilterMessage(message).All()
+				if !value.warns {
+					if len(entries) != 0 {
+						t.Fatalf("%s html4excel %v: warnings = %v, want no deprecated html4excel warning", p, value.setup, entries)
+					}
+					return
+				}
+				if len(entries) != 1 {
+					t.Fatalf("%s html4excel %v: warnings = %v, want one deprecated html4excel warning", p, value.setup, logs.All())
+				}
+				if got := entries[0].ContextMap()["parser"]; got != p.String() {
+					t.Fatalf("warning parser = %v, want %q", got, p.String())
+				}
+			})
+		}
+	}
+}

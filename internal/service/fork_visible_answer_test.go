@@ -180,6 +180,46 @@ func TestAsyncChatStreamFinalIsForkVisibleForm(t *testing.T) {
 	}
 }
 
+// S1-F2: the tool loop sends <think>, each reasoning delta, </think> and each
+// answer delta as separate calls of the stream callback, so the think state
+// must outlive one call. The streamed (non-final) results carry the reasoning
+// as Reasoning and the answer as Answer, with one start and one end marker.
+func TestAsyncChatToolStreamRoutesReasoningAcrossDeltas(t *testing.T) {
+	chat, ctx := scriptedChatFixture(t, &scriptedChatDriver{stream: []scriptedStep{
+		{reason: "T1"}, {reason: "T2"}, {answer: "A"},
+	}}, true)
+	results, err := NewChatPipelineService().AsyncChat(ctx, chat,
+		[]map[string]interface{}{{"role": "user", "content": "Question"}}, true, toolKwargs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reasoning, answer strings.Builder
+	starts, ends, finals := 0, 0, 0
+	for result := range results {
+		if result.Final {
+			finals++
+			continue
+		}
+		reasoning.WriteString(result.Reasoning)
+		answer.WriteString(result.Answer)
+		if result.StartToThink {
+			starts++
+		}
+		if result.EndToThink {
+			ends++
+		}
+	}
+	if finals != 1 {
+		t.Fatalf("got %d final results, want 1", finals)
+	}
+	if reasoning.String() != "T1T2" || answer.String() != "A" {
+		t.Fatalf("streamed reasoning %q, answer %q; want %q and %q", reasoning.String(), answer.String(), "T1T2", "A")
+	}
+	if starts != 1 || ends != 1 {
+		t.Fatalf("start markers %d, end markers %d; want one each", starts, ends)
+	}
+}
+
 // P-U2a citation cells: with exactly one </think> only the body is decorated,
 // so a marker in the reasoning cites nothing (the fork's decorate_answer split,
 // dialog_service.py:3595-3599, and its body-only citations, :3625,3629); with

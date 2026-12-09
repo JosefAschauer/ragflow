@@ -18,9 +18,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// AuthStore is every read the fork's _load_user makes
-// (vision_sidecar/vendor/api/apps/__init__.py:150-235), each with the fork's
-// status condition. A lookup that finds nothing answers nil without an error.
+// AuthStore is every read the fork's _load_user makes (the request user
+// loader of the sidecar's vendored API app), each with the fork's status
+// condition. A lookup that finds nothing answers nil without an error.
 type AuthStore interface {
 	// UserByAccessToken is UserService.query(access_token=…, status=VALID):
 	// the first matching row in the database's own order.

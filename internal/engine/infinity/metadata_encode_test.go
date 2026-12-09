@@ -25,7 +25,7 @@ func TestMetadataWritersRefuseAnUnencodableRecord(t *testing.T) {
 			t.Fatalf("InsertMetadata(%v) = %v, want the encoding error", value, err)
 		}
 		// UpdateMetadata refuses before it checks out the database (review_round8
-		// R8-3): the merged record it writes holds every incoming value.
+		// R8-3): the record it writes is the incoming map itself.
 		err = (&Engine{}).UpdateMetadata(context.Background(), "docA", "kb1", map[string]interface{}{"ok": "x", "n": value}, "t1")
 		if !errors.As(err, new(*json.UnsupportedValueError)) {
 			t.Fatalf("UpdateMetadata(%v) = %v, want the encoding error", value, err)

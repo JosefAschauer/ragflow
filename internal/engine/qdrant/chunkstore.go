@@ -156,7 +156,7 @@ func (s *ChunkStore) ensureStore(ctx context.Context, baseName, datasetID, name 
 			return err
 		}
 		body := map[string]any{
-			"vectors":         map[string]any{fmt.Sprintf("q_%d_vec", size): map[string]any{"size": size, "distance": "Cosine"}},
+			"vectors":         map[string]any{common.VectorColumnName(size): map[string]any{"size": size, "distance": "Cosine"}},
 			"sparse_vectors":  map[string]any{lexicalVector: map[string]any{"modifier": "idf"}},
 			"on_disk_payload": true,
 		}

@@ -392,9 +392,7 @@ func TestRetrievalByKindUpstreamAuthRefusalStops(t *testing.T) {
 // /api/v1/retrieval/ and the NoRoute path) all reach the dispatch.
 func TestRetrievalByKindThroughTheRouter(t *testing.T) {
 	w := newKindWorld(t)
-	if err := server.InitLocalVariables(); err != nil {
-		t.Fatal(err)
-	}
+	server.InitLocalVariables()
 	server.SetServerName("test")
 	r := router.NewRouter(handler.NewAuthHandler(), nil, nil, nil, handler.NewDatasetsHandler(nil, nil),
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,

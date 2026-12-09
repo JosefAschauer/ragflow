@@ -499,7 +499,7 @@ func TestForkPatchRenameOnQdrant(t *testing.T) {
 		"engine refusing": {q: &renameQdrant{down: true}, refusal: "check the document's indexed chunks", calls: probe[:1]},
 		"indexed after the probe": {q: &renameQdrant{exists: true, later: indexed}, meta: true, calls: append(append([]string{}, probe...),
 			metaExists, metaExists, metaExists, metaExists, "PUT /collections/ragflow_doc_meta_tenant-1",
-			metaExists, metaExists, metaExists, "PUT /collections/ragflow_doc_meta_tenant-1",
+			metaExists, metaExists, "PUT /collections/ragflow_doc_meta_tenant-1",
 			"PUT /collections/ragflow_doc_meta_tenant-1/points", metaExists)},
 	} {
 		t.Run(name, func(t *testing.T) {

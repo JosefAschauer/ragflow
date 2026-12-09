@@ -2,10 +2,13 @@ package service
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forkquery/route"
@@ -29,15 +32,15 @@ func forkOffChatDB(t *testing.T) {
 }
 
 // Off fork mode the chat guards the real constructors install (design §2
-// rows 1-3: AsyncChat, ChatbotCompletion through its pipeline, the channel
-// message) admit the dialog's datasets without a fork-table read.
+// rows 1-2: AsyncChat, ChatbotCompletion) admit the dialog's datasets without
+// a fork-table read. Row 3, the channel completion, is a cell of
+// TestChannelCompletionRefusesForkChatBeforeTheSession.
 func TestChatGuardsOffForkModeReadNothing(t *testing.T) {
 	forkOffChatDB(t)
 	kbIDs := []string{"kb-fork"}
 	for name, guard := range map[string]dao.ForkGuard{
-		"AsyncChat (NewChatPipelineService)":         NewChatPipelineService().forkGuard,
-		"ChatbotCompletion (NewBotService pipeline)": NewBotService(nil).pipeline.forkGuard,
-		"channel message (NewChatChannelService)":    NewChatChannelService().forkGuard,
+		"AsyncChat (NewChatPipelineService)": NewChatPipelineService().forkGuard,
+		"ChatbotCompletion (NewBotService)":  NewBotService(nil).forkGuard,
 	} {
 		if err := guard(t.Context(), nil, kbIDs); err != nil {
 			t.Errorf("%s: guard = %v; want nil", name, err)
@@ -75,7 +78,7 @@ func TestRebuildConnectorOffForkModeTakesNoLease(t *testing.T) {
 	}
 	for _, row := range []any{
 		&entity.Connector{ID: "conn-1", TenantID: "user-1", Name: "conn-1", Source: "gmail", InputType: "poll",
-			Config: entity.JSONMap{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},
+			Config: entity.ConnectorConfig{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},
 		&entity.Knowledgebase{ID: "kb-1", TenantID: "user-1", Name: "kb-1", CreatedBy: "user-1", EmbdID: "embd",
 			Permission: string(entity.TenantPermissionMe), Status: sptr(string(entity.StatusValid))},
 		&entity.UserTenant{ID: "ut-owner", UserID: "user-1", TenantID: "user-1", Role: "owner", Status: sptr(string(entity.StatusValid))},
@@ -109,5 +112,53 @@ func TestRebuildConnectorOffForkModeTakesNoLease(t *testing.T) {
 	ok, code, err := NewConnectorService().RebuildConnector(serviceTestContext(t, "user-1", "user-1"), "conn-1", "kb-1")
 	if errors.Is(err, forkrun.ErrLeaseUnavailable) || !ok || code != common.CodeSuccess {
 		t.Fatalf("RebuildConnector = %v, %v, %v; want upstream's rebuild", ok, code, err)
+	}
+}
+
+// Off fork mode the admin user delete (design §2 rows 24, 34, 39) takes no
+// run lease (a busy one would refuse it), deletes no fork row, writes no
+// visual-graph marker and never reaches the vision store, for a user whose
+// dataset holds a fork profile (a state the startup check forbids then): no
+// fork-table statement runs.
+func TestDeleteUserOffForkModeTouchesNoForkTable(t *testing.T) {
+	// p24Fixture: user-1 is a member of team, whose surviving datasets (one
+	// with a fork profile and a COMPLETED task) the delete marks due in fork
+	// mode; user-1 also owns own-kb, whose fork rows the delete removes in
+	// fork mode.
+	db := p24Fixture(t)
+	for _, q := range [][]interface{}{
+		{"INSERT INTO tenant (id, parser_ids) VALUES (?, ?)", "user-1", "general"},
+		{"INSERT INTO user_tenant (id, user_id, tenant_id, role, invited_by) VALUES (?, ?, ?, ?, ?)", "owner", "user-1", "user-1", "owner", "user-1"},
+		{"INSERT INTO knowledgebase (id, tenant_id, name, embd_id, permission, created_by, parser_id) VALUES (?, ?, ?, ?, ?, ?, ?)", "own-kb", "user-1", "Own", "embd", "me", "user-1", "general"},
+		{"INSERT INTO document (id, kb_id, parser_id, parser_config, type, created_by, suffix) VALUES (?, ?, ?, ?, ?, ?, ?)", "own-doc", "own-kb", "naive", "{}", "pdf", "user-1", "pdf"},
+		{"INSERT INTO fork_dataset_profile (kb_id, profile) VALUES (?, ?)", "own-kb", entity.ForkProfileV1},
+	} {
+		if err := db.Exec(q[0].(string), q[1:]...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	previous := forkrun.RunLocks
+	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return userDeleteRunLock{free: false}, nil }
+	t.Cleanup(func() { forkrun.RunLocks = previous })
+	var calls []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	client, err := qdrant.NewClient(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forkmodetest.Off(t)
+	forkmodetest.ForbidForkTables(t, db)
+	service := newUserDelete()
+	service.deleteEngine = &qdrantVisionDeletionEngine{client: client}
+	service.deleteStorage = &deletionStorage{}
+	if _, err := service.DeleteUser(t.Context(), "user@example.com"); err != nil {
+		t.Fatalf("DeleteUser = %v; want upstream's delete", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("the vision store was reached off fork mode: %v", calls)
 	}
 }

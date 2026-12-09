@@ -26,7 +26,7 @@ func TestAddFileFromKBRequiresTheDatasetFolder(t *testing.T) {
 			}
 			name := "doc.pdf"
 			doc := &entity.Document{ID: "doc-1", KbID: "kb-1", Name: &name, Type: "pdf"}
-			err := testDocumentService(t).addFileFromKB(t.Context(), doc, "kb-folder", "tenant-1")
+			err := testDocumentService(t).addFileFromKB(t.Context(), doc, "kb-folder", "tenant-1", "tenant-1")
 			var files, mappings int64
 			dao.DB.Model(&entity.File{}).Where("parent_id = ?", "kb-folder").Count(&files)
 			dao.DB.Model(&entity.File2Document{}).Where("document_id = ?", "doc-1").Count(&mappings)

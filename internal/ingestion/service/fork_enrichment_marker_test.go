@@ -67,7 +67,7 @@ func TestEnrichmentMarkerBeforeTheParseConfigRead(t *testing.T) {
 	if err := forkrun.MarkEnrichmentDue(t.Context(), f.db, []string{f.docID}); err != nil {
 		t.Fatal(err)
 	}
-	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+	f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 	row, v := enrichmentRowByVersion(t, f.db, f.docID, "B")
 	if row == nil || !v.Published || len(enrichmentRowsOf(t, f.db, f.docID)) != 1 || len(markerRows(t, f.db, f.docID)) != 1 {
 		t.Fatalf("after the parse: row %+v, markers %d; want the parse's B row and the marker", row, len(markerRows(t, f.db, f.docID)))
@@ -95,7 +95,7 @@ func TestEnrichmentMarkerSurvivesTheRerunPurge(t *testing.T) {
 			f.ingestor.fork.Purger = forkrun.EnginePurger{DB: f.db, Engine: noStoreEngine{}, Objects: storage.NewMemoryStorage()}
 			publisher := &recordingTaskPublisher{}
 			f.ingestor.enrichmentPublisher = publisher
-			f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+			f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 			if row, _ := enrichmentRowByVersion(t, f.db, f.docID, "A"); row == nil {
 				t.Fatal("first run queued no A row")
 			}
@@ -110,7 +110,7 @@ func TestEnrichmentMarkerSurvivesTheRerunPurge(t *testing.T) {
 					t.Error(err)
 				}
 			}
-			f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+			f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 			parseRow, _ := enrichmentRowByVersion(t, f.db, f.docID, "A")
 			if len(markerRows(t, f.db, f.docID)) != 1 || parseRow == nil || sidecar.planned != 2 {
 				t.Fatalf("after the rerun: markers %d, A row %+v, plans %d; want the marker kept through the purge",

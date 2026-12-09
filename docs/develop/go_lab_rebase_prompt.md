@@ -290,6 +290,15 @@ Upstream takes no lock around metadata read-merge-write. The fork's `document_me
   resurrect the record, but needs no lease and is never refused;
 - `mergeDocMetadata`, `applyBuiltInMetadata`, `BatchUpdateDocumentMetadatas` and the replace path
   hold one lock across their read and write.
+- `BatchUpdateDocumentMetadatas` follows upstream v1.1.0 (WP17 U3, C13, Q7): inside the lock it reads
+  the record by search (`GetDocumentMetadataByID`, `SearchMetadata`, `document_metadata.go:176-200`), applies the
+  updates and deletes, and `patchDocumentMetadata` writes the whole record back (`:758-765`), after the lease check
+  for an existing record (`:741-747`). An unchanged record is not written (`:896-898`); a record left with no keys
+  is a key delete with no write (`:748-752`). If the lock is unavailable the body runs unserialised
+  (`metadata_lock.go:84-98`), and the lease check then refuses an existing record (`replacementLeaseValid`, `:103-110`). A read failure, a lost lease or a failed write counts the document as
+  `failed` (`:878-884`, `:899-905`), and any failed document answers `CodeServerError` after the others are written
+  (`:928-929`). A record that the search answers stale is written back from the stale read, so keys the search
+  did not return are lost; no test pins the opposite. Register RC-564 (C) records the loss.
 
 The Kvrocks `DistributedLock` gains `AcquireWithin` (bounded, cancellable, Kvrocks errors kept
 separate from contention), `Renew` (a token-checked Lua `pexpire`) and `Owned`. `Acquire` is
@@ -880,7 +889,8 @@ three-vector rule and the write fence stay with the fork's collections. "Refused
 ## L18 — Fork profile and fork configuration live in fork-owned tables (Gate D0, 2026-10-04)
 
 `fork_dataset_profile(kb_id, profile, parser_config)` and `fork_document_config(doc_id, kb_id,
-parser_config)` are Go-only tables, registered in both `InitDB` model lists. They are kept apart
+parser_config)` are Go-only tables, registered in the baseline's model list (`autoMigrateModels`,
+`internal/dao/database.go:623-624`). They are kept apart
 from the component-scoped `knowledgebase.parser_config`, which upstream rebuilds from the
 pipeline DSL and would strip of fork keys. On the qdrant engine every new dataset gets the
 `fork-python-v1` row in its create transaction. Other engines get none. Dataset delete,
@@ -914,9 +924,11 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   visual-graph rows alike); a writer may skip any of them. Within a table, bulk writers lock rows
   in primary-key order (sorted id lists, chunks of 1000, `ORDER BY id`). Writers:
   `InsertDocument` (new document row, knowledgebase `doc_num`, profile `FOR UPDATE`, new
-  document config); `deleteDocRecordWithCounters` (document row, knowledgebase counters, then the
-  document's config); `ensureRunIdentity` (document `FOR UPDATE`, then its ingestion task);
-  dataset delete (`deleteDataset`: document rows, the knowledgebase row, `DeleteByDataset`:
+  document config); `deleteDocRecordWithCounters` (with `dropMappings`, the document's `file2document` rows are
+  read and deleted first, the order `RebuildConnector`, dataset delete and user delete take, WP17 U3 DA; then the
+  document row, knowledgebase counters, then the document's config; `document_crud.go:678-726`); `ensureRunIdentity` (document `FOR UPDATE`, then its ingestion task);
+  dataset delete (`deleteDataset`: document rows, the dataset's `ingestion_task` rows `FOR UPDATE` in id order with
+  their logs (`internal/service/dataset/crud.go:762-781`), the knowledgebase row, `DeleteByDataset`:
   profile, inventory, document configs, then the index and document task rows and the
   visual-graph rows); admin user delete (`deleteDatabaseRows`: document rows in id order, the
   ingestion tasks locked `FOR UPDATE` in id order and deleted, owned knowledgebase rows deleted and
@@ -954,8 +966,10 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `task.doc_id` gap locks: the range-ledger read `FOR SHARE` against the due-marker insert; review
   astra #1); the pre-check and the external deletes run once. The RUNNING/STOPPING refusal covers the
   user's own documents too, which on non-fork engines no run lease keeps a parse out of (r2 R2-6).
-  Open, operational (r2 R2-2): a STOPPING or RUNNING row whose broker message is lost has no
-  reaper and blocks the delete until it settles, as it blocks `Remove`. Pinned by `locktest.Record` (statements grouped
+  Open, operational (r2 R2-2): a RUNNING row whose broker message is lost has no reaper and blocks
+  the delete until it settles, as it blocks `Remove`. A STOPPING row blocks it until it is finalized: by the
+  ingestor's startup pass (`recoverStoppingTasks`), and in fork-profile datasets also by the purge sweep every
+  30 s (L24). Pinned by `locktest.Record` (statements grouped
   by transaction; autocommit statements, GORM's implicit single-write transactions and plain reads
   are not recorded) in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
   `TestDeleteDatasetFollowsTheLockOrder` (with a document, its config and a range-ledger row),
@@ -983,7 +997,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `[]any` filled later through a type assertion, an inferred type argument, or a table name built
   at run time (review_round10 findings 5-6, fix round 11). Later writers only merge into existing
   rows.
-- `migrateForkSettingsBackfill` (`--migrate`, after AutoMigrate) completes every profile the same
+- `migrateForkSettingsBackfill` (the lab migrate hook, every `--migrate`) completes every profile the same
   way (defaults under the stored values) and writes the missing document snapshots, one
   transaction per dataset that starts with the profile row `FOR UPDATE`. It runs once: the
   `system_settings` row `fork_settings.backfill`
@@ -992,39 +1006,43 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (`raptor: {}` as sent, `llm_id: ""`) is never completed again. A profile re-imported after it
   stays as production stores it. Datasets it cannot complete (profile or knowledgebase row gone,
   method without fork defaults, stored text not a JSON object) are skipped with a warning.
-- One migrator at a time (review_round10 finding 1, fix round 11): `InitDB(ctx, true)` runs the
-  schema migrate (`migrateSchema`; the `InitDB` tail after it — conversation-list indexes,
-  `migrateIngestionTaskPipelineLogID`, canvas template seeding — runs unlocked, as in server mode, and
-  `addColumnIfNotExists` accepts MySQL 1060) under the MySQL named lock `ragflow_migrate:<database>`
-  (`migrateLockName`: a SHA-256 of the database name when that exceeds 64 characters)
-  (`withMigrateLock`: `GET_LOCK` held and released on one pinned connection while the migrate runs
-  on the pool — rc2's `dropModelGroupTables` uses GORM's `DropTable`, which opens its own
-  `db.Connection` and fails with `invalid db` inside a pinned one (found by the D14 dry run); 30 minutes,
-  then `errMigrateLockTimeout`). While the migrate runs, the lock session checks every 2 s that it still
-  holds the lock (`IS_USED_LOCK(name) = CONNECTION_ID()`) and cancels the migrate on loss
-  (`errMigrateLockLost`); a one-connection pool is refused (`errMigratePoolTooSmall`). Pins (integration,
-  MySQL): `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` (with rc2's group tables),
-  `TestMigrateStopsWhenItsLockSessionDies` (KILL of the lock session; mutation-checked). A second `--migrate` started together with
-  the first (two containers, a launcher beside `restart_ingestor.sh`) waits, then reads the
-  first one's schema and backfill row and skips the backfill, so a config a server stored in
-  between stays as stored. A migrator that dies drops the lock with its connection. Other dialects
-  (the SQLite unit tests, one process) run without a lock. Pinned on MySQL by the
-  integration-tier `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` and off MySQL by
-  `TestMigrateLockRunsWithoutALockOffMySQL`.
-- Migrate first: a server mode (`InitDB(ctx, false)`) refuses to start over any database without
-  the backfill row, with or without fork profiles (`requireForkSettingsBackfill`; operator option A,
-  review_f_d_fix finding 2), so no snapshot copies a profile the backfill has not completed and no
-  config a server stored before the first `--migrate` is completed later. `--migrate` writes the
-  row on a database without profiles too. `docker/entrypoint.sh` (any enabled mode, the
-  ingestor included), `docker/launch_backend_service.sh` (any Go mode), `build.sh --run` and
-  `scripts/restart_ingestor.sh` (before its in-flight check and the stop of the old ingestor) run `--migrate` before the
-  server modes they start; `docker/compose.go-app.yml` has no migrate step, so its containers, like
-  any directly started server, need a one-off `--migrate` of this build first.
+- One migrator at a time (review_round10 finding 1, fix round 11; since v1.1.0 upstream's lock, WP17 U3 G1-b):
+  `migration.Migrate` (`internal/migration/runner.go:78-90`) runs the whole migrate under `withMigrationLock`
+  (`lock.go:41`): on an unversioned database the baseline (`dao.MigrateLegacy`, `internal/dao/database.go:719`,
+  including AutoMigrate, on SQLite `migrateSQLiteStore`, the conversation-list indexes, `migrateIngestionTaskPipelineLogID` and the canvas template
+  seeding; `runner.go:104-116`), then each numbered step above the recorded version, then the lab's hook
+  `migrateForkSteps` (`fork_steps.go:21`) on every call, every step on the context the lock hands out.
+  - MySQL: the named lock `CONCAT('ragflow:migrate:', MD5(DATABASE()))` (`lock.go:36`), taken with `GET_LOCK` on
+    one pinned session while the migrate runs on the pool (the MySQL migrator opens pooled connections for DDL such as `DropTable`); 30 minutes, then `errMigrateLockTimeout` (`:19`, `:27`).
+    The lock session checks every 2 s that it still holds the lock (`IS_USED_LOCK(...) = CONNECTION_ID()`) and
+    cancels the migrate's context on loss (`errMigrateLockLost`); a connection whose release failed is closed, not
+    returned to the pool. A one-connection pool is raised to two for the migrate and restored
+    (`raiseSingleConnectionPool`, `:67`).
+  - SQLite: one transaction (`:44-54`). Postgres: `pg_try_advisory_lock`, no wait (`:152-179`).
+  - Pins: `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL`, `TestMigrateStopsWhenItsLockSessionDies`,
+    `TestMigrationAppliesNoStepAfterItsLockIsLostOnMySQL`, `TestMigrateWaitsForTheMigrateLockOnMySQL` (integration,
+    `lock_mysql_integration_test.go`), `TestMigrationLockRunsInOneTransactionOnSQLite` (`lock_test.go`).
+  A second `--migrate` started together with the first waits, then reads the first one's schema and backfill row
+  and skips the backfill, so a config a server stored in between stays as stored. A migrator that dies drops the
+  lock with its connection.
+- Migrate first: every mode other than standalone and `--migrate` refuses to start while `migration.NeedsMigration`
+  is true (`cmd/ragflow_server.go:536-551`, "database migration required"). It is true for an unversioned or older
+  database and while a lab step is pending (`forkStepsReady`, `internal/migration/fork_steps.go:38`: the two
+  checks of `dao.ForkStepsReady`, `requireForkSettingsBackfill` and `requireVisionGeneration`, then its own call of
+  `forkrun.RequireEnrichmentVerdictsMigrated`, `:42`; operator option A, review_f_d_fix finding 2), with or without fork
+  profiles, so no snapshot copies a profile the backfill has not completed. `--migrate` runs `Migrate` on every
+  call and writes the backfill row on a database without profiles too. Standalone migrates itself and is refused
+  under fork mode (`cmd/ragflow_server.go:529-531`). `scripts/restart_ingestor.sh:34` runs `--migrate` before its in-flight check and
+  the stop of the old ingestor. `docker/entrypoint.sh` and `build.sh --run` start the binary with the given
+  arguments and no migrate step, and `docker/compose.go-app.yml` has none either: its containers, like any
+  directly started mode, need a one-off `--migrate` of this build first.
 - Amended by Gate F-f (vision write-time rules, 2026-10-11): `fork_dataset_profile` gains
-  `settings_generation` (bigint, not null, default 0; Go-only like the table). AutoMigrate adds it
-  in both modes; `migrateForkSettingsGeneration` (`--migrate`, after AutoMigrate) adds it when
-  AutoMigrate left it out, and `requireForkSettingsBackfill` refuses a server start over a profile
-  table without it (`errForkSettingsGenerationMissing`). There is no backfill and the marker is not
+  `settings_generation` (bigint, not null, default 0; Go-only like the table). The baseline (AutoMigrate; on
+  SQLite `migrateSQLiteStore`) creates it on an unversioned database; on any other, `migrateForkSettingsGeneration` (the lab hook, every
+  `--migrate`, `dao/fork_steps.go:19-21`) adds it when missing. A profile table without it fails the readiness
+  check `requireForkSettingsBackfill` (`errForkSettingsGenerationMissing`, behind `NeedsMigration`,
+  `dao/fork_steps.go:38-51`), so every mode other than standalone and `--migrate` refuses to start ("database
+  migration required", `cmd/ragflow_server.go:545-548`). There is no backfill and the marker is not
   bumped: 0 is every existing profile's generation. A vision-setting change holds the tenant index
   lock (Kvrocks `forkindex_ragflow_<tenant_id>`, L26) around its whole transaction; inside it the
   order is the update's (knowledgebase row, profile row) and then the dataset's
@@ -1038,8 +1056,10 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
 
 - Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
   `internal/service/dataset/crud.go` (create, GET and delete), `internal/service/document/document_crud.go`,
-  `internal/admin/user_delete.go`, `internal/forksettings/create.go`, `internal/dao/migration.go`
-  (backfill, marker, start check, migrate lock), `internal/dao/database.go` (start check, `migrateSchema`), `internal/dao/locktest/`
+  `internal/service/user_delete.go`, `internal/forksettings/create.go`, `internal/dao/migration.go`
+  (backfill, marker, start check), `internal/dao/fork_steps.go` (the lab steps and their readiness),
+  `internal/migration/` (`runner.go`, `lock.go`, `fork_steps.go`: the migrate lock and the hook),
+  `internal/dao/database.go` (`MigrateLegacy`), `internal/dao/locktest/`
   (lock-order recorder), `internal/handler/document.go` (list and PATCH projections),
   `internal/service/document/document_dataset_update.go` (PATCH parser ids).
 - Pins: `TestCreateDataset_QdrantEngineWritesForkProfile` (the mutation that always skips the
@@ -1049,7 +1069,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (with `TestForkDocumentConfigCreatorScan`), `TestLinkAndSyncInsertsWriteTheForkSnapshot`,
   `TestForkSettingsBackfill`, `TestForkSettingsBackfillRunsOnce`,
   `TestForkSettingsBackfillSkipsWhatItCannotComplete`, `TestServerStartRequiresTheForkSettingsBackfill`,
-  `TestMigrateOnAnEmptyDatabaseRecordsTheBackfill`, `TestMigrateLockRunsWithoutALockOffMySQL`,
+  `TestMigrateOnAnEmptyDatabaseRecordsTheBackfill`, `TestMigrationLockRunsInOneTransactionOnSQLite`,
   `TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` (integration), the lock-order pins above. Mutation tables: `audits/go_fork_settings_20261008/f_d_report.md` and
   the fix round in `review_f_d.md`, fix round 9 in `review_f_d_fix.md`, fix round 11 (migrate lock) in `review_round10.md`.
 
@@ -1261,7 +1281,9 @@ configured `fork_sidecar` interpreter, directory and environment, through
 This list is the Gate D order. L27 adds the vision steps; L39 adds the visual-graph token bump as the first change,
 the derived-row owner detach and the purge-open row.
 
-Each step is idempotent. Vision points are not purged yet, because vision is refused. Every fork run
+Each step is idempotent. Vision points are purged per stored generation when the engine has a vision lifecycle
+(their image references read first, `internal/ingestion/forkrun/purge.go:162-179`, the points deleted at
+`:195-199`, L27). Every fork run
 whose plan admitted the document purges a prior run's ledger rows before writing its own (the
 visibility window is in L20).
 
@@ -1275,6 +1297,10 @@ Every upstream delete and rerun path purges a fork-profile document through a `f
 - `deleteDocumentFull` and `RemoveDocumentKeepFile`, before the ingestion task is removed;
 - dataset delete, for all documents before any object is removed;
 - connector rebuild.
+
+v1.1.0's re-parse cleanup `docStateUpdater.removeDroppedChunks` (deletes the chunks a re-parse dropped) deletes
+nothing in a fork-profile dataset, or when the profile cannot be read (WP17 U3 DR;
+`internal/ingestion/service/doc_state.go:134-147`; `TestRemoveDroppedChunksKeepsForkProfileRows`).
 
 The dataset and connector helpers now return engine delete errors instead of only logging them,
 so a failed delete is retryable rather than orphaning indexed data. Dataset delete passes metadata
@@ -1306,6 +1332,13 @@ never resets the document under a running owner. Each delivery uses a unique own
   the next owner's purge, after its plan admitted the document (or the sweep), remove the
   attempt's points.
 - Other datasets run unleased, as before.
+- v1.1.0 (WP17 U3, DL, DZ): `handleAndExecute` passes the tag's `taskRootCtx` to `leaseForkRun`
+  (`ingestion_service.go:666`), and all three of its returns derive from it: no database, no profile, and the lease
+  (`fork_document.go:331-343`). The startup `recoverStoppingTasks` (`ingestion_service.go:1777`) finalizes each
+  STOPPING task through `finalizeStoppingTask` (`:1801-1816`): a fork-profile task only under its document's run
+  lease; a held lease skips it with nothing written, an unreadable lease or profile is returned with nothing
+  written. The purge sweep (`startForkPurgeSweep`, at start and every 30 s) also finalizes the STOPPING tasks of
+  fork-profile datasets the same way (`sweepForkStoppingTasks`, `fork_document.go:390-417`).
 
 Purge side. Every upstream path that removes or resets a fork-profile document takes a
 `forkrun.Guard` (`GuardForkDocuments`, or `HoldGuard` for admin user delete) before it changes
@@ -1323,11 +1356,30 @@ rows are gone, so no delivery starts between the purge and the row deletion.
 - The upstream dataset-document update (`UpdateDatasetDocument`) takes no guard: it refuses a fork-profile
   document by name before any write (`dao.ErrForkDocumentPatch`, D15, L38).
 - Dataset delete takes the guard for all its documents before it removes any source object or
-  the bucket. Connector rebuild takes it before deleting chunks and holds it through
+  the bucket. A dataset with a fork profile gets no stop phase: nothing is written before the guard, which refuses
+  a live run; a dataset without one has its in-flight ingestion stopped first, outside the delete transaction
+  (v1.1.0's stop phase, WP17 U3 DY; `internal/service/dataset/crud.go:575-590`). External removals run before the
+  row transaction and return their errors (the lab boundary, DX; `:592-690`); the row transaction (`:715-833`)
+  also locks and deletes the dataset's `ingestion_task` and `ingestion_task_log` rows (`:770-781`). After the commit
+  the vision collections, a fork dataset's visual graph and an upstream store are dropped (`:835-841`; the metadata
+  state cleanup after them is the no-op `!ee` stub `deleteDatasetMetadataStatesEE`, `dataset/stub.go:44`); their
+  failures never fail the delete: the vision drop returns messages (`:859`), the others return
+  nothing (`:878`, `:893`). Connector rebuild takes it before deleting chunks and holds it through
   `RebuildConnector`'s row deletion.
-- Admin user delete takes the guard after its read-only checks, purges after the memory refusal,
-  and holds it through the SQL deletion: run images live in the shared bucket, named only by the
-  inventory and the chunks' image references.
+- Admin user delete (`internal/service/user_delete.go`, v1.1.0's `DeleteTx`) takes the guard in its pre-stage,
+  before the row transaction (`:153-185`): first the blocked-task refusal on the caller's database (`:210`), then
+  the qdrant memory refusal (`:213-215`), then `guardForkDocuments` (`:217`), which reads the fork profiles
+  through the caller's database and refuses fork targets when the engine or the storage is missing (`:616-654`).
+  The purge writes through `dao.DB` (`EnginePurger{DB: dao.DB}`, `:654`), so an outer transaction with fork targets
+  (`ee` callers only) would block on a one-connection pool (recorded residual, comment `:608-615`).
+  It purges under the leases (`preStageExternal`, `:229-249`) and holds the guard through the row transaction
+  (`defer forkGuard.Release()`, `:167`); only that transaction is retried on a lock conflict
+  (`RetryLockConflicts`, `:171`). Run images live in the shared bucket, named only by the inventory and the
+  chunks' image references. On qdrant every dataset's store is dropped in the pre-stage, while the profile rows
+  still route a fork dataset to the bounded engine (`:244-248`); other engines drop after the commit
+  (`:535-539`), and the chunks of the user's datasets in other tenants are deleted by `kb_id` (`DeleteChunks`,
+  `:549-566`). `CleanupUserExternal` (`:267-272`) runs the post-commit removals and logs a
+  failure and returns it as a warning.
 - File and folder delete (`file/file_delete.go`) take the guard for every document made from the
   files (`GuardDocumentsByID`) before any source object goes. They pass it down with
   `forkrun.WithGuard`, so the nested `RemoveDocumentKeepFile` reuses the enclosing leases instead
@@ -1343,9 +1395,8 @@ rows are gone, so no delivery starts between the purge and the row deletion.
     whose removal fails, so a refused fork document stays linked and nobody is told.
   - Multi-file `DeleteFiles` is not atomic: files before a refused one are already deleted.
 - A purge that fails partway (engine or storage error, not a lease) leaves earlier documents
-  purged. The caller fails, and a retry converges. In `UpdateDatasetDocument` such a failure
-  comes after `parser_config` was saved and before the parser reset; retrying the request
-  converges.
+  purged. The caller fails, and a retry converges. `UpdateDatasetDocument` runs no purge on a
+  fork-profile document: it refuses one before any write (`document_dataset_update.go:280-285`).
 - The sweep (at ingestor start, then every 30 s) selects fork-profile documents with ledger rows
   whose ingestion task is FAILED or STOPPED. Under the lease it re-reads that selection for the
   document, since a rerun may have completed in between, then zeroes the document's counts with
@@ -1359,17 +1410,19 @@ Open deviations, recorded rather than fixed:
 - RUNNING-orphan reaping (plan N2/C3) is not implemented. A crashed run's message is redelivered
   (the lease expires after its TTL) and the redelivered run's purge, after its plan admitted the
   document, cleans up. If NATS
-  exhausts MaxDeliver (16), the task stays RUNNING with a partial index, and the document is stuck:
-  - a stop moves it to STOPPING, with no worker to finish it;
-  - a rerun is refused for RUNNING and STOPPING;
-  - a delete purges, then fails because RUNNING and STOPPING tasks cannot be removed.
-  Recovery needs an operator (task row to FAILED, after which the sweep purges) until reaping is
-  ported. Since the lease precedes the transition for every status (plan v2.2 #2), the same
+  exhausts MaxDeliver (16), the task stays RUNNING with a partial index, and the document is stuck
+  while it stays RUNNING:
+  - a rerun is refused for RUNNING;
+  - a delete purges, then fails because a RUNNING task cannot be removed.
+  A stop moves it to STOPPING, and the purge sweep then finalizes it to STOPPED once the crashed run's lease has
+  lapsed (`sweepForkStoppingTasks`, `fork_document.go:390-417`; `FinalizeStoppingTask`,
+  `internal/service/ingestion_task_service.go:1753`), after which the sweep purges the document. Without a stop,
+  recovery needs an operator (task row to FAILED, after which the sweep purges) until reaping is ported. Since the lease precedes the transition for every status (plan v2.2 #2), the same
   exhaustion reaches CREATED, SCHEDULED and STOPPING deliveries that meet a held lease: each
   renew-and-return is free, but every later redelivery is counted (`MaxDeliver` 16, back-off
   5/15/30/60 s), and a crashed owner holds the lease up to its 5-minute TTL (about 8 deliveries). A
   task whose deliveries run out while its lease is held stays in that status: a re-parse
-  supersedes a queued one; a STOPPING one needs the operator recovery above.
+  supersedes a queued one; a STOPPING one is finalized by the purge sweep once the lease is free.
 - A guard's lease loss cancels only its own purges: a caller deleting rows after renewal has
   failed for `TTL - renewEvery` does not see it. A delivery could then start once the keys expire
   (about a minute later), while the caller is still deleting. This is the same Owned()-fencing gap
@@ -1391,7 +1444,7 @@ Open deviations, recorded rather than fixed:
     `GuardForkDocuments`, `HoldGuard`), `forkrun/sidecar.go` (no compensation after a lost lease);
   - the guard sites: `document_crud.go`, `document_parse.go`, `document_dataset_update.go`,
     `document_ingest.go` (order only), `dataset/crud.go`, `connector.go`, `file/file_delete.go`,
-    `admin/user_delete.go` (`guardForkDocuments`).
+    `service/user_delete.go` (`guardForkDocuments`).
 - Pins (each mutation-checked):
   - `TestForkRunLeaseGuardsOnlyForkDocuments`;
   - `TestForkRunLeaseHeldForTheRunAndReleased` (dropping the deferred release is caught; the
@@ -1986,6 +2039,22 @@ tenant's private (`me`) datasets to its members.
   rc2 never reads `tenant.status`, so a member of a disabled tenant keeps access where the fork denies it
   (a 25-line port into `GetMembership` and the dataset `QueryScope` was declined: 27 upstream fixture files
   carry no tenant table). Upstream also narrows connectors for members to `use`/`run` (read/manage: owner).
+- v1.1.0 (WP17 U3; PLAN §1 D8, D4): the lab takes the tag's access model; its recorded deviations, M3 and the five
+  `AccessibleE`/`IsJoinedTenant` callers are U4's. Two effects on the upstream-profile routes land in this merge:
+  - The owner of a file is its creator: `FileOwnerUserID` is the file's `user_id`, else its `created_by`, else, for a
+    legacy row with neither, the requesting user when that user's id is the row's tenant id
+    (`internal/service/file/access.go:19-36`), and only that user passes the owner check (`:68-70`). File delete
+    checks every file of the tree that way (`checkFileTreeAccess`, `file_delete.go:44`), so a tenant owner cannot
+    delete a member's file through these routes.
+  - Auto-parse after a connector sync checks the dataset's `run` for every document, for the identity in the
+    context (`StartParseDocuments` → `IngestDocuments`, `CheckDocumentWrite(..., OperationRun, "")`,
+    `internal/service/document/document_ingest.go:61`; `internal/service/stub.go:87-98`), so a connector owner is
+    refused unless the dataset grants it `run`: as the dataset's owner, or as a tenant member when the dataset has
+    team permission (`internal/permission/policy.go:537-576`; the CE resource is only private or tenant,
+    `internal/permission/database_source.go:1008-1014`).
+  - D4: the dataset update takes the tag's `permission.NewDatabaseChecker` (no permission-row locks) and keeps the
+    dataset row lock (`FOR UPDATE`) in `lockAccessibleDatasetForUpdate` (`internal/service/dataset/update.go:741-765`),
+    at both sites (`update.go:212`, `fork_routes.go:582`).
 - Pins: `TestKnowledgebaseDAO_Accessible`, `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors`,
   `TestKnowledgebaseDAO_LookupsReportDatabaseErrors`, `TestUserTenantDAO_IsJoinedTenant` (forkquery's rule);
   `TestDatasetServiceUpdateDatasetRejectsNonJoinedMembers`, `TestChatChannelServiceGetChatChannelRejectsNonJoinedMembers`,
@@ -2364,7 +2433,7 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 - Configuration: `fork_sidecar.admit` (workers 1, queue 8, startup budget 81 s, call timeout 10 s, RSS bound
   2,240 MiB; measurements.md M4). An absent block means no workers: `forkrun.Admitters` keeps its default and every
   fork re-parse is refused with `ErrAdmissionNotConfigured`. The pool starts in API mode only
-  (`internal/server/api/fork_admission.go` `startForkAdmission`, called by `startServer`; its stop restores the default hook, then
+  (`internal/server/api/fork_admission.go` `startForkAdmission`, called by `Run`, `server.go:131`; its stop restores the default hook, then
   stops the pool). `PoolAdmitter.Timeout` (`admit.timeout`) bounds one frame's pool call, queue wait included;
   `AdmitBudget` bounds the request.
 - `Upsert` (connector sync, E3): the staged object is removed exactly when no row names it; the row's source fields
@@ -2374,8 +2443,15 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   refusal; the publish write and the insert's location write store NULL explicitly. A replaced staged object is
   retired once the publish write succeeded (also when the attempt then fails), when its key has the staged shape and
   no `document` or `file` row of any dataset names it (without `auto_parse`, not while the task is
-  RUNNING/STOPPING). A refused or failed sync changes nothing, or leaves a row whose source exists and whose hash is
-  NULL, so the next sync retries, also after the source reverts.
+  RUNNING/STOPPING). A sync refused or failed before its hash commit leaves a row whose source exists and whose
+  hash is NULL, or on the equal-hash path may have committed a rename before its file or metadata write failed
+  (`sync_document.go:439-463`; the next sync re-runs that path), so the next sync retries, also after the source reverts; a failure after the commit
+  is the version write below.
+- v1.1.0 (WP17 U3, R05, DS): an inserted synced document records its upload version and flushes its states after the
+  hash commit (`sync_document.go:194-206`; both calls are no-ops in CE, `internal/service/datasetversion/stub.go:44,69`),
+  so a failed version write is not retried: the next sync finds the hash equal and skips (`sync_document.go:97-101`). The
+  unchanged-content path re-aligns the document name inside `ensureSyncDocumentPostWrite`, under the
+  `lockDocumentParse` it already holds (`sync_document.go:439-453`); the lock is not reentrant, so no second lock wraps the two.
 - Concurrent attempts of one document (fix round, `review_pbp_impl.md` finding 1; the syncer runs the batches of one
   task concurrently, so a document id emitted in two batches races):
   - the commit is fenced on the attempt's own staged key (`UPDATE document SET content_hash = ? WHERE id = ? AND
@@ -2393,11 +2469,23 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
     location write and file link. The publish re-reads, under that lock and right before its write, the locations the
     row and its file row name: those are what it replaces and retires, so an object another attempt published
     between this attempt's first read and its publish is retired too;
-  - the skip path (unchanged hash) writes the file row from the row re-read under the parse lock, never from its
-    first read, so the file row cannot name an object a concurrent attempt replaced and retired;
+  - the skip path (unchanged hash) re-reads the row under the parse lock and goes on (rename, file row, metadata,
+    auto-parse) only while that row still holds the attempt's content: the same hash, or a NULL hash while the row
+    still names the location the skip's unlocked read saw (`existing.Location`: a failed update NULLed the hash
+    before its publish, so the row holds this content; the skip starts its parse only with `auto_parse` on and no
+    ingestion task row for the document, `sync_document.go:464-475`). A different hash, or a
+    NULL hash at a moved location (another attempt published its object), is a newer revision's row: the skip writes
+    nothing and answers Skipped (RC-593; `syncSkipOwnsRow`, `sync_document.go:442-445,485-490`). Within one syncer
+    process the re-read sees end states only, except the insert path's gap between its publish and its enqueue,
+    whose moved location the skip skips. The file row is written from the re-read row, never from the first read,
+    so it cannot name an object a concurrent attempt replaced and retired. Pins:
+    `TestSyncSkipProceedsOnlyOnItsOwnContent` (different hash, new-null, old-null, equal, and H0 -> H1 -> H0 at a
+    moved location), `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow`;
   - the parse lock is in-process: one syncer process is assumed (the auto_parse clear relies on the same lock). A
-    second syncer process keeps the fenced commit's pair, but not the retirement's completeness or the file row's
-    agreement.
+    second syncer process keeps the fenced commit's pair, but not the retirement's completeness, the file row's
+    agreement or the skip's check: across processes a NULL hash at the read location can be another process's
+    update in flight (between its pre-purge NULL and its publish), which the skip takes for its own content and
+    writes over (pre-existing: before RC-593 the skip wrote unconditionally).
 - Open deviations (recorded, not fixed):
   - the verdict-to-run window: profile, `fork_document_config`, parser and `pipeline_id` (PATCH), the document name
     (rename, no guard), tenant model settings and model rows can change between request and run; Gate F fences are
@@ -2426,6 +2514,11 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
     names a removed object;
   - "retry" means the next time the connector emits the document: fingerprint-selecting connectors re-emit a
     NULL-hash document, window-only selection follows its own checkpoint;
+  - the skip path after RC-593 (pre-existing, not fixed): a failed update that NULLed the hash but left the superseded
+    task row makes the old-null skip start no parse (`task != nil`); between the skip's unlock and its task check
+    and `StartParseDocuments` (`sync_document.go:460-475`) another attempt can act; a metadata-only change under an
+    unchanged hash and the Skipped ack of an overtaken revision are L36's open item; the cross-process cases follow
+    from the one-process assumption above;
   - with both an id-keyed and a legacy fingerprint row, `Resolve` falls back to the new id's value when the legacy
     row is `""`; Go's own resolver never creates both;
   - synced documents: the run's plan input `chunking_config.content_hash` is `""` or the new hash depending on whether
@@ -2441,7 +2534,7 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   `UpdateDatasetDocument`, `document_ingest.go` `Ingest`, `chunk.go` `Parse`, `sync_document.go` (`Upsert`,
   `updateSyncDocument`, `insertSyncDocument`, `commitSyncDocument`, `ensureSyncDocumentPostWrite`,
   `retireSyncObjects`), `ingestion_service.go` `handleAndExecute`, `storage` `ObjectSizer`,
-  `fork_sidecar_config.go` `admit`, `internal/server/api/fork_admission.go`, `internal/server/api/server.go` `startServer` / `internal/server/syncer/server.go` `Run`
+  `fork_sidecar_config.go` `admit`, `internal/server/api/fork_admission.go`, `internal/server/api/server.go` `Run` / `internal/syncer/server.go` `Run`
   (the syncer keeps the default hook).
 - Pins (each mutation-checked; tables in `pbp_implementation_report.md` and, for the commit under the parse lock,
   `misc_fixes_20261009.md`): `internal/ingestion/forkrun`
@@ -2461,8 +2554,8 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   `internal/service/chunk` (`TestForkReparseRefusesTheWholeBatchFirst`, `TestForkReparseAdmissionFailureFailsClosed`,
   `TestForkReparseThroughParsePassesTheToken`, `TestParseRefusalKeepsAQueuedTask`), `internal/visioncanonical`
   (`TestCheckAdmitResult`, `TestAdmitContract`, `TestCallAdmit`; integration `TestAdmitPoolThroughTheRealWorker`),
-  `internal/storage` (`TestObjectSize*`), `internal/server/config` (`TestParseForkAdmitConfig`), `cmd`
-  (`TestForkAdmissionWiring`), sidecar `test_canonical_admit.py`. Not pinned: `startServer` calling
+  `internal/storage` (`TestObjectSize*`), `internal/server/config` (`TestParseForkAdmitConfig`), `internal/server/api`
+  (`TestForkAdmissionWiring`, `fork_admission_test.go:38`), sidecar `test_canonical_admit.py`. Not pinned: `Run` calling
   `startForkAdmission` and the stop's restore of the default hook; retirement's `published` guard is redundant with
   the reference check (its mutation survives as equivalent); `GuardDocumentsByID`'s `ORDER BY` (SQLite already
   returns the rows in id order, so its mutation survives there).
@@ -2472,13 +2565,15 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
 Upstream Go's `InitDefaultAdmin` created `admin` / `admin@ragflow.io` with the password `admin`. The fork's admin
 server (`admin/server/auth.py:41-111,163-281`) never falls back to a literal password, because the admin panel
 manages sandbox providers, host-level execution included. The lab runs the fork's rule in
-`internal/admin/bootstrap.go`, the one implementation (`Service.Bootstrap`, called by `internal/server/admin/server.go` `Run` after `bootstrap.SetLogger`):
+`internal/admin/bootstrap.go`, the one implementation (`Service.Bootstrap`, called by `internal/admin/server.go:100`
+after `runServer` has set the logger):
 
 - Nickname and email: `DEFAULT_SUPERUSER_NICKNAME` / `DEFAULT_SUPERUSER_EMAIL`, defaults `admin` /
   `admin@ragflow.io`, stripped with Python's `str.strip()` (`pyvalue.Strip`). A set but empty or whitespace-only
-  value refuses the start with the fork's message. Checked on every admin start, as the fork does at import; the
-  account itself is created or checked only with `--init-superuser` (upstream's flag; the fork's admin server
-  always runs it).
+  value refuses the start with the fork's message. Checked on every admin start, as the fork does at import. The
+  account itself is created or checked when `InitSuperUser` is set, and v1.1.0 sets it for every admin process:
+  `--admin` (`cmd/ragflow_server.go:172`) and the standalone process's admin service (`:709`); there is no
+  `--init-superuser` flag (`:73-101`). `Bootstrap(false)` creates nothing (`TestBootstrapNeedsInitSuperuserToCreate`).
 - Password: `ADMIN_DEFAULT_PASSWORD`, then `DEFAULT_SUPERUSER_PASSWORD`, raw (an empty value counts as unset,
   whitespace is kept), else `secrets.token_urlsafe(18)` (`crypto/rand`, 18 bytes, unpadded URL-safe base64) written
   once as `<password>\n` with mode 0600 to `<base>/logs/admin_bootstrap_password.txt`, `<base>` being
@@ -2507,9 +2602,10 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
   backfills the tenant. In the lab that failure leaves no row, and the next start creates the admin and writes the
   file. "Added tenant for email" is logged only after the commit.
 - Scope of the hardening: it covers only the unset case. The shipped `docker/.env` sets
-  `ADMIN_DEFAULT_PASSWORD=admin` (as in ragflow_p1 and upstream), and the stock `docker/docker-compose.yml` runs
-  `--init-superuser` with `env_file: .env`, so a stock Docker deployment still creates `admin@ragflow.io` with the
-  password `admin`. Blanking it there is an operator decision (a deviation from the fork); the lab's own compose
+  `ADMIN_DEFAULT_PASSWORD=admin` (`docker/.env:292`, as in ragflow_p1 and upstream), and the stock
+  `docker/docker-compose.yml` runs the standalone process (`command: []`, `:26`) with `env_file: .env` (`:41-42`),
+  whose admin service bootstraps, so a stock Docker deployment still creates `admin@ragflow.io` with the password
+  `admin`. Blanking it there is an operator decision (a deviation from the fork); the lab's own compose
   supplies a secret env file instead.
 - Existing superusers: every `is_superuser` row counts, whatever its `status`; none active refuses the start; the
   first row whose email equals the configured one exactly (active or not) is the default admin and gets its tenant
@@ -2521,12 +2617,14 @@ manages sandbox providers, host-level execution included. The lab runs the fork'
 - The bootstrap tenant uses `createOwnerTenant` (parser list) and `withConfiguredDefaultModels` (Go's configured
   default models, written on the owner `user_tenant` row since D15, L38), and its owner membership gets an id (upstream inserted an empty primary key). Its name is
   `<nickname>‘s Kingdom` with U+2018, as the fork's `add_tenant_for_admin` and upstream Python wrote it (upstream Go
-  used an ASCII apostrophe, here and in `UserService.Register`; both sites changed, review_round6 B3).
+  used an ASCII apostrophe, here and in `UserService.Register`; both sites changed, review_round6 B3). The v1.1.0
+  admin create path writes the same suffix, and the tag's `TestCreateUserNickname`
+  (`internal/admin/user_create_test.go:21`) asserts it (`:87`, the one line it differs from the tag).
 - `internal/server/config` no longer reads `DEFAULT_SUPERUSER_*` (it held the password in the config of every mode,
   rejected emails `net/mail` refused, and `GetEnvDefaultSuperUserNick` returned the email). Both env listings show
   only `DEFAULT_SUPERUSER_EMAIL`, never a password; the admin listing shows it raw with the default, as the fork's
   `EnvironmentsMgr.get_all` does.
-- On a rebase: keep this file's rule and the error return in `internal/server/admin/server.go` `Run`; an upstream change to `InitDefaultAdmin`
+- On a rebase: keep this file's rule and the error return in `internal/admin/server.go` (`:100`); an upstream change to `InitDefaultAdmin`
   or to `DefaultSuperUser` in `environments.go` must not bring back a literal password or a second resolution path.
 - Pins (`internal/admin/bootstrap_test.go`, each mutation-checked): `TestBootstrapIdentityFromEnv`,
   `TestBootstrapRefusesBlankIdentity`, `TestBootstrapPasswordPrecedence`, `TestBootstrapGeneratesARandomPasswordFile`,
@@ -2576,10 +2674,22 @@ probed doubles; `JSONDumps` is json.dumps(ensure_ascii=False) with the default s
   decoded again from the last exact `meta_fields` text, so the stored dict is the validated one (encoding/json
   merged a repeated key or a case alias such as `META_FIELDS` into one map; review_round6_fixes R1). The field
   errors are UpdateDocumentReq's ValidationError (`fieldErrors`): every failing field's line in the model's order
-  (`max_length=65535` code points on `name`, `chunk_method` and `pipeline_id`, ahead of `chunk_method`'s validator,
-  fix round 9; `chunk_method` as sent, no strip, `audio` valid; `enabled`, `chunk_count`, `token_count` and
-  `progress` bounds; `meta_fields`), joined by `"\n"`, before the immutable-field guard, the name, then validate_chunk_method's empty
-  string (`null` passes); the explicit null name stays first, as the fork's route checks it (fix round 7).
+  (`max_length=65535` code points on `name`, `chunk_method` and `pipeline_id`, fix round 9; `enabled`,
+  `chunk_count`, `token_count` and `progress` bounds; `meta_fields`), joined by `"\n"`, before the immutable-field
+  guard, the name, then validate_chunk_method's empty string (`null` passes); the explicit null name stays first,
+  as the fork's route checks it (fix round 7).
+- The `chunk_method` vocabulary on this upstream-profile PATCH route follows upstream v1.1.0's registry (WP17 U3,
+  PLAN §1 L34, RV-4; `document_dataset_update.go:638-658`): after the empty-string refusal (`:643-645`) and the
+  lab's visual/presentation check (`not supported yet`, `:647-649`), a non-null value must pass
+  `registry.IsValid`, which trims (`pipeline/builtin_registry.go:215-225`), else `unknown builtin parser_id: <trimmed
+  value>` (`document_dataset_update.go:655-657`). `naive` passes through the alias to `general`; `audio` passes; `knowledge_graph` and `tag`
+  are refused on this route. A padded known name is accepted and stored trimmed (`service/parser_mode.go:85`;
+  `TestUpdateDatasetDocumentPaddedChunkMethod`, `document_dataset_update_r7_test.go:198`). The tag's
+  `TestUpdateDatasetDocumentRejectsUnsupportedFileFamilyBeforeWrites` differs from the tag only in the expected text
+  (`document_dataset_update_test.go:161`, `not supported yet`). The check also runs for fork-profile documents: it
+  sits in `validateDatasetDocumentUpdate` (`document_dataset_update.go:604`, called at `:277`), and the by-name
+  refusal (`dao.ErrForkDocumentPatch`, L38) follows it (`:283`), so a fork document with a non-empty `chunk_method`
+  the registry does not know is answered `unknown builtin parser_id`.
 - `internal/syncer/connector/rest_api.go`: `restAPIPyValue` makes the json.loads value of a decoded field (a
   `json.Number` integer literal is an int, `-0` is `0`; a map's keys sorted, encoding/json keeps no key order);
   `restAPIValueText` is str() of it, `coerceRestAPIToText` is `_coerce_to_text` (json.dumps of a list or a dict).
@@ -2666,10 +2776,12 @@ manifest's `lab_change` records cannot hold them.
 
 Merge `58fc184ee` and its follow-ups; per-hunk log `audits/vision_critical_path_20261018/d14_rc2_merge_log.md`.
 
-- Server modes live in `internal/server/{admin,api,ingestor,syncer}`. The fork's retrieval, admission and
-  validate startup is `internal/server/api/fork_{retrieval,admission}.go`, called from `startServer` after the
-  runtime retrieval wiring; `r.SetForkRetrieval` after `router.NewRouter`. Admin `Bootstrap` runs after
-  `bootstrap.SetLogger` (L33). The L32 syncer note is in `internal/server/syncer/server.go`.
+- Server modes live in `internal/server/api`, `internal/admin`, `internal/ingestion/ingestor`, `internal/syncer`
+  and `internal/server/chatter` (v1.1.0 layout). The fork's retrieval, admission, validate and answer startup is
+  `internal/server/api/fork_{retrieval,admission,answer}.go`, called from `Run` (`server.go:114-147`) before
+  `router.NewRouter` (`:227`); `r.SetForkRetrieval` follows it (`:263`). Admin `Bootstrap` runs after
+  `runServer` has set the logger (`internal/admin/server.go:98-100`, L33). The L32 syncer note is in
+  `internal/syncer/server.go:59-61`.
 - L30: the fork chat guard in `ChatPipelineService.AsyncChat` runs before upstream's agentic branch
   (`agent_mode` or reasoning level 5 -> `agenticRag`, which searches through its own corpus tools). Pin:
   `TestAgenticChatIsRefusedBeforeTheAgent` (mutation-checked: the guard after the branch lets the chat run).
@@ -2680,7 +2792,8 @@ Merge `58fc184ee` and its follow-ups; per-hunk log `audits/vision_critical_path_
 - L7 and L16 hold against rc2: upstream switched `mergeDocMetadata`/`UpdateMetadataTo` to "incoming values
   replace" and stopped zeroing counts at run start (af753b4e4). Both are not taken; upstream tests that pin them
   were set to the fork's answers (`TestProcessChunksForPipeline_PreservesTypedMetadata`: the vendored
-  `update_metadata_to`'s own result; `TestPrepareValidatedRunResetsDocumentProgress`: zeroed counts).
+  `update_metadata_to`'s own result; `TestPrepareValidatedRunResetsDocumentProgress`: zeroed counts). Since
+  v1.1.0, `BatchUpdateDocumentMetadatas` reads the record by search and writes a changed record back whole, or deletes its last keys (L6).
 - `parser_config`: rc2 drops unscoped (flat) keys on the upstream routes and its first `--migrate`
   (`migrateIngestionParserConfigs`, marker `v1.0.0-rc2`) rewrites `knowledgebase.parser_config` and
   `document.parser_config`. Fork paths read `fork_dataset_profile` / `fork_document_config` only. The lab's
@@ -2689,8 +2802,15 @@ Merge `58fc184ee` and its follow-ups; per-hunk log `audits/vision_critical_path_
   and the lab-data importer (parent_child scoped onto the chunker node, no flat key).
 - `Upsert` of a synced document has no outer per-document lock: upstream's `acquireSyncDocumentLock` blended
   into the lab's L32 rewrite and deadlocked `TestSyncUpsertInterleavedAttemptsCommitOnePair`; upstream's helper
-  (`sync_document_lock.go`, `dao/mysql_session.go`) is deleted (review r1). Open: check upstream's sync scenarios (concurrent revision acks, metadata across revisions)
-  against the L32 design.
+  (`sync_document_lock.go`, `dao/mysql_session.go`) is deleted (review r1). Upstream's sync scenarios against the
+  L32 design (WP17 U3 fix batch, R6): metadata across revisions, publish against publish
+  (`43ee1ef65:internal/service/document/sync_document_test.go:351-426`), is covered within one syncer process (L32's
+  assumption), because the lab writes metadata under the parse lock; the skip path's stale writes are settled by
+  RC-593 (L32). Open: a metadata-only change under an unchanged hash; the ack of an overtaken revision (the lab
+  answers Skipped, `commitSyncDocument`, `sync_document.go:324-334`; the tag's test expects an error,
+  `43ee1ef65:internal/service/document/sync_document_test.go:302-322`); and cross-process publish ordering (the tag
+  serialised with a MySQL session lock, `43ee1ef65:internal/service/document/sync_document.go:83`; across two syncer
+  processes one attempt's source can end paired with another attempt's metadata).
 - Index-mode embedding config: `ModelFactory.ResolveForkIndexModel` (`internal/service/fork_index_model.go`);
   `MaxTokens` is upstream's `ContextLength`.
 - `DocumentDAO.GetByNameAndKBID` lives in `internal/dao/fork_profile.go` (the fork PATCH's duplicate-name rows).
@@ -2705,8 +2825,12 @@ runs the fork's route steps and `async_chat` in long-lived answer workers (`visi
 contract `vision_sidecar/ANSWER.md`). Go decides the route, refuses what it does not serve, registers the
 delegation, owns every write and relays the worker's frames:
 - Raw body. The handler reads the body once (`c.GetRawData`), decodes the map with one `json.Decoder.Decode` (gin's
-  single-value semantics) and passes the bytes to `ChatSessionService.ChatCompletions` as `forkBody`. Only this
-  handler passes a body; channels pass nil, so they are never served.
+  single-value semantics) and passes the bytes to `ChatSessionService.ChatCompletions` as `forkBody`. Since v1.1.0 a
+  dialog channel's turn reaches the same handler (`ChatChannelRESTClient.HandleIncomingMessage` posts to
+  `/api/v1/chat/completions` with `channel_context`, `chat_channel_rest.go:34-76`; an agent channel posts to
+  `/api/v1/agents/chat/completions` instead, `:63-66`); the handler then sets
+  `forkBody = nil` (`handler/chat_session.go:280-286`), so a channel turn is never served (G1-c;
+  `TestChatCompletionsWithholdsTheForkBodyOnAChannelTurn`).
 - Predicate, before any write, for existing and new sessions alike (the session chain is split: session checks,
   then the predicate, then the upstream create). Dataset rows come from an injectable reader (default
   `route.DBStore` on `dao.DB` at call time; a nil database is an error by name). In this order (`forkRoute`): no
@@ -2763,8 +2887,10 @@ delegation, owns every write and relays the worker's frames:
   them), bounds events at 16 MiB and terminals at 64 MiB, kills on context end and on an `onEvent` error,
   returns the lease even when `onEvent` panics, requires a boolean `retire` and kills a retiring worker before its
   lease returns.
-- Other chat entries keep the refusal (L30): `ChatbotCompletion` and `HandleIncomingMessage` before their first
-  write, the OpenAI route through `AsyncChat`'s backstop guard.
+- Other chat entries keep the refusal (L30): `ChatbotCompletion` before its first write; a channel turn in
+  `PrepareChatChannelCompletion`, which refuses a dialog over fork-profile datasets by name (`dao.ErrForkChat`)
+  before `GetOrCreateForChannel` writes the channel session (`chat_channel_context.go:85-97`, C23, called from the
+  completion handler at `handler/chat_session.go:250`); the OpenAI route through `AsyncChat`'s backstop guard.
 
 Why. RFC :17/:25/:29 keep answer construction and citations in Python and the history writer in Go (no terminal
 recheck under D6, RFC amendment). The refusal-before-write order keeps a refused or failed turn from leaving rows
@@ -2790,7 +2916,7 @@ forkanswer `TestStartFrame`, `TestDecodeTerminal`, `TestPoolAnswerer`, `TestLabE
 `TestForkTurnUnreadableRowWritesNoQuestion`, `TestForkStreamRelaysEventsAndSavesPersist`, `TestForkKeepalive*`,
 `TestForkTurnDeadlineEndsBlockedSends`, `TestForkRefusalOutranksTheDeadline`, `TestForkFinalAtTheDeadlineIsServed`,
 `TestForkFailedSaveFailsTheTurn`, `TestForkCancelledSendsNeverBlock`, `TestForkPostStreamFailureIsNotResent`,
-`TestChannelMessageRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`; handler
+`TestChannelCompletionRefusesForkChatBeforeTheSession`, `TestChatbotCompletionRefusesForkChatByName`; handler
 `TestChatCompletionsForkRefusalAnswersCode102`, `TestChatCompletionsForkRouteBodies`; forkquery
 `TestAdmittedCounters`; inv-199a: worker `TestStreamLivenessFrames`, `TestStreamCancelCause`,
 `TestStreamQueueTimeout`; forkanswer `TestPoolAnswererLivenessFrames`, `TestPoolAnswererLivenessProtocol`,
@@ -2798,7 +2924,7 @@ forkanswer `TestStartFrame`, `TestDecodeTerminal`, `TestPoolAnswerer`, `TestLabE
 `TestForkSilence*`, `TestForkDrainingStopsTheClock`, `TestForkDrainTimeoutAnswersFromDraining`; sidecar
 `test_canonical_answer` `test_inv199a_*`, `test_alive_is_throttled_*`, `test_a_draining_frame_that_does_not_encode_*`.
 Every pin was mutation-checked (`w2d_slice{A,B,C}_impl.md`, `r35_3b/inv199a_impl.md`). On a merge, re-check that no
-new write in `ChatCompletions`, `ChatbotCompletion` or `HandleIncomingMessage` precedes its fork check.
+new write in `ChatCompletions`, `ChatbotCompletion` or `PrepareChatChannelCompletion` precedes its fork check.
 - RC-37 (r36, fork inv-214): `UpdateChat` (PUT) merges the submitted `llm_setting` over the stored one
   (`mergePutLLMSetting`, a port of the fork's `_merge_put_llm_setting`): a submitted `null` removes the key, an
   omitted key is kept, a submitted value drops its stored enabled switch, and only submitted model pairs are
@@ -2856,10 +2982,15 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   `.dps/.dpt`).
 - `common.SuccessNoMessage` is the fork's `get_result` success envelope (no `message` key) on the fork wire.
 - `entity.ModelTypeDecision` is `1<<9` (512), beside the lab's `vision_retrieval` 128 and `vision_rerank` 256 (shared
-  model-type bits with the fork). A new upstream type must take a free bit.
+  model-type bits with the fork). A new upstream type must take a free bit: v1.1.0's `ModelTypeScoring` is `1<<10`
+  (1024; WP17 U3 D2, `internal/entity/types.go:46-59`), and no lab row moves. The legacy string map
+  `modelTypeStringToBit` takes `decision` and `scoring` from the entity constants (`dao/model_migration.go:66-67`;
+  `TestModelTypeStringToBitFollowsTheEntityLayout`).
 - Unit 8 (2026-11-17, design `audits/unit8_modeltype_20261117/design.md` v3, operator option (b)): `--migrate` moves
   upstream's stored decision models from bit 128 to 512 once per database. `migrateModelTypeLayout`
-  (`internal/dao/model_type_layout_migration.go`) is the first statement of `migrateSchema`, so it reads the origin
+  (`internal/dao/model_type_layout_migration.go`) is the first step of `dao.MigrateLegacy` on its non-SQLite branch
+  (`database.go:724-741`), ahead of `RunMigrations` and AutoMigrate; since v1.1.0 that baseline runs only on an
+  unversioned database (`internal/migration/runner.go:104-116`), and the lab hook never runs it (WP17 U3 G1-a), so it reads the origin
   before the same run creates it: S1 the lab's `fork_settings.backfill` row (by name, any value), S2 column
   `dialog.decision_id`, S3 its own `system_settings` row `model_type.layout` = `vision128-decision512` (never the
   shared version marker). Cells: S3 known = no-op (A); S3 unknown = refuse (B); no bit-128 row = marker only (C);
@@ -2871,7 +3002,9 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   text `model_type` column holding bit 128 refuses. `system_settings` is created before the transaction (DDL commits
   on MySQL). Every refusal writes nothing and lists the rows. A move of the call, a second marker, or a reader that
   infers the layout from the rows breaks this. Pins `TestModelTypeLayout*` (unit) and `TestModelTypeLayout*OnMySQL`
-  (P13a, P13b, P17, P21). Limits, binding on later work (design §9.2):
+  (P13a, P13b, P17, P21; since WP17 U3, P17 is the sequential re-run of an interrupted baseline,
+  `TestModelTypeLayoutRerunBaselineDecidesOnceOnMySQL`, `model_type_layout_mysql_integration_test.go:208-218`). Limits,
+  binding on later work (design §9.2):
   - L38-a: an upstream database with decision models that a lab build older than unit 8 had migrated reads as
     lab-written; its decision models stay at 128 unless a `tenant_decision_id` points at one (then refused).
   - L38-b: a fork Python database an upstream Go build had migrated is refused by E0, E2 or E3; without E3 an
@@ -2883,18 +3016,20 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   - L38-e: the marker is final: the step never reads the rows again; never set it by hand; rows imported from
     another vocabulary afterwards are not examined.
   - L38-f: every apply is preceded by the dry run on a copy and a reading of its row list.
-  - L38-g (R2-1): E1 also refuses, on every retry, an upstream database on which a lab server mode was started before
-    its first lab `--migrate` (the server path creates the fork tables before it refuses; the image entrypoint runs
-    `--migrate` first). Recovery, named in the refusal: after reading the listed rows, drop the Go-created fork tables
-    (`fork_dataset_profile`, `fork_document_config`, `fork_object_inventory`, `fork_enrichment_decision`) only if all
-    are empty, then re-run `--migrate`. `InitDB`'s server path is not reordered (that would reopen L38-d's variant).
-- chunk_method values: rc3's builtin-registry check is not taken; L34's fork value set stays (rc3's templates lack
-  `knowledge_graph`/`tag`). `arch_test` whitelists four lab fork files that still use singletons (moving them onto
+  - L38-g (R2-1): E1 also refuses, on every retry, an upstream database on which a pre-WP17 lab server mode was
+    started before its first lab `--migrate` (that server path created the fork tables before it refused). Since
+    v1.1.0 a server mode refuses on `NeedsMigration`, which only reads (`cmd/ragflow_server.go:536-551`,
+    `internal/migration/runner.go:53-76,130-144`), so a merged build does not create this state. Recovery, named in
+    the refusal: after reading the listed rows, drop the Go-created fork tables (`fork_dataset_profile`,
+    `fork_document_config`, `fork_object_inventory`, `fork_enrichment_decision`) only if all are empty, then re-run
+    `--migrate`.
+- chunk_method values on the upstream-profile document PATCH: the builtin registry decides since v1.1.0 (L34).
+  `arch_test` whitelists five lab fork files that still use singletons (`internal/ingestion/arch_test.go:81-85`; moving them onto
   `ingestion.Deps` is a follow-up). `resetDocumentTasks` deletes through `DeleteIfTerminal`.
 - `--migrate` (marker `v1.0.0-rc3.dev7`) adds, in order: user_tenant dedupe and unique `(user_id, tenant_id)`,
   permissions, the default-model move, the `tenant_model_provider` unique `(provider_name, tenant_id, user_id)`, the
   knowledge-compile queue tables, DSL version columns, and the reference move. All of it runs inside the L18
-  migrate lock on the pool (`TestConcurrentMigratesRunOneAfterTheOtherOnMySQL` runs the full rc3 `migrateSchema`).
+  migrate lock on the pool, as part of `dao.MigrateLegacy`, the baseline an unversioned database gets.
   The fork tables are untouched (dry run, byte for byte). No sidecar worker mode calls `ensure_model_indexes`. Only
   `harness/oracle_run.py` (and the vendor server/init_data) would re-create the old provider pair index if pointed at
   a lab database.
@@ -3190,7 +3325,8 @@ retrieval-entry guard bullet.
   `forkretrieval.Adapter` (`internal/forkquery/retrieval`), and a nil adapter (query workers off) answers
   `dao.ErrForkRetrieval` (`fork_retrieval`). RetrievalTest and SearchDatasets branch after their search_id block (a
   DB read only) and SearchDatasets after its `knn_num_candidates` raise; the adapter never forwards `search_id`.
-  Dify checks `top_k` before it classifies.
+  Dify checks access (`dify_retrieval_handler.go:261`), then `top_k` (`:275-281`), then classifies (`:283`) and
+  branches on `ForkAll` (`:292`) before the embedding model (`:305`).
 - The adapter builds the route's body in `decodeBody`'s value domain (an int as `*big.Int`: a Go int is the route's
   silent page default). It forwards only values the route refuses by name (non-empty `metadata_condition`
   conditions, a `meta_data_filter` that is not `disabled`, `cross_languages`, `keyword`, `use_kg`) and refuses by
@@ -3208,7 +3344,12 @@ retrieval-entry guard bullet.
   fork code 102 with 400 `CodeDataError`, a failure with 500.
 - `dataset_navigation_by_tree` keeps an any-profile check over its entries and their resolved ids and answers
   `dao.ErrForkNavigation` until fork datasets have a navigation tree. The nlp backstop (`nlp.RetrievalService.Search`,
-  `ErrForkRetrieval`) stays: no fork dataset reaches Go ranked retrieval.
+  `ErrForkRetrieval`) stays: no fork dataset reaches Go ranked retrieval. Since v1.1.0 (WP17 U3),
+  `RetrievalService.Retrieval` (`internal/service/nlp/retrieval.go:189`), when the context carries a user and the
+  caller has not set `DocumentPermissionsChecked` and the request names datasets (`:195`), first narrows the request to
+  the user's readable documents plus its dataset-product ids (`permission.ListReadableDocumentIDs`, `:196-205`, a
+  read; when both are empty it answers an empty result before the guard), then calls `Search` (`:299`), whose first step is the fork guard (`:855-858`). No
+  model is constructed between the two; the caller passes the embedding model in.
 - Wiring: `forkGateway.shell`; `wireForkRetrieval` gives the four owners one adapter after the dify handler is built.
 - Rule for upstream changes: a new retrieval entry must classify and branch, never call nlp `Retrieval` on a fork
   set; keep the classification before every model construction and pre-step.
@@ -3402,6 +3543,15 @@ Design `audits/rc153_items13_20261116/design.md` v2 §6 U8, Q9 "admission into a
   skills folder id), `DocumentService.addFileFromKB` and `FileDAO.addFileFromKB` (File and mapping in one
   transaction), `DocumentService.copyDocumentToDataset` (Document, File and mapping in one transaction, L53). The mover (L47) locks its destination the same way. Every `addFileFromKB` caller already rolls the
   document back on an error.
+- v1.1.0 folder owners (WP17 U3, DK): the mapped branch of both `addFileFromKB` implementations moves the mapped File
+  rows in one transaction that takes `LockParentFolder` first (`internal/service/document/document_upload.go:427-449`,
+  `internal/dao/file.go:664-689`). `DocumentService.ensureKBFolder` (`document_upload.go:314-360`) applies an owner
+  change of an existing folder row in its own transaction, after the knowledgebase transaction (knowledgebase row
+  `FOR UPDATE`, then the folder rows) has committed, so no owner change of an existing folder is written while the
+  knowledgebase row is held. A missing folder is still created inside that transaction (`newAFileFromKB`, `Create`,
+  `:418`), after the knowledgebase row lock. `FileDAO.InitDatasetDocs` returns the mapped branch's error, so a mapped document whose dataset
+  folder is gone fails the call with `ErrParentFolderGone` (`dao/file.go:588-590`). `newAFileFromDataset` returns
+  the folder it chose also when the duplicate merge was skipped (`ErrDedupSkipped`; `dao/file.go:622-637`).
 - Upload and move choose keys with one function, `folderObjectKey`: free of objects and of File rows of the folder.
   A failed upload transaction releases its key through `dao.ReleaseFileObject` (kept if a row names it).
 - Rule for upstream changes: a new upstream path that inserts or re-parents a `file` row under a folder takes
@@ -3425,11 +3575,21 @@ corrected).
   conflict") and failure; the listing goes on either way.
 - Every writer of a folder's `parent_id` takes the tenant root row first, alone: the mover (L47) and this merge. Rule
   for upstream changes: an upstream path that re-parents folders joins the same order.
+- Only folders are merged (WP17 U3 fix batch; RC-592, RC-594): `InitDatasetDocs`' `.knowledgebase` select and
+  `newAFileFromDataset`'s select carry `type = 'folder'` (`internal/dao/file.go:543,604`), as `newAFileFromKB`'s
+  does; `initSkillsFolder` keeps and merges only the folder-typed rows of the listing it already read, and merges
+  only with two or more of them (`internal/service/file/file_folder.go:190-208`); on the locked rows the merge
+  refuses a kept row that is not a folder (`ErrDedupSkipped`) and skips a duplicate that is not one
+  (`internal/dao/file_object.go:327,333`).
 - Open (design §5 D9): the merge moves direct non-folder children of a duplicate without moving their objects.
+- Open (RC-601, C): a lone row named `skills` of any type under the root still suppresses the skills folder's
+  creation (`initSkillsFolder` returns on a non-empty listing).
 - Pins: `internal/dao` `TestMergeDuplicateFolders_DD1_*`, `TestMergeDuplicateFolders_DD2_*`,
-  `TestDatasetFolderWritersMergeDuplicates`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`;
-  `internal/service/file` `TestInitSkillsFolderMergesDuplicates`; integration (U7)
-  `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` (DD3), `TestDedupAgainstACommitLockOrderOnMySQL` (X1 cell).
+  `TestDatasetFolderWritersMergeDuplicates`, `TestDatasetFolderWritersSelectFoldersOnly`,
+  `TestMergeDuplicateFoldersRefusesANonFolder`, `TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL`;
+  `internal/service/file` `TestInitSkillsFolderMergesDuplicates`, `TestInitSkillsFolderMergesFoldersOnly`;
+  integration (U7) `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` (DD3), `TestDedupAgainstACommitLockOrderOnMySQL`
+  (X1 cell).
 
 ## L50 — Deletes remove rows first and then release what those rows named; a folder delete takes its history and re-checks for children (RC-153 unit 3 U5, 2026-11-16)
 
@@ -3465,8 +3625,11 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1
   commit items it removes (by commit and by File) (`lockReleasedObjects`), plus the owned folders it removes that hold
   no kept File. After it commits, `releaseFileObjects` releases each pair with `dao.ReleaseFileObject` (an object
   another author's history or another File names stays) and removes the emptied folder buckets. A failed release
-  keeps the object, is logged with its pair and reported in the result (nothing re-drives it; GC unit). A row
-  transaction that fails on every attempt removes no File object. The kept-set read before the external deletes
+  keeps the object, is logged with its bucket and key (not the File or folder name) and counted in one result
+  warning (nothing re-drives it; GC unit; `internal/service/user_delete.go:1438-1456`). Since v1.1.0 the row
+  transaction is `deleteDatabaseRows` under `DeleteTx` (L24); it reads the commit ids (`:1036-1043`), then
+  `lockReleasedObjects` (`:1140`), then deletes the commit items, the commits and the Files (`:1143-1154`), the lab's
+  order kept under the tag's names (D1). A row transaction that fails on every attempt removes no File object. The kept-set read before the external deletes
   stays; a File linked during the delete now keeps its object as well as its row (K10 flipped).
 - Owner-gone repair (`releaseOwnerGone`): the row delete first, then `dao.ReleaseFileObject`; notes "object shared with
   file X; kept", "object named by commit item X; kept", "object already missing", "object retained: release failed".
@@ -3475,7 +3638,7 @@ Design `audits/rc153_items13_20261116/design.md` v2 §3.2 O5, §6 U6; reviews r1
   remains for the repair. Pin: `TestDeleteOwnerGoneRowLocksTheRowFirstOnMySQL` (dry run).
 - Rule for upstream changes: a new user-data delete path that removes File rows or commit rows releases their pairs
   after its row transaction, never before.
-- Pins: `internal/admin` `TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames` (UD1, UD2),
+- Pins: `internal/service` (`user_delete_object_test.go`) `TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames` (UD1, UD2),
   `TestDeleteUserReleasesAnObjectOnlyItsRowsNamed` (UD3), `TestDeleteUserReleasesTheHistoryObjectsOfItsFolders` (UD4),
   `TestDeleteUserLeavesTheSameKeyInAnotherBucket` (UD5), `TestDeleteUserRemovesNoFileObjectWhenTheRowsStay` (UD6),
   `TestDeleteUserReportsARetainedObject` (UD7), K1-K26 (K10 flipped); `internal/service/document`
@@ -3817,8 +3980,12 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   digests of nine vendored files and the bytes of `canonical*.py`, computed in `newForkRunner`) or a raised
   `enrichmentRulesVersion` (Go codes; `TestEnrichmentRulesDigest` fails on any change of the rules files until the
   digest is re-recorded); `resource_rejected_*`, `lane_rejected`, `child_too_large` never. `--migrate` converts
-  `retryable`, `exhausted` and lane `error` verdicts to `failed`/`legacy` and fails while any remains; an ingestor
-  refuses to start while any remains (`cmd/enrichment_verdicts.go`).
+  `retryable`, `exhausted` and lane `error` verdicts to `failed`/`legacy` and fails while any remains
+  (`forkrun.MigrateLegacyEnrichmentVerdicts`, `internal/ingestion/forkrun/enrichment_migration.go:45`, run by the lab
+  migrate hook, `internal/migration/fork_steps.go:21-34`). Since v1.1.0 (WP17 U3) every mode other than standalone
+  and `--migrate` refuses to start while any remains: `RequireEnrichmentVerdictsMigrated` (`enrichment_migration.go:76`) is one of the lab
+  readiness checks behind `migration.NeedsMigration` (`internal/migration/fork_steps.go:38-48`, `cmd/ragflow_server.go:536-551`); a
+  pending conversion makes standalone and `--migrate` run it, and standalone is refused under fork mode (`:529-531`).
 - Code review r1 (astra) fixes: (F1) a resource call raises `ResourceCallFailed`, an `Exception`, so the fork's
   `@timeout(60)` thread wrapper in `common/connection_utils.py` forwards it (a `BaseException` hung the caller until Go
   killed the child); `enrich` raises `ResourceFailure` with the code of the `ResourceCallFailed` in the chain of the
@@ -4440,10 +4607,12 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
 - `openai_chat.go` `openAIStreamEvents`: Answer between the markers is `reasoning_content`, otherwise `content`
   (fork `openai_api.py`); in-think text counts tokens, not `fullContent`. `chat_session.go`: a native marker frame
   carries the flag and the result's own text, not the tag text (the web merge appends the tag per flag);
-  `chat_channel.go` `consumeChannelStream` drives its think state from the flags.
+  since v1.1.0 the channel client reads the completion stream in `chat_channel_rest.go`
+  `consumeChatChannelRESTStream` (`:107`), which drives its think state from the flags (`:179-203`).
 - Harness: `chat_stub.py` run option `reasoning_channel` streams `<think>R</think>A` as `reasoning_content` R +
   content A. Record `audits/rc352_openai_think_routing_20261130/design.md`, `audits/rc352_deploy_20261130/`; pins in
-  `rc352_think_routing_test.go`, `chat_channel_test.go`, `chat_session_stream_audio_test.go`, `test_chat_stub.py`.
+  `rc352_think_routing_test.go`, `chat_channel_test.go` (`TestStripChannelThink`), `chat_channel_rest_test.go`
+  (`TestChatChannelRESTStreamDropsThinking`), `chat_session_stream_audio_test.go`, `test_chat_stub.py`.
 
 ## L101 — The retrieval stream final replaces the stored turn; solo keeps the deltas (register RC-356; 2026-11-30)
 
@@ -4455,6 +4624,14 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   keeps the legacy closing frame's streamed fallback). An upstream change to the stream final or the session writer
   must keep both rules. Accepted divergence: the legacy route stores the visible fork form, not the fork's raw
   `think + answer`.
+- v1.1.0 (WP17 U3, DM: both rules apply) in the same loop (`internal/service/chat_session.go`): the store rule decides
+  `content` (`:1427-1430`); the tag's presentation copy is written by `setAssistantDisplay` only where
+  `displayText(deltas, final)` differs from that content (`:1438-1440`), and the read API swaps it in
+  (`messagesForDisplay`, `:2157`); the save is `updateSessionMessages` (`:1448-1450`), the stream path's only save;
+  the `fullAnswer` reset follows (`:1453-1456`). The final then reaches `compactSessionAssistant` on the legacy
+  (`:1477`) and the native (`:1553`) branch, which sets the in-memory assistant message to a non-blank final
+  (`:2111-2116`) after the save, and no later save in the stream path writes it, so the stored content is the
+  store rule's.
 - Record `audits/rc356_stored_citations_20261130/design.md`, `audits/rc356_deploy_20261130/`; pins
   `TestChatCompletionsStreamStoresAuthoritativeFinal`, the authoritative checks in
   `TestAsyncChatStreamFinalIsForkVisibleForm` / `TestAsyncChatSoloStreamFinalIsForkVisibleForm`
@@ -4494,15 +4671,18 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   - work done before the probe is not undone: the upload's `ensureKBFolder` folder row and the input read (design D4).
 - The metadata existence lookup is the same rule (RC-510). `documentMetadataExists` (`metadata_lock.go`) returns
   `(bool, error)`, so a lookup error cannot skip the replacement lease check.
-  - Each lookup in `SetDocumentMetadata` and `replaceDocumentMetadata` (`document_metadata.go`) returns its error
-    before the record write it guards.
-  - Exception, accepted in design r3 (R2-1, pin P-M3e): in `replaceDocumentMetadata`, and likewise
-    `patchDocumentMetadata`, the second lookup runs inside `SetDocumentMetadata` after `DeleteDocumentAllMetadata`
-    or the key deletes. A failure there returns with the record deleted, or partly deleted, until the request is
-    retried.
+  - Each lookup in `SetDocumentMetadata` (`document_metadata.go:69`), `replaceDocumentMetadata` (`:691`) and
+    `patchDocumentMetadata` (`:741`) returns its error before the first record write it guards.
+  - Since v1.1.0 (WP17 U3; the tag's `writeDocumentMetadataSnapshot`) replace and patch write through `writeDocumentMetadataStore` (`:635`) and never
+    call `SetDocumentMetadata`, so each takes one lookup and no lookup follows a delete. A replacement clears the
+    record and then writes the new one (`writeDocumentMetadataSnapshot`, `:655-678`): a failed write after the
+    clear leaves the record deleted until the request is retried.
 - A `Remove` of a possibly-absent object is unconditional, with no probe before it (every backend's `Remove` is nil on
   a missing object or bucket): `restoreChunkImage`, `removeChunkImage` (`chunk.go`), `deleteDocumentChunkImages`
-  (`document_parse.go`).
+  (`document_parse.go`), and since v1.1.0 user delete's document objects (`deleteExternalData`,
+  `internal/service/user_delete.go:485-486`). That removal runs after the row commit (DX-u, L24), so on a `Remove`
+  error the user stays deleted and the object stays: `CleanupUserExternal` logs the error and returns it as a
+  warning (`:267-272`).
 - An upstream merge that reintroduces `ObjExist`, calls `ObjectExists` (or `documentMetadataExists`) while ignoring
   its error, or puts a probe back in front of one of these `Remove` calls is held. Enterprise `*_ee.go` cannot be
   checked from here; a call of `ObjExist` there stops compiling under the `ee` tag, which is intended.
@@ -4510,9 +4690,9 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   `TestUploadLocalDocumentsRefusesAFileWhoseProbeFails`, `TestUploadLocalDocumentsPlacesPastAnOccupiedKey`; P-U2e
   `TestCopyDocumentToDatasetFailsWhenTheProbeFails`; P-U3e/U3x `TestUploadWebDocumentFailsWhenTheProbeFails`,
   `TestUploadWebDocumentPlacesPastAnOccupiedKey`; P-P1 `TestDeleteDocumentChunkImagesRemovesWithoutProbing`;
-  P-A1e/A1x `TestGetDocumentArtifactReturnsTheProbeError`, `TestGetDocumentArtifactMissingIsNotFound`; P-M1e/M2e/M3e
-  `TestSetDocumentMetadataFailsWhenTheLookupFails`, `TestReplaceDocumentMetadataFailsWhenTheLookupFails`,
-  `TestReplaceDocumentMetadataStopsWhenTheSecondLookupFails`); `chunk_image_restore_test.go` (P-C1e
+  P-A1e/A1x `TestGetDocumentArtifactReturnsTheProbeError`, `TestGetDocumentArtifactMissingIsNotFound`; P-M1e/M2e
+  `TestSetDocumentMetadataFailsWhenTheLookupFails`, `TestReplaceDocumentMetadataFailsWhenTheLookupFails`);
+  `chunk_image_restore_test.go` (P-C1e
   `TestStoreChunkImageFailsWhenTheProbeFails`, P-C2 `TestAddChunkRestoreRemovesWithoutProbing`); `chunk_test.go`
   (P-C3 `TestRemoveChunkImageRemovesWithoutProbing`); storage: P-S3 bodyless 404/403 cells of
   `TestS3StorageExistenceChecksDistinguishMissingFromFailure`, P-GCS
@@ -4601,7 +4781,7 @@ in U12 (`dc7968e27`, binary `52c0f452…`).
 - **PageRank** (U8, RC-377): on the fork route only, a strict store write after the save, with a compare-and-set
   write-back on failure. The upstream `UpdateDataset` is unchanged.
 - **The DONE gate** (U9): a fork run completes only through `MarkCompletedIfGeneration`
-  (`ingestion_task_service.go:616`). It locks the task row first, then `knowledgebase` (L18), and completes only
+  (`ingestion_task_service.go:763`). It locks the task row first, then `knowledgebase` (L18), and completes only
   when the stamp equals the row's generation. On a mismatch (`failVisionGenerationChanged`), the pending compile
   and enrichment events are dropped and no "completed" event is sent. The task is marked FAILED, which emits the
   "failed" lifecycle event, unless the run lease was lost (then a redelivery owns it). The ingestor makes no purge
@@ -4617,3 +4797,232 @@ in U12 (`dc7968e27`, binary `52c0f452…`).
   Residuals are RC-536, RC-557, RC-493, and the A-B-A and two-failure cases under RC-545.
 - Pins: each unit's record lists its cells and killed mutants. The live checks are `u11b/README.md` (the gN path)
   and `u11/README.md` (the converge with points).
+
+## L108 — Upstream v1.1.0 merge decisions (WP17 U3, 2026-12-09)
+
+Merge of upstream `v1.1.0` (`43ee1ef65`) into the lab. Plan `audits/wp17_merge_plan_v110_20261207/PLAN.md` (§1
+decisions, §8 U3 lead rulings); per-unit records under `inputs/u3/`. Lines below are those of the merge tree.
+
+Decisions (PLAN §1), one rule each:
+- D1 file commits: lab code in untagged lab files, served in every build: service `internal/service/file/
+  file_commit.go`, DAO `internal/dao/file_commit.go`, routes `internal/router/router.go:494-532`, models registered
+  in the baseline list (`internal/dao/database.go:635`). The compile writer keeps its own `recordWikiPageCommits`
+  (`internal/ingestion/knowledge_compile/writer.go:514,614`). User delete keeps the lab's commit order (L51).
+- D2 model-type bits: `ModelTypeScoring = 1<<10`; vision 128/256 and decision 512 unchanged (L38).
+- D3 WPS formats: upstream's removal taken; no WPS format is listed in Go or web.
+- D3b `html4excel`/`task_page_size`, as ruled in U3 (Q-D3b, Q-D3b-2): the spreadsheet parsers warn on an enabled
+  `html4excel` (`deprecatedHTML4Excel`, `internal/parser/parser/office_table_render.go:512-521`, called from
+  `csv_parser.go:78`, `xls_parser.go:61`, `xlsx_parser.go:55`); the parser-config migration deletes both keys from
+  the upstream columns (`ingestionRetiredFlatKeys`, `internal/dao/ingestion_parser_config_migration.go:211-223`,
+  deleted at `:383-393`), except on a row with a custom pipeline or a parser id without a Go template, which it leaves
+  unchanged (`:348-356`);
+  the fork defaults keep `html4excel: false` (`internal/forksettings/parser_config.go:69`); the web keeps
+  `excel-to-html-form-field.tsx` (fork-profile chunk-method dialog) and the locale keys. The upstream-column
+  defaults (`internal/common/parser_config.go`, `internal/ingestion/component/parser.go`) carry no `html4excel`, as
+  the tag's.
+- D4 permission row locks: the tag's `permission.NewDatabaseChecker`, without permission-row locks; the dataset row
+  lock stays at both `lockAccessibleDatasetForUpdate` sites (L29).
+- D5 document-graph delete CE gap: owner the operator (outward report); not part of this merge.
+- D6 error-text redaction: owner U10.
+- D7 heartbeat (the other D7 capabilities are U7-U9): the lab starter `bootstrap.StartAdminHeartbeat`
+  (`internal/server/bootstrap/admin_heartbeat.go:41`) runs in api (`internal/server/api/server.go:381`), ingestor
+  (`internal/ingestion/ingestor/server.go:209`), syncer (`internal/syncer/server.go:133`) and chatter
+  (`internal/server/chatter/server.go:54`), in untagged files, so the standalone process runs all four
+  (`cmd/ragflow_server.go:733-744`). A failed local-address lookup logs a warning and starts no reporter (`admin_heartbeat.go:49-52`).
+  No production call site calls upstream's `bootstrap.StartHeartbeat` (`!ee` stub, `internal/server/bootstrap/stub.go:29`) in
+  any build; an `ee` build reports through the lab starter too (check the enterprise files on the next merge). The
+  lab conf template sets no `heartbeat_interval`, so the 3 s default applies
+  (`internal/server/config/general_config.go:41`).
+- D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and
+  auto-parse checks `run` per document (L29). M3 and the five `AccessibleE`/`IsJoinedTenant` callers: owner U4.
+- RV-1..RV-3 (fork `/retrieval` identity and readable set): owner U4.
+- G1-a: one idempotent lab migrate hook, run by every `--migrate` under the lock after the numbered steps, and its
+  readiness checks behind `NeedsMigration` (`internal/migration/README.md`, L18, L58).
+- G1-b: one migrate lock in `internal/migration/lock.go` under the tag's name, its context passed to every step; on
+  MySQL a blocking 30-minute acquire and the loss watcher, on Postgres a non-waiting advisory lock, on SQLite one
+  transaction (L18).
+- G1-c: the standalone process is refused under fork mode; chatter is allowed; a channel turn over fork datasets is
+  refused before the channel session is written (L37; deferred rows (c), (d) below).
+- G1-d (`--port` never assigned): owner U11.
+- DX: dataset delete keeps the lab boundary; external removals run before the row transaction and return their
+  errors (L24).
+- DY: a fork-profile dataset gets no stop phase at dataset delete (L24).
+- DX-u: user delete is the tag's `DeleteTx`/`CleanupUserExternal`, with every per-dataset store drop in the
+  pre-stage on qdrant (L24).
+- DZ: `recoverStoppingTasks` and the purge sweep finalize a fork-profile STOPPING task only under its run lease (L24).
+- DL: `leaseForkRun` takes `taskRootCtx`, and all three of its returns derive from it (L24).
+- DR: `removeDroppedChunks` deletes nothing in a fork-profile dataset (L23).
+- DA: `deleteDocRecordWithCounters` deletes the file mappings first (L18 lock order).
+- DK: a folder's owner change runs in its own transaction after the knowledgebase transaction (L48).
+- DS: the sync name re-align runs inside `ensureSyncDocumentPostWrite`, under the parse lock it holds (L32).
+- DM: the lab's store rule decides `content`; the tag's `content_display` is written only where it differs (L101).
+- DC: chunk add and edit refuse fork-profile datasets (R03 below).
+- DB title boosts: the merge keeps `title_tks^10`, `title_sm_tks^5` (`internal/service/nlp/query_builder.go:79-80,
+  113-114`), pinned on the builder retrieval uses (`TestInitQueryBuilderGlobalQueryFields`,
+  `query_builder_init_lab_test.go:27`, which checks `InitQueryBuilder`'s global, in a child process because of its
+  `sync.Once`) and in `query_builder_test.go:33-34,386-387`. U12 takes `^2/^2` and its reindex.
+- DV `image2text` → `vlm`: taken; `entity` maps `vlm`, `vision` and `image2text` to the image-to-text bit
+  (`internal/entity/types.go:162`).
+- L34 (§1) / RV-4: the upstream-profile document PATCH validates `chunk_method` with the tag's registry (L34).
+
+Behaviour changes of the merged tree:
+- R01 (DX-u): user delete's external cleanup runs after the row commit; a storage outage leaves the user deleted
+  and is reported as a warning (L24, L104).
+- R03 (DC): chunk add and edit on a fork-profile dataset are refused by name (`errForkChunkWrite`,
+  `internal/service/chunk/chunk.go:2327-2335`) in `PrecheckAddChunk` (`:1952`) and `PrecheckUpdateChunk` (`:2046`),
+  before the tag's `200 processing`, and again in `AddChunk` (through `PrecheckAddChunk`, `:2123`) and `UpdateChunk`
+  (`:1494`), before the image store and the embedding. A PATCH carrying only `available` is refused too;
+  `SwitchChunks` (`:1322`) still toggles availability (deferred-refusal row (b)). Datasets without a fork profile
+  delete a replaced or removed image once the index update has landed, only when the replaced id names another
+  object than the new id: both ids are compared by `chunkversion.ImageObjectName` (S1-F4, `:1750-1752`), so an
+  unprefixed legacy id that names the new key keeps the live object; a removed image (new id `""`) names none.
+- R06: `RenameDocumentForRestore` (`internal/service/document/document_dataset_update.go:1066`) can answer
+  `errRenameIndexed` or a probe error from `checkRename` (called at `:1100-1102`, the refusal at `:1015`); it has no caller in this tree (the `ee` restore uses it).
+- R07: linking a dataset file (`linkDatasetFile`, `internal/service/document/file2document.go:217-219,400-441`)
+  records no upload version (finding, not fixed). The tag's `UploadEmptyDocument` sets a state sink it never
+  flushes (`document_upload.go:271`); both are no-ops in CE (`internal/service/datasetversion/stub.go`).
+- R09: the chunk image locks are keyed differently: `storeChunkImage` locks `bucket/chunkID`
+  (`chunk.go:2619`), `removeChunkImage` locks `bucket/objectKey` (`:2721`), and the restore removes through the
+  latter (`:2700`). The difference opens no race: an object key is the chunk id plus an image hash
+  (`chunkImageObjectKey`, `:2586-2589`), and every `storeChunkImage` and `removeChunkImage` call runs under that
+  chunk's edit lock, in `AddChunk` (chunk id from `common.ChunkID(docID, content)`, `:2143`, lock `:2145-2148`) and
+  `UpdateChunk` (`:1475-1479`, the replaced-image removal at `:1752`); each restore is a deferred call registered
+  after the lock (`:2222-2224`, `:1638-1642`), so it runs before the unlock. Both lock maps are in-process
+  (`:2770-2787`): the exclusion holds within one API process. The comments at `:2605-2606` and
+  `:2710-2711` claim one per-chunk image lock for both. Removals outside the chunk service (`deleteDocumentChunkImages`,
+  `document_parse.go:999`; the fork purge) take neither lock: both locks live only in `chunk.go`.
+- R15: the standalone process runs `checkForkMode` (`cmd/fork_mode.go:26-31`, called at `cmd/ragflow_server.go:558`):
+  with fork mode off and a fork profile present it refuses to start (`dao.CheckForkProfiles`,
+  `internal/dao/fork_profile.go:526-543`).
+- R16 (and E-a): the CLI is the tag's kingpin parser (`cmd/ragflow_server.go:73-101`). A single-dash long flag reads
+  as short flags (`-fork-abstain=ab` is `-f`, `--config`; pinned in `cmd/fork_abstain_test.go:115-116`). Nine lab
+  HEAD options are gone and fail as unknown flags: `--admin-host`, `--name`, `-p`, `--deepdoc` (the deepdoc mode),
+  `--deepdoc-inference-concurrency`, `--deepdoc-inference-cpu-cores`, `--ingestor-concurrent-workers`,
+  `--ingestor-page-concurrency`, `--init-superuser` (L33). Five of them (`--admin-host`,
+  `--ingestor-concurrent-workers`, `--ingestor-page-concurrency`, `--name`, `-p`) were upstream v1.0.0 flags that the
+  tag's parser removed (A3 lead overrides, UPSTREAM-SUPERSEDED; no runtime user). Each mode's `--help`, the compose
+  command lines and the lab's standalone commands parse on the merged binary
+  (`build-wp17/u3-work/end/b5.log`).
+- R17: D7 above.
+- R21 (tag-file records): `forkmodetest.Off` in the tag files `internal/ingestion/service/doc_state_test.go:93`
+  (which also carries lab cells such as `TestRemoveDroppedChunksKeepsForkProfileRows`),
+  `internal/agent/tool/retrieval_batch_test.go:103` and `internal/server/bootstrap/retrieval_test.go:85`.
+  `internal/handler/dify_retrieval_fork_test.go` (lab file) is split into subtests (`:179,196,206`).
+- R26: the lab's `setupServiceTestDB` (`internal/service/document/document_test.go:536-550`) puts a per-call counter
+  in the SQLite DSN (`serviceTestDBSeq`) for every test built on it (`setupConcurrentServiceTestDB`, `:552-556`,
+  names its shared-cache DSN after the test instead), because a re-migrate of `user` on a shared
+  DSN truncated the table (cause inferred in U3 layer 4: the SQLite driver rebuilds the table over a `timezone`
+  default holding a tab). The tag's helper has no counter.
+- R27/R43: seams below.
+- R28: the lab's commit routes are registered in every build (`router.go:494-532`, no build tag); on the next
+  enterprise merge, check that the enterprise repository's own commit handler does not register the same paths.
+- R34 (web, C46): kept verbatim from the base although they break `web/AGENTS.md`: the raw `<button>` and inline
+  `handleClick` in `web/src/pages/dataset/compilation/wiki-history/version-history-item.tsx:16,21`, the hex diff
+  colours in `wiki-version-diff-panel.tsx:20-21`, the inline `onOk` in `wiki-commit-modal.tsx:31`.
+- R35 (web, C46): `web/src/pages/dataset/compilation/llm-wiki-view.tsx:23` imports the lab component
+  `./wiki-history/wiki-history-detail-content` directly instead of `@/ee/pages/dataset/compilation/
+  wiki-detail-content` (stub `web/src/ee-stub/pages/dataset/compilation/wiki-detail-content.tsx`): a one-line
+  divergence against `web/AGENTS.md` "Enterprise Overlays".
+- R36 (web, C46): wiki edit numbering (`b305b6561`, `ee` at the tag) and the source-read hook (`0976cf30e`) are not
+  carried; `wikiPageSourceReadable` stays the tag's stub, unreferenced
+  (`internal/handler/dataset_artifact_permission_stub.go:21`). A6's residual: the non-carry sweep is path-selected,
+  not exhaustive.
+
+Deferred refusals (refused in this merge, recorded for a later unit):
+- (a) G1-c: chat channels do not start without a chatter process, and no compose file runs `--chatter`; existing
+  channel rows are untouched.
+- (b) R03: a chunk PATCH carrying only `available` on a fork-profile dataset is refused.
+- (c) C23: a channel turn over fork-profile datasets is refused by name before the channel session is written (L37).
+- (d) the standalone process is refused under fork mode (`cmd/ragflow_server.go:529-531`;
+  `TestRunServerRefusesStandaloneUnderForkMode`, `cmd/fork_mode_wiring_test.go:304`).
+
+Seams (PLAN §1 "How kept capabilities are carried"; one line per call site). Upstream's `!ee` stubs stay
+byte-identical and are no-ops; the lab's code runs beside them in every build:
+- `internal/router/router.go:537` `registerWikiPageVersionRoutesEE(v1)` (stub `router/stub.go:60`, registers
+  nothing): the lab's commit routes are registered above it (`router.go:494-532`); the comment `router.go:534-536` says so.
+- `internal/handler/dataset_artifact.go:313` `recordWikiPageEditVersionEE` (stub `handler/stub.go:146`, no-op): a
+  wiki page Save (`UpdateArtifact`, `dataset_artifact.go:243`) that changes a non-empty body (`:292`) first records
+  the lab's page-edit commit (`fileCommitSvc.RecordPageEdit`, `dataset_artifact.go:299-311`; a failure is logged).
+- `internal/ingestion/knowledge_compile/wiki_page_version.go:49` `newWikiPageVersionRecorder` (stub `stub.go:29`,
+  no recorder): a compile records the lab's page commits through `recordWikiPageCommits` (`writer.go:514`, `:614`,
+  `RecordPageEdit` `:629`), at most one per distinct page target (`wikiPageCommitTargetForProduct`, `:620`; targets
+  are deduplicated, sections and other products are skipped, and an unchanged page records none,
+  `internal/service/file/file_commit.go:873-875`).
+- `internal/dao/stub.go:107-109` `fileCommitDataModelsEE` (returns none, no caller): the commit models are in the
+  baseline list (`database.go:635`). The stub's comment reads as if the commit tables were absent; the stub file
+  stays byte-identical.
+- `internal/service/stub.go:463` `deleteFileCommitsEE` (no caller): user delete deletes the commit rows itself (L51).
+- `internal/server/bootstrap/stub.go:29` `StartHeartbeat` (no production caller; `bootstrap/runtime_test.go:69` calls it): D7 above.
+- Wiring: `internal/server/api/server.go:204,224` build the commit handler and the artifact handler on
+  `file.NewFileCommitService()`.
+- The lab's Save and compile commit paths are covered by unit pins only; their runtime proof (a Save through the
+  deployed api) is a U13 post-deploy item.
+
+Fix batch after the tag check (U3 Phase A round 3; `inputs/u3/u3_fix_plan.md`, reviews `review_u3fix_plan_sol_r1.md`,
+`_r2.md`):
+- S1-F2 (deviates from the tag): the tool stream's `inThink` lives per stream, beside `fullAnswer`
+  (`internal/service/chat_pipeline.go:1439`), not per delta inside `onToolDelta` (`:1478`) as at the tag. The tag's
+  tool loop sends `<think>`, each reasoning delta and `</think>` as separate deltas
+  (`43ee1ef65:internal/entity/models/chat_tools.go:312-327`), so a per-delta flag routed every reasoning delta as
+  answer text. The failover attempt does not reset it (R3): a retry runs only when nothing streamed
+  (`chat_pipeline.go:1569`), and `fullAnswer += text` (`:1485`) precedes `inThink = true` (`:1488`), so the flag is
+  false at every retry. Pin `TestAsyncChatToolStreamRoutesReasoningAcrossDeltas`.
+- S3-C2: the DONE gate returns the status it persisted or found: `MarkCompletedIfGeneration` answers
+  `(string, error)` (`internal/service/ingestion_task_service.go:763`), the locked row's COMPLETED, STOPPED or
+  FAILED with no write (`:779`), COMPLETED after its update (`:808`), `""` with every error; lock order, transaction
+  body and permanent cases are unchanged. `completeOrSettle` maps it through `terminalRunStatus`
+  (`internal/ingestion/service/ingestion_service.go:1227,1284`), the mapping `settleToTerminal` uses for its
+  terminal cases, so a stamped fork task that another writer stopped or failed records CANCEL or FAIL in the run log
+  and STOPPED or FAILED in the progress snapshot (`progressTerminalStatus`), not DONE and COMPLETED. Pins `TestStampedRunRecordsThePersistedStatus`, `TestGateLeavesATerminalTask`.
+- S3-C1: the vision-generation failure flips the progress snapshot to FAILED with its run log
+  (`markProgressTerminal`, `ingestion_service.go:1149`, inside the written-FAILED branch); a lost lease or a failed
+  FAILED write leaves it RUNNING. Pins `TestMismatchFailsTheTaskOnce`, `TestMismatchAfterALostLeaseLeavesTheTask`,
+  `TestMismatchWithAFailedWriteLeavesTheSnapshotRunning`.
+- S1-F4: the replaced-image comparison is by object name (R03 above). Pin
+  `TestUpdateChunkRemovesTheReplacedObjectOnlyWhenItsNameDiffers`.
+- S2-F1 / RC-592, RC-594: dataset and skills folders are picked by type and the merge refuses a non-folder (L49).
+- S1-F3 / RC-593: the unchanged-content skip proceeds only on its own content (L32); L36's open item is narrowed.
+
+Records from the U3 run:
+- 08e: D4 (the fork dataset update reads and locks the knowledgebase row only, no permission-row lock: L29); D8 (a
+  tenant owner cannot delete a member's file: L29); `IngestDocuments` (a connector owner without the dataset's `run`
+  is refused at auto-parse: L29); DK/C12-b (a mapped upload or `InitDatasetDocs` call whose dataset folder is gone fails
+  with `ErrParentFolderGone`: `document_upload.go:433`, L48).
+- Gate row 11: `TestBatchUpdateDocumentStatusRetainsPartialFailure` was written by upstream `e4ab718ca` and dropped
+  by the tag with D8's `60d466f44`; the merge takes the removal. `BatchUpdateDocumentStatus`
+  (`internal/service/document/document_dataset_update.go:41`) answers `CodeServerError, "partial failure: %v"` at
+  `:95` when no document passed the access check and another failure occurred, and at `:196` on the batch path,
+  after the accessible documents were switched; `:196` is the case the removed pin covered.
+- Lost pins (A3, E-b): `TestResolveSavedProviderModelConfigUsePermissionCannotOverrideSavedEndpoint`,
+  `TestNLPRetrievalAdapter_ResolveEmbeddingModelPriority`, `TestParseRejectsInaccessibleDataset` and
+  `TestUploadDocumentsHandler_LocalPartialFailureOmitsData` are UPSTREAM-SUPERSEDED (removed in the tag's ancestry).
+  Coverage gap: a non-owner with override fields is still denied (`internal/service/model_service.go:373-375`), and
+  no test pins it. `TestBatchUpdateDocumentStatusRetainsPartialFailure`: gate row 11 above.
+  `TestReplaceDocumentMetadataStopsWhenTheSecondLookupFails` (lab pin P-M3e, HEAD
+  `internal/service/document/existence_probe_test.go:450`) is gone: it pinned the second lookup inside
+  `SetDocumentMetadata` after the delete, and the merged replace and patch paths (the tag's
+  `writeDocumentMetadataSnapshot`, `43ee1ef65:internal/service/document/document_metadata.go:623`) have no second
+  lookup (L104).
+- E-c: `TestUpdateChunkMarksWikiDirtyWhenImageRemovalFails` is a lab test again
+  (`internal/service/chunk/chunk_wiki_dirty_lab_test.go:19`; cells: remove fails, replace fails, remove succeeds).
+  Not pinned: an `available`-only change, append mode, and a request that schedules no refresh while the removal
+  fails.
+- E-d: `enrichmentRulesDigest` was re-recorded at version 5 for a comment-only input change
+  (`internal/ingestion/forkrun/enrichment_recovery_test.go:96-104`); U15 recomputes it from the merged files.
+- E-e: a layer gate ran `forkrun` with a test filter that matched nothing (`no tests to run`), so the digest pin did
+  not run on that layer; Phase B's unfiltered run found it.
+- E-f (RC-583, C): the repository-wide MySQL tier on the merge tree had 40 reds in 6 packages, all environmental
+  (19 unreachable default-localhost services, 20 absent gitignored fixtures, 1 missing font), none reaching merged
+  code (lead ruling, `inputs/u3/u3_end_b.md` B4). Three lab lock pins skip in that tier as at HEAD
+  (`TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL`, `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL`,
+  `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL`) and have no run on the merged tree. The merged
+  `deepdoc/native` code (`dla.go` session cache, `ModelInput`) is covered by U13's post-deploy PDF smoke.
+- E-g: `internal/dao/stub.go:107-108` stays byte-identical (seams above).
+- E-h: C45-init is pinned: `TestInitQueryBuilderGlobalQueryFields` (DB above).
+- R32 (web): the web suite goes from HEAD 237/237 green to 32 known-red shared tests; the gate is that the red set
+  (suite › test) stays within `audits/wp17_merge_plan_v110_20261207/inputs/u3/web_known_red_tag_v110.txt` (32
+  lines; on the list path, `report_layer7_r1.md:70-77`; B6 round 2's red set equals it). The dataset-creating dialog
+  hash pin is re-anchored to v1.1.0 (`web/src/pages/datasets/__tests__/dataset-creating-dialog.test.tsx:86`).
+- R30 (operator decision B): the order after U3 is U4, U10, U11, U12 (when its reindex is approved), U14, U13a,
+  U13, U15, then the measurement against `docs/develop/vision_rag_goal.md`, then U7-U9. U13, U13a and U14 do not
+  depend on U7-U9.

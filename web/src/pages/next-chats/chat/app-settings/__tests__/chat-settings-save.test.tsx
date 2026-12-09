@@ -7,6 +7,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { ChatSettings } from '../chat-settings';
 
@@ -45,7 +47,7 @@ jest.mock('@/hooks/use-chat-request', () => ({
 jest.mock('@/services/knowledge-service', () => ({
   ...jest.requireActual('@/services/knowledge-service'),
   listDataset: jest.fn(async () => ({
-    data: { code: 0, data: mockDatasets, total_datasets: mockDatasets.length },
+    data: { code: 0, data: mockDatasets, total: mockDatasets.length },
   })),
   listDatasetByIds: jest.fn(async (ids: string[]) => ({
     data: {
@@ -65,6 +67,18 @@ jest.mock('@/services/llm-service', () => ({
   },
 }));
 
+// The type names the Go model catalog answers (asserted by the Go test).
+const ModelTypeNames: Record<string, string> = JSON.parse(
+  fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../../../../../../../internal/entity/testdata/model_type_names.json',
+    ),
+    'utf8',
+  ),
+);
+const CatalogVlm = ModelTypeNames.ModelTypeImage2Text;
+
 const VisionKbId = '0123456789abcdef0123456789abcdef';
 
 const GroundingModelName =
@@ -72,11 +86,11 @@ const GroundingModelName =
 
 /**
  * The lab added-models row of the TCM chat model: `GET /api/v1/models`
- * answers its catalog names (`ModelType.HumanReadable`, image2text = "vision").
+ * answers its catalog names (`ModelType.HumanReadable`, the golden above).
  */
 const GroundingModel = {
   model_id: '2c389cc2',
-  model_type: ['chat', 'vision'],
+  model_type: ['chat', CatalogVlm],
   name: 'qwen/qwen3-vl-235b-a22b-instruct',
   provider_id: 'p1',
   provider_name: 'OpenAI-API-Compatible',
@@ -153,6 +167,7 @@ function chat(id: string, llmSetting: Record<string, any>) {
   return {
     id,
     name: `chat ${id}`,
+    user_id: 'u1',
     icon: '',
     description: '',
     dataset_ids: [],
@@ -185,7 +200,7 @@ function Panel() {
             path="/chat/:id"
             element={
               <TooltipProvider>
-                <ChatSettings hasSingleChatBox />
+                <ChatSettings />
               </TooltipProvider>
             }
           />
@@ -198,7 +213,6 @@ function Panel() {
 async function openPanel(stored: Record<string, any>) {
   mockChat = stored;
   const view = render(<Panel />);
-  fireEvent.click(screen.getByTestId('chat-settings'));
   await screen.findByText(stored.name);
   // The save resolves model_type from the added-models list.
   await waitFor(() =>
@@ -212,9 +226,7 @@ async function openPanel(stored: Record<string, any>) {
 
 async function save(): Promise<Record<string, any>> {
   const before = mockUpdateChat.mock.calls.length;
-  fireEvent.submit(
-    screen.getByTestId('chat-detail-settings').querySelector('form')!,
-  );
+  fireEvent.submit(screen.getByTestId('chat-detail-settings').closest('form')!);
   await waitFor(() => expect(mockUpdateChat).toHaveBeenCalledTimes(before + 1));
   return mockUpdateChat.mock.calls[before][0].params;
 }
@@ -332,7 +344,7 @@ describe('ChatSettings save keeps the stored llm_setting', () => {
       vision_grounding_max_completion_tokens: 2048,
       answer_faithfulness_check: true,
       conversation_memory_context_size: 8000,
-      model_type: ['chat', 'vision'],
+      model_type: ['chat', CatalogVlm],
       temperature: null,
       top_p: null,
       presence_penalty: null,
