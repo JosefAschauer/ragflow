@@ -253,6 +253,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   U2 design, light lab check):** RC-604 to RC-608 (all D). They are not counted in the tally below. **Later (lab, U4
   M3 diff review):** RC-609 (C), plus RC-160 item 4 (the M3 leaver keeps the dataset-linked File grant). Not counted. **Prod relay
   (session 26, RC-575/577/578 plan r0):** RC-610 (D), plus prod facts appended to RC-577 and RC-578. Not counted.
+  **Later (lab, WP17 U14):** RC-603 settled as D; RC-614 (C) and RC-615 (C) are new. **Prod relay (RC-578 U2+U3
+  diff review):** RC-616 (D). Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10991,7 +10993,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     killed): `lifecycleSpy.waitFailed` polls for up to 5 s, after the
     package's `waitForRunning` (`handle_and_execute_test.go:614`); the same delay overlay is green on the fixed test
     (`L-emit-sleep-fixed`). The file has no other read of the spy.
-- **RC-603 (lab Go, pre-existing at T3 `3e38ece76`; SUSPECTED by the U3 diff review round 2 (sol), 2026-12-09):
+- **RC-603 (lab Go, pre-existing at T3 `3e38ece76`; SUSPECTED by the U3 diff review round 2 (sol), 2026-12-09;
+  CLOSED as D at WP17 U14, below):
   a run whose completion the gate settles to STOPPED or FAILED still publishes its pending compile and enrichment
   events and logs "Task completed.".**
   - Where: `internal/ingestion/service/ingestion_service.go:1118-1121` at T4 `4578af07d` (`:1118` identical at T3):
@@ -11002,6 +11005,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     were written before the gate, so it may be deliberate. Prod's Python counterpart: not read.
   - Lab: **C, provisional (Low; intent not read).** Trigger: U14, or the next unit that writes `runTask`'s completion
     tail. Settle the intent first, then the class (B with a pin if it is a bug, D if it is intended).
+  - **Settled at WP17 U14 (2026-12-09, lead, read at wp17 `b3435a7e5`): D, intended; no code change.**
+    - Enrichment: `publishPendingEnrichment` → `PublishUnpublished` (`internal/ingestion/forkrun/enrichment.go:400`)
+      publishes only when the parse of the row's generation is COMPLETED. When that parse ended FAILED or STOPPED, it
+      abandons the row (`parseOutcome`, `:431-433`: -1, "abandoned: the parse of this generation did not
+      complete"). So a stopped or failed settle starts no enrichment. The sweep applies the same rule, and it is
+      pinned at `enrichment_test.go:236-237` (FAILED and STOPPED → abandoned).
+    - Compile: the tag's own tail publishes the compile event and logs "Task completed." for any settled status
+      (`43ee1ef65:internal/ingestion/service/ingestion_service.go:1013-1018`). The lab tail is the tag's, plus the
+      enrichment call. The run log carries the persisted status (S3-C2), so the event text is the only "completed"
+      wording.
+    - Prod's Python counterpart was not read; the class rests on the lab code alone.
 - **RC-604 to RC-608 (fork Python, pre-existing; prod relay 2026-12-09, ragflow_p1 session 25, from the RC-573 U2
   stop-exit design `aftermath_cleanup_20261204/design_rc573_u2.md` r2 FINAL `27b147f35` and its reviews
   `design_rc573_u2_sol_r1.md`, `_sol_r2.md`; line refs at prod `b30e570cc`). None is a U2 regression; prod status
@@ -11140,6 +11154,54 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Fork: not read.
   - Lab: **C.** Trigger: the RC-611 fix lands (its Qdrant part is covered there), or the next unit that writes
     `deleteDataset`/`MoveFiles` error handling.
+- **RC-614 (lab Go, pre-existing; found by the WP17 U14 verifier, range D, L96, 2026-12-09; class checked by the
+  lead): the Go cross-page prose join does not use fork invariant 297's wrap separator.**
+  - Where:
+    - wp17 `internal/deepdoc/parser/pdf/parser.go:635` calls `lyt.JoinPageContinuations`; its separator is
+      `pageContinuationSeparator` (`layout/page_continuations.go:155-163`);
+    - at BASE `72032afa8` the same join and the same separator sat in the chunker
+      (`internal/ingestion/component/chunker/general_pdf_continuation.go:19`, `pdfContinuationSeparator` `:123-130`);
+      upstream `df95cdb6b` moved them into the parser.
+  - Effect: the join differs from `wrapSeparator` (`layout/text_layer_space.go:122`). It spaces an SA-script or
+    single-side ID boundary that 297 does not space, and writes "" after a hyphen or before punctuation.
+  - L96 names "all three writers" (Go `mergeTwoBoxes`, the vendored `_wrap_separator` and `_naive_vertical_merge`),
+    and those still hold. This is a fourth writer.
+  - Reach: upstream-profile PDFs only; fork-profile PDFs run the sidecar. The lab holds no upstream-kind dataset.
+  - The separator is pre-existing, but upstream `df95cdb6b` changed the reach in the merge (U14 worklist review,
+    sol r1 C1, lead-verified):
+    - At BASE the join ran only in GeneralChunker's body flush under `!customDelimiter`
+      (`72032afa8:internal/ingestion/component/chunker/general.go:259-261`), on units from any PDF backend.
+    - At the tip it runs in every DeepDOC `Parser.assembleDocument` (`parser.go:635`), on every chunk method and
+      delimiter.
+    - Non-DeepDOC backends no longer get it.
+    - The join predicate differs slightly: BASE checked `removeTag`/`PreserveOrder`; the tip checks
+      `TableItem`/`Image`.
+    - This is upstream's own change, taken with the tag.
+  - Not read: whether the fork's own cross-page join uses `_wrap_separator` or a hyphen rule.
+  - Lab: **C.** Trigger: the first upstream-profile PDF dataset in use, or an upstream change of
+    `JoinPageContinuations`. Design first: decide whether to route through `wrapSeparator` with the hyphen rule kept.
+- **RC-615 (lab Go test, upstream code, pre-existing; WP17 U3 layer 7, carried to U14, 2026-12-09): the native
+  integration test drops `Decode` errors.** `internal/deepdoc/native/native_integration_test.go:585-588` discards
+  the error, so a missing fixture panics instead of failing with its cause. Test-only, no production effect. It is
+  one of the E-f environmental reds (L108). Lab: **C.** Trigger: the next unit that touches that test.
+- **RC-616 (fork Python, pre-existing class; prod relay 2026-12-09, from the RC-578 U2+U3 diff review sol r1
+  finding 3; path verified by prod, timing suspected): the re-parse compensation is not bound to the W2 rows it
+  read.**
+  - Where: `DocumentService.compensate_failed_reparse_cleanup` (invariant 320; `_compensate_reparse_cleanup_txn`).
+    It acts on whatever task rows it locks.
+  - Failure: the route's cleanup fails, a successor start swaps in, and the compensation then writes CANCEL over the
+    successor and deletes its additive rows.
+  - New trigger in RC-578 U3 (`4cc5ef780`, branch `rc578/purge`, not live): a Redis read error at W2's purge-lease
+    read takes this path. The window is microseconds: a lease held, plus a successor swap inside one handler hop.
+  - Reach: the six W2 call sites: document_api `_run_sync` and `parse_documents`, chunk_api.parse, canvas_app.rerun,
+    agent_api.rerun_agent, `scripts/audit_vision_image_refs.py`.
+  - Prod fix proposal: pass W2's locked ids and write only while the locked set still equals them.
+  - Record: prod scratch `rc578_u2u3_sol_r1.md`.
+  - Lab:
+    - **D.** The six sites are prod Flask routes and a prod script; no canonical sidecar mode serves them (INFERRED,
+      as for RC-604..RC-608).
+    - Go twin: `grep -rni "compensat.*reparse|reparse.*compensat"` over wp17 `internal/` (non-test) finds none. Go's
+      re-parse runs under the run lease (L24), with no Redis purge-lease read.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
