@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"go.uber.org/zap"
@@ -49,8 +50,26 @@ type StatusError struct {
 	Status int
 }
 
+// Error appends the standard status text of the code (not the reply's) when
+// the code has one.
 func (e *StatusError) Error() string {
+	if text := http.StatusText(e.Status); text != "" {
+		return fmt.Sprintf("qdrant %s %s: HTTP %d %s", e.Method, e.Path, e.Status, text)
+	}
 	return fmt.Sprintf("qdrant %s %s: HTTP %d", e.Method, e.Path, e.Status)
+}
+
+// connectionClass appends a fixed token to a transport or read class when
+// the cause is a refused or reset connection, decided by errno, never by the
+// cause's text.
+func connectionClass(class string, cause error) string {
+	switch {
+	case errors.Is(cause, syscall.ECONNREFUSED):
+		return class + ": connection refused"
+	case errors.Is(cause, syscall.ECONNRESET):
+		return class + ": connection reset"
+	}
+	return class
 }
 
 // RequestError is any other failure of a sent Qdrant request. Its text holds
@@ -166,7 +185,7 @@ func (c *Client) send(ctx context.Context, method, target string, body any, out 
 		if errors.As(err, &urlErr) && urlErr.Timeout() {
 			return fail("timeout", err, nil)
 		}
-		return fail("transport", err, nil)
+		return fail(connectionClass("transport", err), err, nil)
 	}
 	defer resp.Body.Close()
 	maxBytes := c.MaxResponseBytes
@@ -175,7 +194,7 @@ func (c *Client) send(ctx context.Context, method, target string, body any, out 
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return fail("response read", err, nil)
+		return fail(connectionClass("response read", err), err, nil)
 	}
 	if int64(len(data)) > maxBytes {
 		return fmt.Errorf("Qdrant response exceeds %d bytes", maxBytes)

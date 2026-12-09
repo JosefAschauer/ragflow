@@ -879,8 +879,16 @@ three-vector rule and the write fence stay with the fork's collections. "Refused
 "refused for a fork dataset".
 
 Error text: the Qdrant client returns no server text, host or address; the detail is logged at the client (D6, U10).
-A non-2xx answer is `*StatusError` (method, operation path, status); every other failure after the request is sent
-is `*RequestError` with a fixed class, unwrapping to its cause. Pins: `internal/engine/qdrant/send_errors_test.go`.
+- A non-2xx answer is `*StatusError`: method, operation path, status code, and the code's standard status text
+  (`HTTP 408 Request Timeout`), never the reply body.
+- A transport, read or reply-decoding failure is `*RequestError` with a fixed class, unwrapping to its cause. The
+  classes `transport` and `response read` gain the token `: connection refused` or `: connection reset` when the
+  cause's errno is ECONNREFUSED or ECONNRESET; the token is never taken from the cause's text. The syncer's
+  transient classification (`internal/syncer/transient_error.go`, upstream) matches these tokens and the status
+  text.
+- The oversize-reply and byte-limit returns stay plain lab-constant errors and log nothing. The two returns before
+  the request is built (body encoding, request construction) stay unchanged.
+- Pins: `internal/engine/qdrant/send_errors_test.go`, `internal/syncer/qdrant_transient_test.go`.
 
 - Anchors: `internal/engine/qdrant/docengine.go`, `internal/engine/global.go`,
   `internal/ingestion/forkindex/fence.go`, `internal/server/config/doc_engine_config.go`.

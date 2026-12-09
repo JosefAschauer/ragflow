@@ -71,7 +71,7 @@ func TestGetChunkReturnsOtherStatusErrors(t *testing.T) {
 	if got != nil || err == nil {
 		t.Fatalf("server error: %v %v", got, err)
 	}
-	if want := "qdrant POST /collections/ragflow_t1/points: HTTP 500"; err.Error() != want {
+	if want := "qdrant POST /collections/ragflow_t1/points: HTTP 500 Internal Server Error"; err.Error() != want {
 		t.Fatalf("error = %q, want %q", err.Error(), want)
 	}
 	if strings.Contains(err.Error(), "boom") {

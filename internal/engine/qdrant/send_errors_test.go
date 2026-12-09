@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -66,8 +68,9 @@ func wantText(t *testing.T, err error, want string, absent ...string) {
 	}
 }
 
-// Q1: a refused connection is "transport", with no host or port; the dial
-// error stays reachable under the *url.Error.
+// Q1: a refused connection is "transport: connection refused" (from the
+// errno), with no host or port; the dial error stays reachable under the
+// *url.Error.
 func TestSendClosedPortIsTransport(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	u := srv.URL
@@ -78,7 +81,7 @@ func TestSendClosedPortIsTransport(t *testing.T) {
 	}
 	host, port, _ := net.SplitHostPort(strings.TrimPrefix(u, "http://"))
 	err = c.send(context.Background(), "POST", sendPath+"?wait=true", map[string]any{"a": 1}, nil)
-	wantText(t, err, "qdrant POST "+sendPath+": transport", host, ":"+port)
+	wantText(t, err, "qdrant POST "+sendPath+": transport: connection refused", host, ":"+port)
 	var op *net.OpError
 	if !errors.As(err, &op) {
 		t.Fatalf("error %v does not unwrap to *net.OpError", err)
@@ -159,6 +162,53 @@ func TestSendBodyReadCutIsResponseRead(t *testing.T) {
 	}
 }
 
+// Q10 (diff r1 F1): a reset connection adds "connection reset" on the Do and
+// the read path, decided by the errno; a cause that only reads like a refused
+// connection adds nothing.
+func TestSendConnectionTokensComeFromErrno(t *testing.T) {
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+	for _, tc := range []struct {
+		name  string
+		rt    roundTripFunc
+		want  string
+		errno error
+	}{
+		{"reset on the read path", func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: cutBody{reset}, Request: r}, nil
+		}, "qdrant GET /collections: response read: connection reset", syscall.ECONNRESET},
+		{"reset on the Do path", func(*http.Request) (*http.Response, error) { return nil, reset },
+			"qdrant GET /collections: transport: connection reset", syscall.ECONNRESET},
+		{"refused text without errno", func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("dial tcp 192.0.2.7:6333: connect: connection refused")
+		}, "qdrant GET /collections: transport", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := NewClient("http://qdrant.test", &http.Client{Transport: tc.rt})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = c.send(context.Background(), "GET", "/collections", nil, nil)
+			wantText(t, err, tc.want, "192.0.2.7")
+			if tc.errno != nil && !errors.Is(err, tc.errno) {
+				t.Fatalf("error %v does not unwrap to %v", err, tc.errno)
+			}
+		})
+	}
+}
+
+// Q11 (diff r1 F1): a status error names the code's standard status text, and
+// nothing for a code without one.
+func TestStatusErrorNamesTheStandardStatusText(t *testing.T) {
+	for status, want := range map[int]string{
+		http.StatusRequestTimeout:  "qdrant GET /collections: HTTP 408 Request Timeout",
+		http.StatusTooManyRequests: "qdrant GET /collections: HTTP 429 Too Many Requests",
+		599:                        "qdrant GET /collections: HTTP 599",
+	} {
+		c, _ := replyClient(t, "http://qdrant.test", status, `{"status":{"error":"sentinel temporary timeout"}}`)
+		wantText(t, c.send(context.Background(), "GET", "/collections", nil, nil), want, "sentinel")
+	}
+}
+
 const sentinelBody = `{"status":{"error":"Service internal error: /qdrant/storage/sentinel/wal: No space left"},"time":0.1}`
 
 // Q6: a non-2xx answer is the status error without body; Path is the
@@ -166,7 +216,7 @@ const sentinelBody = `{"status":{"error":"Service internal error: /qdrant/storag
 func TestSendStatusErrorCarriesNoBody(t *testing.T) {
 	c, seen := replyClient(t, "http://qdrant.test/sentinel-base", http.StatusInternalServerError, sentinelBody)
 	err := c.send(context.Background(), "POST", sendPath+"?wait=true", map[string]any{"a": 1}, nil)
-	wantText(t, err, "qdrant POST "+sendPath+": HTTP 500", "sentinel", "storage")
+	wantText(t, err, "qdrant POST "+sendPath+": HTTP 500 Internal Server Error", "sentinel", "storage")
 	var status *StatusError
 	if !errors.As(err, &status) || status.Status != http.StatusInternalServerError {
 		t.Fatalf("error %T %v is not the 500 status error", err, err)
