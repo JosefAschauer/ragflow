@@ -249,7 +249,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **Later on 2026-12-09 (lab, U3 fix batch, lead check):** RC-602 (B, fixed in the batch). RC-592, RC-593, RC-594 and
   RC-602 are **FIXED in the staged U3 tree `4578af07d`** (wp17 worktree, merge uncommitted; they land with the WP17
   merge commit). Not counted in the tally below.
-- **New on 2026-12-09 (lab, U3 diff review round 2):** RC-603 (C, provisional). It is not counted in the tally below.
+- **New on 2026-12-09 (lab, U3 diff review round 2):** RC-603 (C, provisional). **Prod relay the same day (RC-573
+  U2 design, light lab check):** RC-604 to RC-608 (all D). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10974,6 +10975,33 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     were written before the gate, so it may be deliberate. Prod's Python counterpart: not read.
   - Lab: **C, provisional (Low; intent not read).** Trigger: U14, or the next unit that writes `runTask`'s completion
     tail. Settle the intent first, then the class (B with a pin if it is a bug, D if it is intended).
+- **RC-604 to RC-608 (fork Python, pre-existing; prod relay 2026-12-09, ragflow_p1 session 25, from the RC-573 U2
+  stop-exit design `aftermath_cleanup_20261204/design_rc573_u2.md` r2 FINAL `27b147f35` and its reviews
+  `design_rc573_u2_sol_r1.md`, `_sol_r2.md`; line refs at prod `b30e570cc`). None is a U2 regression; prod status
+  OPEN, owner unit per item. Lab: light treatment (operator 2026-12-08). Every path is a prod Flask route, service or
+  queue worker that no canonical sidecar mode serves (INFERRED as for RC-595..RC-600, not re-traced); Go owns the
+  stop, delete and counter routes and consumes its own task queue. Go twins: not read (none of these is a census
+  go-live route).**
+  - **RC-604: bulk `stop_parsing` returns on the first refused document** (`chunk_api.py:417-421`), the S3 sibling
+    of RC-597; later documents are not processed. No UI caller found. Prod: RC-597 follow-up (U2 fixes S1 only).
+    Lab: **D**, vendored route Go-owned.
+  - **RC-605: a late chunk credits the reparse counters after their release.** A worker that finishes a chunk after
+    `release_reparse_counters` credits again (S2, `document_api.py:1971-1976`; RC-596's release would share it), and
+    `release_reparse_counters` raises `LookupError` for a missing dataset (`document_counter_service.py:37-64`). Prod:
+    the RC-596 unit (operator 2026-12-09: its own unit after U2). Lab: **D**, vendored route Go-owned.
+  - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
+    plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
+    (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
+    row per document and no swap (RC-570, RC-578 entries).
+  - **RC-607: double purge on an immediate delete retry.** After a stop writes -1 rows, an immediate S6
+    (`remove_document`) retry enters the document-wide purge while the settle may purge the same document (sol r2
+    Q4a); the same state as any stopped document whose workers wrote -1. Prod: RC-578 (unlocked settle purge by
+    doc_id). Lab: **D**, vendored route Go-owned.
+  - **RC-608 (cosmetic): collect's unknown-task path overwrites a -1 row's message** with "Task could not be resolved
+    (document gone?)." (`rag/svr/task_executor.py:429-432`). Prod: no owner planned. Lab: **D**: the vendored
+    `task_executor.py` exists, but the lab's ingestion queue is consumed by the Go ingestor (INFERRED, not re-traced).
+  - Prod decisions relayed the same day (record): build U2 now and RC-578 before U2's cutover (both go live
+    together); RC-596 becomes its own unit after U2; RC-598 stays with the RC-575+577+578 plan.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
