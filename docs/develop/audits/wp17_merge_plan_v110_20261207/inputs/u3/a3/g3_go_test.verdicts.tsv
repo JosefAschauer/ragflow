@@ -1,0 +1,510 @@
+id	verdict	evidence	note
+73	RULED	cmd/fork_abstain_test.go:41,43 (merged `*args.HelpFlag`); LAB 72032afa8:cmd/fork_abstain_test.go:41,43	C2 test half, report_layer6.md:24-27 item 1 (HelpFlag dereferenced)
+74	RULED	cmd/fork_abstain_test.go:41	C2, report_layer6.md:24-27
+75	RULED	cmd/fork_abstain_test.go:115-120 (kingpin error texts)	C2 test half; TestReportArgsError takes the kingpin texts (report_layer6.md:24-27)
+76	RULED	cmd/fork_abstain_test.go:115-120	C2; kingpin "invalid value" text (report_layer6.md:24-27)
+77	RULED	cmd/fork_abstain_test.go:115-120	C2; kingpin "unknown long flag" text (report_layer6.md:24-27)
+78	RULED	cmd/fork_abstain_test.go:115-120	C2 (report_layer6.md:24-27)
+79	RULED	cmd/fork_abstain_test.go:115-120	C2; "--dataset requires --fork-abstain or --repair-linked-files" (report_layer6.md:24-27)
+82	RULED	cmd/fork_mode_test.go:51-57 (comment rewritten)	C4 P-M6c, report_layer6.md:27-33 item 2 (checkForkMode gains chatter/standalone)
+83	RULED	cmd/fork_mode_test.go:51-57	C4 P-M6c, report_layer6.md:27-33 item 2
+84	RULED	cmd/fork_mode_test.go:51-57	C4 P-M6c, report_layer6.md:27-33 item 2
+85	RULED	cmd/fork_mode_test.go:55 TestCheckForkModeRunsInTheServingProcesses (renamed from TestCheckForkModeRunsInTheFourUpstreamProcesses); cell :81 adds ServerTypeChatter/Standalone	C4 P-M6c, report_layer6.md:27-33 item 2 (renamed, cells added)
+86	RULED	cmd/fork_mode_wiring_test.go:172-176 (TestRunServerWiresForkModeAroundInitDB, comment rewritten)	C4 P-M6c, report_layer6.md:27-33 item 2 (pins re-targeted to runServer)
+87	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+88	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+89	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+90	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+91	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+92	RULED	cmd/fork_mode_wiring_test.go:172-176	AST walk now over runServer; C4 P-M6c, report_layer6.md:27-33 item 2
+93	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+94	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+95	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+96	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+98	RULED	cmd/fork_mode_wiring_test.go:172 (TestMainWiresForkModeAroundInitDB renamed to TestRunServerWiresForkModeAroundInitDB)	C4 P-M6c, report_layer6.md:27-33 item 2 (renamed)
+99	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+100	RULED	cmd/fork_mode_wiring_test.go:176 (order now initForkMode, dao.InitDB, migration.NeedsMigration, migration.Migrate, checkForkMode)	C4 P-M6c, report_layer6.md:27-33 item 2 (order list extended)
+101	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+102	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+103	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+104	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2 (func main lookup becomes runServer)
+105	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+106	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+107	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+108	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+109	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+110	RULED	cmd/fork_mode_wiring_test.go:176 (order list extended)	C4 P-M6c, report_layer6.md:27-33 item 2; the lab order is one of the re-targeted pins
+111	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+112	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+113	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+115	RULED	cmd/fork_mode_wiring_test.go:172-176 (t.Fatal text re-targeted)	C4 P-M6c, report_layer6.md:27-33 item 2
+116	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+117	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+118	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+119	RULED	cmd/fork_mode_wiring_test.go:172-176	C4 P-M6c, report_layer6.md:27-33 item 2
+122	RULED	cmd/knowledge_compile_wiring_test.go:17 (TestRunServerInstallsKnowledgeCompilePublisherAfterQueue)	C4 publisher pin, report_layer6.md:27-33 item 2 (renamed to runServer)
+123	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+124	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+125	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+126	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+127	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+128	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+129	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+130	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+131	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+132	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+133	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+134	RULED	cmd/knowledge_compile_wiring_test.go:17 (after-list names apipkg.Run etc.)	report_layer6.md:27-33 item 2
+136	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+138	RULED	cmd/knowledge_compile_wiring_test.go:17 (renamed from TestMainInstallsKnowledgeCompilePublisherAfterQueue)	report_layer6.md:27-33 item 2 (renamed)
+139	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+140	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+143	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+144	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+145	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+146	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+150	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+151	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+153	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+154	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+155	RULED	cmd/knowledge_compile_wiring_test.go:17	report_layer6.md:27-33 item 2
+281	UPSTREAM-SUPERSEDED	internal/admin/bootstrap_test.go:187 (comment now says createDefaultAdmin); internal/admin/bootstrap.go (createDefaultAdmin present)	tag's flag/option naming taken; the validation still runs on every start
+282	RULED	internal/admin/bootstrap_test.go:1078 (CreateUser with nickname ""); internal/admin/service.go:154 (5-arg signature)	L-CU, report_layer5_r2.md:19; report_layer5_r1.md:53
+283	UPSTREAM-SUPERSEDED	internal/admin/bootstrap_test.go:413 (createDefaultAdmin wording)	tag's naming; same test assertion kept
+284	UPSTREAM-SUPERSEDED	internal/admin/bootstrap_test.go:410 (createDefaultAdmin wording)	tag's naming; same test assertion kept
+2013	RULED	internal/service/user_delete_fork_test.go:47,78,158,191 and internal/service/user_delete_test.go:173,327,355,380,412 (moved to package service)	C24 move, report_layer3.md:14-18; DX-u, PLAN.md:80
+2025	RULED	internal/service/user_delete_fork_test.go:47 (forkrun lock stub moved with the fork pins)	C24, report_layer3.md:14-18
+2037	RULED	internal/service/user_delete_test.go (setup moved to package service)	C24, report_layer3.md:14-18
+2052	RULED	internal/service/user_delete_test.go:173 (row-count assertion kept in the moved test)	C24 move and DX-u (PLAN.md:80)
+2057	RULED	internal/service/user_delete_test.go:173	C24 move and DX-u (PLAN.md:80)
+2085	RULED	internal/service/user_delete_test.go:173,412	C24 move and DX-u (PLAN.md:80); user-delete reversal covered by TestDeleteUserCommitsWhenExternalCleanupFails (user_delete_test.go:327)
+2481	RULED	internal/agent/canvas/fork_refusal_test.go:127-132 (Embedding takes *entity.Knowledgebase)	L-EMB, report_layer5_r1.md:55; tag type retrieval_nlp.go:114
+2482	RULED	internal/agent/canvas/fork_refusal_test.go:127-132	L-EMB, report_layer5_r1.md:55
+2483	RULED	internal/agent/canvas/fork_refusal_test.go:127-132	L-EMB, report_layer5_r1.md:55
+2484	RULED	internal/agent/retrievalbridge/runtime_adapter_fork_test.go:50-58	L-EMB, report_layer5_r1.md:55
+2485	RULED	internal/agent/retrievalbridge/runtime_adapter_fork_test.go:50-58	L-EMB, report_layer5_r1.md:55
+2486	RULED	internal/agent/retrievalbridge/runtime_adapter_fork_test.go:50-58	L-EMB, report_layer5_r1.md:55
+2498	RULED	internal/agent/tool/retrieval_fork_served_test.go:86 (Embedding signature)	L-EMB, report_layer5_r1.md:55; tag type retrieval_nlp.go:114
+2499	RULED	internal/agent/tool/retrieval_fork_served_test.go:56 (FilterDocuments gains tenantID)	L-EMB, report_layer5_r1.md:56 (tag signature retrieval_nlp.go:132-140)
+2500	RULED	internal/agent/tool/retrieval_fork_test.go:59-68	L-EMB, report_layer5_r1.md:55
+2501	RULED	internal/agent/tool/retrieval_fork_test.go:59-68	L-EMB, report_layer5_r1.md:55
+2502	RULED	internal/agent/tool/retrieval_fork_test.go:59-68	L-EMB, report_layer5_r1.md:55
+2503	RULED	internal/agent/tool/retrieval_nlp_test.go:419 (TestNLPRetrievalAdapter_RequestKeepsEveryDatasetTenant replaces the multi-tenant rejection test)	res_G3.md:95 (replace the multi-tenant test). The count 5->4 cannot say which removed test held the copy; the removed priority test is reported separately (summary X3)
+2504	RULED	internal/agent/tool/retrieval_nlp_test.go:419	res_G3.md:95; same count caveat as 2503
+2506	RULED	internal/agentic_rag/deep_read_paging_test.go:136 (kb1InTenantT(t) context replaces TenantID)	C40, report_layer5_r2.md:25 (local helper kb1InTenantT)
+2507	RULED	internal/agentic_rag/deep_read_paging_test.go:70 (FetchChunksByID on ctx)	C40, report_layer5_r2.md:25
+2508	RULED	internal/agentic_rag/deep_read_paging_test.go:146 (structureNodeLoader without tenant arg)	C40, report_layer5_r2.md:25
+2509	RULED	internal/agentic_rag/deep_read_paging_test.go:59-62 (ctx := kb1InTenantT(t))	C40, report_layer5_r2.md:25
+2510	RULED	internal/agentic_rag/deep_read_paging_test.go:111-112	C40, report_layer5_r2.md:25
+2511	RULED	internal/agentic_rag/deep_read_paging_test.go:60-61 (GrepRequest without TenantID)	C40, report_layer5_r2.md:25
+2512	RULED	internal/agentic_rag/deep_read_paging_test.go:112	C40, report_layer5_r2.md:25
+2525	UPSTREAM-SUPERSEDED	internal/dao/connector_lockorder_test.go:34,85 (entity.ConnectorConfig{}); tag 43ee1ef65:internal/entity/connector.go:52 (ConnectorConfig)	fixture type change only; Lead check in report_layer5_r3_7.md ("A fixture type change is not a lab loss")
+2526	UPSTREAM-SUPERSEDED	internal/dao/connector_rebuild_files_test.go:53 (entity.ConnectorConfig{}); tag connector.go:52	same fixture type change, report_layer5_r3_7.md lead check
+2558	RULED	internal/dao/file_object_test.go:387-... (fixture gains UserID and SourceType)	report_layer2.md:37 (fixture arity/source_type done); DK, C11
+2559	RULED	internal/dao/file_object_test.go:370 (addFileFromKB gains ownerUserID arg); internal/dao/file.go:658	report_layer2.md:37 (arity); DK
+2560	RULED	internal/dao/file_object_test.go:589 (mergeDuplicateFoldersTx gains a seam argument)	C11 owner re-check, report_layer2.md new-pins row (TestDatasetFolderWriterMergesOnlyItsOwnersFolders, file_object_test.go:129)
+2561	RULED	internal/dao/file_object_test.go:589-... (keep fixture UserID, SourceType)	C11 and report_layer2.md:37 (fixture change)
+2562	RULED	internal/dao/file_object_test.go:626 (newAFileFromDataset gains owner arg)	C11 owner re-check, report_layer2.md new-pins row
+2563	RULED	internal/dao/fork_add_file_lock_mysql_integration_test.go:153 (addFileFromKB with "user-1")	report_layer2.md:37 (arity); internal/dao/file.go:658
+2704	RULED	internal/migration/lock_test.go:16 (TestMigrationLockRunsInOneTransactionOnSQLite)	G1-b (PLAN.md:76) and report_layer2.md:46 rename table
+2705	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2706	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46 (SQLite has no named lock: pinned in migration package)
+2707	RULED	internal/migration/lock_mysql_integration_test.go:90 (TestConcurrentMigratesRunOneAfterTheOtherOnMySQL moved)	G1-b (PLAN.md:76); report_layer2.md:44-46
+2708	RULED	internal/migration/lock_mysql_integration_test.go:90	G1-b (PLAN.md:76); report_layer2.md:44-46
+2709	RULED	internal/dao/fork_settings_test.go (setupForkSettingsDB call removed with the moved test)	G1-b (PLAN.md:76); report_layer2.md:46
+2710	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2711	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2712	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2713	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2716	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2717	RULED	internal/migration/lock_test.go:16	G1-b (PLAN.md:76); report_layer2.md:46
+2719	UPSTREAM-SUPERSEDED	internal/dao/forkmode_off_test.go:81 (entity.ConnectorConfig{}); tag connector.go:52	fixture type change, report_layer5_r3_7.md lead check
+3044	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218 (TestModelTypeLayoutRerunBaselineDecidesOnceOnMySQL)	P17 (b): report_layer2.md:94-101; report_layer3.md:7-11
+3045	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3046	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3049	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (two-migrator cells removed; rerun cells kept)
+3050	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3051	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3052	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3053	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3054	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3055	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3058	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3060	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3065	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3067	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3071	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3072	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3073	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3074	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3076	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3077	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3078	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (test name replaced)
+3080	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3081	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3082	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3085	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3086	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (GET_LOCK wait probe no longer needed in the rerun cell)
+3087	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3088	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3090	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3091	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (count 2->1: the marker INSERT remains in the rerun cell)
+3092	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3094	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3095	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3098	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3100	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3102	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3104	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3105	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3107	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3109	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3111	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11
+3116	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (table struct of the rerun cells)
+3117	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (cell D kept in rerun test)
+3118	RULED	internal/dao/model_type_layout_mysql_integration_test.go:218	P17 (b), report_layer3.md:7-11 (cell E kept in rerun test)
+3121	RENAMED-OR-REWORDED	internal/dao/vision_generation_mysql_integration_test.go:106-125 (same NULL-column convergence assertion; migrate entry point changed to MigrateForkSteps/migrateFreshDatabase)	migrate restructure under G1-a (PLAN.md:75-76); the nullable-column pin is still in the file
+3122	RENAMED-OR-REWORDED	internal/dao/vision_generation_mysql_integration_test.go:106-111 (doc comment reworded)	same test, reworded doc comment
+3123	RENAMED-OR-REWORDED	internal/dao/vision_generation_mysql_integration_test.go:106-111	same test, reworded doc comment
+3124	RENAMED-OR-REWORDED	internal/dao/vision_generation_mysql_integration_test.go:106-111	same test, reworded doc comment
+3125	RULED	internal/dao/vision_generation_mysql_integration_test.go:121-125 (withMigrateLock call removed; single lock in internal/migration/lock.go)	G1-b (PLAN.md:76)
+3126	RENAMED-OR-REWORDED	internal/dao/vision_generation_mysql_integration_test.go:125 (layoutCall(migrateSchema) body)	same convergence assertion; migrate entry point per G1-a/G1-b
+3149	RULED	internal/engine/infinity/metadata_encode_test.go:27-28 (comment now says the record is the incoming map); internal/engine/infinity/metadata.go:207-218,254-256	replace semantics, res_G3.md:124 (tag's replace, no merge into existing)
+3158	RENAMED-OR-REWORDED	internal/entity/models/huggingface_runtime_test.go:68 (relative path to vision_sidecar/testdata golden; same file)	report_layer1.md:7 (findRepoRoot undefined) fixed by path change; golden unchanged
+3165	RENAMED-OR-REWORDED	internal/forkquery/route/auth_test.go:64 (comment now says the fork's request user loader)	comment reword; the Authenticate pin is unchanged
+3169	RENAMED-OR-REWORDED	internal/forkquery/route/store_mysql_integration_test.go:87-88 (comment reworded to the fork's ORM)	comment reword; MySQL collation pin unchanged
+3182	RULED	internal/handler/dify_retrieval_feature_gate_test.go:31 (setupDifyTest(t, "user1"))	L-DIFY, report_layer5_r2.md:15-17
+3183	RULED	internal/handler/dify_retrieval_fork_test.go:72,137 (setupDifyTest(t, ...)); subtests at :178-217	L-DIFY, report_layer5_r2.md:15-17
+3186	UPSTREAM-SUPERSEDED	internal/handler/document_apply_parser_config_test.go:21,34,107 (3-arg ApplyDatasetParserConfig); tag 43ee1ef65:internal/service/document/document_apply_parser_config.go:38	tag's signature taken, report_layer5_r3_7.md:141
+3189	RULED	internal/handler/document_test.go (json.Unmarshal count; removed TestUploadDocumentsHandler_DeniesNonNormalTeamRole)	D8 (PLAN.md:74, :490); u1_sweep.md:50-51
+3191	RULED	internal/handler/document_test.go (t.Cleanup count; removed TestUploadDocumentsHandler_DeniesNonNormalTeamRole)	D8 (PLAN.md:74, :490); u1_sweep.md:50-51
+3196	RULED	internal/handler/forkmode_off_test.go:20-24,38 (setupDifyTest(t, ...) hoisted)	L-DIFY, report_layer5_r2.md:16
+3198	RULED	internal/ingestion/forkrun/vision_replay_manual_test.go:315 (dao.InitDB())	C6, report_layer5_r1.md:63; report_layer5_r2.md:30
+3199	RULED	internal/ingestion/service/complete_task_not_found_test.go:51 (newUnitIngestor 2 args)	L-ING-c, report_layer5_r1.md:60-62
+3207	RULED	internal/ingestion/service/doc_state_test.go (lab cells in the tag file; metaData fixture)	DR, report_layer5_r1.md:98,119; report_layer5_r3b.md:29,89
+3208	RULED	internal/ingestion/service/doc_state_test.go (metaData fixture change)	DR, report_layer5_r3b.md:29,89
+3209	RULED	internal/ingestion/service/fork_admission_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60-61
+3210	RULED	internal/ingestion/service/fork_admission_test.go (handleAndExecute, L-ING-b)	L-ING-b, report_layer5_r1.md:61
+3211	RULED	internal/ingestion/service/fork_admission_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3223	RULED	internal/ingestion/service/fork_document_test.go (comment on lost-lease ends; test rewritten)	C20, report_layer5_r3b.md:36 (TestLostForkLeaseLeavesTheTaskForRedelivery rewrite)
+3224	RULED	internal/ingestion/service/fork_document_test.go (<-ctx.Done() in rewritten cells)	C20, report_layer5_r3b.md:36
+3225	RULED	internal/ingestion/service/fork_document_test.go (testutil.SeedTestData options)	C20, report_layer5_r3b.md:36
+3226	RULED	internal/ingestion/service/fork_document_test.go (leaseForkRun returns three values)	DL, PLAN.md:83
+3229	RULED	internal/ingestion/service/fork_document_test.go (forkrun.HoldLease in the cell)	C20, report_layer5_r3b.md:36
+3230	RULED	internal/ingestion/service/fork_document_test.go (leaseForkRun three returns)	DL, PLAN.md:83; C20
+3231	RULED	internal/ingestion/service/fork_document_test.go (leaseForkRun three returns)	DL, PLAN.md:83; C20
+3232	RULED	internal/ingestion/service/fork_document_test.go (status probe)	C20, report_layer5_r3b.md:36
+3233	RULED	internal/ingestion/service/fork_document_test.go (runTask(held, task) settled result)	C20, report_layer5_r3b.md:36
+3234	RULED	internal/ingestion/service/fork_document_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60-61
+3235	RULED	internal/ingestion/service/fork_document_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60-61
+3236	RULED	internal/ingestion/service/fork_document_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3240	RULED	internal/ingestion/service/fork_document_test.go (redelivery message)	C20, report_layer5_r3b.md:36
+3241	RULED	internal/ingestion/service/fork_document_test.go (status message)	C20, report_layer5_r3b.md:36
+3242	RULED	internal/ingestion/service/fork_document_test.go (task literal with Status RUNNING)	C20, report_layer5_r3b.md:36
+3243	RULED	internal/ingestion/service/fork_document_test.go (testutil.WithDocID / WithTaskID options)	C20, report_layer5_r3b.md:36
+3244	RULED	internal/ingestion/service/fork_document_test.go (var status string probe)	C20, report_layer5_r3b.md:36
+3245	RULED	internal/ingestion/service/fork_done_gate_test.go (comment rewritten with the count)	L-ING-b/c, report_layer5_r1.md:61-62
+3246	RULED	internal/ingestion/service/fork_done_gate_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60-61
+3247	RULED	internal/ingestion/service/fork_done_gate_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3248	RULED	internal/ingestion/service/fork_done_gate_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3249	RULED	internal/ingestion/service/fork_done_gate_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3250	RULED	internal/ingestion/service/fork_done_gate_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3251	RULED	internal/ingestion/service/fork_done_gate_test.go:437 (completeTask two returns)	L-ING-c, report_layer5_r1.md:62
+3252	RULED	internal/ingestion/service/fork_enrichment_marker_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3253	RULED	internal/ingestion/service/fork_enrichment_nats_integration_test.go:124 (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:30,60
+3254	RULED	internal/ingestion/service/fork_enrichment_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3255	RULED	internal/ingestion/service/fork_enrichment_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3256	RULED	internal/ingestion/service/fork_enrichment_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3257	RULED	internal/ingestion/service/fork_enrichment_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3258	RULED	internal/ingestion/service/fork_purge_open_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3259	RULED	internal/ingestion/service/fork_purge_open_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3260	RULED	internal/ingestion/service/fork_redelivery_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3261	RULED	internal/ingestion/service/fork_redelivery_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3262	RULED	internal/ingestion/service/fork_redelivery_test.go (handleAndExecute first)	L-ING-b, report_layer5_r1.md:61
+3263	RULED	internal/ingestion/service/fork_redelivery_test.go (handleAndExecute redelivered)	L-ING-b, report_layer5_r1.md:61
+3264	RULED	internal/ingestion/service/fork_vision_generation_test.go (handleAndExecute)	L-ING-b, report_layer5_r1.md:61
+3265	RULED	internal/ingestion/service/fork_visual_graph_test.go:879 (newUnitIngestor(...).visualGraphSweep)	L-ING-b, report_layer5_r1.md:60
+3266	RULED	internal/ingestion/service/fork_visual_graph_test.go:665,850 (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3267	RULED	internal/ingestion/service/forkmode_off_test.go (leaseForkRun three returns)	DL, PLAN.md:83; L-ING-b
+3268	RULED	internal/ingestion/service/forkmode_off_test.go (newUnitIngestor 2 args)	L-ING-b, report_layer5_r1.md:60
+3280	RULED	internal/ingestion/service/nil_database_guard_test.go (newUnitIngestor 2 args)	C41, report_layer5_r1.md:59
+3281	RULED	internal/ingestion/task/wiki_products_vectorless_test.go:82 (compile fix to the wiki dirty call)	report_layer5_r1.md:67
+3285	RULED	internal/server/api/fork_retrieval_kind_test.go:395 (server.InitLocalVariables() used without an error return)	report_layer5_r2.md:52-53 (compile fix; tag signature not re-read)
+3299	UPSTREAM-SUPERSEDED	internal/service/bot_completion_history_test.go:? (fixtures and GetBySessionIDAndChatID now on the tag's entity.ChatSession store)	report_layer5_r3_7.md "Lead check" (bot_completion_history; upstream commit citation still open)
+3300	UPSTREAM-SUPERSEDED	internal/service/bot_completion_history_test.go (ChatSession fixture on the tag's store)	report_layer5_r3_7.md "Lead check"; citation open
+3301	UPSTREAM-SUPERSEDED	internal/service/bot_completion_history_test.go (ChatSession fixture on the tag's store)	report_layer5_r3_7.md "Lead check"; citation open
+3341	RULED	internal/service/chat_channel_test.go (consumeChannelStream tests removed; consumeChatChannelRESTStream replaces them)	res_G3.md:67,70 (take-tag, delete the consumeChannelStream tests)
+3342	RULED	internal/service/chat_channel_test.go (marker-frame comment removed with the tests)	res_G3.md:67,70; RC-352 cases ported at internal/service/chat_channel_rest_test.go:169-190 and rc352_think_routing_test.go:201-204
+3343	RULED	internal/service/chat_channel_test.go (AutoMigrate table list of the removed tests)	res_G3.md:70
+3344	RULED	internal/service/chat_channel_test.go (frames channel helper removed)	res_G3.md:70
+3345	RULED	internal/service/chat_channel_test.go (table loop of the removed tests)	res_G3.md:70
+3357	RULED	internal/service/chat_channel_test.go (frames channel of the removed tests)	res_G3.md:70
+3358	RULED	internal/service/chat_channel_test.go (frames send in the removed tests)	res_G3.md:70
+3360	RULED	internal/service/chat_channel_test.go (consumeChannelStream call of the removed tests)	res_G3.md:70
+3361	RULED	internal/service/chat_channel_test.go (AutoMigrate of the removed tests)	res_G3.md:70
+3362	RULED	internal/service/chat_channel_test.go (answer assert of the removed tests)	res_G3.md:70; RC-352 port chat_channel_rest_test.go:169-190
+3363	RULED	internal/service/chat_channel_test.go (err assert of the removed tests)	res_G3.md:70
+3364	RULED	internal/service/chat_channel_test.go (seen-deltas assert of the removed tests)	res_G3.md:70
+3366	RULED	internal/service/chat_channel_test.go (SSE frame helper of the removed tests)	res_G3.md:70; chat_channel_rest_test.go:169-190 keeps the frame form
+3367	RULED	internal/service/chat_channel_test.go (answer message of the removed tests)	res_G3.md:70
+3368	RULED	internal/service/chat_channel_test.go (error message of the removed tests)	res_G3.md:70
+3369	RULED	internal/service/chat_channel_test.go (deltas message of the removed tests)	res_G3.md:70
+3371	RULED	internal/service/chat_channel_test.go (seen slice of the removed tests)	res_G3.md:70
+3375	RENAMED-OR-REWORDED	internal/service/chat_duplicate_ids_test.go:128 (comment: the fork's ORM, not peewee)	comment reword; the TestDeleteSessionsKeepsEveryIDAsTheForkDoes pin is unchanged
+3377	RULED	internal/service/chat_fork_test.go:1070 (TestChannelCompletionRefusesForkChatBeforeTheSession)	C37 (PLAN.md:252), report_layer3.md:23; res_G3.md:73
+3378	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23 (comment on the refusal, rewritten)
+3379	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3380	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3381	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3382	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3383	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3384	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3385	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3386	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3387	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3388	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3389	RULED	internal/service/chat_fork_test.go:1070	C37 and C23 (PrepareChatChannelCompletion), PLAN.md:252
+3390	RULED	internal/service/chat_fork_test.go:1070	C37 and C23 (PLAN.md:252)
+3391	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3392	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3393	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3394	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3395	RULED	internal/service/chat_fork_test.go:1070 (TestChannelMessageRefusesForkChatBeforeTheSession renamed to ...CompletionRefuses...)	C37, report_layer3.md:23 (renamed)
+3396	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3397	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3398	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3399	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3400	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3401	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3402	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3403	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3404	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3405	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3406	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3407	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23 (service construction moved to tag fields)
+3408	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3409	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3410	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3411	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3412	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3413	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3414	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3415	RULED	internal/service/chat_fork_test.go:1070	C37, report_layer3.md:23
+3479	RULED	internal/service/chunk/chunk_image_restore_test.go (file rewritten; helpers addChunkKey, restoreImageBase64 and restoreEmbeddingModel no longer exist)	C26, report_layer4a.md:18; report_layer4_r1.md:32
+3480	RULED	internal/service/chunk/chunk_image_restore_test.go (invariant comments rewritten)	C26, report_layer4a.md:18
+3481	RULED	internal/service/chunk/chunk_image_restore_test.go (invariant comments rewritten)	C26, report_layer4a.md:18
+3482	RULED	internal/service/chunk/chunk_image_restore_test.go (P-C2 comment rewritten)	C26, report_layer4a.md:18; P-C3 at chunk_image_restore_test.go (TestRemoveChunkImageRemovesWithoutProbing)
+3483	RULED	internal/service/chunk/chunk_image_restore_test.go (S1 comment rewritten)	C26, report_layer4a.md:18
+3484	RULED	internal/service/chunk/chunk_image_restore_test.go (answer comment rewritten)	C26, report_layer4a.md:18
+3485	RULED	internal/service/chunk/chunk_image_restore_test.go (object comment rewritten)	C26, report_layer4a.md:18
+3486	RULED	internal/service/chunk/chunk_image_restore_test.go (object comment rewritten)	C26, report_layer4a.md:18
+3487	RULED	internal/service/chunk/chunk_image_restore_test.go (key comment rewritten)	C26, report_layer4a.md:18
+3488	RULED	internal/service/chunk/chunk_image_restore_test.go (PNG comment rewritten)	C26, report_layer4a.md:18
+3489	RULED	internal/service/chunk/chunk_image_restore_test.go (comment rewritten)	C26, report_layer4a.md:18
+3490	RULED	internal/service/chunk/chunk_image_restore_test.go (probe comment rewritten)	C26, report_layer4a.md:18
+3491	RULED	internal/service/chunk/chunk_image_restore_test.go (Remove comment rewritten)	C26, report_layer4a.md:18
+3492	RULED	internal/service/chunk/chunk_image_restore_test.go (write comment rewritten)	C26, report_layer4a.md:18
+3493	RULED	internal/service/chunk/chunk_image_restore_test.go (ImageBase64 fixture)	C26, report_layer4a.md:18
+3494	RULED	internal/service/chunk/chunk_image_restore_test.go (onEmbed hook)	C26, report_layer4a.md:18
+3495	RULED	internal/service/chunk/chunk_image_restore_test.go (seed cases)	C26, report_layer4a.md:18
+3496	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding fixture)	C26, report_layer4a.md:18
+3497	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding fixture)	C26, report_layer4a.md:18
+3498	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding field)	C26, report_layer4a.md:18
+3499	RULED	internal/service/chunk/chunk_image_restore_test.go (engine insertErr fixture)	C26, report_layer4a.md:18
+3500	RULED	internal/service/chunk/chunk_image_restore_test.go (log snippet assert)	C26, report_layer4a.md:18
+3501	RULED	internal/service/chunk/chunk_image_restore_test.go (runUpdateChunkWithImage mode)	C26, report_layer4a.md:18
+3502	RULED	internal/service/chunk/chunk_image_restore_test.go (runUpdateChunkWithImage mode)	C26, report_layer4a.md:18
+3503	RULED	internal/service/chunk/chunk_image_restore_test.go (existing image fixture)	C26, report_layer4a.md:18
+3504	RULED	internal/service/chunk/chunk_image_restore_test.go (existsErr fixture)	C26, report_layer4a.md:18
+3505	RULED	internal/service/chunk/chunk_image_restore_test.go (tokenizer fixture)	C26, report_layer4a.md:18
+3506	RULED	internal/service/chunk/chunk_image_restore_test.go (mode loop)	C26, report_layer4a.md:18
+3507	RULED	internal/service/chunk/chunk_image_restore_test.go (setup fixture)	C26, report_layer4a.md:18
+3508	RULED	internal/service/chunk/chunk_image_restore_test.go (setup fixture)	C26, report_layer4a.md:18
+3509	RULED	internal/service/chunk/chunk_image_restore_test.go (putErr fixture)	C26, report_layer4a.md:18
+3510	RULED	internal/service/chunk/chunk_image_restore_test.go (seed call)	C26, report_layer4a.md:18
+3511	RULED	internal/service/chunk/chunk_image_restore_test.go (seed call)	C26, report_layer4a.md:18
+3512	RULED	internal/service/chunk/chunk_image_restore_test.go (seed call)	C26, report_layer4a.md:18
+3513	RULED	internal/service/chunk/chunk_image_restore_test.go (seed call)	C26, report_layer4a.md:18
+3514	RULED	internal/service/chunk/chunk_image_restore_test.go (seed call)	C26, report_layer4a.md:18
+3515	RULED	internal/service/chunk/chunk_image_restore_test.go (seed call)	C26, report_layer4a.md:18
+3516	RULED	internal/service/chunk/chunk_image_restore_test.go (addChunkKey helper removed)	C26, report_layer4a.md:18
+3517	RULED	internal/service/chunk/chunk_image_restore_test.go (restoreEmbeddingModel helper removed)	C26, report_layer4a.md:18
+3518	RULED	internal/service/chunk/chunk_image_restore_test.go (restoreImageBase64 helper removed)	C26, report_layer4a.md:18
+3519	RULED	internal/service/chunk/chunk_image_restore_test.go (runUpdateChunkWithImageCtx)	C26, report_layer4a.md:18
+3520	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding hook)	C26, report_layer4a.md:18
+3521	RULED	internal/service/chunk/chunk_image_restore_test.go (getErr fixture)	C26, report_layer4a.md:18
+3522	RULED	internal/service/chunk/chunk_image_restore_test.go (gets counter)	C26, report_layer4a.md:18
+3523	RULED	internal/service/chunk/chunk_image_restore_test.go (object read)	C26, report_layer4a.md:18
+3524	RULED	internal/service/chunk/chunk_image_restore_test.go (object read)	C26, report_layer4a.md:18
+3525	RULED	internal/service/chunk/chunk_image_restore_test.go (prior.stored check, 3-result storeChunkImage)	C26, report_layer4a.md:18
+3526	RULED	internal/service/chunk/chunk_image_restore_test.go (seed bytes check)	C26, report_layer4a.md:18
+3527	RULED	internal/service/chunk/chunk_image_restore_test.go (seed bytes check)	C26, report_layer4a.md:18
+3528	RULED	internal/service/chunk/chunk_image_restore_test.go (object presence check)	C26, report_layer4a.md:18
+3529	RULED	internal/service/chunk/chunk_image_restore_test.go (object presence check)	C26, report_layer4a.md:18
+3530	RULED	internal/service/chunk/chunk_image_restore_test.go (onEmbed nil check)	C26, report_layer4a.md:18
+3531	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding nil check)	C26, report_layer4a.md:18
+3532	RULED	internal/service/chunk/chunk_image_restore_test.go (InitLogger without error return)	L-LOG, report_layer4a.md:11
+3533	RULED	internal/service/chunk/chunk_image_restore_test.go (update-refused check)	C26, report_layer4a.md:18
+3534	RULED	internal/service/chunk/chunk_image_restore_test.go (insert-refused check)	C26, report_layer4a.md:18
+3535	RULED	internal/service/chunk/chunk_image_restore_test.go (update-refused check)	C26, report_layer4a.md:18
+3536	RULED	internal/service/chunk/chunk_image_restore_test.go (refusal message check, cells U1-U5 at :482-486)	C26, report_layer4a.md:18
+3537	RULED	internal/service/chunk/chunk_image_restore_test.go (prior.stored check)	C26, report_layer4a.md:18
+3538	RULED	internal/service/chunk/chunk_image_restore_test.go (puts count)	C26, report_layer4a.md:18
+3539	RULED	internal/service/chunk/chunk_image_restore_test.go (object content check)	C26, report_layer4a.md:18
+3540	RULED	internal/service/chunk/chunk_image_restore_test.go (object content check)	C26, report_layer4a.md:18
+3541	RULED	internal/service/chunk/chunk_image_restore_test.go (object content check)	C26, report_layer4a.md:18
+3542	RULED	internal/service/chunk/chunk_image_restore_test.go (ok check)	C26, report_layer4a.md:18
+3543	RULED	internal/service/chunk/chunk_image_restore_test.go (putErrFrom logic)	C26, report_layer4a.md:18
+3544	RULED	internal/service/chunk/chunk_image_restore_test.go (seed check)	C26, report_layer4a.md:18
+3545	RULED	internal/service/chunk/chunk_image_restore_test.go (seed check)	C26, report_layer4a.md:18
+3546	RULED	internal/service/chunk/chunk_image_restore_test.go (absent-object check)	C26, report_layer4a.md:18
+3547	RULED	internal/service/chunk/chunk_image_restore_test.go (probed list check)	C26, report_layer4a.md:18
+3548	RULED	internal/service/chunk/chunk_image_restore_test.go (name fixture)	C26, report_layer4a.md:18
+3550	RULED	internal/service/chunk/chunk_image_restore_test.go (onEmbed field comment)	C26, report_layer4a.md:18
+3551	RULED	internal/service/chunk/chunk_image_restore_test.go (onEmbed: cancel)	C26, report_layer4a.md:18
+3552	RULED	internal/service/chunk/chunk_image_restore_test.go (onEmbed stat-down fixture)	C26, report_layer4a.md:18
+3553	RULED	internal/service/chunk/chunk_image_restore_test.go (onUpdate field)	C26, report_layer4a.md:18
+3554	RULED	internal/service/chunk/chunk_image_restore_test.go (3-result storeChunkImage call)	C26, report_layer4a.md:18
+3555	RULED	internal/service/chunk/chunk_image_restore_test.go (probed field)	C26, report_layer4a.md:18
+3556	RULED	internal/service/chunk/chunk_image_restore_test.go (putErr field)	C26, report_layer4a.md:18
+3557	RULED	internal/service/chunk/chunk_image_restore_test.go (putErrFrom field)	C26, report_layer4a.md:18
+3558	RULED	internal/service/chunk/chunk_image_restore_test.go (puts field)	C26, report_layer4a.md:18
+3559	RULED	internal/service/chunk/chunk_image_restore_test.go (removeErr field)	C26, report_layer4a.md:18
+3560	RULED	internal/service/chunk/chunk_image_restore_test.go (removes field)	C26, report_layer4a.md:18
+3561	RULED	internal/service/chunk/chunk_image_restore_test.go (ImageBase64 request fixture)	C26, report_layer4a.md:18
+3562	RULED	internal/service/chunk/chunk_image_restore_test.go (restore image bytes)	C26, report_layer4a.md:18
+3563	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding()) call	C26, report_layer4a.md:18
+3564	RULED	internal/service/chunk/chunk_image_restore_test.go (restoreEmbeddingModel helper removed)	C26, report_layer4a.md:18
+3565	RULED	internal/service/chunk/chunk_image_restore_test.go (no model error)	C26, report_layer4a.md:18 (A8 embedding model missing)
+3566	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding count fixture)	C26, report_layer4a.md:18
+3567	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding merge fixture)	C26, report_layer4a.md:18
+3568	RULED	internal/service/chunk/chunk_image_restore_test.go (embedding count fixture)	C26, report_layer4a.md:18
+3569	RULED	internal/service/chunk/chunk_image_restore_test.go (embed down fixture)	C26, report_layer4a.md:18
+3570	RULED	internal/service/chunk/chunk_image_restore_test.go (runUpdateChunkWithImageCtx call)	C26, report_layer4a.md:18
+3571	RULED	internal/service/chunk/chunk_image_restore_test.go (UpdateChunk request)	C26, report_layer4a.md:18
+3572	RULED	internal/service/chunk/chunk_image_restore_test.go (seed field)	C26, report_layer4a.md:18
+3573	RULED	internal/service/chunk/chunk_image_restore_test.go (seed field)	C26, report_layer4a.md:18
+3574	RULED	internal/service/chunk/chunk_image_restore_test.go (setup helper rewritten)	C26, report_layer4a.md:18
+3575	RULED	internal/service/chunk/chunk_image_restore_test.go (ChunkService fixture)	C26, report_layer4a.md:18
+3576	RULED	internal/service/chunk/chunk_image_restore_test.go (AddChunk insert-refusal assert)	C26, report_layer4a.md:18
+3577	RULED	internal/service/chunk/chunk_image_restore_test.go (failed add-chunk assert; cells A1/A2 at :188-189)	C26, report_layer4a.md:18
+3578	RULED	internal/service/chunk/chunk_image_restore_test.go (failed add-chunk object assert)	C26, report_layer4a.md:18
+3579	RULED	internal/service/chunk/chunk_image_restore_test.go (refused update assert; cells U1-U5 at :482-486)	C26, report_layer4a.md:18
+3580	RULED	internal/service/chunk/chunk_image_restore_test.go (refused update object assert)	C26, report_layer4a.md:18
+3581	RULED	internal/service/chunk/chunk_image_restore_test.go (InitLogger error text removed)	L-LOG, report_layer4a.md:11
+3582	RULED	internal/service/chunk/chunk_image_restore_test.go (puts assert)	C26, report_layer4a.md:18
+3583	RULED	internal/service/chunk/chunk_image_restore_test.go (unreadable-object assert)	C26, report_layer4a.md:18
+3584	RULED	internal/service/chunk/chunk_image_restore_test.go (probe-error assert)	C26, report_layer4a.md:18
+3585	RULED	internal/service/chunk/chunk_image_restore_test.go (mode subtests)	C26, report_layer4a.md:18
+3586	RULED	internal/service/chunk/chunk_image_restore_test.go (tokenize fixture)	C26, report_layer4a.md:18
+3587	RULED	internal/service/chunk/chunk_image_restore_test.go (untouched helper)	C26, report_layer4a.md:18
+3588	RULED	internal/service/chunk/chunk_image_restore_test.go (untouched assert)	C26, report_layer4a.md:18
+3589	RULED	internal/service/chunk/chunk_image_restore_test.go (untouched assert)	C26, report_layer4a.md:18
+3590	RULED	internal/service/chunk/chunk_image_restore_test.go (updateChunkTestEngine fixture)	C26, report_layer4a.md:18
+3591	RULED	internal/service/chunk/chunk_image_restore_test.go (updateErr fixture)	C26, report_layer4a.md:18
+3592	RULED	internal/service/chunk/chunk_image_restore_test.go:482 (cell U1 replace over X, refused)	C26, report_layer4a.md:18 (cell kept)
+3593	RULED	internal/service/chunk/chunk_image_restore_test.go:483-484 (cell U2 append, no object, refused)	C26, report_layer4a.md:18 (cell kept)
+3594	RULED	internal/service/chunk/chunk_image_restore_test.go:486 (cell U3 replace over X, committed)	C26, report_layer4a.md:18 (cell kept)
+3595	RULED	internal/service/chunk/chunk_image_restore_test.go:484 (cell U4 append over X, refused)	C26, report_layer4a.md:18 (cell kept)
+3596	RULED	internal/service/chunk/chunk_image_restore_test.go:485 (cell U5 replace, no object, refused)	C26, report_layer4a.md:18 (cell kept)
+3597	RULED	internal/service/chunk/chunk_image_restore_test.go:188 (cell A1 insert refused, new key)	C26, report_layer4a.md:18 (cell reworded)
+3598	RULED	internal/service/chunk/chunk_image_restore_test.go:189 (cell A2 insert refused, key held before)	C26, report_layer4a.md:18 (cell reworded)
+3599	RULED	internal/service/chunk/chunk_image_restore_test.go (cell A3 embed fails)	C26, report_layer4a.md:18
+3600	RULED	internal/service/chunk/chunk_image_restore_test.go (cell A8 embedding count)	C26, report_layer4a.md:18
+3601	RULED	internal/service/chunk/chunk_image_restore_test.go (cell A8 embedding merge)	C26, report_layer4a.md:18
+3602	RULED	internal/service/chunk/chunk_image_restore_test.go (cell A8 embedding model missing)	C26, report_layer4a.md:18
+3603	RULED	internal/service/chunk/chunk_image_restore_test.go (wantError embed down)	C26, report_layer4a.md:18
+3604	RULED	internal/service/chunk/chunk_image_restore_test.go (wantError no model)	C26, report_layer4a.md:18
+3605	RULED	internal/service/chunk/chunk_image_restore_test.go (wantError embedding count)	C26, report_layer4a.md:18
+3606	RULED	internal/service/chunk/chunk_image_restore_test.go (table close)	C26, report_layer4a.md:18
+3607	RULED	internal/service/chunk/chunk_test.go (storeChunkImage 3 results)	C26, report_layer4_r1.md:54 (chunk_test.go:1132 flip)
+3608	RULED	internal/service/chunk/chunk_test.go (storeChunkImage 3 results)	C26, report_layer4_r1.md:54
+3609	RULED	internal/service/chunk/chunk_test.go (storeChunkImage 3 results)	C26, report_layer4_r1.md:54
+3610	RULED	internal/service/chunk/chunk_test.go (storeChunkImage 3 results)	C26, report_layer4_r1.md:54
+3612	UPSTREAM-SUPERSEDED	internal/service/connector_syncer_test.go (entity.ConnectorConfig{}); tag connector.go:52	fixture type change, report_layer5_r3_7.md lead check
+3615	RULED	internal/service/dataset/crud_delete_lockorder_test.go (lock-order table corrected)	report_layer4a.md:30 (corrected order at crud_delete_lockorder_test.go:71-75)
+3616	RULED	internal/service/dataset/fork_routes_test.go (tag's locking permission checker re-reads the dataset)	D8 (PLAN.md:74): tag's access model adopted whole
+3617	RULED	internal/service/dataset/fork_routes_test.go (tag's owner-row locking comment)	D8 (PLAN.md:74)
+3618	RULED	internal/service/dataset/fork_routes_test.go (tag's owner-row locking comment)	D8 (PLAN.md:74)
+3619	RULED	internal/service/dataset/fork_routes_test.go (locked-row order expectation)	D8 (PLAN.md:74)
+3620	RULED	internal/service/dataset/fork_vision_converge_test.go:79 (InitLogger without error return)	L-LOG, report_layer4a.md:11
+3622	RULED	internal/service/dataset/list_test.go:389,436 (ListDatasets argument order)	L-LIST, report_layer4a.md:12; report_layer4_r1.md:36
+3623	RULED	internal/service/dataset/list_test.go:389,436	L-LIST, report_layer4a.md:12
+3638	RULED	internal/service/document/add_file_from_kb_lock_test.go (addFileFromKB with owner argument); internal/service/document/document_upload.go:427	report_layer4_r1.md:37 (add_file_from_kb_lock_test.go:29 merge break)
+3639	RULED	internal/service/document/cleanup_file_key_test.go:67 (TestCleanupDocumentFilesRemovesAnUnnamedObject, renamed)	C39 (PLAN.md:254); report_layer4b_r3.md:51; report_layer4_r1.md:38
+3640	RULED	internal/service/document/cleanup_file_key_test.go:93 (TestCleanupDocumentFilesKeepsTheObjectWhenTheKeyLookupFails, renamed)	C39 (PLAN.md:254); report_layer4b_r3.md:51
+3641	RULED	internal/service/document/cleanup_file_key_test.go:80 (TestCleanupDocumentFilesKeepsAnObjectAnotherDocumentNames, renamed)	C39 (PLAN.md:254); report_layer4b_r3.md:51
+3642	RULED	internal/service/document/cleanup_file_key_test.go:31-56 (cleanupKeyFixture; cleanupDocumentFiles)	C39 (PLAN.md:254); report_layer4b_r3.md:51
+3643	RULED	internal/service/document/dataset_delete_late_insert_mysql_integration_test.go:49 (&entity.IngestionTask{} added to AutoMigrate)	RC-172 fixture, report_layer4b_r6.md:43 (assertions unchanged)
+3645	UPSTREAM-SUPERSEDED	internal/service/document/document_apply_parser_config_test.go (3-arg ApplyDatasetParserConfig); tag 43ee1ef65:internal/service/document/document_apply_parser_config.go:38	tag's signature taken, report_layer5_r3_7.md:141 (same signature change)
+3661	RULED	internal/service/document/document_dataset_update_r7_test.go (chunk_method cases removed or rewritten)	L34 (PLAN.md:92); report_layer4b_r5.md:17; report_layer4b_r3.md:33-35 (F-R3-3)
+3662	RULED	internal/service/document/document_dataset_update_r7_test.go (enabled error text: tag's validator wording)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3663	RULED	internal/service/document/document_dataset_update_r7_test.go (enabled error text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3664	RULED	internal/service/document/document_dataset_update_r7_test.go (combined error text, chunk_method vocabulary)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3665	RULED	internal/service/document/document_dataset_update_r7_test.go (chunk_method error text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3666	RULED	internal/service/document/document_dataset_update_r7_test.go (comment: validate_chunk_method)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3667	RULED	internal/service/document/document_dataset_update_r7_test.go (comment: audio valid, empty refused)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3668	RULED	internal/service/document/document_dataset_update_r7_test.go (comment: chunk_method error join)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3669	RULED	internal/service/document/document_dataset_update_r7_test.go (chunk_count error text)	L34 (PLAN.md:92); tag validator wording, report_layer4b_r5.md:17
+3670	RULED	internal/service/document/document_dataset_update_r7_test.go (chunk_method doesn't-exist text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3671	RULED	internal/service/document/document_dataset_update_r7_test.go (chunk_method doesn't-exist text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3672	RULED	internal/service/document/document_dataset_update_r7_test.go (empty chunk_method text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3673	RULED	internal/service/document/document_dataset_update_r7_test.go (chunk_method doesn't-exist text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3674	RULED	internal/service/document/document_dataset_update_r7_test.go (enabled error text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3675	RULED	internal/service/document/document_dataset_update_r7_test.go (combined error text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3676	RULED	internal/service/document/document_dataset_update_r7_test.go (combined error text)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3677	RULED	internal/service/document/document_dataset_update_r7_test.go (max-length chunk_method case moved to the tag validator)	L34 (PLAN.md:92); report_layer4b_r5.md:17
+3678	RULED	internal/service/document/document_dataset_update_test.go (comment: fork's UpdateDocumentReq refusal)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3679	RULED	internal/service/document/document_dataset_update_test.go (comment: chunk_method takes the fork's vocabulary)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3680	RULED	internal/service/document/document_dataset_update_test.go (comment: chunk_method takes the fork's vocabulary)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3681	RULED	internal/service/document/document_dataset_update_test.go (naive/audio file cases)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3682	RULED	internal/service/document/document_dataset_update_test.go (selection == chunk_method check)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3683	RULED	internal/service/document/document_dataset_update_test.go (stored parser_id check)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3684	RULED	internal/service/document/document_dataset_update_test.go (selection-not-saved message)	L34 (PLAN.md:92); report_layer4b_r3.md:33
+3685	RULED	internal/service/document/document_dataset_update_test.go (wantError text, tag validator wording)	L34 (PLAN.md:92); report_layer4b_r3.md:33-35
+3692	RULED	internal/service/document/document_reparse_test.go (fixture gains identity, UserID/CreatedBy user-1)	D4/D8 identity, report_layer4b_r4.md:21; report_layer4b_r3.md:10
+3693	RULED	internal/service/document/document_test.go (chunk_method error text, L34 expectation)	L34, report_layer4b_r4.md:56 (QL34: document_test.go:3397/3412)
+3694	RULED	internal/service/document/document_test.go (file fixture gains UserID)	D8 identity (owner = creator; admins as members), report_layer4b_r4.md:16
+3695	RULED	internal/service/document/document_test.go (file fixture gains UserID)	D8 identity, report_layer4b_r4.md:16
+3696	RULED	internal/service/document/document_test.go (objectPresent probe removed in the rewritten cell)	C15 (report_layer4_r1.md:51; C10 lead_log.md drop of the document-object probe)
+3697	RULED	internal/service/document/document_test.go:4355 (replace semantics in fake engine; SearchMetadataResult)	res_G3.md:124 (replace, no merge); Q7, report_layer4b_r4.md:69
+3705	RULED	internal/service/document/existence_probe_test.go:432 (TestReplaceDocumentMetadataFailsWhenTheLookupFails; P-M2e with P-M3e folded in)	QD, report_layer4b_r5.md:18,53
+3706	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53 (P-M3e folded into P-M2e)
+3707	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3708	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3709	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3710	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3711	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3712	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53 (TestReplaceDocumentMetadataStopsWhenTheSecondLookupFails folded)
+3713	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3714	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3715	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53 (deletes == 0 and updates == 0 at :435,441)
+3716	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3717	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3718	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3719	RULED	internal/service/document/existence_probe_test.go:432	QD, report_layer4b_r5.md:18,53
+3722	RULED	internal/service/document/file2document_copy_test.go:1198 (InitLogger without error return)	L-LOG, report_layer4a.md:11
+3724	RULED	internal/service/document/fork_add_file_lock_mysql_integration_test.go (addFileFromKB with owner argument)	report_layer4_r1.md:37 (arity)
+3725	UPSTREAM-SUPERSEDED	internal/service/document/fork_apply_mysql_integration_test.go (3-arg ApplyDatasetParserConfig with tag defaults)	tag signature (43ee1ef65 document_apply_parser_config.go:38); report_layer5_r3_7.md:141
+3726	RULED	internal/service/document/fork_apply_parser_config_test.go (documentTestActorContext identity)	D4/D8 identity, report_layer4b_r3.md:10-13
+3727	RULED	internal/service/document/fork_apply_parser_config_test.go (outsider identity context)	D4/D8 identity, report_layer4b_r3.md:10-13
+3728	UPSTREAM-SUPERSEDED	internal/service/document/fork_apply_parser_config_test.go (documentTestContext; tag ApplyDatasetParserConfig signature)	tag signature (43ee1ef65 document_apply_parser_config.go:38); D8 identity
+3729	RULED	internal/service/document/fork_batch_metadata_lease_test.go:46 (documentTestContext identity)	D4/D8 identity, report_layer4b_r4.md:13; report_layer4b_r5.md:10
+3730	RULED	internal/service/document/fork_document_update_test.go (one metaExists dropped)	QD, report_layer4b_r5.md:19
+3731	RULED	internal/service/document/fork_snapshot_test.go:198 (deleteDocRecordWithCounters new signature)	report_layer4b_r3.md:50 (4b old signature)
+3732	RULED	internal/service/document/forkmode_off_test.go:231 (CreatedBy/UserID fixture)	QA2-file, report_layer4b_r5.md:15
+3733	RULED	internal/service/document/forkmode_off_test.go (documentTestContext identity)	D4/D8 identity, report_layer4b_r5.md:15-16
+3734	RULED	internal/service/document/metadata_lock_test.go:215 (documentTestContext identity)	A1, report_layer4b_r5.md:11
+3756	RULED	internal/service/forkmode_off_test.go (guard map: AsyncChat)	C24-tail, report_layer5_r2.md:20-21; SetForkGuard, report_layer5_r2.md:111
+3757	RULED	internal/service/forkmode_off_test.go (guard map: ChatbotCompletion pipeline)	C24-tail, report_layer5_r2.md:20-21; SetForkGuard, report_layer5_r2.md:111
+3758	RULED	internal/service/forkmode_off_test.go (guard map: channel message)	C24-tail, report_layer5_r2.md:20-21; SetForkGuard, report_layer5_r2.md:111
+3759	RULED	internal/service/forkmode_off_test.go (comment on admitting dialog datasets)	C24-tail, report_layer5_r2.md:20-21
+3760	RULED	internal/service/forkmode_off_test.go (comment on rows 1-3)	C24-tail, report_layer5_r2.md:20-21
+3761	RULED	internal/service/forkmode_off_test.go (connector fixture type)	UPSTREAM fixture type (ConnectorConfig), report_layer5_r3_7.md lead check; C24-tail
+3762	RULED	internal/service/ingestion_task_gate_test.go (assertNoEvent barrier reads)	report_layer3.md:69,113
+3763	RULED	internal/service/ingestion_task_gate_test.go (no-event assert)	report_layer3.md:69,113
+3764	RULED	internal/service/ingestion_task_gate_test.go (event dump message)	report_layer3.md:69,113
+3765	RULED	internal/service/ingestion_task_gate_test.go (status/events message)	report_layer3.md:69,113
+3768	RULED	internal/service/model_service_test.go:1738 ("model-9" labelled vlm)	DV, PLAN.md:88; report_layer3.md:33-35 (U1 vlm emitters)
+3769	UPSTREAM-SUPERSEDED	internal/service/model_service_test.go:1811 (ListModelsForUserInTenant 5-arg form); tag 43ee1ef65:internal/service/model_service.go:1882	tag's signature taken
+3770	UPSTREAM-SUPERSEDED	internal/service/model_service_test.go:1717 (ListModelsForUserInTenant 5-arg form); tag 43ee1ef65:internal/service/model_service.go:1882	tag's signature taken

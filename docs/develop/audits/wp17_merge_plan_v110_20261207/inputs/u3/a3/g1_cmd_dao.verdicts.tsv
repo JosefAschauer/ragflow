@@ -1,0 +1,211 @@
+id	verdict	evidence	note
+80	RENAMED-OR-REWORDED	merged cmd/fork_mode.go:24-26 (comment lists api, ingestor, admin, syncer, chatter, standalone)	comment reworded for the G1-c standalone addition
+81	RULED	PLAN.md:77 (G1-c); report_layer6.md item 2; merged cmd/fork_mode.go:27-29 (case adds ServerTypeChatter, ServerTypeStandalone)	lab case line widened by the G1-c ruling; API/Ingestion/Admin/FileSyncer kept
+156	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:565-566 (comment: abstain commands need object storage only: no doc engine, Kvrocks or message queue)	comment wording moved; the early exit is at cmd/ragflow_server.go:567-570
+157	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:565-566	same comment as 156
+158	RULED	PLAN.md:217 (C2, re-seat lab flags into kingpin); res_G1.md cmd row 2; merged cmd/ragflow_server.go:142-151 (pointer copy table with IsSetByUser)	args.Dataset set through the table, not a direct assignment
+159	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-151	args.DocID set through the table
+160	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-151	args.ForkAbstain set through the table
+161	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-151	args.Language set through the table
+163	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-151	args.Model set through the table
+164	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:149	args.RepairApply assigned from the kingpin flag
+165	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:148	args.RepairLinkedFiles assigned from the kingpin flag
+166	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:150	args.RepairReport assigned from the kingpin flag
+168	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155 (flag-name switch replaced by kingpin parse and the forkAbstainArgs/repairLinkedFilesArgs checks)	lab flag-name switch has no merged counterpart; kingpin reports unknown flags
+169	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155	as 168 (doc-id)
+170	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155	as 168 (fork-abstain)
+171	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155	as 168 (language)
+172	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155	as 168 (model)
+173	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155	as 168 (repair-linked-files)
+174	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:142-155	as 168 (report)
+175	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:203-227 (forkAbstainArgs: export/ab rules)	mode-and-subcommand case now in forkAbstainArgs
+176	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:203-227	as 175 (fork-abstain ab)
+177	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:197-200 (repairLinkedFilesArgs, defined in repair_linked_files code path)	repair-linked-files check moved to repairLinkedFilesArgs
+178	RULED	res_G1.md cmd row 3 (take-tag mode list: admin, api, ingestor, syncer, chatter, migrate); merged cmd/ragflow_server.go:100 (modes list); merged cmd/ragflow_server.go:535-549 (NeedsMigration gate)	DeepDoc server types left this mode switch with the tag's mode list; the types still exist (cmd/ragflow_server.go:63-64)
+179	RULED	PLAN.md:75 (G1-a); merged internal/migration/fork_steps.go:36-48 (forkStepsReady, enrichment readiness)	check is now the lab hook's readiness test, not a cmd call
+180	RULED	PLAN.md:75 (G1-a); merged internal/migration/fork_steps.go:30 ("failed to migrate enrichment verdicts: %w")	wording lower-case; error returned from the hook under the lock
+181	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:558 (`if err = checkForkMode(...); err != nil`, error returned, not Fatal); report_layer6.md "wiring now lives in runServer, which returns errors (C4)"	refusal kept; the message text "Fork mode check failed" is not in the merged tree (grep)
+182	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:567 (ServerTypeForkAbstain) and :572 (ServerTypeRepairLinkedFiles) early exits	early exits before engine/Kvrocks/MQ kept
+184	RULED	res_G1.md cmd row 2 (lab flag var block combined into kingpin registrations); merged cmd/ragflow_server.go:89-96	var declaration replaced by app.Flag registration
+185	RULED	res_G1.md cmd row 2; merged cmd/ragflow_server.go:93-94	as 184
+186	RULED	res_G1.md cmd row 5 (take the tag's printHelp; drop per-mode usage lines); merged cmd/ragflow_server.go:73-101 (kingpin usage)	usage text is kingpin's
+187	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:101-104 (modes loop registers "admin" as a kingpin flag)	kingpin provides --admin with its own help text
+188	NEEDS-FIX	LAB 72032afa8:cmd/ragflow_server.go (--admin-host flag var, help line); merged cmd/ragflow_server.go has no admin-host flag (grep of merged tree); TAG 43ee1ef65 cmd has no admin-host flag	no ruling accepts removing the CLI override. res_G1.md:211-215 said "leave at the tag" under the old D7 default; D7 later kept the heartbeat (PLAN.md:73, §3). Only record is report_layer6.md:143 and u3_end_a2.md:37 (record-only). Heartbeat target now comes from config (merged internal/server/bootstrap/admin_heartbeat.go:45-60)
+189	NEEDS-FIX	as 188 (help line "overrides config file")	as 188
+190	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:101-104 (modes loop: "api")	kingpin help text
+191	RULED	res_G1.md cmd row 3 (take-tag mode list, no deepdoc); merged cmd/ragflow_server.go:100 (modes = admin, api, ingestor, syncer, chatter, migrate)	the --deepdoc mode is not in the tag's mode list; the file-level ruling is the basis, not a per-flag ruling
+192	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:89 (app.Flag "fork-abstain", "Run a fork abstain command (export | ab) and exit")	kingpin help
+193	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:101-104 (modes loop: "ingestor")	kingpin help
+194	NEEDS-FIX	LAB 72032afa8:cmd/ragflow_server.go:146 (fs.IntVar "ingestor-concurrent-workers"), LAB cmd/args_flag_test.go:42; merged: no ingestor-concurrent-workers flag (grep), TAG 43ee1ef65 cmd none; merged conf/service_conf.yaml:131-139 still says "CLI flag (highest precedence)"	CLI override gone with no ruling. Env RAGFLOW_INGESTOR_CONCURRENT_WORKERS and the config key survive (merged internal/common/environments.go:374-378). res_G1.md:340 says re-seat the lab flags
+195	NEEDS-FIX	LAB 72032afa8:cmd/ragflow_server.go:147 (fs.IntVar "ingestor-page-concurrency"); merged: no such flag (grep); conf/service_conf.yaml stale	as 194 (env RAGFLOW_INGESTOR_PAGE_CONCURRENCY and config survive)
+196	RULED	PLAN.md:223 (C8: --init-superuser is no longer a flag; drop it); PLAN.md:310; merged cmd/ragflow_server.go:172 (admin mode sets InitSuperUser)	flag removal ruled by C8; the bootstrap value comes from the mode
+197	RULED	PLAN.md:223 (C8); merged cmd/ragflow_server.go:172	as 196
+198	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:82 (app.Flag "log-level", "Log level")	kingpin help; default text not repeated
+199	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:82	as 198
+200	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:100-101 ("migrate" mode flag)	kingpin help
+201	NEEDS-FIX	LAB 72032afa8 help line "--name string Server name (ingestor, syncer, deepdoc)"; merged cmd/ragflow_server.go: no name flag (grep); TAG 43ee1ef65 cmd has no name flag	res_G1.md cmd row 6 rules the default name through bootstrap.ResolveServerName, not the CLI override. No record accepts losing the --name override
+202	NEEDS-FIX	as 201 (deepdoc default "deepdoc_server")	as 201; deepdoc mode itself is gone (191)
+203	NEEDS-FIX	as 201 (ingestion default "default_ingestion")	default naming ruled (res_G1.md cmd row 6, bootstrap.ResolveServerName); the removed CLI name is not
+204	NEEDS-FIX	as 201 (syncer default "default_syncer")	as 201
+205	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:83 (app.Flag "port", "HTTP port (API by default, admin with --admin)")	kingpin help; the port-not-assigned defect is G1-d (PLAN.md:78), separate
+206	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:83	as 205
+207	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:80 (app.Flag "profile", "Enable pprof profiling")	kingpin help
+208	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:80	as 207
+209	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:80	as 207
+210	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:80	as 207
+211	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:90 (app.Flag "repair-linked-files", "Report (or with --apply repair) linked dataset files and exit")	kingpin help
+212	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:101-104 ("syncer" mode flag)	kingpin help
+213	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:75 (app.Flag("config").Short('f'), "Config path")	kingpin help
+214	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:75	as 213
+215	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:75	as 213
+216	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:75	as 213
+217	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:106-127 (help handled before app.Parse; comment at :90 "kingpin owns --help")	kingpin owns -h/--help
+218	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:106-127	as 217
+219	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:106-127	as 217
+220	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:106-127	as 217
+221	NEEDS-FIX	LAB 72032afa8:cmd/ragflow_server.go (-p alias, help "-p, --port"); merged cmd/ragflow_server.go:83 has no Short('p'); TAG 43ee1ef65 cmd has no -p	-p short alias dropped with no ruling; long --port kept (cmd/ragflow_server.go:83). res_G1.md R16 / report_layer6.md:143 list -p as gone (record-only)
+222	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:118 (case "-v", "--version")	version prescan kept
+223	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:118	as 222
+224	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:118	as 222
+225	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:118	as 222
+226	RULED	res_G1.md cmd row 5 (take the tag's printHelp)	section header; kingpin usage
+227	RULED	res_G1.md cmd row 5	section header
+228	RULED	res_G1.md cmd row 5	section header
+229	RULED	res_G1.md cmd row 5 (take the tag's printHelp text)	server description line
+230	RULED	res_G1.md cmd row 5	server description line
+231	RULED	res_G1.md cmd row 5 (deepdoc usage line dropped with the deepdoc mode)	deepdoc description line
+232	RULED	res_G1.md cmd row 5	ingestor description line
+233	RULED	res_G1.md cmd row 5	server description line
+234	RULED	res_G1.md cmd row 5	syncer description line
+235	RULED	res_G1.md cmd row 5 (drop per-mode usage sections)	per-mode pointer line
+236	RULED	res_G1.md cmd row 5	per-mode pointer line
+237	RULED	res_G1.md cmd row 5	per-mode pointer line (deepdoc)
+238	RULED	res_G1.md cmd row 5	per-mode pointer line (ingestor)
+239	RULED	res_G1.md cmd row 5	per-mode pointer line (syncer)
+240	RULED	res_G1.md cmd row 5	section header
+241	RULED	res_G1.md cmd row 5	usage line
+242	RULED	res_G1.md cmd row 5	usage line
+243	RULED	res_G1.md cmd row 5	usage line
+244	RULED	res_G1.md cmd row 5	usage line (deepdoc)
+245	RULED	res_G1.md cmd row 5	usage line (ingestor)
+246	RULED	res_G1.md cmd row 5	usage line (syncer)
+247	RULED	res_G1.md cmd row 5 (take the tag's printHelp; no MCP line kept)	MCP settings help line; grep of merged cmd finds no MCP settings text
+248	RULED	res_G1.md cmd row 5	as 247
+249	RULED	res_G1.md cmd row 2 (flag vars combined); merged cmd/ragflow_server.go:89	forkAbstain var replaced by kingpin flag
+250	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:91 (app.Flag "apply")	kingpin flag
+251	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:90 (app.Flag "repair-linked-files")	kingpin flag
+252	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:93 (app.Flag "dataset")	kingpin flag
+253	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:94 (app.Flag "doc-id")	kingpin flag
+254	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:89 (app.Flag "fork-abstain")	kingpin flag
+255	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:96 (app.Flag "language")	kingpin flag
+256	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:95 (app.Flag "model")	kingpin flag
+257	RENAMED-OR-REWORDED	merged cmd/ragflow_server.go:92 (app.Flag "report")	kingpin flag
+258	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:155 (forkAbstainArgs call), :197-227 (definition)	check kept, moved below kingpin parse
+259	RULED	PLAN.md:217 (C2); merged cmd/ragflow_server.go:152 (repairLinkedFilesArgs call)	check kept, moved below kingpin parse
+260	RULED	PLAN.md:75 (G1-a); report_layer6.md item 3 (cmd/enrichment_verdicts.go git rm); merged internal/migration/fork_steps.go:21-31	cmd caller removed; hook runs on every --migrate
+261	RULED	PLAN.md:75 (G1-a); report_layer6.md item 3; merged internal/migration/fork_steps.go:21-31 (migrateForkSteps calls forkrun.MigrateLegacyEnrichmentVerdicts)	as 260
+262	RULED	res_G1.md cmd row 2 (flag vars); merged cmd/ragflow_server.go:96 (language via kingpin)	variable declaration replaced by kingpin pointer
+263	RULED	res_G1.md cmd row 2; merged cmd/ragflow_server.go:95 (model via kingpin)	as 262
+264	RULED	res_G1.md cmd row 2; merged cmd/ragflow_server.go:91 (apply via kingpin)	as 262
+265	RULED	res_G1.md cmd row 2; merged cmd/ragflow_server.go:90 (repair-linked-files via kingpin)	as 262
+266	RULED	res_G1.md cmd row 2; merged cmd/ragflow_server.go:92 (report via kingpin)	as 262
+2528	RENAMED-OR-REWORDED	merged internal/dao/database.go:624-627 (ForkDocumentConfig, ForkObjectInventory, ForkEnrichmentDecision, ForkResourceHold in one autoMigrateModels list)	lab listed them twice (migrateSchema path and InitDB); one list now feeds MigrateLegacy (database.go:722)
+2529	RENAMED-OR-REWORDED	merged internal/dao/database.go:624-627	as 2528
+2530	RENAMED-OR-REWORDED	merged internal/dao/database.go:624-627	as 2528
+2531	RENAMED-OR-REWORDED	merged internal/dao/database.go:624-627	as 2528
+2532	RENAMED-OR-REWORDED	merged internal/dao/database.go:567-569 (autoMigrateModels comment: one source for MigrateLegacy and the dialect shape tests)	migrateSchema named in the lab text
+2533	RULED	PLAN.md:75-76 (G1-b); merged internal/migration/lock.go:38-41 (withMigrationLock hands run its ctx and db); internal/migration/runner.go:Migrate doc comment	"every step on the locked connection" now holds through the lock's db argument
+2534	RULED	PLAN.md:76 (G1-b, one lock in internal/migration/lock.go); merged internal/migration/lock.go:38-41 and :54-56	name and entry point replaced by withMigrationLock
+2535	RENAMED-OR-REWORDED	merged internal/dao/fork_steps.go:22 ("The backfill writes the fork tables the baseline AutoMigrate created.")	reworded
+2536	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1549 (backfill marker makes later migrates skip; "another reads the marker the other wrote and skips")	"already done" wording not kept; same skip behaviour
+2537	RENAMED-OR-REWORDED	merged internal/dao/fork_steps.go:22	as 2535
+2538	RULED	PLAN.md:76 (G1-b: migrateSchema deleted); PLAN.md:75 (G1-a); merged internal/migration/runner.go:Migrate (baseline, numbered steps, then migrateForkSteps)	migrateSchema removed; the split is the ruling
+2539	RULED	PLAN.md:75 (G1-a); merged internal/dao/database.go:722 (dataModels := autoMigrateModels() in MigrateLegacy); internal/dao/fork_steps.go:14-30 (data steps)	AutoMigrate and data steps now in two places by ruling
+2540	RENAMED-OR-REWORDED	merged internal/dao/database.go:722 (dataModels := autoMigrateModels())	loop moved into MigrateLegacy/migrateSQLiteStore
+2541	RULED	PLAN.md:76 (G1-b: migrateSchema deleted)	function removed
+2542	RULED	PLAN.md:75 (G1-a); merged internal/dao/fork_steps.go:23 (migrateVisionGeneration in MigrateForkSteps)	lab step moved to the hook
+2543	RULED	PLAN.md:75 (G1-a); merged internal/dao/fork_steps.go:27 (migrateForkSettingsBackfill)	lab step moved to the hook
+2544	RULED	PLAN.md:75 (G1-a); merged internal/dao/fork_steps.go:20 (migrateForkSettingsGeneration)	lab step moved to the hook
+2545	RULED	PLAN.md:75 (G1-a readiness); PLAN.md:220 (C5); merged internal/dao/fork_steps.go:35-39 (ForkStepsReady: requireForkSettingsBackfill), internal/migration/fork_steps.go:36-44	readiness now feeds NeedsMigration (internal/migration/runner.go:67-70)
+2546	RULED	PLAN.md:75 (G1-a); PLAN.md:220 (C5); merged internal/dao/fork_steps.go:39 (requireVisionGeneration)	as 2545
+2547	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:41 (withMigrationLock), internal/migration/runner.go Migrate	lock moved out of dao
+2548	RENAMED-OR-REWORDED	merged internal/dao/database.go:631-632 (models = append(models, permissionDataModelsEE()...); billingDataModelsEE)	same two appends, reworded
+2551	RULED	PLAN.md:76 (G1-b); merged internal/migration/runner.go Migrate (withMigrationLock then migrate, then migrateForkSteps)	migrateSchema call replaced by the migration runner
+2552	RULED	PLAN.md:226 (C11: the tag's owner match plus the L49 same-owner dedupe); merged internal/dao/file.go:626 (mergeDuplicateFolders with ownedBy predicate); internal/dao/file_object.go:288	call site is the newAFileFromDataset path; owner predicate now passed
+2553	RENAMED-OR-REWORDED	merged internal/dao/file_object.go:309-310 (comment: mergeDuplicateFoldersTx is the body of mergeDuplicateFolders on its transaction)	renamed to mergeDuplicateFolders
+2554	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:311 (signature gains owned func(entity.File) bool)	optional predicate added
+2555	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:330-331 (same parent, name, tenant checks plus owned check)	lab condition kept; owned check added
+2556	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:325-327 (keep parent check plus owned check)	lab condition kept; owned check added
+2557	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:305 (passes owned to mergeDuplicateFoldersTx)	recursion now carries the predicate
+2936	RULED	PLAN.md:76 (G1-b: blocking acquire, pool raise); report_layer2.md "Pin renames" (pool raise, G1-b); merged internal/migration/lock.go:67-75 (raiseSingleConnectionPool sets pool to 2)	errMigratePoolTooSmall removed; limit raised, not refused
+2937	RULED	PLAN.md:222 region C32 (PLAN.md:247: reword errForkSettingsNotBackfilled); merged internal/dao/migration.go:1482-1485 (text now ends after "of this build first")	reworded per C32
+2938	RULED	PLAN.md:247 (C32); report_layer6.md lead rulings 2026-12-08 ("build.sh, docker/entrypoint.sh: the tag's run path is one standalone process that migrates on start")	build.sh and restart_ingestor.sh mention dropped with the launch scripts
+2939	RULED	PLAN.md:76 (G1-b: name scheme removed); merged internal/migration/lock.go import block (no crypto/sha256)	import belonged to the lab lock name
+2943	RENAMED-OR-REWORDED	merged internal/migration/lock.go:25-27 (errMigrateLockTimeout "...another RAGFlow database migration is running on this database")	message reworded; "is running on this database" kept
+2944	RULED	PLAN.md:247 (C32); report_layer6.md lead rulings 2026-12-08 (docker/entrypoint.sh, launch_backend_service.sh explained); merged internal/dao/migration.go:1482-1485	launch-script list removed with the tag's run path
+2945	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go import block (no unicode/utf8)	name-length rule removed
+2946	RULED	PLAN.md:76 (G1-b: the tag's name); merged internal/migration/lock.go:36 (mysqlMigrateLockName = "CONCAT('ragflow:migrate:', MD5(DATABASE()))")	lab name "ragflow_migrate:<database>" replaced by the tag's name
+2947	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1538 ("(TenantDefaultModels, which MigrateLegacy filled)")	migrateSchema renamed to MigrateLegacy
+2948	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81 ("two --migrate processes started together ... the second reads what the first wrote"); merged internal/dao/migration.go:1543-1549	tenant_llm column detail not kept in the lock comment; behaviour (second migrator reads the first's writes) kept
+2949	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81	launcher and container list dropped; same rationale
+2950	RENAMED-OR-REWORDED	merged internal/migration/lock.go:95 (GET_LOCK on pinned conn), :133 (RELEASE_LOCK on same conn)	name is now the tag's
+2952	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (run uses the pool while that session holds the lock)	same session-vs-pool rule
+2953	RENAMED-OR-REWORDED	merged internal/migration/lock.go:63-66, 87-91	lock session holds one connection; pool raised
+2954	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (so another migrator never runs beside this one's remaining steps)	same rule
+2955	RENAMED-OR-REWORDED	merged internal/migration/lock.go:63-66 (the MySQL migrator opens pooled connections for DDL such as DropTable)	same rationale
+2956	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	refusal replaced by pool raise
+2957	UPSTREAM-SUPERSEDED	merged internal/migration/lock.go:36 (name in lock; G1-b); TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite branch is db.Transaction)	name part is G1-b; the "no lock off MySQL" part is superseded by the tag's sqlite transaction (merged lock.go:44-53)
+2958	RENAMED-OR-REWORDED	merged internal/migration/lock.go:36 ("Named locks are server-wide, hence the database in the name")	pinned-connection rationale for non-MySQL dropped with the sqlite change
+2960	RENAMED-OR-REWORDED	merged internal/migration/lock.go:24-25 (errMigrateLockTimeout comment)	reworded
+2961	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	errMigratePoolTooSmall comment dropped with the refusal
+2962	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go:36	SHA-256 name cut removed
+2964	RENAMED-OR-REWORDED	merged internal/migration/lock.go:29-31 (errMigrateLockLost comment)	reworded
+2965	RENAMED-OR-REWORDED	merged internal/migration/lock.go:16-18 ("far above a migrate of the lab's data (seconds), so a timeout means a stuck migrator")	exact
+2967	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	migrateLockName removed; constant name
+2968	RENAMED-OR-REWORDED	merged internal/migration/lock.go:16-19 (migrateLockTimeout comment and const 30 min)	reworded
+2970	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (watcher, cancel when the session no longer holds the lock)	reworded
+2971	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1549 (a config stored after the marker is never completed; another migrator reads the marker and skips)	same skip rule under the tag's lock
+2972	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 ("A migrator that dies drops the lock with its connection")	reworded
+2973	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81	restart_ingestor.sh reference dropped
+2974	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91	reworded
+2975	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1545; merged internal/migration/lock.go:36 (named lock)	reworded
+2976	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go:36	prefix-sharing rule removed with the name scheme
+2977	UPSTREAM-SUPERSEDED	TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite Transaction); merged internal/migration/lock.go:42-53 (sqlite transaction, postgres advisory lock)	lab unlocked non-MySQL path replaced by the tag's dialect branches
+2979	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1545-1547 ("under the migrate lock (migration.Migrate)")	reworded
+2980	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (watcher keeps the session busy and cancels run)	reworded
+2981	RENAMED-OR-REWORDED	merged internal/migration/lock.go:38-40 (withMigrationLock doc)	reworded
+2984	RENAMED-OR-REWORDED	merged internal/migration/lock.go:119 (`cancel(fmt.Errorf("%w (check: %v)", errMigrateLockLost, err))`)	lock name dropped from the message
+2986	RENAMED-OR-REWORDED	merged internal/migration/lock.go:112 (`case <-runCtx.Done():`)	renamed ctx
+2989	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	prefix "ragflow_migrate:" removed
+2990	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36 (name taken in SQL from DATABASE())	CurrentDatabase() removed
+2993	RENAMED-OR-REWORDED	merged internal/migration/lock.go:125 (`err := run(runCtx, db.WithContext(runCtx))`)	fn renamed run; ctx now the lock's ctx
+2995	RENAMED-OR-REWORDED	merged internal/migration/lock.go:144 ("release database migration lock: %w")	reworded
+2996	RENAMED-OR-REWORDED	merged internal/migration/lock.go:104 (`runCtx, cancel := context.WithCancelCause(ctx)`)	renamed
+2998	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go (no migrateLockName)	function deleted
+2999	RULED	PLAN.md:76 (G1-b: withMigrateLock deleted); merged internal/migration/lock.go:41 (withMigrationLock)	replaced by the tag-named lock entry point
+3003	RULED	PLAN.md:76 (G1-b, name from DATABASE()); merged internal/migration/lock.go:36, :96-99	empty-database refusal replaced by GET_LOCK NULL refusal (INFERRED: MD5(NULL) makes the name NULL; not run)
+3004	RENAMED-OR-REWORDED	merged internal/migration/lock.go:43-58 (dialect switch)	reworded
+3005	RENAMED-OR-REWORDED	merged internal/migration/lock.go:95 (blocking GET_LOCK with migrateLockTimeout)	blocking wait kept; name is G1-b
+3006	RENAMED-OR-REWORDED	merged internal/migration/lock.go:117 (IS_USED_LOCK = CONNECTION_ID())	name constant
+3008	RENAMED-OR-REWORDED	merged internal/migration/lock.go:118 (`if runCtx.Err() == nil {`)	renamed ctx
+3010	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go (no utf8 length check)	64-character cut removed
+3012	RENAMED-OR-REWORDED	merged internal/migration/lock.go:67-70 (raiseSingleConnectionPool: pool, err := db.DB())	moved to helper
+3015	RENAMED-OR-REWORDED	merged internal/migration/lock.go:126 (`lost := context.Cause(runCtx)`)	renamed ctx
+3016	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	no per-database name variable
+3017	RENAMED-OR-REWORDED	merged internal/migration/lock.go:133 (RELEASE_LOCK on the constant name, WithoutCancel ctx)	name constant
+3019	RENAMED-OR-REWORDED	merged internal/migration/lock.go:93 (`return db.Connection(func(conn *gorm.DB) error {`)	db.WithContext(ctx) moved to withMigrationLock:41-42
+3020	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	return replaced by pool raise
+3021	RULED	PLAN.md:76 (G1-b, name from DATABASE()); merged internal/migration/lock.go:96-99	no dedicated "no database selected" error; INFERRED that a NULL name yields GET_LOCK NULL (not run)
+3022	RENAMED-OR-REWORDED	merged internal/migration/lock.go:102 ("%w (waited %s)")	lock name dropped from message
+3023	RENAMED-OR-REWORDED	merged internal/migration/lock.go:96 ("acquire database migration lock: %w")	reworded
+3024	RENAMED-OR-REWORDED	merged internal/migration/lock.go:99 ("acquire database migration lock: GET_LOCK returned NULL")	reworded; name dropped
+3025	RENAMED-OR-REWORDED	merged internal/migration/lock.go:94-95 (acquire database migration lock: %w)	reworded
+3026	UPSTREAM-SUPERSEDED	TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite Transaction); merged internal/migration/lock.go:44-53	lab unlocked `return fn(db)` replaced by the tag's sqlite transaction; postgres uses an advisory lock (merged lock.go:57, :152)
+3028	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	hex-truncated name removed
+3030	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	SHA-256 name removed
+3033	RENAMED-OR-REWORDED	merged internal/migration/lock.go:31-32 (errMigrateLockLost text)	reworded
+3034	RENAMED-OR-REWORDED	merged internal/migration/lock.go:25-27 (errMigrateLockTimeout text)	reworded
+3035	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	error var removed
+3040	RENAMED-OR-REWORDED	merged internal/migration/lock.go:72 (`if pool.Stats().MaxOpenConnections == 1 {`)	raised to 2 instead of refused
+3041	RENAMED-OR-REWORDED	merged internal/dao/model_type_layout_migration.go:124 ("It runs first in MigrateLegacy"); merged internal/dao/database.go:741 (migrateModelTypeLayout call)	PLAN.md:75 (G1-a): layout stays first inside MigrateLegacy
+3042	RENAMED-OR-REWORDED	merged internal/dao/model_type_layout_migration.go:65 ("the start of MigrateLegacy before any step of the run changes it")	migrateSchema renamed to MigrateLegacy
