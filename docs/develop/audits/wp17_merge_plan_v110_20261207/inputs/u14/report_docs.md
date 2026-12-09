@@ -238,3 +238,9 @@ Note on W6's count: verify_a's sink diff found nine new sink lines (`comm -13`);
 - **L41 is corrected the same way.** "Every server mode refuses" was imprecise, because standalone migrates. Even so,
   no unlocked tail runs `SeedSystemSettings`.
 - **The sol review was told** to cover `3bc93af1a..c4374933e`.
+
+## Sol r1 (2026-12-09)
+- **Review and dispositions:** `../../review_u14d_sol_r1.md` and `../../review_u14d_sol_r1_dispositions.md`.
+- **Fixes:** wp17 `1e460aeab` and `c7ad78c3c`. The final U14-D tip is **`c7ad78c3c`**.
+- **Owed by U14-R:** RC-617 (the L30 versioned-database column gap) and the #9 register line (an outer-transaction
+  `DeleteTx` test).

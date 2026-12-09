@@ -80,3 +80,15 @@ writes maps SAME by construction. U14-V therefore checks against these saved out
 3. The two TOUCHED rows are read at the code.
 4. Secondary: re-run the scoped command and the leftovers. Lines that U14-D did not touch must show no new SHIFT or
    TOUCHED.
+
+## Amendment (U14-D sol r1, 2026-12-09)
+- **The script changed** (`review_u14d_sol_r1_dispositions.md` #1, #7, #8):
+  - a bounds check (OUTOFRANGE);
+  - AMBIG for a too-short context pick;
+  - L24 in the default sections;
+  - the changed filter now runs from the blame revision, not from the merge.
+- **U14-V's new baseline:** `cite_check_{scoped,all,leftovers}_c7ad78c3c.md`. The outputs at `3bc93af1a` and
+  `2a8f41087` come from the earlier script.
+- **Step 1** now reads `git diff --stat c7ad78c3c..<final> -- . ':!docs'`.
+- **Step 2:** the five SHIFT strings are already gone (checked at `2a8f41087`).
+- **Step 3:** the two TOUCHED rows were read at the code in U14-D: `policy.go` (`:537-573`) and `chunk.go` R09.
