@@ -43,12 +43,31 @@ merge's code:
 | FIXTURE-ABSENT | 20 (`deepdoc/native` 13, `deepdoc/parser/pdf` 7) | `testdata/` is gitignored (`.gitignore:272,297`) and absent in the worktree; `TestInferenceConcurrencyMixedStress` discards the decode error and panics in `dlaGeom(nil)` (it ends the package run) |
 | RUNNER-NO-FONT | 1 (`TestPipelineRun_TemplateOne_RealComponents_PDFDeepdocChunking`) | "no usable TTF font found" in the builder image |
 
-All 8 test files exist at HEAD `72032afa8` and at the tag. The merge changed 6 of them (license headers, removed
-`output_format` assertions, `InitLogger` without error return); no skip guard, service default or fixture path changed
-(lead read of `git diff 72032afa8 T2` on each file). `parser_parallel_integration_test.go` and `minio_test.go` are
-unchanged. The `RunDLA` nil path is unchanged (the merge changed only the session cache and NaN clamping in `dla.go`).
+Mechanical checks (lead, 2026-12-09, after the advisor's review of this ruling):
+- **Fixtures:** `git ls-tree -r --name-only <rev> -- internal/deepdoc/native/testdata internal/deepdoc/parser/pdf/testdata`
+  gives 0 paths at HEAD `72032afa8`, at the tag `43ee1ef65` and at T2: the absence is a property of every checkout.
+- **Guards:** the red tests live in 14 files (`git grep 'func <Test>('` at T2; list in `u3-work/end/b4/red_files.txt`).
+  `git diff 72032afa8 T2 -- <14 files>`, filtered to changed lines matching `Skip|Getenv|LookupEnv|testing.Short|
+  localhost|testdata|font`: no line. The merge changed license headers, removed `output_format` assertions and made
+  `InitLogger` calls ignore the return value.
+- **Configured endpoints:** `conf/service_conf.yaml` HEAD..T2 adds `mysql.tls: ''`, opengauss and deepdoc blocks and
+  admin/ingestor ports, and edits comments; the MySQL, MinIO, ES and Infinity hosts and ports are unchanged.
+- The `RunDLA` nil path is unchanged (`dla.go` HEAD..T2: license header, session cache, `ModelInput`, NaN clamping).
 
-**Ruling (lead):** B4 passes. No red is a SUT defect of the merge. These are tier gaps that predate the merge (tests
-without a skip guard for an absent service or fixture); they are not fixed in U3. They go to the bug register as one
-pre-existing entry (test hygiene: skip guards for the MySQL tier) when the register is next written. Not verified: a
-HEAD run of the same packages in this runner (it would need a HEAD build root; not run).
+**Ruling (lead):** B4 passes, deviating from the plan's literal criterion. None of the 40 red tests reached merged
+code: each stops at an absent service, fixture or font, with the same guards as at HEAD. That also means the merged
+`deepdoc/native` code (`dla.go` session cache, `ModelInput`) is not exercised by this tier; that check belongs to the
+U13 post-deploy smoke (a PDF parse through the deployed ingestor). Registered as **RC-583 (C)** in
+`production_bug_register.md`. Not run: the same packages at HEAD in this runner (it would need a HEAD build root).
+
+**Skips checked (advisor item):** the 19 skips naming `RAGFLOW_TEST_MYSQL_DSN` or CREATE DATABASE are upstream tests
+on upstream's own variable, plus three lab lock pins that the merge moved: `TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL`
+(HEAD `internal/dao/migrate_lock_mysql_integration_test.go`), `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL`
+and `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (HEAD `internal/admin/user_delete_mysql_integration_test.go`).
+At HEAD they skip with the same message ("needs CREATE DATABASE …"): the known tier gap of 08e:115-116, carried. These
+three lock pins did not run on T2. **The U3 diff review's astra pass on the lock files must take this as a fact:**
+their only runtime evidence is from before the merge.
+
+**B5 addendum:** the plan's "standalone" cell is the same call as the control (`--help`). The lab's standalone
+commands were added as cells on the same binary: `--fork-abstain export --help` and `--repair-linked-files --help`,
+each rc 0 with its own usage, no panic, no "unknown" (`b5.log`, "B5 addendum").

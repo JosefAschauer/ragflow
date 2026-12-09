@@ -240,6 +240,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   counted in the tally below.
 - **New, later on 2026-12-08 (lab, U3 browser smoke and its cleanup):** RC-581 (C) and RC-582 (C). RC-577 gained
   prod's reach answer (light treatment, class unchanged). They are not counted in the tally below.
+- **New on 2026-12-09 (lab, U3-end Phase B, B4 MySQL tier):** RC-583 (C). It is not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10675,6 +10676,28 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     render on a page change, the way C46 resets the version (`wiki-history-detail-content.tsx`, round 3 F2), or key
     the editor on the page.
   - Trigger: the first prod wiki use, or the next change to `use-wiki-editor.ts` or the wiki editor panel.
+- **RC-583 (Go tests, upstream and lab, pre-existing at lab HEAD `72032afa8` and in the v1.1.0 merge tree T2
+  `01ed56d39`; found by the lab's U3-end B4 run, 2026-12-09): integration-tagged tests fail instead of skipping when
+  their service, fixture or font is absent, so the repository-wide MySQL tier is never green.**
+  - Where (40 tests, 6 packages; table `audits/wp17_merge_plan_v110_20261207/inputs/u3/u3_end_b4_red_skip.tsv`):
+    - service dialled at a default localhost address with no skip guard: `internal/storage/minio_test.go` (15, MinIO
+      `localhost:9000`), `engine/infinity/{language,message_contract}_integration_test.go` (2, Infinity
+      `localhost:23817`), `service/nlp/datasetnav_integration_test.go` (1, Elasticsearch `localhost:1200`),
+      `ingestion/pipeline/real_storage_integration_test.go` (1, MySQL `localhost:3306` from `conf/service_conf.yaml`);
+    - gitignored `testdata/` absent from a checkout (`.gitignore:272,297`; untracked at HEAD, the tag and T2):
+      `deepdoc/native` (13) and `deepdoc/parser/pdf` (7). `TestInferenceConcurrencyMixedStress`
+      (`deepdoc/native/native_integration_test.go:585-588`) discards the decode errors and panics in `dlaGeom(nil)`,
+      which ends the package run, so later tests in that package never run;
+    - no TTF font in the builder image: `TestPipelineRun_TemplateOne_RealComponents_PDFDeepdocChunking`
+      (`ingestion/pipeline/template_integration_test.go:245`) fails, while 8 sibling tests skip on the same cause.
+  - Same guards at HEAD: no skip, `Getenv`, `localhost`, `testdata` or font line changed in the 14 files between HEAD
+    and T2, and no dialled endpoint changed in `conf/service_conf.yaml` (lead, 2026-12-09, `u3_end_b.md`).
+  - Effect: tests only; no runtime path. A real regression in these packages is hidden among the expected reds of the
+    tier, and the mixed-stress panic hides the rest of `deepdoc/native`. Severity (lab): Low. Production status: not
+    applicable (Go tests).
+  - Lab: **C.** Trigger: the MySQL tier becomes a CI gate, or the next change to one of these files. The fix would
+    skip on an unreachable service or absent fixture, check the decode errors, and skip on a missing font as the
+    siblings do. Check upstream first for the upstream files.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
