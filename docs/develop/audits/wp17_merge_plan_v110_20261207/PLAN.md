@@ -338,7 +338,7 @@ run and every §2 pin is green.
 | U9 | Pipeline preview kept (D7) | `fc356f03d` (about 93 files) | Lab code at the call sites of `handler/stub.go:122-130`, `service/stub.go:450` and `ingestion/task/stub.go`. Web run and log sheets. Go and web tests green. | Partial: no deploy. An operator exclusion is recorded as a deferred refusal. | U15 and the first measurement (decision B) |
 | U10 | D6 follow-up | `085dc5e88` sites | List of lab-written error values that reach bodies; per-site redaction with pins | A non-per-site class sends D6 back to review | U3 |
 | U11 | `--port` fix | G1-d | Pinned commit | — (one-line fix; red pin = fix it) | U3 |
-| U12 | Title boosts ^2 on Qdrant (DB) | R3, C45 | `query_builder.go`, `query_builder_test.go`, `chunkstore_lexical.go:40-41` at ^2/^2; `lexicalSpecVersion` bump; `chunkstore_search_test.go:36`; the empty-Fields decision; reindex **OP** | No reindex OK: U12 stays unmerged and the divergence pin stays | U3 |
+| U12 | Title boosts ^2 on Qdrant (DB) | R3, C45 | `query_builder.go`, `query_builder_test.go`, `chunkstore_lexical.go:40-41` at ^2/^2; `lexicalSpecVersion` bump; `chunkstore_search_test.go:36`; the empty-Fields decision; reindex **OP** (**approved by the operator 2026-12-09**) | No reindex OK: U12 stays unmerged and the divergence pin stays | U3 |
 | U13 | Deploy (§6) | merged binary and image | Lab on the merged build; smoke and log scan clean; C47 | Migration or smoke fails: restore the dump (§6.8) | U3, U4, U10, U11, U13a, U14 (decision B: not U7-U9) |
 | U13a | Binary build and install | the merged branch after U14's verifier run | Offline build to `build-u2adm/bin-<topic>` (`reference_lab_go_binary_deploy`): the binary's help for each mode, `ld.lld` checked, `.new` plus rename, then the `compose.go-app` recreate inside U13 | A build or help check fails: no deploy, back to the unit that owns the code | U3, U4, U10, U11, U14 (decision B: not U7-U9) |
 | U15 | Merge-back of `wp17/merge-v110` into `spike/go-qdrant-rc1` | the verified branch | A fast-forward or merge after U13's smoke, which ends the code freeze. Branches parked by decision (`rc19/detector`, `lab/rc192-c-dompurify`) rebase after it if revived. | Conflict with a commit landed during the freeze: stop; the freeze was broken | U13 |
@@ -821,7 +821,7 @@ advisor checked them. They are binding on the U3-end plan. The `rb:` lines refer
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
 - D7: an optional exclusion of pipeline preview.
-- U12: the reindex.
+- U12: the reindex. **Approved by the operator on 2026-12-09.**
 - §6.5: the lab `--migrate` apply.
 
 ## 9. r1 → r2 changes
