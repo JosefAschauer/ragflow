@@ -1,4 +1,8 @@
-# U14 L-section enumeration for the WP17 merge (tree a8806fc13) — revision 2
+# U14 L-section enumeration for the WP17 merge (tree a8806fc13) — revision 3
+
+Revision 3 (2026-12-09) applies the codex sol r1 review (`../../review_u3end_enum_sol_r1.md`, findings 6-10, 13; each
+verified by the lead): R02 fact, R17 and §7 heartbeat starter, R18/R32 units to C11, R31 (d), the L6 twin and D4 to U3,
+five §6 decision rows.
 
 > **Lead ruling on R43 (2026-12-09, lead-verified at `a8806fc13`): not a defect.** The three `!ee` stubs are the
 > tag's, byte-identical by design (PLAN §1 rule, D1: "HEAD's `recordWikiPageCommits` keeps its own call site; it is
@@ -45,11 +49,11 @@ CITATIONS:
 - internal/service/user_delete.go:485-486 — `store.Remove` error returned — VERIFIED
 - `TestDeleteUserStopsOnStorageCheckError` / `TestDeleteUserKeepsUserWhenDatasetBucketRemovalFails` — VERIFIED ABSENT from a8806fc13 (`git grep`). The lead_log:12 HEAD cite (`admin/user_delete_test.go:352`) is not in the tree either.
 
-R02 | Enrichment readiness refuses every server mode (was ingestor-only at HEAD). `checkEnrichmentVerdicts` is no longer called; its scope widens to every mode.
+R02 | Enrichment readiness is checked for every server mode (was ingestor-only at HEAD). A pending step makes standalone and `--migrate` run `Migrate`; every other mode refuses (`a8806fc13:cmd/ragflow_server.go:540-552`). `checkEnrichmentVerdicts` is no longer called.
 SOURCE: PLAN.md:711-712 (§8 U2 done); inputs/u2/report_layer2.md:50-52 ("record it in L58 (U14)"); inputs/u2/report_layer6.md:53-55 (G-b, "an L58 note in U14").
 TARGET: L58 (rb:3781 "An enrichment failure is classified by facts…").
 UNIT: U3 (readiness is the `NeedsMigration` path, G1-a/G-a; the code is in the merge).
-FACT: start refusal happens in one place, `NeedsMigration` through `forkStepsReady`, with the tag's text.
+FACT: the readiness check happens in one place, `NeedsMigration` through `forkStepsReady`; the refusal (all modes but standalone and `--migrate`) carries the tag's text.
 CITATIONS: internal/migration/runner.go:53 `func NeedsMigration` — VERIFIED. `checkEnrichmentVerdicts` — VERIFIED ABSENT.
 
 R03 | Fork chunk PATCH carrying only `available` on a fork dataset is refused by name (DC). `SwitchChunks` still reaches the availability toggle. Deferred-refusal row.
@@ -147,12 +151,12 @@ SOURCE: inputs/u3/report_layer6.md:147-149 ("For U14"); PLAN.md:261 (C46 row: he
 TARGET: NEW.
 UNIT: U3.
 FACT: lab `heartbeat_interval` is not set in `service_conf.go-lab.yaml`; default 3 s applies (report_layer6.md, same section).
-CITATIONS: internal/server/bootstrap/stub.go:29 `func StartHeartbeat(` (CE stub) — VERIFIED. The `ee` call sites and the lab-named starter that PLAN §9 N4 mentions — NOT FOUND in a8806fc13 (grep for `StartLabHeartbeat|startHeartbeat|Heartbeat(` shows no lab starter) — UNKNOWN.
+CITATIONS: internal/server/bootstrap/stub.go:29 `func StartHeartbeat(` (CE stub) — VERIFIED. The lab-named starter (PLAN §9 N4) is `internal/server/bootstrap/admin_heartbeat.go:41 StartAdminHeartbeat`, called at `internal/server/api/server.go:381`, `internal/ingestion/ingestor/server.go:209`, `internal/syncer/server.go:133`, `internal/server/chatter/server.go:54` — VERIFIED (CodeGraph callers + git grep, sol r1 finding 6). The `ee` call sites are not in this tree (C7).
 
 R18 | `migration/README.md` does not document the lab hook (fork steps through `NeedsMigration`).
 SOURCE: inputs/u2/report_layer2.md:57 ("document the lab hook (U14)"); inputs/u3/report_layer2.md:82-84 ("needs the lab hook (U14)").
 TARGET: NOT the rebase doc. A code-adjacent README.
-UNIT: U3. Reason: doc updates land in the commit that changes the code (PLAN:324). The source says U14; flagged.
+UNIT: OPEN LEAD RULING (C11). The sources say U14; the write-with-code rule would put it in U3. PLAN:324 is the rebase-prompt rule, not a README rule (sol r1 finding 13).
 FACT: the README still says edition-specific schema hooks stay in `internal/dao` and says nothing about the lab hook.
 CITATIONS: internal/migration/README.md:35 — VERIFIED.
 
@@ -231,7 +235,7 @@ UNIT: U3 (the handover names the merge commit as the write point). CONFLICT: see
 FACT: the handover states "U13 does not depend on them (PLAN §7)". PLAN.md:342 says U13 depends on U7 and U8 (and U9 unless excluded). PLAN.md:345 says U14 depends on U7, U8, U10, U11. U15 comes after U13 (PLAN.md:343-344), so moving U7-U9 after the measurement also moves them after the freeze (INFERRED: the sequence implies it). The L-section must not state "U13 does not depend on U7-U9" until PLAN §7 is corrected.
 CITATIONS: PLAN.md:342, :343, :345 — VERIFIED by reading.
 
-R31 | Deferred-refusal rows (U14): (a) G1-c: chat channels do not start without a chatter container (no chatter service in this merge; existing channel rows untouched). (b) DC's available-only PATCH (R03). (c) The C23 consequence: a channel turn over a fork dataset is refused by name (`dao.ErrForkChat`) before `GetOrCreateForChannel` writes the session.
+R31 | Deferred-refusal rows (U14): (a) G1-c: chat channels do not start without a chatter container (no chatter service in this merge; existing channel rows untouched). (b) DC's available-only PATCH (R03). (c) The C23 consequence: a channel turn over a fork dataset is refused by name (`dao.ErrForkChat`) before `GetOrCreateForChannel` writes the session. (d) G1-c's own row: standalone is refused while fork mode is on (PLAN:77; `a8806fc13:cmd/ragflow_server.go:529-531`). Distinct from R15 (fork mode off with fork profiles present).
 SOURCE: PLAN.md:345 ("Deferred-refusal row (G1-c)"); PLAN.md:482 (chatter deferred-refusal note in U14); inputs/u1/u1_lead_db_and_verification.md:42; inputs/u2/report_u2_done.md:156-158; handover_20261208j_lab_next.md:39-41 (C23 consequence); PLAN.md:145 (G1-c pin: channel turn refused before the write).
 TARGET: NEW.
 UNIT: CONFLICT. PLAN puts these in U14. The refusal is code in the merge (G1-c PLAN:77; C23 PLAN:238 U3), so the write-with-code rule puts the text in U3. Operator/lead choice.
@@ -240,7 +244,7 @@ CITATIONS: internal/service/chat_fork.go:69, :114 (`dao.ErrForkChat`) — VERIFI
 R32 | Known-red web tests: the web suite goes from HEAD 237/237 green to 32 known-red shared tests. Gate: the tree's red set stays a subset of the list. Q-3 hash pin re-anchored to v1.1.0 (`d3ec4bc3…`) and renamed; it guards "the upstream dialog is untouched".
 SOURCE: inputs/u3/report_layer7_r1.md:70-77 (Q-2: "The list goes to U14"; Q-3 bullet in the same section).
 TARGET: NEW.
-UNIT: U3 (the red set is the state the merge creates; the U3 DONE gate reads it). The brief says U14; INFERRED as U3 because the list records the merge's state.
+UNIT: OPEN LEAD RULING for the record text (C11); the source says U14 (`report_layer7_r1.md:75`). The jest gate that reads the list stays U3.
 FACT: the 22 tag-red tests the tree passes are not on the list; SUT-DEFECT entries go to the register.
 CITATIONS: inputs/u3/web_known_red_tag_v110.txt — 32 lines — VERIFIED (`wc -l`). Path is `wp17_merge_plan_v110_20261207/inputs/u3/`.
 
@@ -319,7 +323,7 @@ Basis: "each lands in the commit that changes its code" (PLAN:345). Evidence is 
 
 | L | Heading (rb line) | Code in U3 (merge)? | Evidence |
 |---|---|---|---|
-| L6 | Document metadata writes follow the fork's lock and lease policy (rb:277) | U3: batch lease/failed semantics (R04), stale-search replace (R22). The post-merge `patchDocumentMetadata` twin's unit: UNKNOWN | PLAN:228 C13 U3; PLAN:104 P-L6b; report_layer4b.md:50-53 |
+| L6 | Document metadata writes follow the fork's lock and lease policy (rb:277) | U3: batch lease/failed semantics (R04), stale-search replace (R22). The post-merge `patchDocumentMetadata` twin: U3 (pins P-L6b + D-c PASS, `report_layer4b_r6.md:91-93`; `document_metadata.go:739-747`) | PLAN:228 C13 U3; PLAN:104 P-L6b; report_layer4b.md:50-53 |
 | L18 | Fork profile and fork configuration live in fork-owned tables (rb:880) | U3: start checks and migrate-lock names (R08, R39). Stale-name and `audio` invariant fixes already landed in U0 (`4cb5c984b`) | PLAN:220 U3; PLAN:106; `git show --stat 4cb5c984b` |
 | L23 | The fork purge (rb:1252) | U3 (R13, R14) | report_layer3.md:66-71; PLAN.md:720-727 |
 | L24 | A per-document run lease guards runs and purges (rb:1285) | U3 | PLAN:82 DZ; PLAN:234 "DZ, DL; check placement" U3 |
@@ -356,6 +360,7 @@ Result: 14 of 16 have a U3 change (L6, L18, L23, L24, L29 split with U4, L32, L3
 - C8 (C46 router reword): R27. Whether the routes are served: R43.
 - C9 (PLAN:67 D2 record "written to L38 in U14" vs C-row U3 at PLAN:250): L38 row.
 - C10 (R31 deferred-refusal rows): PLAN says U14, code is U3. Operator/lead choice.
+- C11 (added revision 3, sol r1 finding 13): R18 (`migration/README`) and R32 (known-red record text) carry a U14 assignment in their sources; the U3 move is a lead ruling, not an enumeration inference.
 - Not run: no build, no test, no git write, no docker.
 
 ## 6. §1 decision rows (PLAN.md:66-92) with unit
@@ -368,7 +373,7 @@ The §1 table has no unit column. Units are taken from the §4 C-rows and §7 U-
 | D2 | Model-type bits: `ModelTypeScoring = 1<<10`; literal fixes | U3 | PLAN:67; PLAN:250 (C35/D2, U3); L38 record conflict (C9) |
 | D3 | WPS formats: take the removal | U3 | PLAN:68; PLAN:243 (C28, U3) |
 | D3b | `html4excel`, `task_page_size`: keep both, Go and web | U3 | PLAN:69; PLAN:243 (C28, U3); PLAN:261 (C46, U3) |
-| D4 | `6a449a876` permission row locks | UNKNOWN (no C-row or U-row found) | PLAN:70 only |
+| D4 | `6a449a876` permission row locks | U3 (merge code accepted in layer 4a F2; the lock-set change is the record) | PLAN:70; `report_layer4a.md:32-34,91-92`; `a8806fc13:internal/service/dataset/update.go:212` |
 | D5 | Report the document-graph delete CE gap upstream | Operator item, no code | PLAN:71; PLAN:749 (operator items) |
 | D6 | Error-text redaction (`085dc5e88`) | U10 (per-site redaction); the masking D6 keeps is pinned in U3 | PLAN:72; PLAN:339 (U10); PLAN:707 |
 | D7 | Other capabilities leaving CE: DingTalk, Timeline, preview; heartbeat kept | U7, U8, U9 (kept); heartbeat in U3 | PLAN:73; PLAN:336-338; PLAN:261 |
@@ -377,6 +382,11 @@ The §1 table has no unit column. Units are taken from the §4 C-rows and §7 U-
 | G1-b | One migrate lock in `internal/migration/lock.go` under the tag's name | U3 (INFERRED: no C-row found; PLAN:76 and A8 "applied in G1-b") | PLAN:76, :280 |
 | G1-c | Standalone refused while fork mode is on; channel refusal before the session write | U3 | PLAN:77; PLAN:238 (C23, U3) |
 | G1-d | `--port` never assigned in the tag's `runServer` | U11 (one-line fix) | PLAN:78; PLAN:340 (U11 row) |
+| DX | Dataset-delete commit boundary: keep the lab boundary (external removals before the row transaction) | U3 | PLAN:79; PLAN:181 (G2a "as ruled"); PLAN:253 (C38, U3) |
+| DY | Force-STOP during dataset delete: a fork-profile dataset gets no stop phase | U3 (INFERRED: PLAN:181 G2a "as ruled") | PLAN:81, :181 |
+| DB | Title boosts: the merge keeps ^10/^5 as a pinned divergence | U3 (divergence + pin); U12 (^2/^2 after the reindex OK) | PLAN:86; PLAN:260 (C45, U3); PLAN:341 (U12) |
+| DR | `removeDroppedChunks` refuses fork documents, with a pin | U3 (INFERRED: PLAN:136 pin, :181 G2a) | PLAN:87, :136, :181 |
+| DV | `image2text` → `vlm`: take it | U3 (INFERRED: PLAN:156 pin, :194 "D2/DV as ruled") | PLAN:88, :156, :194 |
 | DX-u | User-delete boundary: the tag's `DeleteTx` + `CleanupUserExternal` | U3 | PLAN:80; PLAN:239 (C24, U3) |
 | DZ | `recoverStoppingTasks` takes the run lease or skips | U3 | PLAN:82; PLAN:234 (C19, U3) |
 | DL | `leaseForkRun` takes `taskRootCtx` | U3 | PLAN:83; PLAN:234 (C19, U3) |
@@ -391,7 +401,7 @@ The §1 table has no unit column. Units are taken from the §4 C-rows and §7 U-
 | RV-3 | Five callers on the checker; `resolveResourceForUser` limited to dataset and document kinds | U4 | PLAN:616-617; PLAN:333 (U4) |
 | RV-4 | Chunk-method vocabulary: the alias accepts `naive`; flip narrows to `knowledge_graph`/`tag` | U3 (pins); sidecar run at U3 end | PLAN:621-622; 08m:44 |
 
-Caveat: D4 and DM and DC and G1-b have no explicit C-row; their unit is UNKNOWN or INFERRED as marked.
+Caveat: DM, DC, DY, DR, DV and G1-b have no explicit C-row; their unit is INFERRED as marked. D4 is U3 by the layer 4a record.
 
 ## 7. Seam call sites for the "one line per call site" L-section record (PLAN:60-61, overrides.md:35)
 
@@ -401,7 +411,7 @@ Caveat: D4 and DM and DC and G1-b have no explicit C-row; their unit is UNKNOWN 
 - `handler/dataset_artifact.go:313` calls `recordWikiPageEditVersionEE` — VERIFIED call; the only definition is the `!ee` stub at `handler/stub.go:146` (R43).
 - `ingestion/knowledge_compile/wiki_page_version.go:49` calls `newWikiPageVersionRecorder` — VERIFIED call; the only definition is the `!ee` stub at `knowledge_compile/stub.go:29` (R43).
 - `router/router.go:535` calls `registerWikiPageVersionRoutesEE` — VERIFIED call; the only definition is the empty stub at `router/stub.go:60` (R43).
-- Heartbeat: `internal/server/bootstrap/stub.go:29 StartHeartbeat` — VERIFIED (CE stub). The PLAN §9 N4 "lab-named starter" — NOT FOUND in a8806fc13 (UNKNOWN).
+- Heartbeat: `internal/server/bootstrap/stub.go:29 StartHeartbeat` — VERIFIED (CE stub). The PLAN §9 N4 lab-named starter `bootstrap/admin_heartbeat.go:41 StartAdminHeartbeat` — VERIFIED, with 4 call sites (one line each): `server/api/server.go:381`, `ingestion/ingestor/server.go:209`, `syncer/server.go:133`, `server/chatter/server.go:54`.
 - The web import at `llm-wiki-view.tsx:23` (R35) — VERIFIED.
 
 ## 8. Impact checked
