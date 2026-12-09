@@ -146,6 +146,21 @@ denial.
 | (r2, F6) Where the empty 200 is answered | `retrieve`, after the dataset loop (`:698-721`: refusals at `:710` spelling, `:712` store, `:719` frameKB) and **before** `Register` (`:723`) | On a scope of `[]string{}`: (r3, sol r2 #2) first `Register` with `Documents: nil` (its validation; on error `failed(FailDelegation)` as today), then `Release(token)` (`registry.go:368`); then `tocEnhance` → `refused(RefuseTocEnhance)`, then `useKG` → `refused(RefuseUseKG)`. Today both are refused unconditionally after the worker (`:770-775`), so these requests keep their answers. Otherwise the route's empty 200 (the `:474` shape `{"total": 0, "chunks": [], "doc_aggs": {}}`), with no delegation. Metadata enrichment (`:779`) refuses only when chunks read it, so an empty answer refuses nothing. Worker exceptions need a worker call and do not apply. |
 | Store additions | `store.go` `Store` interface | `ReadableDocumentIDs`, `DocumentCounts` (valid and non-valid ids per dataset), `DocumentReadable(ctx, docID)`. The SQLite fakes in the route tests implement them on the real checker (a SQLite DB, not mocks). |
 
+(r3a, lead, 2026-12-09, while briefing the callers unit; binding on its diff review):
+- **Stored dataset ids for the readable set.** `ListReadableDocumentIDs` (`permission/query_scope.go:76-118`) matches
+  `document.kb_id IN ids` under the DB collation, but groups the rows by the **stored** `kb_id` and reads them back
+  by the request's spelling. So a case or trailing-space dataset id gets an empty readable set. With explicit
+  `document_ids`, RV-1 (b) would then answer 102 "don't own the document" before the spelling refusal at
+  `route.go:707-711` (the same class as sol r2 #1). `ReadableDocumentIDs`, `DocumentCounts` and the per-document
+  checks therefore take the stored ids of the `KnowledgebasesByIDs` rows (`route.go:442`), never the request
+  spelling. H-coll gets a second cell with explicit `document_ids` (and a third with none): both answer
+  `RefuseDatasetIDSpelling`, as today.
+- **Release is already deferred.** `retrieve` defers `Release(token)` right after `Register` (`route.go:723-727`).
+  On the empty scope the route registers with `Documents: nil` (validation, plus the entry kept until the deferred
+  `Release`), then refuses `toc_enhance`/`use_kg`, then answers the empty 200. It sends no frame. `Register`
+  (`registry.go:156-269`) only validates and stores the entry; `Release` (`:368-372`) deletes it.
+- **§6 RV-1 (d)-all** is corrected to the empty-scope path (no frame, delegation released).
+
 Not ruled, unchanged (r2): `Recheck`'s document branch (`registry.go:404-425`) checks only that each delegated
 document still exists. It does not recheck document readability, as at T5. The dataset recheck (C2) covers a revoked
 membership.
@@ -181,7 +196,7 @@ the cell; the pin stays as a regression guard.
 | RV-1 (a)3 edges | the zero-hit scroll and the 10000 cap (L29 edges) | fact (worker behaviour, pinned as recorded edges) |
 | RV-1 (b) | a foreign valid doc id → refused explicitly | skip the readable-set check for explicit ids → admitted |
 | RV-1 (d) | a foreign disabled id → refused; a readable disabled id → dropped | `DocumentReadable` result ignored → the foreign id is dropped instead of refused |
-| RV-1 (d)-all | (r2, F7) every explicit id is readable-disabled → empty 200, no `Register` | the scope after drops becomes `nil` instead of `[]string{}` → whole-dataset search |
+| RV-1 (d)-all | (r2, F7; r3a) every explicit id is readable-disabled → empty 200, no frame sent, the delegation registered with `Documents: nil` and released (the empty-scope path of §5) | the scope after drops becomes `nil` instead of `[]string{}` → whole-dataset search |
 | L29 edges | owner = creator; a tenant admin counts; a document needs both checks; A1 `GetSession` | as recorded in L29 (pinned in U3 or as facts) |
 
 ## 7. Not in U4
