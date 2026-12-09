@@ -10991,6 +10991,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - **RC-604: bulk `stop_parsing` returns on the first refused document** (`chunk_api.py:417-421`), the S3 sibling
     of RC-597; later documents are not processed. No UI caller found. Prod: RC-597 follow-up (U2 fixes S1 only).
     Lab: **D**, vendored route Go-owned.
+    - **Binding on the fix (prod relay, 2026-12-09):**
+      - RC-573 U2 is built on prod branch `rc573/u2` (`6db795248`). It is not live, and its cutover happens only
+        together with RC-578.
+      - U2's S3 exit in `chunk_api.stop_parsing` is in a `finally` that is reached only past the early return at
+        `chunk_api.py:417` (`doc[0].run == RUNNING`).
+      - So the mutant "run the exit only when the pre-stop `doc[0].run` is RUNNING" is equivalent today. It survives
+        every pin; only the gate (the invariant 323 block) rejects it.
+      - If RC-604's fix removes or changes `:417`, it must add a pin that kills that mutant.
+      - Also recorded in invariant 323's limitations and in the audit: on A-compatible GaussDB, the X3 message append
+        relies on `||` treating NULL as empty. This is unverified at runtime, and U2 does not change it.
   - **RC-605: a late chunk credits the reparse counters after their release.** A worker that finishes a chunk after
     `release_reparse_counters` credits again (S2, `document_api.py:1971-1976`; RC-596's release would share it), and
     `release_reparse_counters` raises `LookupError` for a missing dataset (`document_counter_service.py:37-64`). Prod:
