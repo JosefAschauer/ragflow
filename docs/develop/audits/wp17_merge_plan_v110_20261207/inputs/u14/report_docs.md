@@ -227,3 +227,14 @@ Note on W6's count: verify_a's sink diff found nine new sink lines (`comm -13`);
   `fork_models.go:22`.
 - **The BASE cite in L96 is pinned** as `72032afa8:…general_pdf_continuation.go:19`.
 - **Leftovers:** `PLAN.md:N` cites and the `:100` JSON code. None is in a code file.
+
+## Follow-up commit `c4374933e` (parent `2a8f41087`)
+- **Item 11b was marked DONE above by mistake.** The bulk status change set it, but the edit was missing. It is now
+  applied.
+  - The old L30 text said a server-mode start migrates "only `autoMigrateRuntimeModels`".
+  - At the tip, `autoMigrateRuntimeModels` is a DAO test helper (`internal/dao/database_test.go:684`).
+  - A server mode refuses while `NeedsMigration` is true. Only standalone runs the locked `migration.Migrate`
+    (`cmd/ragflow_server.go:555-569`).
+- **L41 is corrected the same way.** "Every server mode refuses" was imprecise, because standalone migrates. Even so,
+  no unlocked tail runs `SeedSystemSettings`.
+- **The sol review was told** to cover `3bc93af1a..c4374933e`.
