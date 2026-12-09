@@ -223,3 +223,84 @@ trees.
 - The body at Warn level in log files: new and intended, outside D6's body scope.
 
 None blocks U10 code.
+
+## 10. U10 diff r1: dispositions (lead, 2026-12-09; diff review round 1 of 2)
+
+Review: `../../review_u10diff_sol_r1.md` on `2a4def0a6`. Codex said REVISE; the reviewing agent said APPROVE WITH
+CHANGES.
+
+**F1 is fail state (a), found in review instead of in the impact step.** The impact sweeps were keyed on the client's
+own format strings and on call forms, not on the transport texts the stdlib puts into the cause.
+- **The matcher:** the upstream syncer classifier `isTransientSyncError` (`internal/syncer/transient_error.go:61-85`,
+  identical to `v1.1.0`). It uses types first (`service.IsRetryable`, which is `errors.AsType[*RetryableError]` only,
+  `service/sync_document_sink.go:83-88`; `io.ErrUnexpectedEOF`; `net.Error` with `Timeout()`/`Temporary()`). After
+  that it matches the text.
+- **The reach** (reviewer-traced): syncer `DeleteStale` → `DeleteDocument` → `deleteDocEngineData` (`%w`) →
+  `DeleteChunks` → `send`. `task_worker.go:196-197` then calls `maxTaskRetries` / `taskErrorClass`.
+- **Lead sweep** for `connection refused|connection reset|unexpected eof|dial tcp|no such host|i/o timeout` over non-test
+  `internal` and `cmd`: the only other matcher is the CLI skill hub (`cli/filesystem/skill_hub/source/clawhub.go:598-602`),
+  which is not a Qdrant path.
+
+**Matrix: classifier literal × `send` return after `2a4def0a6`**
+
+| Literal | Old route | After `2a4def0a6` | Fix |
+|---|---|---|---|
+| `connection refused` | text of the `Do` error | **lost** (text `transport`; ECONNREFUSED is not `Temporary()`) | errno token |
+| `connection reset` | text of the `Do` / `ReadAll` error | **lost** (ECONNRESET is `Temporary()` only for `accept`) | errno token |
+| `unexpected eof` | text / `errors.Is` | kept: `errors.Is(io.ErrUnexpectedEOF)` through `Unwrap` | none |
+| `timeout` | text / `net.Error` | kept: class `timeout`, and `Timeout()` through `Unwrap` | none |
+| `temporary` | DNS text / `net.Error` | kept: `Temporary()` through `Unwrap` | none |
+| `http 429`, `http 5xx` | StatusError text | kept: `HTTP <n>` lowercases to `http <n>` | none |
+| `timeout`, `temporary`, `too many requests` in a **non-2xx body** | the body was in the text | **lost** for a status outside 429/500/502/503/504 (e.g. 408) | status-text token |
+
+The Qdrant status-to-code mapping was not read at source; no Qdrant source is available locally. (Corrected by diff
+r2 F1.) The status-text token restores only the codes whose standard text holds a classifier word: 408 is new, and
+429 and 504 were already transient. Any other non-2xx whose body alone said "timeout", "temporary" or "too many
+requests" is now `non_transient`, with 3 attempts instead of 4. That includes standard codes such as 400, 403, 409
+and 501.
+
+**Shape change (amends §2.1 and §6):**
+- **`RequestError` classes `transport` and `response read`** gain a suffix derived from the cause by
+  `errors.Is(cause, syscall.ECONNREFUSED)` → `: connection refused` and `errors.Is(cause, syscall.ECONNRESET)` →
+  `: connection reset`. The suffix is never taken from the cause's text. `timeout` keeps precedence. The phase stays
+  in the class.
+- **`StatusError.Error()`** prints `qdrant <M> <P>: HTTP <n> <http.StatusText(n)>`, which is stdlib text derived from
+  the code, not server text. A 408 then reads `Request Timeout` and a 429 `Too Many Requests`. When `StatusText` is
+  empty, nothing is appended.
+- **Pins:** Q1's exact text gains `: connection refused`. New consumer pins go in `internal/syncer`: real client
+  errors, wrapped with `%w` as `deleteDocEngineData` does, go into `taskErrorClass` and `maxTaskRetries`, one cell per
+  restored row (refused, reset on the read path, 408). These pins are a control on three trees: green with
+  `b065f0417`'s client overlaid, red on `2a4def0a6`, green with the fix. Mutants: dropping each token turns its pin
+  red. Every pin whose text changed is re-run.
+
+| # | Disposition |
+|---|---|
+| F1 | **Accepted:** the fix above, in one fix round. |
+| F2 | **Accepted as a recorded gap.** The oversize and byte-limit returns log nothing. They are lab constants (design §3, "unchanged"). An oversized reply is a diagnostics gap, not a leak. |
+| F3 | **Accepted as is.** It matches the recorded deviation. |
+| F4 | **Accepted.** Q1 keeps its closed-port cell, because a real ECONNREFUSED is now needed for the refused token. The theoretical port-reuse race is recorded. |
+| F5 | **Accepted.** L17 is reworded: the oversize and byte-limit returns stay plain. L17 also names the new tokens. |
+
+`impl_report.md`'s line "No production text matcher on this client's text" is corrected by this section.
+
+## 11. U10 diff r2: dispositions (lead, 2026-12-09; diff review round 2 of 2, the last)
+
+Review: `../../review_u10diff_sol_r2.md` on `4d14c88db`. The verdict is APPROVE WITH CHANGES, and the code stands.
+The record fixes land in one doc commit on `wp17/merge-v110`.
+
+| # | Disposition |
+|---|---|
+| F1 | **Accepted as a record fix.** §10 is corrected (above), and so is the `impl_report.md` risk line. L17 states the difference from the tag. No code change: mapping body words back would need server text or a per-status table without Qdrant evidence. |
+| F2 | **Accepted.** L17 is reworded: the read and size checks come before the status, and all six classes are listed. |
+| F3 | **Accepted as recorded.** A 307 without `Location` is now transient, at the cost of one extra retry. L17 states it. |
+| F4 | **Recorded gap.** Q10 has no "reset text without errno" cell, so a mutant that took the reset token from the text would survive. It is binding on the next unit that touches `connectionClass`. |
+
+**Remaining risk at close (round cap reached; the operator decides between merging with these gaps and continuing):**
+- **F1, regression of U10 against `v1.1.0` / `b065f0417`:** a non-2xx with a body-only transient word, outside
+  408/429/5xx-listed, gets 3 syncer attempts instead of 4. The Qdrant codes are unverified.
+- **F3, regression of `4d14c88db`, harmless:** a 307 without `Location` is transient.
+- **F4, test gap of `4d14c88db`.**
+- **Synthetic reset chains:** the stdlib reading supports them. When the client timeout fires during a body read,
+  the text reads `response read` with no token, but the error is still a timeout, so it stays transient.
+- **Pre-existing and already recorded:** the closed-port race (r1 F4) and the unlogged oversize and byte-limit
+  returns (r1 F2).

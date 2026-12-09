@@ -11106,6 +11106,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **B**, rides along in WP17 U10. It is the D6 fail state: D6 is back to review, and the proposed fix is at
     the source, keeping the `StatusError` fields. Evidence and the fix's reach: `wp17_merge_plan_v110_20261207/inputs/u10/enum_u10.md`
     §2, §5 and §7; `review_enum_dispositions_r1.md`.
+  - **CLOSED 2026-12-09 in the lab** by WP17 U10 on `wp17/merge-v110` (`2a4def0a6`, `4d14c88db`, `de0b38110`; not
+    yet deployed, ships with U13).
+    - Shape: `send` returns `*StatusError` (method, operation path, status, standard status text; no body) or
+      `*RequestError` (fixed class, `Unwrap` to the cause). The payload-batch status is redacted. The detail is
+      logged at the client: Warn, or Debug for 404/409, with body and cause bounded to 4096 bytes.
+    - Diff review: sol r1 and r2 approved with changes, and the cap is reached.
+    - Known difference: a non-2xx whose body alone said "timeout"/"temporary" loses the syncer's transient budget
+      (amendment §11).
+    - Record: `wp17_merge_plan_v110_20261207/inputs/u10/d6_rereview_amendment.md` §2-§3, §10-§11; `impl_report.md`.
 - **RC-612 (fork Python, pre-existing, prod reach live; mirrored by the lab Go fork route; found by WP17 U10,
   lead-read 2026-12-09): every unhandled exception's `repr` is returned to the API caller.**
   - Where (prod, read-only): `api/utils/api_utils.py:138-155`. `server_error_response` logs the exception and then
