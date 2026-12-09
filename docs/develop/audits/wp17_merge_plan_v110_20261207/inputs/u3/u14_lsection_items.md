@@ -4,6 +4,10 @@ Revision 3 (2026-12-09) applies the codex sol r1 review (`../../review_u3end_enu
 verified by the lead): R02 fact, R17 and §7 heartbeat starter, R18/R32 units to C11, R31 (d), the L6 twin and D4 to U3,
 five §6 decision rows.
 
+> **Lead rulings 2026-12-09 (PLAN §8 "U3 lead rulings") supersede the open UNIT/TARGET marks here.**
+> - Corrected: R23/R24 TARGET is rebase L34 (rb:2574-2581) and L38 (rb:2891). "rb:2547 unrelated" is wrong.
+> - L42 is split U3/U4; L101 is U3; R18, R31 and R32 are U3; L34 and L58 join the list.
+
 > **Lead ruling on R43 (2026-12-09, lead-verified at `a8806fc13`): not a defect.** The three `!ee` stubs are the
 > tag's, byte-identical by design (PLAN §1 rule, D1: "HEAD's `recordWikiPageCommits` keeps its own call site; it is
 > not mapped onto `pageVersionRecorder`"). The lab path is wired separately:

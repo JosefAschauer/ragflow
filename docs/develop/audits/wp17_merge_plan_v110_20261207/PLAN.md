@@ -333,16 +333,16 @@ run and every §2 pin is green.
 | U4 | D8 `AccessibleE` callers, M3, fork `/retrieval` access (RV-1..RV-3) | C48, §1 D8, §8 "RV review r1" | **First step:** in a throwaway worktree at the tag, apply both M3 hunks (dataset and document kinds only) and run `build.sh --test` on `internal/permission`, `internal/service/dataset` and `internal/service/document`. Then: the five callers on the checker, with `permission.WithIdentity` attached in `route.Handler.Upstream` and in `Shell.serve` (every fork entrant, §8 RV-1 (c)) before any checker call. The fork token branch on `api_token.user_id`, rejecting NULL or empty. The RV-1 readable-set check. The M3 lab check at both sites. M1-M6, L29 and RV pins. The L29 doc. | As U3. If the M3 test run breaks more upstream tests than a fixture-local fix can carry: M3 becomes a recorded L29 deviation plus an operator item. | U3 |
 | U5 | — (merged into U3 in r2) | | | | |
 | U6 | — (merged into U3 in r2) | | | | |
-| U7 | DingTalk AI Table kept (D7) | `8d301ed26` deleted files | Lab connector, registration, web card, tests | Partial: no deploy | U3 |
-| U8 | Timeline compile kind kept (D7) | `18a0b0b4f` (29 files) | Kind, chain, template, tests | Partial: no deploy | U3 |
-| U9 | Pipeline preview kept (D7) | `fc356f03d` (about 93 files) | Lab code at the call sites of `handler/stub.go:122-130`, `service/stub.go:450` and `ingestion/task/stub.go`. Web run and log sheets. Go and web tests green. | Partial: no deploy. An operator exclusion is recorded as a deferred refusal. | U3 |
+| U7 | DingTalk AI Table kept (D7) | `8d301ed26` deleted files | Lab connector, registration, web card, tests | Partial: no deploy | U15 and the first measurement (decision B, §8 "U3 lead rulings") |
+| U8 | Timeline compile kind kept (D7) | `18a0b0b4f` (29 files) | Kind, chain, template, tests | Partial: no deploy | U15 and the first measurement (decision B) |
+| U9 | Pipeline preview kept (D7) | `fc356f03d` (about 93 files) | Lab code at the call sites of `handler/stub.go:122-130`, `service/stub.go:450` and `ingestion/task/stub.go`. Web run and log sheets. Go and web tests green. | Partial: no deploy. An operator exclusion is recorded as a deferred refusal. | U15 and the first measurement (decision B) |
 | U10 | D6 follow-up | `085dc5e88` sites | List of lab-written error values that reach bodies; per-site redaction with pins | A non-per-site class sends D6 back to review | U3 |
 | U11 | `--port` fix | G1-d | Pinned commit | — (one-line fix; red pin = fix it) | U3 |
 | U12 | Title boosts ^2 on Qdrant (DB) | R3, C45 | `query_builder.go`, `query_builder_test.go`, `chunkstore_lexical.go:40-41` at ^2/^2; `lexicalSpecVersion` bump; `chunkstore_search_test.go:36`; the empty-Fields decision; reindex **OP** | No reindex OK: U12 stays unmerged and the divergence pin stays | U3 |
-| U13 | Deploy (§6) | merged binary and image | Lab on the merged build; smoke and log scan clean; C47 | Migration or smoke fails: restore the dump (§6.8) | U3, U4, U7, U8, U10, U11, U13a, U14; U9 unless the operator excluded it |
-| U13a | Binary build and install | the merged branch after U14's verifier run | Offline build to `build-u2adm/bin-<topic>` (`reference_lab_go_binary_deploy`): the binary's help for each mode, `ld.lld` checked, `.new` plus rename, then the `compose.go-app` recreate inside U13 | A build or help check fails: no deploy, back to the unit that owns the code | U3-U14 |
+| U13 | Deploy (§6) | merged binary and image | Lab on the merged build; smoke and log scan clean; C47 | Migration or smoke fails: restore the dump (§6.8) | U3, U4, U10, U11, U13a, U14 (decision B: not U7-U9) |
+| U13a | Binary build and install | the merged branch after U14's verifier run | Offline build to `build-u2adm/bin-<topic>` (`reference_lab_go_binary_deploy`): the binary's help for each mode, `ld.lld` checked, `.new` plus rename, then the `compose.go-app` recreate inside U13 | A build or help check fails: no deploy, back to the unit that owns the code | U3, U4, U10, U11, U14 (decision B: not U7-U9) |
 | U15 | Merge-back of `wp17/merge-v110` into `spike/go-qdrant-rc1` | the verified branch | A fast-forward or merge after U13's smoke, which ends the code freeze. Branches parked by decision (`rc19/detector`, `lab/rc192-c-dompurify`) rebase after it if revived. | Conflict with a commit landed during the freeze: stop; the freeze was broken | U13 |
-| U14 | Records and verification | every unit's commits | `go_lab_rebase_prompt.md` new L-section "v1.1.0 merge decisions" (§1). Amended L-sections: L6, L18, L23, L24, L29, L32, L33, L36, L37, L38, L42, L48, L51, L100, L101, L104; each lands in the commit that changes its code. Deferred-refusal row (G1-c). `rebase-invariant-verifier` run. Ledger checkpoint. Register updates: RC-494 narrowed, RC-68 after U1, and the U6 rows of §8. | Verifier red: the named invariant goes back to its unit; no deploy | U3, U4, U7, U8, U10, U11; it covers U9 and U12 only if they landed (U9 excluded = deferred-refusal row; U12 waits for its reindex OK and is verified when it lands) |
+| U14 | Records and verification | every unit's commits | `go_lab_rebase_prompt.md` new L-section "v1.1.0 merge decisions" (§1). Amended L-sections: L6, L18, L23, L24, L29, L32, L33, L34, L36, L37, L38, L42, L48, L51, L58, L100, L101, L104; each lands in the commit that changes its code (units in §8 "U3 lead rulings"). Doc-only amendments in U14's own commit: L5, L13, L21, L28 (U0 "For U14"). The deferred-refusal rows (G1-c, R31 (a)-(d)) are written in U3; U14 checks them. `rebase-invariant-verifier` run. Ledger checkpoint. Register updates: RC-494 narrowed, RC-68 after U1, and the U6 rows of §8. | Verifier red: the named invariant goes back to its unit; no deploy | U3, U4, U10, U11; it covers U12 only if it landed (U12 waits for its reindex OK and is verified when it lands). U7-U9 come after U15 (decision B): each amends its own L-sections in its commit and re-runs the verifier. |
 
 ## 8. DONE criteria, unverified items, operator items
 
@@ -744,6 +744,79 @@ brief, the nine layer reports, `report_u2_done.md`).
 - **Runner:** `inputs/u3/wp17run.sh build <build.sh args>` or `test <go-lab-test.sh args>`. Every run is under
   `flock build-wp17/.unit.lock`. `--cpp` was built once in `build-wp17/cpp`. The first `--go` run reached the compiler.
 - **U13a** builds the deploy binary with the same runner and root.
+
+**U3 lead rulings (2026-12-09).** These rule on the open list in `inputs/u3/u14_lsection_items.md` §5 and the
+`inputs/u3/u3_end_gate_status.md` rows. They were checked against code at `a8806fc13` (worktree `ragflow_go-wp17`), and the
+advisor checked them. They are binding on the U3-end plan. The `rb:` lines refer to the `a8806fc13` blob of
+`go_lab_rebase_prompt.md`.
+- **Decision B (08w) in §7.** U7-U9 now depend on U15 and the first measurement against `vision_rag_goal.md`. U13,
+  U13a and U14 no longer depend on U7-U9. U7-U9 land on `spike/go-qdrant-rc1` after the freeze ends. Each one amends
+  its own L-sections in its own commit, re-runs the verifier and deploys on its own. Nothing is dropped (D7).
+  - Order after U3: U4, U10, U11, U12 (when its reindex is approved), U14, U13a, U13, U15, then the measurement, then
+    U7-U9.
+  - U14's verifier still runs before the deploy (the §7 preamble). 08w's order string lists U13 before U14, but that
+    was a list, not a sequence.
+- **R31 (a)-(d), the deferred-refusal rows: U3.** The refusal code is in the merge: G1-c is at
+  `cmd/ragflow_server.go:529-531`, and C23 (`dao.ErrForkChat`) is at `service/chat_fork.go:69,114`. The same-commit
+  rule (§7 preamble) puts the rows in the merge commit's new L-section. U14 checks them.
+- **C11:**
+  - **R18 (`internal/migration/README.md:35`): U3.** The README describes the lab hook, which lands in the merge, and
+    a stale doc is removed with the code.
+  - **R32 (the known-red record text): U3.** `web_known_red_tag_v110.txt` is the input of U3's jest gate, and the
+    red set comes from the merge.
+- **L42: split, like L29.**
+  - **U3 part:** the merge changed `nlp/retrieval.go`, a 433-line diff in which the nlp backstop and the
+    readable-document filter are combined (`res_G3.md:213-219`), and `dify_retrieval_handler.go`. In the dify
+    handler, `top_k` is still checked at `:267-277`, before the fork switch at `:289`.
+  - **U4 part:** the Identity bullet (the route's `AccessibleE` as the second check).
+  - This rules the unit only. Whether the other three owners still hold the classify-before-model invariant is not
+    shown here; the U3 text must check that at the code.
+- **L101: U3,** through DM (§1, RC-356). Both of L101's rules are present at `a8806fc13:internal/service/chat_session.go`:
+  the store rule at `:1428`, and the reset at `:1453`. `decorateStreamFinal` is byte-identical to HEAD's. The merge
+  added two things next to the store rule: upstream's presentation copy (`setAssistantDisplay`, `:1438-1440`) and a
+  different turn-compaction path. The L101 text must name both.
+  - This rules the unit only, not the text.
+- **The chunk_method vocabulary (§1 "L34", R23/R24) maps to rebase L34 and L38.** The enumeration's "unrelated" is
+  wrong.
+  - **L34 (rb:2547):** rb:2574-2581 describes UpdateDocumentReq's `chunk_method` validator ("`audio` valid").
+  - **L38:** rb:2891 says that "rc3's builtin-registry check is not taken; L34's fork value set stays". That is false
+    at `a8806fc13`: `validDocumentChunkMethods` is deleted, and the tag's `unknown builtin parser_id` check sits at
+    `document_dataset_update.go:656`.
+  - Both amendments are U3. L34 joins the U14 list.
+- **The 16-list (PLAN:345):**
+  - add L34 and L58, both U3. L58's code is in the merge: `cmd/enrichment_verdicts.go` was removed, and rb:3821
+    still cites it.
+  - L5, L13, L21 and L28 stay U14, doc-only (U0 "For U14"). If the L5 M9 rewrite turns out to describe merged code,
+    it moves to U3.
+- **Gate rows 6a (`f1-c` agent-tool smoke) and 6b (the real admin listing api and ingestor): U13.**
+  - The source says "through the deployed API binary". A merged binary cannot serve the lab DB before §6's
+    `--migrate`, because every mode refuses through `NeedsMigration` (U2 record). The running lab API is the
+    pre-merge binary (08w).
+  - Both checks become named items of U13's DONE and §6 step 6-7, together with R43's runtime proof of the Save path.
+- **Gate row 11 (the `BatchUpdateDocumentStatus` partial-failure pin): record the removal, no lab pin.**
+  - **Who wrote it:** upstream, `e4ab718ca` (#21377, in the tag's ancestry). The tag dropped it with D8's
+    `60d466f44`.
+  - **The behaviour is still in the code:** `document_dataset_update.go` returns
+    `CodeServerError, "partial failure: %v"` when `hasError`.
+  - It is upstream's code with upstream's test removed. It goes into the new L-section as a recorded pin removal.
+- **Gate re-runs.**
+  - Rows 1 (build), 2b (the full unit tier), 3a (tagged-tier compile, `-run '^$' ./...` for integration-go, manual
+    and e2e) and 3b (the MySQL tier, repository-wide) run on the **tree that holds the last code or test change of
+    U3**, not on `a8806fc13`. Later doc-only changes carry by `git diff --quiet <run tree> <final> -- ':!docs'
+    ':!*.md'`, as row 15 does.
+  - Row 2a is subsumed by 2b. The package-scoped layer runs were diagnostics while the layers were being resolved.
+  - Row 15 re-runs inside 2b.
+  - Rows 4a and 4d (oxfmt and lint) run repository-wide on the final web tree.
+  - Pass criteria:
+    - **2b:** no FAIL.
+    - **3a and 3b:** the red set is only the gitignored `deepdoc/native` fixture (08e:113). In 3b, the pins that need
+      CREATE DATABASE skip; they are listed as skips, not as passes.
+    - **4a:** the unformatted set is a subset of the d2e4d21b2 baseline (`instance-name-section.tsx`).
+    - **4d:** rc 0.
+- **DY, DR and DV: U3, confirmed at the code.**
+  - DY: `service/dataset/crud.go:581-590`. A fork-profile dataset gets no stop phase.
+  - DR: `ingestion/service/doc_state.go:131-140`. A fork profile keeps the chunks.
+  - DV: `entity/types.go:162`, and `models/model_type_infer.go:400` (`image2text` → `vlm`).
 
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
