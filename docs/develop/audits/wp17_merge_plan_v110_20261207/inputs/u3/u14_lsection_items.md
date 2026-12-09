@@ -49,7 +49,7 @@ CITATIONS:
 - internal/service/user_delete.go:485-486 — `store.Remove` error returned — VERIFIED
 - `TestDeleteUserStopsOnStorageCheckError` / `TestDeleteUserKeepsUserWhenDatasetBucketRemovalFails` — VERIFIED ABSENT from a8806fc13 (`git grep`). The lead_log:12 HEAD cite (`admin/user_delete_test.go:352`) is not in the tree either.
 
-R02 | Enrichment readiness is checked for every server mode (was ingestor-only at HEAD). A pending step makes standalone and `--migrate` run `Migrate`; every other mode refuses (`a8806fc13:cmd/ragflow_server.go:540-552`). `checkEnrichmentVerdicts` is no longer called.
+R02 | Enrichment readiness is checked for every server mode (was ingestor-only at HEAD). A pending step makes standalone and `--migrate` run `Migrate`, and every other mode refuses (`a8806fc13:cmd/ragflow_server.go:540-552`). Under fork mode (the lab) standalone is refused earlier (`:529`), so only `--migrate` runs `Migrate`. `checkEnrichmentVerdicts` is no longer called.
 SOURCE: PLAN.md:711-712 (§8 U2 done); inputs/u2/report_layer2.md:50-52 ("record it in L58 (U14)"); inputs/u2/report_layer6.md:53-55 (G-b, "an L58 note in U14").
 TARGET: L58 (rb:3781 "An enrichment failure is classified by facts…").
 UNIT: U3 (readiness is the `NeedsMigration` path, G1-a/G-a; the code is in the merge).

@@ -46,3 +46,26 @@ CodeGraph was initialized in `/home/jo/rf/ragflow_go-wp17`. I used `callers` and
 - **L-section citation spot checks.** The migration names, removed `--init-superuser` flag, and removed `cmd/enrichment_verdicts.go` reference are present at the cited lines in the `a8806fc13` rebase-prompt blob. The staged code confirms the removed flag and file, the two wiki recording paths, and the documented EE seam callers.
 
 **ACCEPT-WITH-FIXES**
+## Lead disposition (2026-12-09)
+
+The revision headers of both documents cite findings 1-13 by the reviewer agent's hand-back numbering. The raw Codex table
+above has no numbers; the hand-back merged, killed and added rows as follows.
+
+| # | Hand-back finding | Raw row above | Disposition | Lead check |
+|---|---|---|---|---|
+| 1 | Gate 3a wrongly done | row 1 | Applied (gate rev 2) | `l4/lead_final_tag_e2e.log` ok lines = 14 service pkgs + deepdoc/native |
+| 2 | Gate 3b wrongly done | row 2 | Applied | `report_layer4b_r6.md:80-89` |
+| 3 | Gate 7 mutant condition | row 6 (Medium → Low: row already cites "no mutant") | Applied | 08f:64-66 |
+| 4 | Gate 6a/6b unit unruled | row 3 (misplaced, Medium → Low "unit unruled") | Applied as OPEN; ruling goes to the lead list | `report_layer5_r3a.md:139-141` |
+| 5 | Gate: bundle, Go wire, merge-commit rows | row 5, plus the agent's Go wire check | Applied (rows 15-17) | `git diff --quiet 60f338632 a8806fc13 -- ':!web'` rc 0; `go_wire.log` 3 PASS |
+| 6 | R17 / §7 heartbeat starter | row 10 | Applied | `StartAdminHeartbeat` + 4 callers by git grep |
+| 7 | §6 DX, DY, DB, DR, DV missing | row 8 | Applied; DY/DR/DV units are lead INFERENCE | PLAN:79-88, :136, :156, :181, :194, :253, :260 |
+| 8 | D4 and L6 twin to U3 | row 9 | Applied | `report_layer4a.md:32-34`; `report_layer4b_r6.md:91-93`; `update.go:212`; `document_metadata.go:739-747` |
+| 9 | R31 (d) G1-c standalone row | row 12 | Applied | `cmd/ragflow_server.go:529-531` |
+| 10 | R02 fact | row 11 | Applied; wording tightened by the lead (under fork mode only `--migrate` runs `Migrate`) | `cmd/ragflow_server.go:529,540-552` |
+| 11 | Gate 8 evidence path (`internal/nlp`) | agent-added (not in the raw table) | Applied | `query_builder_test.go:33,386` assert `title_tks^10` via `NewQueryBuilder` |
+| 12 | Gate 4c "HEAD ∪ tag" | row 7 | Applied | lead recomputed: `comm` set difference = 5 lines = `tsc_new.txt` |
+| 13 | R18 / R32 self-assigned unit | row 13 | Applied as C11 (open lead ruling) | `report_layer7_r1.md:75`; `inputs/u2/report_layer2.md:57` |
+| — | Browser-smoke line omits VLM picker / Save API | row 4 | KILLED by the agent | `u3_end_gate_status.md:29` and the R43 ruling already defer both to U13 |
+
+Round 2 not run: every fix is reviewer-specified and lead-verified; a second prose pass would not converge.
