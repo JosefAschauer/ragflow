@@ -55,6 +55,12 @@ The throwaway worktree `ragflow_go-u4tag` is removed. Its diff was identical to 
   - documents owned by someone else in private datasets.
 
   A blank-owner document would answer code 100 on fork `/retrieval`.
+  - Fifth query: document ids against `idPattern`. Today 0 of 116 fail.
+  - The dataset-product check: are there chunks with `doc_id == kb_id` in fork-profile datasets? RV-1 does not keep
+    them in a narrowed scope; see the dispositions.
+- **Named gap:** no MySQL cell covers the RV-2 `APITokenUser` NULL scan; it is pinned on SQLite only. Add it at U14.
+- **Operator option (not scheduled):** an id-set comparison in `implicitScope` (F2 hardening). D8's flip condition is
+  not hit; the reason is in the dispositions.
 - **U14:**
   - Add the L29 edges F1 (the readable-set `IN` size) and F2 (the `implicitScope` count race).
   - Add RV-3's status line at `go_lab_rebase_prompt.md:4856`.

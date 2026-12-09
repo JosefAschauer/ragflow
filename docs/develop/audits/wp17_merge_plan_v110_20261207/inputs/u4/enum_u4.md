@@ -147,9 +147,12 @@ denial.
 | Store additions | `store.go` `Store` interface | `ReadableDocumentIDs`, `DocumentCounts` (valid and non-valid ids per dataset), `DocumentReadable(ctx, docID)`. The SQLite fakes in the route tests implement them on the real checker (a SQLite DB, not mocks). |
 
 (r3a, lead, 2026-12-09, while briefing the callers unit; binding on its diff review):
-- **Stored dataset ids for the readable set.** `ListReadableDocumentIDs` (`permission/query_scope.go:76-118`) matches
-  `document.kb_id IN ids` under the DB collation, but groups the rows by the **stored** `kb_id` and reads them back
-  by the request's spelling. So a case or trailing-space dataset id gets an empty readable set. With explicit
+- **Stored dataset ids for the readable set.** (Mechanism corrected after the callers diff: the implementer and astra
+  r1 found that no policy implements `documentReadScope`. So `ListReadableDocumentIDs` takes its per-dataset
+  fallback (`permission/query_scope.go:118` ff.), which runs the checker on the request id. That id misses the
+  checker's by-id lookup, the same lookup sol r2 #1 names. The batch grouping branch at `:76-118` that was first
+  cited here is not reached in this build. The conclusion stands either way.) So a case or trailing-space dataset id
+  gets a wrong readable-set answer: empty, or an error. With explicit
   `document_ids`, RV-1 (b) would then answer 102 "don't own the document" before the spelling refusal at
   `route.go:707-711` (the same class as sol r2 #1). `ReadableDocumentIDs`, `DocumentCounts` and the per-document
   checks therefore take the stored ids of the `KnowledgebasesByIDs` rows (`route.go:442`), never the request
