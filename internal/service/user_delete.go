@@ -143,13 +143,13 @@ func namedDocument(document entity.Document) string {
 }
 
 // DeleteTx deletes a user's database rows through the caller-supplied db handle
-// and returns a snapshot of the external resources to clean up. It performs DB
-// mutations only — storage objects, engine data and deletion events are left to
+// and returns a snapshot of the external resources to clean up. Past preStage it
+// performs DB mutations only — storage objects, engine data and deletion events are left to
 // CleanupUserExternal, which the caller must invoke after db has really committed.
-// Pass dao.DB for a standalone delete (committed on return), or a transaction
-// handle to join a larger unit of work; if the caller rolls back, discard the
-// snapshot so no external cleanup runs. This keeps a rolled-back delete from
-// leaving external data removed while the DB rows survive.
+// Pass dao.DB, as the CE caller (admin Service.DeleteUser) does: the row
+// transaction commits on return. An outer transaction handle is not supported:
+// the pre-stage's fork purge and lease release would run before the outer
+// commit, and the lock-conflict retry cannot retry inside it.
 func (s UserDeletionService) DeleteTx(ctx context.Context, db *gorm.DB, user *entity.User) (*userDeletionData, *DeleteUserResult, error) {
 	data, err := loadUserDeletionData(ctx, db, user.ID)
 	if err != nil {

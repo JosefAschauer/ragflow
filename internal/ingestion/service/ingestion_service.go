@@ -729,10 +729,6 @@ func (e *Ingestor) handleAndExecute(w *worker, handle common.TaskHandle) {
 			e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
 			return
 		}
-		// Claim the task before applying document/log side effects. A duplicate
-		// delivery must only renew its broker lease; resetting the document here
-		// would race the owning worker and erase its in-flight progress.
-		//
 		// The running lifecycle event emitted by PrepareValidatedRun must name
 		// the worker that claimed this task, so we carry the per-task worker
 		// identity on the context here (before the call) rather than only on the

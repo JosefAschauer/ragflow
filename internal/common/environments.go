@@ -368,18 +368,15 @@ const (
 	// Runs may be in flight at once. Each Run opens with max(1, N/K) intra-op
 	// threads (N = EnvDeepDocInferenceCPUCores budget, K = this value), so the
 	// total cores inference may occupy is at most N. It overrides the
-	// ingestor.inference_concurrency config key and is itself overridden by the
-	// --deepdoc-inference-concurrency CLI flag.
+	// ingestor.inference_concurrency config key.
 	EnvDeepDocInferenceConcurrency = "RAGFLOW_DEEPDOC_INFERENCE_CONCURRENCY"
 	// EnvIngestorConcurrentWorkers bounds how many ingestion tasks the
 	// ingestor runs in parallel (the NATS consumer worker count). It overrides
-	// the ingestor.concurrent_workers config key and is itself overridden
-	// by the --ingestor-concurrent-workers CLI flag.
+	// the ingestor.concurrent_workers config key.
 	EnvIngestorConcurrentWorkers = "RAGFLOW_INGESTOR_CONCURRENT_WORKERS"
 	// EnvIngestorPageConcurrency bounds how many pages of a single document are
 	// parsed concurrently inside one ingestor worker. It overrides the
-	// ingestor.page_concurrency config key and is itself overridden by the
-	// --ingestor-page-concurrency CLI flag.
+	// ingestor.page_concurrency config key.
 	EnvIngestorPageConcurrency = "RAGFLOW_INGESTOR_PAGE_CONCURRENCY"
 	// EnvIngestorTier restricts which ingestion lanes an ingestor consumes
 	// (high/medium/low). It is overridden by the --ingestor-tier CLI flag and
@@ -399,8 +396,7 @@ const (
 
 	// EnvDeepDocInferenceCPUCores bounds the CPU-core budget N for DeepDoc
 	// in-process inference (0 = all cores). It overrides the
-	// ingestor.inference_cpu_cores config key and is itself overridden by the
-	// --deepdoc-inference-cpu-cores CLI flag.
+	// ingestor.inference_cpu_cores config key.
 	EnvDeepDocInferenceCPUCores = "RAGFLOW_DEEPDOC_INFERENCE_CPU_CORES"
 	// EnvDeepDocDevice selects the DeepDoc inference device (cpu | gpu[:id]).
 	// The default build accepts only cpu; gpu fails fast at startup with a

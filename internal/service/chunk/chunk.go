@@ -2706,10 +2706,10 @@ func (s *ChunkService) restoreChunkImage(ctx context.Context, bucket, objectKey 
 
 // removeChunkImage drops one stored image object, tolerating a missing object
 // (Python: api/utils/image_utils.remove_chunk_image). objectKey is the storage
-// key, i.e. an image ID without its "<bucket>-" prefix. It takes the same
-// per-chunk lock as storeChunkImage so a delete cannot slip into an append's
-// read-modify-write, and the version cleanup uses it to drop the objects of the
-// history it is deleting.
+// key, i.e. an image ID without its "<bucket>-" prefix. It locks bucket/objectKey,
+// not storeChunkImage's bucket/chunkID; its callers hold the chunk's edit lock,
+// which keeps a delete out of an append's read-modify-write. The version cleanup
+// uses it to drop the objects of the history it is deleting.
 func (s *ChunkService) removeChunkImage(ctx context.Context, bucket, objectKey string) error {
 	if s.removeChunkImageFunc != nil {
 		return s.removeChunkImageFunc(bucket, objectKey)

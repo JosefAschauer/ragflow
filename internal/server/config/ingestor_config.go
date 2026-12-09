@@ -227,8 +227,8 @@ func (c *Config) GetDeepDocInferenceConcurrency(argValue *int) (int, bool, error
 		val = n
 		explicit = true
 	}
-	// The CLI parser rejects a non-positive --deepdoc-inference-concurrency up
-	// front, so the parsed value is already positive; no extra >0 guard needed.
+	// This tree's parser registers no --deepdoc-inference-concurrency flag, so
+	// argValue is nil here; a non-positive value is ignored.
 	if argValue != nil && *argValue > 0 {
 		val = *argValue
 		explicit = true
@@ -260,8 +260,8 @@ func (c *Config) GetDeepDocInferenceCPUCores(argValue *int) (int, bool, error) {
 		val = n
 		explicit = true
 	}
-	// The CLI parser accepts a non-negative --deepdoc-inference-cpu-cores (0 =
-	// all cores), so the parsed value is already >= 0.
+	// This tree's parser registers no --deepdoc-inference-cpu-cores flag, so
+	// argValue is nil here; a set value is used unchecked (0 = all cores).
 	if argValue != nil {
 		val = *argValue
 		explicit = true
