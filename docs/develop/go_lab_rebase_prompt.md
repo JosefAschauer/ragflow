@@ -879,13 +879,18 @@ three-vector rule and the write fence stay with the fork's collections. "Refused
 "refused for a fork dataset".
 
 Error text: the Qdrant client returns no server text, host or address; the detail is logged at the client (D6, U10).
-- A non-2xx answer is `*StatusError`: method, operation path, status code, and the code's standard status text
-  (`HTTP 408 Request Timeout`), never the reply body.
-- A transport, read or reply-decoding failure is `*RequestError` with a fixed class, unwrapping to its cause. The
-  classes `transport` and `response read` gain the token `: connection refused` or `: connection reset` when the
-  cause's errno is ECONNREFUSED or ECONNRESET; the token is never taken from the cause's text. The syncer's
-  transient classification (`internal/syncer/transient_error.go`, upstream) matches these tokens and the status
-  text.
+- A non-2xx answer whose body was read within the size limit is `*StatusError`: method, operation path, status
+  code, and the code's standard status text (`HTTP 408 Request Timeout`), never the reply body. The body is read
+  and size-checked before the status is looked at, so a non-2xx whose read fails is a `*RequestError`
+  (`response read`) and an oversized one is the plain oversize error.
+- Every other failure after the request is sent is `*RequestError` with a fixed class, unwrapping to its cause:
+  `transport`, `timeout`, `response read`, `invalid response`, `status not ok`, `operation not completed` (the last
+  two have no cause). The classes `transport` and `response read` gain the token `: connection refused` or
+  `: connection reset` when the cause's errno is ECONNREFUSED or ECONNRESET; the token is never taken from the
+  cause's text. The syncer's transient classification (`internal/syncer/transient_error.go`, upstream) matches
+  these tokens and the status text. Known difference from the tag: a non-2xx whose status text carries no
+  classifier word, but whose body says "timeout", "temporary" or "too many requests", is no longer transient (3
+  attempts instead of 4); a 307 without `Location` now reads "Temporary Redirect" and is transient (U10 diff r2).
 - The oversize-reply and byte-limit returns stay plain lab-constant errors and log nothing. The two returns before
   the request is built (body encoding, request construction) stay unchanged.
 - Pins: `internal/engine/qdrant/send_errors_test.go`, `internal/syncer/qdrant_transient_test.go`.
