@@ -31,3 +31,21 @@ a missing table fails earlier, in `loadTenantOwnerIDs`, so that pin would be gre
   owner who left the tenant now fails `Use` on their own datasets (`retrieval_nlp.go:238`, `dataset_navigation.go:147`,
   `wiki_query.go:87`). This matches D8 M3 ("every operation"). It goes into the diff review question.
 - Hunk 2 covers only the CE SQL scope. The id-list `Scope` and `FilterResources` paths depend on hunk 1.
+
+## Fix round (sol r1 F4/F5/F6; dispositions `review_m3diff_dispositions_r1.md`)
+- Commit `66e460a7e` on top of `a8a27c49d`: tests and L29 only; `policy.go` is unchanged (lead `cmp` against
+  `policy.m3.go`: identical).
+- **New shape s5:** the user left `m3-tenant` but holds a valid owner row in their own second tenant. It runs through
+  every left-shape pin.
+- **New pins:** `TestM3LeftCreatorDeniedUnderOwnTenantIdentity` (the identity tenant is the second tenant) and
+  `TestM3CanvasDependencyOnLeftOwnerDatasetDenied` (through `checkDependencyLoaded`, with a member-owner control).
+- **New mutants:** `identitytenant`, `anytenant` (an 11-line closest edit) and `nocorrelation`. Each is red on its target
+  cells. The old five stay red.
+- **Lead re-check of the logs** (`m3impl/r2.*`):
+  - `--- FAIL` counts: anytenant 12, datasetonly 7, errfallthrough 1, h1removed 33, h2removed 12, identitytenant 1,
+    nocorrelation 4, normalmember 7;
+  - full unit tier: 189 `ok`, 0 FAIL.
+- **Review round 2: not run (lead decision).** Every r1 finding is dispositioned. The fix touches tests and docs only,
+  and its pins are proven by red mutants. Remaining gap: the `CheckCanvasDependencies` wrapper
+  (`agent/tool/canvas_ctx.go:75`) is not pinned end to end, only `Checker.CheckDependencies` in-package.
+- **M3 is closed** on `wp17/merge-v110` at `66e460a7e`.
