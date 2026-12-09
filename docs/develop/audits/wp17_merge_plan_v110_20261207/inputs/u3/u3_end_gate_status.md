@@ -1,5 +1,24 @@
 # U3 gate status (read-only enumeration, 2026-12-08; revision 2, 2026-12-09; revision 3, 2026-12-09)
 
+## Revision 4 (freeze 3, lead, 2026-12-09): status on the final tree T4
+
+**Final tree T4 = `4578af07d64c7c17c610e2e4dc94dcfe2bb32252`**: T3 plus the U3 fix batch (F1-F7 and D,
+`u3_fix_plan.md` r2 with its §3a; RC-602 from the lead check). Snapshots, both create-only with parents `72032afa8`
+and `43ee1ef65`: `refs/wp17/u3-end-code-3` = `11afe29b2` (B0, `u3-work/end/b0_3.txt`) and `refs/wp17/u3-end-2` =
+`88148c47e` (after Phase B, `u3-work/end/r3/final_snapshot.txt`). `refs/wp17/u3-end` stays on T3.
+
+Rows 1, 2b, 3a, 3b, 4a-4d, 5, 7, 15 and 16 were re-run on T4 (Phase B round 3, `u3_end_b.md` "Round 3"; logs
+`u3-work/end/r3/`). The results are the same as on T2/T3, except for B1's new binary sha256 `11047fe3…7a61`. Row 3b
+passes under the same RC-583 ruling, and its red/skip table equals round 2's. Row 9 was re-run on T4 (`u3_end_a3.md`
+"Freeze 3 addendum": 3,959 rows, 204 files, 0 unexplained, 0 NEEDS-FIX). Rows 8, 10 and 11 carry: the C45-init pin
+passes in B2, and D's doc text is part of T4.
+
+| Row | Status on T4 |
+|---|---|
+| 12, 13 | Closed by the round-1 diff review and its dispositions (`u3_diff_review_dispositions.md:93`; row 12 by `fae8c42b0`). Pin gaps P1, P3, P4, P5, P7 and P2's other mutant are recorded as binding on U14; P6 and P2's `n2-skip` mutant are fixed in F7 |
+| 14 U3 diff review | Round 1 done; the fix batch is in T4. **Round 2 (the cap) is open:** sol on `git diff 3e38ece76 4578af07d`, brief `u3_fix_diff_r2_brief.md` |
+| 17 merge commit | OPEN, after round 2 and the removal of the `web/node_modules` symlink (still present) |
+
 ## Revision 3 (C2, lead, 2026-12-09): status on the final tree T3
 
 **Final tree T3 = `3e38ece769197c678821e66a28105d976cd41188`**, snapshot `refs/wp17/u3-end` = `e18f828b2`

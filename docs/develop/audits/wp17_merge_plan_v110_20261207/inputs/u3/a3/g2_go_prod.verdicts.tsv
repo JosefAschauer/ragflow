@@ -13,174 +13,174 @@ id	verdict	evidence	note
 2522	RULED	"inputs/res_G3.md:96 (hunk 2: tag conversion loop over the paged raws, toChunks dropped); PLAN.md:C25 (""Per G3"")"	INFERRED for the return site: the conversion after the paging loop was not re-read at its return line
 2523	RULED	inputs/res_G3.md:100 (tool_navigate_structure hunk 1: structureNodeLoader(ctx, engine.Get(), datasetIDs, ids)); merged internal/agentic_rag/tool_navigate_structure.go:751	tenantID dropped from the call
 2524	RULED	inputs/res_G3.md:101-103 (hunks 2-3: signature without tenantID, IndexNamesFor(ctx, datasetIDs)); merged internal/agentic_rag/tool_navigate_structure.go:758, :763	KbIDs/injected engine kept
-3145	RENAMED-OR-REWORDED	merged internal/engine/infinity/metadata.go:217-219; A2 edit record inputs/u3/u3_end_a2.md:15	"comment reworded to ""The written record is metaFields itself""; the refusal before the DB call is kept (merged :219-221)"
-3146	RENAMED-OR-REWORDED	merged internal/engine/infinity/metadata.go:217-219	same comment block as 3145
-3147	RENAMED-OR-REWORDED	merged internal/engine/infinity/metadata.go:218-221	refused here, before the database is touched kept in reworded form
-3150	RULED	PLAN.md:C31 (TestNoInlineVectorColumnVocabulary, common.VectorColumnName); merged internal/engine/qdrant/chunkstore.go:159	inline q_%d_vec replaced by common.VectorColumnName
-3151	RULED	PLAN.md:C31; merged internal/engine/qdrant/chunkstore_search.go:622	same
-3152	RULED	PLAN.md:C31; merged internal/engine/qdrant/chunkstore_search.go:111	same
-3153	RENAMED-OR-REWORDED	inputs/u3/report_layer5_r3e.md:3-4 (edit list: docengine.go:24 pointer swapped to the fork's DocMetadataService)	INFERRED: merged docengine.go:24 not re-read
-3154	RULED	PLAN.md:C31; merged internal/engine/qdrant/docengine.go:561	chunk[common.VectorColumnName(len(dense))] = dense
-3155	RULED	inputs/res_G3.md:124-125 (serenedb hunks 1-2: tag replace semantics, error-checked encoding); inputs/u3/report_layer5_r3_7.md:106; merged internal/engine/serenedb/metadata.go:131-139	ruling changes UpdateMetadata from merge to replace (LAB 72032afa8 merged into existing); the lab doc comment about merging is stale in the merged file
-3156	RENAMED-OR-REWORDED	"merged internal/entity/document.go:52; A-record inputs/u3/report_layer5_r3e.md:12-13 (""Peewee"" to ""the sidecar's ORM model"")"	reworded
-3157	RENAMED-OR-REWORDED	merged internal/entity/file_commit.go:60; inputs/u3/report_layer5_r3e.md:14	reworded
-3159	RENAMED-OR-REWORDED	merged internal/entity/types.go:24-27	bit list kept, scoring bit added
-3160	RENAMED-OR-REWORDED	merged internal/entity/types.go:26-27	decision bit sentence kept, scoring added
-3161	RENAMED-OR-REWORDED	merged internal/entity/types.go:25-26	ModelTypeBinary / tenant_model.model_type sentence kept
-3162	RENAMED-OR-REWORDED	merged internal/forkquery/route/auth.go:21-23; inputs/u3/report_layer5_r3e.md:22	"path citation replaced by ""the request user loader of the sidecar's vendored API app"""
-3163	RENAMED-OR-REWORDED	merged internal/forkquery/route/auth.go:21-23	same comment block as 3162
-3164	RENAMED-OR-REWORDED	merged internal/forkquery/route/auth.go:23	sentence unchanged
-3166	RENAMED-OR-REWORDED	merged internal/forkquery/route/route.go:3-4; inputs/u3/report_layer5_r3e.md:24	citation now retrieval_test in the sidecar's REST API chunk_api.py
-3167	RENAMED-OR-REWORDED	merged internal/forkquery/route/route.go:3-4	same comment block as 3166
-3168	RENAMED-OR-REWORDED	merged internal/forkquery/route/store.go:248; inputs/u3/report_layer5_r3e.md:25	"peewee replaced by ""the fork's ORM"""
-3170	RENAMED-OR-REWORDED	merged internal/forksettings/forksettings.go:55; inputs/u3/report_layer5_r3e.md:27	"api/db FileType replaced by ""the fork's FileType enum"""
-3171	RULED	PLAN.md:C23 (G1-c, forkBody nil under channel context); merged internal/handler/chat_session.go:283-285, :315, :347	raw body passed only outside channel context
-3172	RULED	PLAN.md:C16 (strip operationLog, incl. datasetAppQuotaRefused); merged internal/handler/dataset.go:370	helper keeps quota logic, operationLog parameter removed
-3174	RULED	PLAN.md:C16; merged internal/handler/dataset.go:299 and :350	call sites without operationLog
-3176	RULED	PLAN.md:C16; merged internal/handler/dataset.go:366-390	operationLog.Code removed; error response kept
-3178	RULED	PLAN.md:C16; merged internal/handler/dataset.go:299-350	operationLog.Error removed
-3179	RULED	PLAN.md:C16; merged internal/handler/dataset.go:299-350	operationLog.Error removed (kind error)
-3180	RULED	PLAN.md:C16; merged internal/handler/dataset.go:350-390	operationLog.Error removed (quota error)
-3184	RULED	inputs/res_G3.md:84 (dify hunk: difyRecords plus filterDifyRecords); merged internal/handler/dify_retrieval_handler.go:490-495	fork path now filters records before c.JSON
-3192	RENAMED-OR-REWORDED	"inputs/u3/report_layer5_r3e.md (edit list: handler/error.go:65 to ""in the fork's API app setup"")"	INFERRED: merged handler/error.go:65 not re-read
-3194	RULED	inputs/res_G2b.md:377-380 and :479 (file.go: fileWriteErrorCode kept, audit hooks from the tag); merged internal/handler/file.go:290, :328, :369, :429	lab error mapping kept; operationLog lines dropped
-3195	RULED	inputs/res_G2b.md:364, :377-380, :479 (handler-owned audit hooks 5cc37f896 replace local operationLog); merged internal/handler/file.go:290	operationLog.Code gone by the tag's audit hooks
-3197	RENAMED-OR-REWORDED	merged internal/ingestion/forkindex/enrichment.go:18; inputs/u3/report_layer5_r3e.md:29	"rag/svr/task_executor_refactor/artifact_enrichment.py replaced by ""the refactored task executor's artifact_enrichment.py"""
-3201	RENAMED-OR-REWORDED	merged internal/ingestion/service/doc_state.go:305-306	full-overwrite sentence kept
-3202	RENAMED-OR-REWORDED	merged internal/ingestion/service/doc_state.go:305-306	same sentence, line split
-3203	RENAMED-OR-REWORDED	merged internal/ingestion/service/doc_state.go:305-308	read-failure abort kept; lock sentence added
-3204	RULED	PLAN.md:C18 (empty-map target); merged internal/ingestion/service/doc_state.go:330-333, :390-391	nil target replaced by empty map
-3205	RULED	PLAN.md:C18; merged internal/ingestion/service/doc_state.go:315-320, :386	read kept (stored copy); read error still returned
-3206	RULED	PLAN.md:C18; merged internal/ingestion/service/doc_state.go:390-391	nil existing becomes empty map
-3207	RULED	PLAN.md:C18; merged internal/ingestion/service/doc_state.go:334, :393	UpdateMetadataTo called with the empty-map target
-3213	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:326-328	lease-lost cancel wording kept, parent named
-3214	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:326-329	same comment block
-3215	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:362	sweepForkEnrichment wording kept
-3216	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:329-331	Other datasets run unleased on parent (reworded to parent)
-3217	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:327-330	ErrLeaseUnavailable and other-error distinction kept
-3218	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:327-329	release and lease-lost wording kept
-3219	RULED	PLAN.md:C17 (apply error handled); merged internal/ingestion/service/fork_document.go:298	err from docState.apply now handled
-3220	RULED	PLAN.md:DL (leaseForkRun takes the tag's root context); merged internal/ingestion/service/fork_document.go:332	signature takes parent
-3221	RULED	PLAN.md:DL; merged internal/ingestion/service/fork_document.go:336	forkProfileOf(parent, ...)
-3222	RULED	PLAN.md:DL (all three returns use the root context); merged internal/ingestion/service/fork_document.go:333-334	return parent, func(){}, nil
-3223	RULED	PLAN.md:DL; merged internal/ingestion/service/fork_document.go:343	HoldRunLease(parent, ...)
-3270	RENAMED-OR-REWORDED	merged internal/ingestion/service/ingestion_service.go:1216-1219	DONE-gate comment kept in reworded form
-3271	RENAMED-OR-REWORDED	merged internal/ingestion/service/ingestion_service.go:653	nacked / other datasets unleased sentence kept
-3272	RULED	PLAN.md:DL (taskRootCtx); merged internal/ingestion/service/ingestion_service.go:655	GetTask(taskRootCtx, ...)
-3273	RULED	PLAN.md:DL; merged internal/ingestion/service/ingestion_service.go:780	executeTaskWithHeartbeat(taskRootCtx, ...)
-3274	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1220-1232 (completeOrSettle with DONE-gate semantics)	tag's signature returns (TaskStatus, error); the lab DONE-gate behaviour is kept in the merged body
-3275	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1201-1208 (completeTask retry wrapper)	tag's shape; lab completeTask body behaviour carried
-3276	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1105	call takes the tag's (status, error) result
-3277	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1227, :1231	backoff.Permanent kept on generation mismatch and on CREATED/SCHEDULED
-3279	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1201-1210	INFERRED: the backoff wrapper body was not re-read line by line
-3280	RULED	PLAN.md:DL; merged internal/ingestion/service/ingestion_service.go:666	leaseForkRun(taskRootCtx, current)
-3290	RULED	inputs/u3/report_layer5_r3a.md:34-35 (wireForkRetrievalEntries picks agents.RetrievalAdapter); merged internal/server/api/server.go:218, internal/server/api/fork_retrieval.go:99-100	lab call replaced by the entries wrapper
-3291	RULED	inputs/res_G1.md:92 (Mode comment takes the lab's two commands); merged internal/server/bootstrap/args.go:24	"merged comment is the lab list plus ""chatter"" (superset)"
-3292	RULED	inputs/res_G1.md:157 (struct union); merged internal/server/config/doc_engine_config.go:34	gofmt alignment only
-3293	RULED	inputs/res_G1.md:159 (union of doc engine names); merged internal/server/config/environments.go:158	qdrant kept in the union
-3298	RULED	"inputs/u3/report_layer3.md ""Code changes"" (bot.go, bot_completion.go: BotService gets its own forkGuard) and ""Unruled decisions, accepted"" (BotService.forkGuard); merged internal/service/bot_completion.go:323-326, internal/service/bot.go:54-67"	lead acceptance in the layer-3 report, not a PLAN ID
-3299	RULED	inputs/u3/report_layer3.md (same as 3297); merged internal/service/bot_completion.go:323	nil guard on the bot's own forkGuard
-3303	RULED	PLAN.md:C36; inputs/res_G3.md:25-30 (chat.go hunk 2: llmSettingModelType removed, tag's imageCapableLLMSetting path); merged internal/service/chat.go:510-527	comment of the deleted helper gone
-3304	RULED	inputs/res_G3.md:25-30 (hunk 2)	helper comment removed with the helper
-3305	RULED	inputs/res_G3.md:25-30 (hunk 2)	helper comment removed with the helper
-3306	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper comment removed with the helper
-3307	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	function deleted; merged chat.go:510-527 inline resolution
-3308	RULED	PLAN.md:C36; merged internal/service/chat.go:510	ModelTypeFromString(...).Has(ModelTypeImage2Text) kept inline
-3309	RULED	inputs/res_G3.md:29 (chat.go hunk 3: keep-lab, the update block removed); merged internal/service/chat.go:1290-1297	"one lab ""if patch"" block dropped by the ruling"
-3310	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper branch removed
-3311	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper branch removed
-3312	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper return removed
-3313	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper return removed
-3314	RULED	PLAN.md:C36; inputs/res_G3.md:27-30 (hunks 2 and 5: modelType passed to ResolveInfo); merged internal/service/chat.go:527	resolution now uses modelType
-3377	RULED	"inputs/u3/report_layer3.md ""Follow-up round"" (SetForkGuard deleted; chat_fork.go comment fixed); merged internal/service/chat_fork.go:38"	"comment now ""by name (the service is built before the pools exist)."""
-3417	RULED	"inputs/u3/report_layer3.md ""Follow-up round"" (ChatPipelineService.SetForkGuard deleted, lead addition); merged internal/service/chat_pipeline.go: no SetForkGuard definition (grep of internal/service/*.go empty)"	deleted with no caller
-3420	RULED	"inputs/u3/report_layer3.md ""Follow-up round"" (same as 3416)"	deleted
-3421	RULED	"inputs/res_G3.md:11-24 (chat_pipeline hunks 2 and 4: tag failover with chatDriver.ToolConfig tool path); inputs/u3/report_layer3.md C22 ""confirmed""; merged internal/service/chat_pipeline.go:1593"	lab tool-path condition kept once, the other sites are the failover closures
-3426	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2579-2586 (chunkImageObjectKey comment)	content-derived key comment kept in new form
-3427	RULED	inputs/res_G3.md:138-146 (chunk.go hunk 13: ObjectExists fail-closed probe; ObjExist removed); merged internal/service/chunk/chunk.go:2627, :2645	stored false state gone; probe errors fail the store
-3428	RULED	inputs/res_G3.md:138-146 (hunks 10, 13); merged internal/service/chunk/chunk.go:2627-2651	no stored flag in the merged store
-3429	RULED	inputs/res_G3.md:132-169 (chunk.go hunk 10: restore is an unprobed removal of a not-previously-existing key; content-addressed keys stop the overwrite); merged chunk.go:1638-1641	put-back of the overwritten object given up by the ruling
-3430	RULED	inputs/res_G3.md:132-169 (hunks 5, 8: deferred restore unless updated or inserted); merged chunk.go:1638-1641, :2218-2221	restore flag kept, removal semantics per hunk 10
-3431	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	chunkImagePrior type gone; store returns (objectKey, existed, err)
-3432	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2588-2589	timeout kept, comment now says removing
-3433	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2689-2690; merged :1638, :2218 (context.WithoutCancel)	WithoutCancel kept
-3434	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2689-2690	log-and-answer-own-error sentence kept
-3435	RULED	inputs/res_G3.md:132-169 (hunks 6, 10: no overwrite under content-addressed keys); merged chunk.go:2579-2586	overwrite case removed by the ruling
-3436	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	no prior object is returned
-3437	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	prior-object read removed
-3438	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2702	restoreChunkImage is now removal of the request's own new object
-3439	RULED	inputs/res_G3.md:138-146 (hunk 13: probe fails the store before any write); merged chunk.go:2627-2631	probe failure answered before writing
-3440	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2702	prior bytes no longer restored; no object is removed unless new
-3441	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2698	"message reworded to ""failed to remove the image of a refused chunk write""; same log-on-failure"
-3442	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:1630, :2209	Failed to store chunk image (tag's wording, same log on storeErr)
-3443	RULED	inputs/res_G3.md:132-169 (hunk 10: chunkImagePrior.data removed); merged chunk.go:2606	field gone with the type
-3445	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606-2625	closure of the old store removed
-3446	RULED	inputs/res_G3.md:132-169 (hunk 10: existed returned by storeChunkImage); merged chunk.go:2606	existed now a return value
-3448	RULED	inputs/res_G3.md:132-169 (hunks 5, 8, 10); merged chunk.go:2691	restoreChunkImage(ctx, bucket, objectKey, existed)
-3449	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	new signature with currentImageID
-3450	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2693	prior.stored gone; existed guards removal
-3452	RULED	inputs/res_G3.md:132-169 (hunks 13-14: Put under content-derived key); merged chunk.go:2606-2660	INFERRED: Put call not re-read line by line
-3453	RULED	inputs/res_G3.md:132-169 (hunk 14); merged chunk.go:2606-2660	same as 3451
-3454	RULED	inputs/res_G3.md:132-169 (hunks 10, 13); merged chunk.go:2606	replace/existed branch now by mode and existed
-3455	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2693	existed guard
-3456	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2613-2614	nil-storage check kept (count drop is the removed restore closure)
-3457	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2617, :2719	per-chunk lock kept in store and remove
-3460	RULED	inputs/res_G3.md:132-169 (hunk 13: ObjectExists replaces the prior Get); merged chunk.go:2645	INFERRED: merged append-mode Get not re-read
-3461	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	decode of prior bytes removed
-3462	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	prior struct removed
-3465	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	prior.existed/data assignments removed
-3466	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2621, :2723	lock release kept in store and remove
-3467	RULED	inputs/res_G3.md:132-169 (hunks 10, 15); merged chunk.go:2606	error returns with the new signature
-3468	RULED	inputs/res_G3.md:132-169 (hunk 12); merged chunk.go:2614	, false, storage not initialized
-3470	RULED	inputs/res_G3.md:132-169 (hunk 12); merged chunk.go:2716	storage not initialized kept in removeChunkImage
-3471	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	return values changed
-3472	RULED	inputs/res_G3.md:132-169 (hunk 10: restore is removal, not Put); merged chunk.go:2691-2702	Put-back dropped by the ruling
-3473	RULED	inputs/res_G3.md:132-169 (hunk 18: unprobed Remove under the lock, objectKey); merged chunk.go:2726	Remove(ctx, bucket, objectKey)
-3474	RULED	inputs/res_G3.md:132-169 (hunk 5); merged chunk.go:1641	restoreChunkImage(restoreCtx, DatasetID, objectKey, existed)
-3475	RULED	inputs/res_G3.md:132-169 (hunk 8); merged chunk.go:2221	restoreChunkImage(restoreCtx, DatasetID, objectKey, existed)
-3476	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606-2617	INFERRED: storage factory call not re-read; count drop is the removed restore closure
-3477	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	stored flag gone
-3478	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	chunkImagePrior type gone
-3479	RULED	inputs/res_G3.md:132-169 (hunk 16); merged chunk.go:2698-2700	restore log now carries dataset_id and object_key
-3612	RENAMED-OR-REWORDED	"inputs/u3/report_layer5_r3e.md (edit list: citation_text.go:27 to ""the sidecar's reference_payload.py helpers""); merged internal/service/citation_text.go:27"	reworded
-3614	RULED	PLAN.md:D6 (adopt upstream error text); inputs/res_G2b.md:250 (the %w text reaches the response body); merged internal/service/dataset/crud.go:427, :433, :491	"tag's form ""database operation failed: %w"" adopted; redaction per site is U10's to verify (not verified here)"
-3615	RULED	PLAN.md:D6; merged internal/service/dataset/crud.go:442 and :1144	same ruling; plain errors.New form kept at some sites
-3645	RENAMED-OR-REWORDED	merged internal/service/document/document_apply_parser_config.go:41-42	comment kept verbatim
-3648	RENAMED-OR-REWORDED	merged internal/service/document/document_crud.go:804	"warning reworded to ""Document file cleanup: kept blob ..."""
-3649	RENAMED-OR-REWORDED	merged internal/service/document/document_crud.go:804	same warning, key-lookup branch
-3650	RULED	PLAN.md:DA (deleteDocRecordWithCounters order); inputs/res_G2b.md:203-206 (hunk 3); merged internal/service/document/document_crud.go:409, :486	tag's (fileIDs, err) signature; the RowsAffected guard is the tag's form
-3652	RULED	PLAN.md:L34 (registry.IsValid replaces validDocumentChunkMethods); merged internal/service/document/document_dataset_update.go:655	map of accepted chunk methods gone
-3653	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:655	validation comment replaced by registry check
-3654	RULED	PLAN.md:L34	refusal ordering comment belonged to the removed map
-3655	RENAMED-OR-REWORDED	merged internal/service/document/document_dataset_update.go:1020-1021	checks the rename, applies it and records the rename
-3656	RULED	PLAN.md:L34	map comment removed with the map
-3657	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:655	message now from registry.IsValid
-3658	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:654-656	case kept, body is the registry check
-3659	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:655	validDocumentChunkMethods check replaced
-3660	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:654	ChunkMethod nil guard in the tag form
-3661	RENAMED-OR-REWORDED	merged internal/service/document/document_dataset_update.go:1037 and :1104 (applyDocumentRename call with name argument)	same call, different argument name
-3687	RULED	PLAN.md:C13 (metadata writes re-seated under the lock); merged internal/service/document/document_metadata.go:53-104	INFERRED: the DeleteDocumentAllMetadata call site not re-read
-3688	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go	patchDocumentMetadata re-seated under the lock
-3689	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go:53, :104	"two of the lab's four ""document not found"" sites kept; the others sit in re-seated functions"
-3690	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go:59, :110	same as 3688
-3691	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go	SetDocumentMetadata call inside the lock
-3692	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go	error log kept in re-seated form
-3700	RENAMED-OR-REWORDED	merged internal/service/document/document_upload.go:425-426	"comment reworded to ""FileService.add_file_from_kb (idempotent on the document mapping)"""
-3701	RENAMED-OR-REWORDED	merged internal/service/document/document_upload.go:307, :370, :425-426	Mirrors Python wording kept
-3702	RULED	PLAN.md:C12 and DK (owner on the mapped branch); merged internal/service/document/document_upload.go:230	kbFileRows(doc, kbFolder.ID, kb.TenantID, kbFolder.UserID)
-3703	RULED	PLAN.md:C12; merged internal/service/document/document_upload.go:452	kbFileRows(doc, kbFolderID, tenantID, ownerUserID)
-3704	RULED	PLAN.md:C12; merged internal/service/document/document_upload.go:470	signature now takes ownerUserID
-3705	RULED	PLAN.md:C14 (storage.RemoveBlob); merged internal/service/document/document_upload.go (removeObjectBestEffort absent)	INFERRED: the RemoveBlob call site not re-read
-3721	RENAMED-OR-REWORDED	merged internal/service/document/file2document.go:365-368	comment kept, owner sentence added
-3722	RULED	PLAN.md:D8 (INFERRED: the tag's document owner model); merged internal/service/document/file2document.go:379 (datasetOwnerUserID(kb)), :357	INFERRED: lab UserID: userID replaced by the dataset owner; the ruling named is D8, not a row-level record
-3736	RULED	PLAN.md:DS (sync name re-align inside ensureSyncDocumentPostWrite under lockDocumentParse); merged internal/service/document/sync_document.go:435-436	signature now also takes filename
-3737	UPSTREAM-SUPERSEDED	merged internal/service/document/sync_document.go:215-216	tag's (ids, err) return; rollback-cleanup error kept
-3738	RULED	PLAN.md:C14 (removeObjectBestEffort to storage.RemoveBlob); merged internal/service/document/sync_document.go (no removeObjectBestEffort)	INFERRED: RemoveBlob site not re-read
-3739	RULED	PLAN.md:C12/DK (addFileFromKB takes ownerUserID); merged internal/service/document/sync_document.go:174	four-argument call
-3740	RULED	PLAN.md:DS; merged internal/service/document/sync_document.go:98	ensureSyncDocumentPostWrite(ctx, input, existing.ID, filename)
-3768	RULED	"inputs/u3/report_layer3.md ""Code changes"" (ingestion_task_service.go:814 emitLifecycleEvent takes the tag's arity); merged internal/service/ingestion_task_service.go:814"	three-argument emit
-3772	RULED	inputs/res_G3.md:209-216 (NLP hunk 3: predicate extended with OpenGauss); merged internal/service/nlp/retrieval.go:1636	driver predicate now includes OpenGauss
-3774	UPSTREAM-SUPERSEDED	merged internal/service/search.go:332-334 (permission.CheckResources batch over refs); caller error normalisation merged :357, :373	per-id CheckResource (LAB 72032afa8:internal/service/search.go:323-325) replaced by the tag's batch checker; the lab per-dataset check is kept in batch form
-3775	UPSTREAM-SUPERSEDED	merged internal/service/search.go:331-333 (refs of Kind dataset)	same as 3773
-3777	UPSTREAM-SUPERSEDED	merged internal/service/search.go:334	same as 3773
-3779	RENAMED-OR-REWORDED	merged internal/utility/metadata.go:20 (encoding/json in the import block)	same import in grouped form
+3148	RENAMED-OR-REWORDED	merged internal/engine/infinity/metadata.go:217-219; A2 edit record inputs/u3/u3_end_a2.md:15	"comment reworded to ""The written record is metaFields itself""; the refusal before the DB call is kept (merged :219-221)"
+3149	RENAMED-OR-REWORDED	merged internal/engine/infinity/metadata.go:217-219	same comment block as 3145
+3150	RENAMED-OR-REWORDED	merged internal/engine/infinity/metadata.go:218-221	refused here, before the database is touched kept in reworded form
+3153	RULED	PLAN.md:C31 (TestNoInlineVectorColumnVocabulary, common.VectorColumnName); merged internal/engine/qdrant/chunkstore.go:159	inline q_%d_vec replaced by common.VectorColumnName
+3154	RULED	PLAN.md:C31; merged internal/engine/qdrant/chunkstore_search.go:622	same
+3155	RULED	PLAN.md:C31; merged internal/engine/qdrant/chunkstore_search.go:111	same
+3156	RENAMED-OR-REWORDED	inputs/u3/report_layer5_r3e.md:3-4 (edit list: docengine.go:24 pointer swapped to the fork's DocMetadataService)	INFERRED: merged docengine.go:24 not re-read
+3157	RULED	PLAN.md:C31; merged internal/engine/qdrant/docengine.go:561	chunk[common.VectorColumnName(len(dense))] = dense
+3158	RULED	inputs/res_G3.md:124-125 (serenedb hunks 1-2: tag replace semantics, error-checked encoding); inputs/u3/report_layer5_r3_7.md:106; merged internal/engine/serenedb/metadata.go:131-139	ruling changes UpdateMetadata from merge to replace (LAB 72032afa8 merged into existing); the lab doc comment about merging is stale in the merged file
+3159	RENAMED-OR-REWORDED	"merged internal/entity/document.go:52; A-record inputs/u3/report_layer5_r3e.md:12-13 (""Peewee"" to ""the sidecar's ORM model"")"	reworded
+3160	RENAMED-OR-REWORDED	merged internal/entity/file_commit.go:60; inputs/u3/report_layer5_r3e.md:14	reworded
+3162	RENAMED-OR-REWORDED	merged internal/entity/types.go:24-27	bit list kept, scoring bit added
+3163	RENAMED-OR-REWORDED	merged internal/entity/types.go:26-27	decision bit sentence kept, scoring added
+3164	RENAMED-OR-REWORDED	merged internal/entity/types.go:25-26	ModelTypeBinary / tenant_model.model_type sentence kept
+3165	RENAMED-OR-REWORDED	merged internal/forkquery/route/auth.go:21-23; inputs/u3/report_layer5_r3e.md:22	"path citation replaced by ""the request user loader of the sidecar's vendored API app"""
+3166	RENAMED-OR-REWORDED	merged internal/forkquery/route/auth.go:21-23	same comment block as 3162
+3167	RENAMED-OR-REWORDED	merged internal/forkquery/route/auth.go:23	sentence unchanged
+3169	RENAMED-OR-REWORDED	merged internal/forkquery/route/route.go:3-4; inputs/u3/report_layer5_r3e.md:24	citation now retrieval_test in the sidecar's REST API chunk_api.py
+3170	RENAMED-OR-REWORDED	merged internal/forkquery/route/route.go:3-4	same comment block as 3166
+3171	RENAMED-OR-REWORDED	merged internal/forkquery/route/store.go:248; inputs/u3/report_layer5_r3e.md:25	"peewee replaced by ""the fork's ORM"""
+3173	RENAMED-OR-REWORDED	merged internal/forksettings/forksettings.go:55; inputs/u3/report_layer5_r3e.md:27	"api/db FileType replaced by ""the fork's FileType enum"""
+3174	RULED	PLAN.md:C23 (G1-c, forkBody nil under channel context); merged internal/handler/chat_session.go:283-285, :315, :347	raw body passed only outside channel context
+3175	RULED	PLAN.md:C16 (strip operationLog, incl. datasetAppQuotaRefused); merged internal/handler/dataset.go:370	helper keeps quota logic, operationLog parameter removed
+3177	RULED	PLAN.md:C16; merged internal/handler/dataset.go:299 and :350	call sites without operationLog
+3179	RULED	PLAN.md:C16; merged internal/handler/dataset.go:366-390	operationLog.Code removed; error response kept
+3181	RULED	PLAN.md:C16; merged internal/handler/dataset.go:299-350	operationLog.Error removed
+3182	RULED	PLAN.md:C16; merged internal/handler/dataset.go:299-350	operationLog.Error removed (kind error)
+3183	RULED	PLAN.md:C16; merged internal/handler/dataset.go:350-390	operationLog.Error removed (quota error)
+3187	RULED	inputs/res_G3.md:84 (dify hunk: difyRecords plus filterDifyRecords); merged internal/handler/dify_retrieval_handler.go:490-495	fork path now filters records before c.JSON
+3195	RENAMED-OR-REWORDED	"inputs/u3/report_layer5_r3e.md (edit list: handler/error.go:65 to ""in the fork's API app setup"")"	INFERRED: merged handler/error.go:65 not re-read
+3197	RULED	inputs/res_G2b.md:377-380 and :479 (file.go: fileWriteErrorCode kept, audit hooks from the tag); merged internal/handler/file.go:290, :328, :369, :429	lab error mapping kept; operationLog lines dropped
+3198	RULED	inputs/res_G2b.md:364, :377-380, :479 (handler-owned audit hooks 5cc37f896 replace local operationLog); merged internal/handler/file.go:290	operationLog.Code gone by the tag's audit hooks
+3200	RENAMED-OR-REWORDED	merged internal/ingestion/forkindex/enrichment.go:18; inputs/u3/report_layer5_r3e.md:29	"rag/svr/task_executor_refactor/artifact_enrichment.py replaced by ""the refactored task executor's artifact_enrichment.py"""
+3204	RENAMED-OR-REWORDED	merged internal/ingestion/service/doc_state.go:305-306	full-overwrite sentence kept
+3205	RENAMED-OR-REWORDED	merged internal/ingestion/service/doc_state.go:305-306	same sentence, line split
+3206	RENAMED-OR-REWORDED	merged internal/ingestion/service/doc_state.go:305-308	read-failure abort kept; lock sentence added
+3207	RULED	PLAN.md:C18 (empty-map target); merged internal/ingestion/service/doc_state.go:330-333, :390-391	nil target replaced by empty map
+3208	RULED	PLAN.md:C18; merged internal/ingestion/service/doc_state.go:315-320, :386	read kept (stored copy); read error still returned
+3209	RULED	PLAN.md:C18; merged internal/ingestion/service/doc_state.go:390-391	nil existing becomes empty map
+3210	RULED	PLAN.md:C18; merged internal/ingestion/service/doc_state.go:334, :393	UpdateMetadataTo called with the empty-map target
+3216	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:326-328	lease-lost cancel wording kept, parent named
+3217	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:326-329	same comment block
+3218	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:362	sweepForkEnrichment wording kept
+3219	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:329-331	Other datasets run unleased on parent (reworded to parent)
+3220	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:327-330	ErrLeaseUnavailable and other-error distinction kept
+3221	RENAMED-OR-REWORDED	merged internal/ingestion/service/fork_document.go:327-329	release and lease-lost wording kept
+3222	RULED	PLAN.md:C17 (apply error handled); merged internal/ingestion/service/fork_document.go:298	err from docState.apply now handled
+3223	RULED	PLAN.md:DL (leaseForkRun takes the tag's root context); merged internal/ingestion/service/fork_document.go:332	signature takes parent
+3224	RULED	PLAN.md:DL; merged internal/ingestion/service/fork_document.go:336	forkProfileOf(parent, ...)
+3225	RULED	PLAN.md:DL (all three returns use the root context); merged internal/ingestion/service/fork_document.go:333-334	return parent, func(){}, nil
+3226	RULED	PLAN.md:DL; merged internal/ingestion/service/fork_document.go:343	HoldRunLease(parent, ...)
+3276	RENAMED-OR-REWORDED	merged internal/ingestion/service/ingestion_service.go:1216-1219	DONE-gate comment kept in reworded form
+3277	RENAMED-OR-REWORDED	merged internal/ingestion/service/ingestion_service.go:653	nacked / other datasets unleased sentence kept
+3279	RULED	PLAN.md:DL (taskRootCtx); merged internal/ingestion/service/ingestion_service.go:655	GetTask(taskRootCtx, ...)
+3280	RULED	PLAN.md:DL; merged internal/ingestion/service/ingestion_service.go:780	executeTaskWithHeartbeat(taskRootCtx, ...)
+3282	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1220-1232 (completeOrSettle with DONE-gate semantics)	tag's signature returns (TaskStatus, error); the lab DONE-gate behaviour is kept in the merged body
+3283	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1201-1208 (completeTask retry wrapper)	tag's shape; lab completeTask body behaviour carried
+3284	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1105	call takes the tag's (status, error) result
+3285	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1227, :1231	backoff.Permanent kept on generation mismatch and on CREATED/SCHEDULED
+3287	UPSTREAM-SUPERSEDED	merged internal/ingestion/service/ingestion_service.go:1201-1210	INFERRED: the backoff wrapper body was not re-read line by line
+3288	RULED	PLAN.md:DL; merged internal/ingestion/service/ingestion_service.go:666	leaseForkRun(taskRootCtx, current)
+3298	RULED	inputs/u3/report_layer5_r3a.md:34-35 (wireForkRetrievalEntries picks agents.RetrievalAdapter); merged internal/server/api/server.go:218, internal/server/api/fork_retrieval.go:99-100	lab call replaced by the entries wrapper
+3299	RULED	inputs/res_G1.md:92 (Mode comment takes the lab's two commands); merged internal/server/bootstrap/args.go:24	"merged comment is the lab list plus ""chatter"" (superset)"
+3300	RULED	inputs/res_G1.md:157 (struct union); merged internal/server/config/doc_engine_config.go:34	gofmt alignment only
+3301	RULED	inputs/res_G1.md:159 (union of doc engine names); merged internal/server/config/environments.go:158	qdrant kept in the union
+3306	RULED	"inputs/u3/report_layer3.md ""Code changes"" (bot.go, bot_completion.go: BotService gets its own forkGuard) and ""Unruled decisions, accepted"" (BotService.forkGuard); merged internal/service/bot_completion.go:323-326, internal/service/bot.go:54-67"	lead acceptance in the layer-3 report, not a PLAN ID
+3307	RULED	inputs/u3/report_layer3.md (same as 3297); merged internal/service/bot_completion.go:323	nil guard on the bot's own forkGuard
+3311	RULED	PLAN.md:C36; inputs/res_G3.md:25-30 (chat.go hunk 2: llmSettingModelType removed, tag's imageCapableLLMSetting path); merged internal/service/chat.go:510-527	comment of the deleted helper gone
+3312	RULED	inputs/res_G3.md:25-30 (hunk 2)	helper comment removed with the helper
+3313	RULED	inputs/res_G3.md:25-30 (hunk 2)	helper comment removed with the helper
+3314	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper comment removed with the helper
+3315	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	function deleted; merged chat.go:510-527 inline resolution
+3316	RULED	PLAN.md:C36; merged internal/service/chat.go:510	ModelTypeFromString(...).Has(ModelTypeImage2Text) kept inline
+3317	RULED	inputs/res_G3.md:29 (chat.go hunk 3: keep-lab, the update block removed); merged internal/service/chat.go:1290-1297	"one lab ""if patch"" block dropped by the ruling"
+3318	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper branch removed
+3319	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper branch removed
+3320	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper return removed
+3321	RULED	PLAN.md:C36; inputs/res_G3.md:27-30	helper return removed
+3322	RULED	PLAN.md:C36; inputs/res_G3.md:27-30 (hunks 2 and 5: modelType passed to ResolveInfo); merged internal/service/chat.go:527	resolution now uses modelType
+3385	RULED	"inputs/u3/report_layer3.md ""Follow-up round"" (SetForkGuard deleted; chat_fork.go comment fixed); merged internal/service/chat_fork.go:38"	"comment now ""by name (the service is built before the pools exist)."""
+3425	RULED	"inputs/u3/report_layer3.md ""Follow-up round"" (ChatPipelineService.SetForkGuard deleted, lead addition); merged internal/service/chat_pipeline.go: no SetForkGuard definition (grep of internal/service/*.go empty)"	deleted with no caller
+3428	RULED	"inputs/u3/report_layer3.md ""Follow-up round"" (same as 3416)"	deleted
+3429	RULED	"inputs/res_G3.md:11-24 (chat_pipeline hunks 2 and 4: tag failover with chatDriver.ToolConfig tool path); inputs/u3/report_layer3.md C22 ""confirmed""; merged internal/service/chat_pipeline.go:1593"	lab tool-path condition kept once, the other sites are the failover closures
+3434	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2579-2586 (chunkImageObjectKey comment)	content-derived key comment kept in new form
+3435	RULED	inputs/res_G3.md:138-146 (chunk.go hunk 13: ObjectExists fail-closed probe; ObjExist removed); merged internal/service/chunk/chunk.go:2627, :2645	stored false state gone; probe errors fail the store
+3436	RULED	inputs/res_G3.md:138-146 (hunks 10, 13); merged internal/service/chunk/chunk.go:2627-2651	no stored flag in the merged store
+3437	RULED	inputs/res_G3.md:132-169 (chunk.go hunk 10: restore is an unprobed removal of a not-previously-existing key; content-addressed keys stop the overwrite); merged chunk.go:1638-1641	put-back of the overwritten object given up by the ruling
+3438	RULED	inputs/res_G3.md:132-169 (hunks 5, 8: deferred restore unless updated or inserted); merged chunk.go:1638-1641, :2218-2221	restore flag kept, removal semantics per hunk 10
+3439	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	chunkImagePrior type gone; store returns (objectKey, existed, err)
+3440	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2588-2589	timeout kept, comment now says removing
+3441	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2689-2690; merged :1638, :2218 (context.WithoutCancel)	WithoutCancel kept
+3442	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2689-2690	log-and-answer-own-error sentence kept
+3443	RULED	inputs/res_G3.md:132-169 (hunks 6, 10: no overwrite under content-addressed keys); merged chunk.go:2579-2586	overwrite case removed by the ruling
+3444	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	no prior object is returned
+3445	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	prior-object read removed
+3446	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2702	restoreChunkImage is now removal of the request's own new object
+3447	RULED	inputs/res_G3.md:138-146 (hunk 13: probe fails the store before any write); merged chunk.go:2627-2631	probe failure answered before writing
+3448	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2702	prior bytes no longer restored; no object is removed unless new
+3449	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:2698	"message reworded to ""failed to remove the image of a refused chunk write""; same log-on-failure"
+3450	RENAMED-OR-REWORDED	merged internal/service/chunk/chunk.go:1630, :2209	Failed to store chunk image (tag's wording, same log on storeErr)
+3451	RULED	inputs/res_G3.md:132-169 (hunk 10: chunkImagePrior.data removed); merged chunk.go:2606	field gone with the type
+3453	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606-2625	closure of the old store removed
+3454	RULED	inputs/res_G3.md:132-169 (hunk 10: existed returned by storeChunkImage); merged chunk.go:2606	existed now a return value
+3456	RULED	inputs/res_G3.md:132-169 (hunks 5, 8, 10); merged chunk.go:2691	restoreChunkImage(ctx, bucket, objectKey, existed)
+3457	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	new signature with currentImageID
+3458	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2693	prior.stored gone; existed guards removal
+3460	RULED	inputs/res_G3.md:132-169 (hunks 13-14: Put under content-derived key); merged chunk.go:2606-2660	INFERRED: Put call not re-read line by line
+3461	RULED	inputs/res_G3.md:132-169 (hunk 14); merged chunk.go:2606-2660	same as 3451
+3462	RULED	inputs/res_G3.md:132-169 (hunks 10, 13); merged chunk.go:2606	replace/existed branch now by mode and existed
+3463	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2691-2693	existed guard
+3464	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2613-2614	nil-storage check kept (count drop is the removed restore closure)
+3465	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2617, :2719	per-chunk lock kept in store and remove
+3468	RULED	inputs/res_G3.md:132-169 (hunk 13: ObjectExists replaces the prior Get); merged chunk.go:2645	INFERRED: merged append-mode Get not re-read
+3469	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	decode of prior bytes removed
+3470	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	prior struct removed
+3473	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	prior.existed/data assignments removed
+3474	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2621, :2723	lock release kept in store and remove
+3475	RULED	inputs/res_G3.md:132-169 (hunks 10, 15); merged chunk.go:2606	error returns with the new signature
+3476	RULED	inputs/res_G3.md:132-169 (hunk 12); merged chunk.go:2614	, false, storage not initialized
+3478	RULED	inputs/res_G3.md:132-169 (hunk 12); merged chunk.go:2716	storage not initialized kept in removeChunkImage
+3479	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	return values changed
+3480	RULED	inputs/res_G3.md:132-169 (hunk 10: restore is removal, not Put); merged chunk.go:2691-2702	Put-back dropped by the ruling
+3481	RULED	inputs/res_G3.md:132-169 (hunk 18: unprobed Remove under the lock, objectKey); merged chunk.go:2726	Remove(ctx, bucket, objectKey)
+3482	RULED	inputs/res_G3.md:132-169 (hunk 5); merged chunk.go:1641	restoreChunkImage(restoreCtx, DatasetID, objectKey, existed)
+3483	RULED	inputs/res_G3.md:132-169 (hunk 8); merged chunk.go:2221	restoreChunkImage(restoreCtx, DatasetID, objectKey, existed)
+3484	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606-2617	INFERRED: storage factory call not re-read; count drop is the removed restore closure
+3485	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	stored flag gone
+3486	RULED	inputs/res_G3.md:132-169 (hunk 10); merged chunk.go:2606	chunkImagePrior type gone
+3487	RULED	inputs/res_G3.md:132-169 (hunk 16); merged chunk.go:2698-2700	restore log now carries dataset_id and object_key
+3618	RENAMED-OR-REWORDED	"inputs/u3/report_layer5_r3e.md (edit list: citation_text.go:27 to ""the sidecar's reference_payload.py helpers""); merged internal/service/citation_text.go:27"	reworded
+3620	RULED	PLAN.md:D6 (adopt upstream error text); inputs/res_G2b.md:250 (the %w text reaches the response body); merged internal/service/dataset/crud.go:427, :433, :491	"tag's form ""database operation failed: %w"" adopted; redaction per site is U10's to verify (not verified here)"
+3621	RULED	PLAN.md:D6; merged internal/service/dataset/crud.go:442 and :1144	same ruling; plain errors.New form kept at some sites
+3651	RENAMED-OR-REWORDED	merged internal/service/document/document_apply_parser_config.go:41-42	comment kept verbatim
+3654	RENAMED-OR-REWORDED	merged internal/service/document/document_crud.go:804	"warning reworded to ""Document file cleanup: kept blob ..."""
+3655	RENAMED-OR-REWORDED	merged internal/service/document/document_crud.go:804	same warning, key-lookup branch
+3656	RULED	PLAN.md:DA (deleteDocRecordWithCounters order); inputs/res_G2b.md:203-206 (hunk 3); merged internal/service/document/document_crud.go:409, :486	tag's (fileIDs, err) signature; the RowsAffected guard is the tag's form
+3658	RULED	PLAN.md:L34 (registry.IsValid replaces validDocumentChunkMethods); merged internal/service/document/document_dataset_update.go:655	map of accepted chunk methods gone
+3659	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:655	validation comment replaced by registry check
+3660	RULED	PLAN.md:L34	refusal ordering comment belonged to the removed map
+3661	RENAMED-OR-REWORDED	merged internal/service/document/document_dataset_update.go:1020-1021	checks the rename, applies it and records the rename
+3662	RULED	PLAN.md:L34	map comment removed with the map
+3663	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:655	message now from registry.IsValid
+3664	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:654-656	case kept, body is the registry check
+3665	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:655	validDocumentChunkMethods check replaced
+3666	RULED	PLAN.md:L34; merged internal/service/document/document_dataset_update.go:654	ChunkMethod nil guard in the tag form
+3667	RENAMED-OR-REWORDED	merged internal/service/document/document_dataset_update.go:1037 and :1104 (applyDocumentRename call with name argument)	same call, different argument name
+3693	RULED	PLAN.md:C13 (metadata writes re-seated under the lock); merged internal/service/document/document_metadata.go:53-104	INFERRED: the DeleteDocumentAllMetadata call site not re-read
+3694	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go	patchDocumentMetadata re-seated under the lock
+3695	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go:53, :104	"two of the lab's four ""document not found"" sites kept; the others sit in re-seated functions"
+3696	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go:59, :110	same as 3688
+3697	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go	SetDocumentMetadata call inside the lock
+3698	RULED	PLAN.md:C13; merged internal/service/document/document_metadata.go	error log kept in re-seated form
+3706	RENAMED-OR-REWORDED	merged internal/service/document/document_upload.go:425-426	"comment reworded to ""FileService.add_file_from_kb (idempotent on the document mapping)"""
+3707	RENAMED-OR-REWORDED	merged internal/service/document/document_upload.go:307, :370, :425-426	Mirrors Python wording kept
+3708	RULED	PLAN.md:C12 and DK (owner on the mapped branch); merged internal/service/document/document_upload.go:230	kbFileRows(doc, kbFolder.ID, kb.TenantID, kbFolder.UserID)
+3709	RULED	PLAN.md:C12; merged internal/service/document/document_upload.go:452	kbFileRows(doc, kbFolderID, tenantID, ownerUserID)
+3710	RULED	PLAN.md:C12; merged internal/service/document/document_upload.go:470	signature now takes ownerUserID
+3711	RULED	PLAN.md:C14 (storage.RemoveBlob); merged internal/service/document/document_upload.go (removeObjectBestEffort absent)	INFERRED: the RemoveBlob call site not re-read
+3727	RENAMED-OR-REWORDED	merged internal/service/document/file2document.go:365-368	comment kept, owner sentence added
+3728	RULED	PLAN.md:D8 (INFERRED: the tag's document owner model); merged internal/service/document/file2document.go:379 (datasetOwnerUserID(kb)), :357	INFERRED: lab UserID: userID replaced by the dataset owner; the ruling named is D8, not a row-level record
+3743	RULED	PLAN.md:DS (sync name re-align inside ensureSyncDocumentPostWrite under lockDocumentParse); merged internal/service/document/sync_document.go:435-436	signature now also takes filename
+3744	UPSTREAM-SUPERSEDED	merged internal/service/document/sync_document.go:215-216	tag's (ids, err) return; rollback-cleanup error kept
+3745	RULED	PLAN.md:C14 (removeObjectBestEffort to storage.RemoveBlob); merged internal/service/document/sync_document.go (no removeObjectBestEffort)	INFERRED: RemoveBlob site not re-read
+3746	RULED	PLAN.md:C12/DK (addFileFromKB takes ownerUserID); merged internal/service/document/sync_document.go:174	four-argument call
+3747	RULED	PLAN.md:DS; merged internal/service/document/sync_document.go:98	ensureSyncDocumentPostWrite(ctx, input, existing.ID, filename)
+3829	RULED	"inputs/u3/report_layer3.md ""Code changes"" (ingestion_task_service.go:814 emitLifecycleEvent takes the tag's arity); merged internal/service/ingestion_task_service.go:814"	three-argument emit
+3833	RULED	inputs/res_G3.md:209-216 (NLP hunk 3: predicate extended with OpenGauss); merged internal/service/nlp/retrieval.go:1636	driver predicate now includes OpenGauss
+3835	UPSTREAM-SUPERSEDED	merged internal/service/search.go:332-334 (permission.CheckResources batch over refs); caller error normalisation merged :357, :373	per-id CheckResource (LAB 72032afa8:internal/service/search.go:323-325) replaced by the tag's batch checker; the lab per-dataset check is kept in batch form
+3836	UPSTREAM-SUPERSEDED	merged internal/service/search.go:331-333 (refs of Kind dataset)	same as 3773
+3838	UPSTREAM-SUPERSEDED	merged internal/service/search.go:334	same as 3773
+3840	RENAMED-OR-REWORDED	merged internal/utility/metadata.go:20 (encoding/json in the import block)	same import in grouped form

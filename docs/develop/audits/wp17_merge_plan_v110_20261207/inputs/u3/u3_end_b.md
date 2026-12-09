@@ -19,6 +19,22 @@ logged `bcheck OK` at its start and end (`git diff --quiet` rc 0, `??` lines onl
 | B6 web | jest 15 suites / 32 tests failed, 2,552 passed; red set == `web_known_red_tag_v110.txt` (0 extra, 0 now green; suite›test from `--json`); tsc 69 error lines, new vs HEAD ∪ tag = 5 == the Q-4 set; `vite build` rc 0, bundle copy in `b6/src/web/dist` (631 js, raw API reference bundled); oxfmt on 983 files: only `instance-name-section.tsx`; `oxlint src` rc 0 | `b6.log`, `b6/` |
 | B7 A4 on T2 | `doc_it.test` recompiled from T2 (rc 0); the three tests `--- PASS`; mutant not repeated (`git diff --quiet 90b2358 T2 -- vision_sidecar <test file>` rc 0) | `b7.log`, `b7/real.log` |
 
+## Round 3 on T4 (freeze 3, after the U3 fix batch)
+**Phase B passes on T4 `4578af07d64c7c17c610e2e4dc94dcfe2bb32252`** (`refs/wp17/u3-end-code-3` = `11afe29b2`,
+`u3-work/end/b0_3.txt`; final snapshot `refs/wp17/u3-end-2` = `88148c47e`). Logs in `u3-work/end/r3/` (driver
+`r3/chain.sh`, scripts with T4 fixed; round 2's top-level logs are untouched). Every unit logged `bcheck OK` at its
+start and end. B4 passes under the same RC-583 ruling as round 2.
+
+| Unit | Round 3 on T4 | Evidence (`u3-work/end/r3/`) |
+|---|---|---|
+| B1 build | rc 0, 2 "built successfully" lines; `Linker: Ubuntu LLD 20.1.8`; sha256 `11047fe3…7a61` (new: production code changed) | `b1.log`, `b1.build.log` |
+| B2 unit tier | rc 0; 189 `ok`; 0 `FAIL`/`[build failed]`/panic lines; anchored `--- PASS` for every unit-tier pin the fix report names (F1 `TestAsyncChatToolStreamRoutesReasoningAcrossDeltas`, F2 `TestMismatch*`, F3 `TestGate*`/`TestStampedRunRecordsThePersistedStatus`, F4 `TestUpdateChunkRemovesTheReplacedObjectOnlyWhenItsNameDiffers`, F5 `TestDatasetFolderWritersSelectFoldersOnly`/`TestMergeDuplicateFoldersRefusesANonFolder`/`TestInitSkillsFolderMergesFoldersOnly`, F6 `TestSyncSkipProceedsOnlyOnItsOwnContent`, F7 `TestRunServer*`, RC-602 `TestMismatchFailsTheTaskOnce`) | `b2.log`, `b2.test.log` |
+| B3 tagged compile | integration-go rc 0 (187 ok), manual rc 0 (190 ok), e2e rc 0 (188 ok); 0 FAIL/build-failed lines | `b3.log`, `b3/*.log` |
+| B4 MySQL tier | package list == round 2 (186); each has one result line (180 ok, 6 FAIL); the red/skip table (kind, package, test, reason) == round 2's `u3_end_b4_red_skip.tsv` (201 rows); cleanup removed database 1, user 1, 0 `cleanup FAILED`; preflight 0 active ingestion tasks, env guard OK. The F3 MySQL gate tests (all four in `ingestion_task_gate_mysql_integration_test.go`) and the F5 dedup pins `TestDedupAgainstACommitLockOrderOnMySQL`, `TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL` ran and `--- PASS` | `b4.log`, `b4/mysql.log`, `b4/red_skip.tsv` |
+| B5 help/compose | control rc 0; 11 cells and the 2 standalone-command cells rc 0, usage printed, no panic, no "unknown"; negative control rc 1 with an unknown-flag error | `b5.log`, `b5/out/` |
+| B6 web (and A5 on T4) | jest 15 suites / 32 tests failed, 2,552 passed; red set == `web_known_red_tag_v110.txt` (0 extra, 0 now green); S4-1 suite `version-history/index.test.tsx` passed 14/14; tsc new vs HEAD ∪ tag = the 5 Q-4 lines; `vite build` rc 0 (631 js); oxfmt on 983 files: only `instance-name-section.tsx`; `oxlint src` rc 0 | `b6.log`, `b6/` |
+| B7 A4 on T4 | `doc_it.test` compiled from T4; the three tests `--- PASS`; mutant not repeated (`git diff --quiet 90b2358 T4 -- vision_sidecar <test file>` rc 0) | `b7.log`, `b7/real.log` |
+
 ## Round 1 on T1 `8d12085b8` and the fix (freeze 2)
 - B2 red: `TestEnrichmentRulesDigest` (`internal/ingestion/forkrun`). Cause: layer 5 r3e reworded the header comment
   of `forkindex/enrichment.go`, one of the digest's six inputs; that layer ran `forkrun` filtered (`no tests to run`).

@@ -132,80 +132,80 @@ id	verdict	evidence	note
 2548	RENAMED-OR-REWORDED	merged internal/dao/database.go:631-632 (models = append(models, permissionDataModelsEE()...); billingDataModelsEE)	same two appends, reworded
 2551	RULED	PLAN.md:76 (G1-b); merged internal/migration/runner.go Migrate (withMigrationLock then migrate, then migrateForkSteps)	migrateSchema call replaced by the migration runner
 2552	RULED	PLAN.md:226 (C11: the tag's owner match plus the L49 same-owner dedupe); merged internal/dao/file.go:626 (mergeDuplicateFolders with ownedBy predicate); internal/dao/file_object.go:288	call site is the newAFileFromDataset path; owner predicate now passed
-2553	RENAMED-OR-REWORDED	merged internal/dao/file_object.go:309-310 (comment: mergeDuplicateFoldersTx is the body of mergeDuplicateFolders on its transaction)	renamed to mergeDuplicateFolders
-2554	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:311 (signature gains owned func(entity.File) bool)	optional predicate added
-2555	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:330-331 (same parent, name, tenant checks plus owned check)	lab condition kept; owned check added
-2556	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:325-327 (keep parent check plus owned check)	lab condition kept; owned check added
-2557	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:305 (passes owned to mergeDuplicateFoldersTx)	recursion now carries the predicate
-2936	RULED	"PLAN.md:76 (G1-b: blocking acquire, pool raise); report_layer2.md ""Pin renames"" (pool raise, G1-b); merged internal/migration/lock.go:67-75 (raiseSingleConnectionPool sets pool to 2)"	errMigratePoolTooSmall removed; limit raised, not refused
-2937	RULED	"PLAN.md:222 region C32 (PLAN.md:247: reword errForkSettingsNotBackfilled); merged internal/dao/migration.go:1482-1485 (text now ends after ""of this build first"")"	reworded per C32
-2938	RULED	"PLAN.md:247 (C32); report_layer6.md lead rulings 2026-12-08 (""build.sh, docker/entrypoint.sh: the tag's run path is one standalone process that migrates on start"")"	build.sh and restart_ingestor.sh mention dropped with the launch scripts
-2939	RULED	PLAN.md:76 (G1-b: name scheme removed); merged internal/migration/lock.go import block (no crypto/sha256)	import belonged to the lab lock name
-2943	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:25-27 (errMigrateLockTimeout ""...another RAGFlow database migration is running on this database"")"	"message reworded; ""is running on this database"" kept"
-2944	RULED	PLAN.md:247 (C32); report_layer6.md lead rulings 2026-12-08 (docker/entrypoint.sh, launch_backend_service.sh explained); merged internal/dao/migration.go:1482-1485	launch-script list removed with the tag's run path
-2945	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go import block (no unicode/utf8)	name-length rule removed
-2946	RULED	"PLAN.md:76 (G1-b: the tag's name); merged internal/migration/lock.go:36 (mysqlMigrateLockName = ""CONCAT('ragflow:migrate:', MD5(DATABASE()))"")"	"lab name ""ragflow_migrate:<database>"" replaced by the tag's name"
-2947	RENAMED-OR-REWORDED	"merged internal/dao/migration.go:1538 (""(TenantDefaultModels, which MigrateLegacy filled)"")"	migrateSchema renamed to MigrateLegacy
-2948	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:79-81 (""two --migrate processes started together ... the second reads what the first wrote""); merged internal/dao/migration.go:1543-1549"	tenant_llm column detail not kept in the lock comment; behaviour (second migrator reads the first's writes) kept
-2949	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81	launcher and container list dropped; same rationale
-2950	RENAMED-OR-REWORDED	merged internal/migration/lock.go:95 (GET_LOCK on pinned conn), :133 (RELEASE_LOCK on same conn)	name is now the tag's
-2952	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (run uses the pool while that session holds the lock)	same session-vs-pool rule
-2953	RENAMED-OR-REWORDED	merged internal/migration/lock.go:63-66, 87-91	lock session holds one connection; pool raised
-2954	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (so another migrator never runs beside this one's remaining steps)	same rule
-2955	RENAMED-OR-REWORDED	merged internal/migration/lock.go:63-66 (the MySQL migrator opens pooled connections for DDL such as DropTable)	same rationale
-2956	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	refusal replaced by pool raise
-2957	UPSTREAM-SUPERSEDED	merged internal/migration/lock.go:36 (name in lock; G1-b); TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite branch is db.Transaction)	"name part is G1-b; the ""no lock off MySQL"" part is superseded by the tag's sqlite transaction (merged lock.go:44-53)"
-2958	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:36 (""Named locks are server-wide, hence the database in the name"")"	pinned-connection rationale for non-MySQL dropped with the sqlite change
-2960	RENAMED-OR-REWORDED	merged internal/migration/lock.go:24-25 (errMigrateLockTimeout comment)	reworded
-2961	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	errMigratePoolTooSmall comment dropped with the refusal
-2962	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go:36	SHA-256 name cut removed
-2964	RENAMED-OR-REWORDED	merged internal/migration/lock.go:29-31 (errMigrateLockLost comment)	reworded
-2965	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:16-18 (""far above a migrate of the lab's data (seconds), so a timeout means a stuck migrator"")"	exact
-2967	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	migrateLockName removed; constant name
-2968	RENAMED-OR-REWORDED	merged internal/migration/lock.go:16-19 (migrateLockTimeout comment and const 30 min)	reworded
-2970	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (watcher, cancel when the session no longer holds the lock)	reworded
-2971	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1549 (a config stored after the marker is never completed; another migrator reads the marker and skips)	same skip rule under the tag's lock
-2972	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:87-91 (""A migrator that dies drops the lock with its connection"")"	reworded
-2973	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81	restart_ingestor.sh reference dropped
-2974	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91	reworded
-2975	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1545; merged internal/migration/lock.go:36 (named lock)	reworded
-2976	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go:36	prefix-sharing rule removed with the name scheme
-2977	UPSTREAM-SUPERSEDED	TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite Transaction); merged internal/migration/lock.go:42-53 (sqlite transaction, postgres advisory lock)	lab unlocked non-MySQL path replaced by the tag's dialect branches
-2979	RENAMED-OR-REWORDED	"merged internal/dao/migration.go:1545-1547 (""under the migrate lock (migration.Migrate)"")"	reworded
-2980	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (watcher keeps the session busy and cancels run)	reworded
-2981	RENAMED-OR-REWORDED	merged internal/migration/lock.go:38-40 (withMigrationLock doc)	reworded
-2984	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:119 (`cancel(fmt.Errorf(""%w (check: %v)"", errMigrateLockLost, err))`)"	lock name dropped from the message
-2986	RENAMED-OR-REWORDED	merged internal/migration/lock.go:112 (`case <-runCtx.Done():`)	renamed ctx
-2989	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	"prefix ""ragflow_migrate:"" removed"
-2990	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36 (name taken in SQL from DATABASE())	CurrentDatabase() removed
-2993	RENAMED-OR-REWORDED	merged internal/migration/lock.go:125 (`err := run(runCtx, db.WithContext(runCtx))`)	fn renamed run; ctx now the lock's ctx
-2995	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:144 (""release database migration lock: %w"")"	reworded
-2996	RENAMED-OR-REWORDED	merged internal/migration/lock.go:104 (`runCtx, cancel := context.WithCancelCause(ctx)`)	renamed
-2998	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go (no migrateLockName)	function deleted
-2999	RULED	PLAN.md:76 (G1-b: withMigrateLock deleted); merged internal/migration/lock.go:41 (withMigrationLock)	replaced by the tag-named lock entry point
-3003	RULED	PLAN.md:76 (G1-b, name from DATABASE()); merged internal/migration/lock.go:36, :96-99	empty-database refusal replaced by GET_LOCK NULL refusal (INFERRED: MD5(NULL) makes the name NULL; not run)
-3004	RENAMED-OR-REWORDED	merged internal/migration/lock.go:43-58 (dialect switch)	reworded
-3005	RENAMED-OR-REWORDED	merged internal/migration/lock.go:95 (blocking GET_LOCK with migrateLockTimeout)	blocking wait kept; name is G1-b
-3006	RENAMED-OR-REWORDED	merged internal/migration/lock.go:117 (IS_USED_LOCK = CONNECTION_ID())	name constant
-3008	RENAMED-OR-REWORDED	merged internal/migration/lock.go:118 (`if runCtx.Err() == nil {`)	renamed ctx
-3010	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go (no utf8 length check)	64-character cut removed
-3012	RENAMED-OR-REWORDED	merged internal/migration/lock.go:67-70 (raiseSingleConnectionPool: pool, err := db.DB())	moved to helper
-3015	RENAMED-OR-REWORDED	merged internal/migration/lock.go:126 (`lost := context.Cause(runCtx)`)	renamed ctx
-3016	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	no per-database name variable
-3017	RENAMED-OR-REWORDED	merged internal/migration/lock.go:133 (RELEASE_LOCK on the constant name, WithoutCancel ctx)	name constant
-3019	RENAMED-OR-REWORDED	merged internal/migration/lock.go:93 (`return db.Connection(func(conn *gorm.DB) error {`)	db.WithContext(ctx) moved to withMigrationLock:41-42
-3020	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	return replaced by pool raise
-3021	RULED	PLAN.md:76 (G1-b, name from DATABASE()); merged internal/migration/lock.go:96-99	"no dedicated ""no database selected"" error; INFERRED that a NULL name yields GET_LOCK NULL (not run)"
-3022	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:102 (""%w (waited %s)"")"	lock name dropped from message
-3023	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:96 (""acquire database migration lock: %w"")"	reworded
-3024	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:99 (""acquire database migration lock: GET_LOCK returned NULL"")"	reworded; name dropped
-3025	RENAMED-OR-REWORDED	merged internal/migration/lock.go:94-95 (acquire database migration lock: %w)	reworded
-3026	UPSTREAM-SUPERSEDED	TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite Transaction); merged internal/migration/lock.go:44-53	lab unlocked `return fn(db)` replaced by the tag's sqlite transaction; postgres uses an advisory lock (merged lock.go:57, :152)
-3028	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	hex-truncated name removed
-3030	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	SHA-256 name removed
-3033	RENAMED-OR-REWORDED	merged internal/migration/lock.go:31-32 (errMigrateLockLost text)	reworded
-3034	RENAMED-OR-REWORDED	merged internal/migration/lock.go:25-27 (errMigrateLockTimeout text)	reworded
-3035	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	error var removed
-3040	RENAMED-OR-REWORDED	merged internal/migration/lock.go:72 (`if pool.Stats().MaxOpenConnections == 1 {`)	raised to 2 instead of refused
-3041	RENAMED-OR-REWORDED	"merged internal/dao/model_type_layout_migration.go:124 (""It runs first in MigrateLegacy""); merged internal/dao/database.go:741 (migrateModelTypeLayout call)"	PLAN.md:75 (G1-a): layout stays first inside MigrateLegacy
-3042	RENAMED-OR-REWORDED	"merged internal/dao/model_type_layout_migration.go:65 (""the start of MigrateLegacy before any step of the run changes it"")"	migrateSchema renamed to MigrateLegacy
+2555	RENAMED-OR-REWORDED	merged internal/dao/file_object.go:309-310 (comment: mergeDuplicateFoldersTx is the body of mergeDuplicateFolders on its transaction)	renamed to mergeDuplicateFolders
+2557	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:311 (signature gains owned func(entity.File) bool)	optional predicate added
+2558	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:330-331 (same parent, name, tenant checks plus owned check)	lab condition kept; owned check added
+2559	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:325-327 (keep parent check plus owned check)	lab condition kept; owned check added
+2560	RULED	PLAN.md:226 (C11); merged internal/dao/file_object.go:305 (passes owned to mergeDuplicateFoldersTx)	recursion now carries the predicate
+2939	RULED	"PLAN.md:76 (G1-b: blocking acquire, pool raise); report_layer2.md ""Pin renames"" (pool raise, G1-b); merged internal/migration/lock.go:67-75 (raiseSingleConnectionPool sets pool to 2)"	errMigratePoolTooSmall removed; limit raised, not refused
+2940	RULED	"PLAN.md:222 region C32 (PLAN.md:247: reword errForkSettingsNotBackfilled); merged internal/dao/migration.go:1482-1485 (text now ends after ""of this build first"")"	reworded per C32
+2941	RULED	"PLAN.md:247 (C32); report_layer6.md lead rulings 2026-12-08 (""build.sh, docker/entrypoint.sh: the tag's run path is one standalone process that migrates on start"")"	build.sh and restart_ingestor.sh mention dropped with the launch scripts
+2942	RULED	PLAN.md:76 (G1-b: name scheme removed); merged internal/migration/lock.go import block (no crypto/sha256)	import belonged to the lab lock name
+2946	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:25-27 (errMigrateLockTimeout ""...another RAGFlow database migration is running on this database"")"	"message reworded; ""is running on this database"" kept"
+2947	RULED	PLAN.md:247 (C32); report_layer6.md lead rulings 2026-12-08 (docker/entrypoint.sh, launch_backend_service.sh explained); merged internal/dao/migration.go:1482-1485	launch-script list removed with the tag's run path
+2948	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go import block (no unicode/utf8)	name-length rule removed
+2949	RULED	"PLAN.md:76 (G1-b: the tag's name); merged internal/migration/lock.go:36 (mysqlMigrateLockName = ""CONCAT('ragflow:migrate:', MD5(DATABASE()))"")"	"lab name ""ragflow_migrate:<database>"" replaced by the tag's name"
+2950	RENAMED-OR-REWORDED	"merged internal/dao/migration.go:1538 (""(TenantDefaultModels, which MigrateLegacy filled)"")"	migrateSchema renamed to MigrateLegacy
+2951	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:79-81 (""two --migrate processes started together ... the second reads what the first wrote""); merged internal/dao/migration.go:1543-1549"	tenant_llm column detail not kept in the lock comment; behaviour (second migrator reads the first's writes) kept
+2952	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81	launcher and container list dropped; same rationale
+2953	RENAMED-OR-REWORDED	merged internal/migration/lock.go:95 (GET_LOCK on pinned conn), :133 (RELEASE_LOCK on same conn)	name is now the tag's
+2955	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (run uses the pool while that session holds the lock)	same session-vs-pool rule
+2956	RENAMED-OR-REWORDED	merged internal/migration/lock.go:63-66, 87-91	lock session holds one connection; pool raised
+2957	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (so another migrator never runs beside this one's remaining steps)	same rule
+2958	RENAMED-OR-REWORDED	merged internal/migration/lock.go:63-66 (the MySQL migrator opens pooled connections for DDL such as DropTable)	same rationale
+2959	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	refusal replaced by pool raise
+2960	UPSTREAM-SUPERSEDED	merged internal/migration/lock.go:36 (name in lock; G1-b); TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite branch is db.Transaction)	"name part is G1-b; the ""no lock off MySQL"" part is superseded by the tag's sqlite transaction (merged lock.go:44-53)"
+2961	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:36 (""Named locks are server-wide, hence the database in the name"")"	pinned-connection rationale for non-MySQL dropped with the sqlite change
+2963	RENAMED-OR-REWORDED	merged internal/migration/lock.go:24-25 (errMigrateLockTimeout comment)	reworded
+2964	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	errMigratePoolTooSmall comment dropped with the refusal
+2965	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go:36	SHA-256 name cut removed
+2967	RENAMED-OR-REWORDED	merged internal/migration/lock.go:29-31 (errMigrateLockLost comment)	reworded
+2968	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:16-18 (""far above a migrate of the lab's data (seconds), so a timeout means a stuck migrator"")"	exact
+2970	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	migrateLockName removed; constant name
+2971	RENAMED-OR-REWORDED	merged internal/migration/lock.go:16-19 (migrateLockTimeout comment and const 30 min)	reworded
+2973	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (watcher, cancel when the session no longer holds the lock)	reworded
+2974	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1549 (a config stored after the marker is never completed; another migrator reads the marker and skips)	same skip rule under the tag's lock
+2975	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:87-91 (""A migrator that dies drops the lock with its connection"")"	reworded
+2976	RENAMED-OR-REWORDED	merged internal/migration/lock.go:79-81	restart_ingestor.sh reference dropped
+2977	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91	reworded
+2978	RENAMED-OR-REWORDED	merged internal/dao/migration.go:1543-1545; merged internal/migration/lock.go:36 (named lock)	reworded
+2979	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go:36	prefix-sharing rule removed with the name scheme
+2980	UPSTREAM-SUPERSEDED	TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite Transaction); merged internal/migration/lock.go:42-53 (sqlite transaction, postgres advisory lock)	lab unlocked non-MySQL path replaced by the tag's dialect branches
+2982	RENAMED-OR-REWORDED	"merged internal/dao/migration.go:1545-1547 (""under the migrate lock (migration.Migrate)"")"	reworded
+2983	RENAMED-OR-REWORDED	merged internal/migration/lock.go:87-91 (watcher keeps the session busy and cancels run)	reworded
+2984	RENAMED-OR-REWORDED	merged internal/migration/lock.go:38-40 (withMigrationLock doc)	reworded
+2987	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:119 (`cancel(fmt.Errorf(""%w (check: %v)"", errMigrateLockLost, err))`)"	lock name dropped from the message
+2989	RENAMED-OR-REWORDED	merged internal/migration/lock.go:112 (`case <-runCtx.Done():`)	renamed ctx
+2992	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	"prefix ""ragflow_migrate:"" removed"
+2993	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36 (name taken in SQL from DATABASE())	CurrentDatabase() removed
+2996	RENAMED-OR-REWORDED	merged internal/migration/lock.go:125 (`err := run(runCtx, db.WithContext(runCtx))`)	fn renamed run; ctx now the lock's ctx
+2998	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:144 (""release database migration lock: %w"")"	reworded
+2999	RENAMED-OR-REWORDED	merged internal/migration/lock.go:104 (`runCtx, cancel := context.WithCancelCause(ctx)`)	renamed
+3001	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go (no migrateLockName)	function deleted
+3002	RULED	PLAN.md:76 (G1-b: withMigrateLock deleted); merged internal/migration/lock.go:41 (withMigrationLock)	replaced by the tag-named lock entry point
+3006	RULED	PLAN.md:76 (G1-b, name from DATABASE()); merged internal/migration/lock.go:36, :96-99	empty-database refusal replaced by GET_LOCK NULL refusal (INFERRED: MD5(NULL) makes the name NULL; not run)
+3007	RENAMED-OR-REWORDED	merged internal/migration/lock.go:43-58 (dialect switch)	reworded
+3008	RENAMED-OR-REWORDED	merged internal/migration/lock.go:95 (blocking GET_LOCK with migrateLockTimeout)	blocking wait kept; name is G1-b
+3009	RENAMED-OR-REWORDED	merged internal/migration/lock.go:117 (IS_USED_LOCK = CONNECTION_ID())	name constant
+3011	RENAMED-OR-REWORDED	merged internal/migration/lock.go:118 (`if runCtx.Err() == nil {`)	renamed ctx
+3013	RULED	PLAN.md:76 (G1-b, name scheme removed); merged internal/migration/lock.go (no utf8 length check)	64-character cut removed
+3015	RENAMED-OR-REWORDED	merged internal/migration/lock.go:67-70 (raiseSingleConnectionPool: pool, err := db.DB())	moved to helper
+3018	RENAMED-OR-REWORDED	merged internal/migration/lock.go:126 (`lost := context.Cause(runCtx)`)	renamed ctx
+3019	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	no per-database name variable
+3020	RENAMED-OR-REWORDED	merged internal/migration/lock.go:133 (RELEASE_LOCK on the constant name, WithoutCancel ctx)	name constant
+3022	RENAMED-OR-REWORDED	merged internal/migration/lock.go:93 (`return db.Connection(func(conn *gorm.DB) error {`)	db.WithContext(ctx) moved to withMigrationLock:41-42
+3023	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	return replaced by pool raise
+3024	RULED	PLAN.md:76 (G1-b, name from DATABASE()); merged internal/migration/lock.go:96-99	"no dedicated ""no database selected"" error; INFERRED that a NULL name yields GET_LOCK NULL (not run)"
+3025	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:102 (""%w (waited %s)"")"	lock name dropped from message
+3026	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:96 (""acquire database migration lock: %w"")"	reworded
+3027	RENAMED-OR-REWORDED	"merged internal/migration/lock.go:99 (""acquire database migration lock: GET_LOCK returned NULL"")"	reworded; name dropped
+3028	RENAMED-OR-REWORDED	merged internal/migration/lock.go:94-95 (acquire database migration lock: %w)	reworded
+3029	UPSTREAM-SUPERSEDED	TAG 43ee1ef65:internal/migration/lock.go:18-19 (sqlite Transaction); merged internal/migration/lock.go:44-53	lab unlocked `return fn(db)` replaced by the tag's sqlite transaction; postgres uses an advisory lock (merged lock.go:57, :152)
+3031	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	hex-truncated name removed
+3033	RULED	PLAN.md:76 (G1-b); merged internal/migration/lock.go:36	SHA-256 name removed
+3036	RENAMED-OR-REWORDED	merged internal/migration/lock.go:31-32 (errMigrateLockLost text)	reworded
+3037	RENAMED-OR-REWORDED	merged internal/migration/lock.go:25-27 (errMigrateLockTimeout text)	reworded
+3038	RULED	PLAN.md:76 (G1-b pool raise); merged internal/migration/lock.go:67-75	error var removed
+3043	RENAMED-OR-REWORDED	merged internal/migration/lock.go:72 (`if pool.Stats().MaxOpenConnections == 1 {`)	raised to 2 instead of refused
+3044	RENAMED-OR-REWORDED	"merged internal/dao/model_type_layout_migration.go:124 (""It runs first in MigrateLegacy""); merged internal/dao/database.go:741 (migrateModelTypeLayout call)"	PLAN.md:75 (G1-a): layout stays first inside MigrateLegacy
+3045	RENAMED-OR-REWORDED	"merged internal/dao/model_type_layout_migration.go:65 (""the start of MigrateLegacy before any step of the run changes it"")"	migrateSchema renamed to MigrateLegacy

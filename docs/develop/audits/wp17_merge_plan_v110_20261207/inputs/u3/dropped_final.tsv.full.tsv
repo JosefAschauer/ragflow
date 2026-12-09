@@ -2551,7 +2551,10 @@ internal/dao/database.go	conflict	10	6	return err
 internal/dao/database.go	conflict	1	0	"return fmt.Errorf(""failed to backfill fork settings: %w"", err)"
 internal/dao/database.go	conflict	1	0	return migrateSchema(ctx, conn)
 internal/dao/file.go	conflict	1	0	LogDedupResult(MergeDuplicateFolders(ctx, db, tenantID, parentID, existingFiles[0].ID, fileIDs(existingFiles[1:])), name, existingFiles[0].ID)
+internal/dao/file_object.go	clean	1	0	// like keepID is left alone; when none is left, or keepID itself moved, the
+internal/dao/file_object.go	clean	1	0	// merge returns ErrDedupSkipped with nothing changed. Re-parenting the
 internal/dao/file_object.go	clean	1	0	// mergeDuplicateFoldersTx is the body of MergeDuplicateFolders on its
+internal/dao/file_object.go	clean	1	0	// their placement on the locked rows. A duplicate no longer named and placed
 internal/dao/file_object.go	clean	1	0	func mergeDuplicateFoldersTx(tx *gorm.DB, rootID, parentID, keepID string, dupIDs []string) error {
 internal/dao/file_object.go	clean	1	0	if !ok || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID {
 internal/dao/file_object.go	clean	1	0	if !ok || keep.ParentID != parentID {
@@ -3250,7 +3253,10 @@ internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAnd
 internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(first)
 internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(handle)
 internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(second)
+internal/ingestion/service/fork_done_gate_test.go	clean	3	2	if !f.runTask(t, context.Background()) {
 internal/ingestion/service/fork_done_gate_test.go	clean	1	0	"if err := f.ingestor.completeTask(t.Context(), ""task-gone"", &stamp); !errors.Is(err, common.ErrTaskNotFound) || locking() != 3 {"
+internal/ingestion/service/fork_done_gate_test.go	clean	1	0	if f.runTask(t, held) {
+internal/ingestion/service/fork_done_gate_test.go	clean	1	0	if failed := f.events.failed(); len(failed) != 1 || failed[0].ErrorInfo != visionGenerationChangedMessage {
 internal/ingestion/service/fork_enrichment_marker_test.go	clean	3	0	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 internal/ingestion/service/fork_enrichment_nats_integration_test.go	clean	1	0	"next := newUnitIngestor(""test-enrich-2"", 1, []string{""pdf""})"
 internal/ingestion/service/fork_enrichment_test.go	clean	2	0	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
@@ -3270,8 +3276,10 @@ internal/ingestion/service/forkmode_off_test.go	clean	1	0	if _, release, err := 
 internal/ingestion/service/forkmode_off_test.go	clean	3	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"
 internal/ingestion/service/ingestion_service.go	conflict	1	0	// A stamped (fork) task completes through the DONE gate: a generation mismatch
 internal/ingestion/service/ingestion_service.go	conflict	1	0	// it (task read, profile read, lock) is nacked. Other datasets run unleased.
+internal/ingestion/service/ingestion_service.go	conflict	1	0	// settleToTerminal may act on the replacement's row.
 internal/ingestion/service/ingestion_service.go	conflict	1	0	current, err := e.ingestionTaskSvc.GetTask(e.ctx, taskMessage.TaskID)
 internal/ingestion/service/ingestion_service.go	conflict	1	0	e.executeTaskWithHeartbeat(e.ctx, taskCtx, hb)
+internal/ingestion/service/ingestion_service.go	conflict	1	0	err := e.ingestionTaskSvc.MarkCompletedIfGeneration(ctx, taskID, *stamp)
 internal/ingestion/service/ingestion_service.go	conflict	1	0	func (e *Ingestor) completeOrSettle(ctx context.Context, taskID string, stamp *int32) error {
 internal/ingestion/service/ingestion_service.go	conflict	1	0	func (e *Ingestor) completeTask(ctx context.Context, taskID string, stamp *int32) error {
 internal/ingestion/service/ingestion_service.go	conflict	1	0	if err := e.completeTask(ctx, task.ID, e.takePendingVisionStamp(task.ID)); err != nil {
@@ -3533,7 +3541,6 @@ internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if c.onEmbed != nil
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if embedding == nil {
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if err := common.InitLogger(""warn"", common.FileOutput{}, """"); err != nil {"
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if err := runUpdateChunkWithImageCtx(t, ctx, imageUpdateModeReplace, errors.New(""update refused""), cancel); err == nil || !strings.Contains(err.Error(), ""update refused"") {"
-internal/service/chunk/chunk_image_restore_test.go	clean	4	3	"if err == nil || !strings.Contains(err.Error(), ""insert refused"") {"
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if err == nil || !strings.Contains(err.Error(), ""update refused"") || strings.Contains(err.Error(), ""put down"") {"
 internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"if err == nil || err.Error() != ""Failed to store chunk image"" {"
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if err == nil || prior.stored {
@@ -3575,7 +3582,6 @@ internal/service/chunk/chunk_image_restore_test.go	clean	1	0	seed      []byte
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	seed   []byte
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	setup := func(t *testing.T, key string) *faultStorage {
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	svc := &ChunkService{docEngine: engine, kbDAO: dao.NewKnowledgebaseDAO()}
-internal/service/chunk/chunk_image_restore_test.go	clean	4	3	"t.Fatalf(""AddChunk() = %v; want the insert refusal"", err)"
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a failed add-chunk changed the existing chunk's image (present %v, %d bytes, want %d)"", ok, len(got), len(tc.seed))"
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a failed add-chunk left an image object (%d bytes)"", len(got))"
 internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a refused update changed the chunk's image (present %v)"", ok)"
@@ -3734,11 +3740,16 @@ internal/service/document/fork_snapshot_test.go	clean	1	0	if err := svc.deleteDo
 internal/service/document/forkmode_off_test.go	clean	1	0	"if err := db.Create(&entity.File{ID: ""file-1"", ParentID: parent, TenantID: ""tenant-1"", CreatedBy: ""user-1"","
 internal/service/document/forkmode_off_test.go	clean	1	0	"result, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), ""kb-1"")"
 internal/service/document/metadata_lock_test.go	clean	1	0	"if _, _, err := svc.BatchUpdateDocumentMetadatas(t.Context(), ""kb-1"", &MetadataSelector{DocumentIDs: []string{""doc-1""}},"
+internal/service/document/sync_document.go	conflict	1	0	// replaced and retired (rebase invariant L32).
 internal/service/document/sync_document.go	conflict	1	0	func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input service.DocumentUpsertInput, docID string) error {
 internal/service/document/sync_document.go	conflict	1	0	if cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID); cleanupErr != nil {
 internal/service/document/sync_document.go	conflict	1	0	if err := removeObjectBestEffort(ctx, storageImpl, kbID, key); err != nil {
 internal/service/document/sync_document.go	conflict	1	0	if err := s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
 internal/service/document/sync_document.go	conflict	1	0	if err := s.ensureSyncDocumentPostWrite(ctx, input, existing.ID); err != nil {
+internal/service/document/sync_document_test.go	conflict	1	0	// TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow pins L32's skip path: a
+internal/service/document/sync_document_test.go	conflict	1	0	// lock, so the file row never names the object that attempt retired.
+internal/service/document/sync_document_test.go	conflict	1	0	// published over it writes the file row from the row re-read under the parse
+internal/service/document/sync_document_test.go	conflict	1	0	// sync of unchanged content that read the row before another attempt
 internal/service/feature_gate_test.go	clean	1	0	// F4i, F4f: the wiki graph with keywords over an upstream dataset is refused
 internal/service/feature_gate_test.go	clean	1	0	// before any search; without keywords the gate is not asked and the graph
 internal/service/feature_gate_test.go	clean	1	0	// is listed; a served dataset with keywords passes the gate.
@@ -3752,8 +3763,11 @@ internal/service/feature_gate_test.go	clean	1	0	s := &DatasetArtifactService{doc
 internal/service/feature_gate_test.go	clean	1	0	"t.Errorf(""keyword-less graph %v, %v (gate calls %v, searches %d); want it listed without the gate"", graph, err, gate.gateCalls, gate.searches)"
 internal/service/feature_gate_test.go	clean	1	0	"t.Errorf(""searches before the refusal: %d"", gate.searches)"
 internal/service/feature_gate_test.go	clean	1	0	"wantRefusal(t, err, engine.FeatureWikiGraphKeywordSearch, ""kb-up"")"
+internal/service/file/file_folder.go	conflict	1	0	dao.LogDedupResult(dao.MergeDuplicateFolders(ctx, dao.DB, tenantID, rootID, existing[0].ID, dupIDs), SkillsFolderName, existing[0].ID)
+internal/service/file/file_folder.go	conflict	1	0	dupIDs := make([]string, 0, len(existing)-1)
 internal/service/file/file_folder.go	conflict	32	30	if err != nil {
 internal/service/file/file_folder.go	conflict	3	2	if file.Type == FileTypeFolder {
+internal/service/file/file_folder.go	conflict	1	0	"zap.Int(""duplicates"", len(existing)), zap.String(""name"", SkillsFolderName), zap.String(""root_id"", rootID))"
 internal/service/file/file_upload.go	conflict	8	7	return nil, err
 internal/service/forkmode_off_test.go	clean	1	0	"""AsyncChat (NewChatPipelineService)"":         NewChatPipelineService().forkGuard,"
 internal/service/forkmode_off_test.go	clean	1	0	"""ChatbotCompletion (NewBotService pipeline)"": NewBotService(nil).pipeline.forkGuard,"
@@ -3761,10 +3775,57 @@ internal/service/forkmode_off_test.go	clean	1	0	"""channel message (NewChatChann
 internal/service/forkmode_off_test.go	clean	1	0	// message) admit the dialog's datasets without a fork-table read.
 internal/service/forkmode_off_test.go	clean	1	0	// rows 1-3: AsyncChat, ChatbotCompletion through its pipeline, the channel
 internal/service/forkmode_off_test.go	clean	1	0	Config: entity.JSONMap{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	// awaitGate waits for the gate's error, at most within.
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	// runGate runs the gate in a goroutine; the channel yields its error. The
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	case err := <-done:
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	done := make(chan error, 1)
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	done <- NewIngestionTaskService().MarkCompletedIfGeneration(ctx, taskID, stamp)
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	err := <-done
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	firstErr, firstDone := awaitGate(t, first, 30*time.Second)
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	func awaitGate(t *testing.T, done <-chan error, within time.Duration) (error, bool) {
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	func closedOn(done <-chan error) (<-chan struct{}, <-chan error) {
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	func runGate(t *testing.T, ctx context.Context, taskID string, stamp int32) <-chan error {
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	2	0	gateErr, ok := awaitGate(t, value, 30*time.Second)
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	if !errors.Is(gateErr, ErrVisionGenerationChanged) {
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"if !firstDone || firstErr != nil || gateStatus(t, db, ""task-1"") != common.COMPLETED {"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	if !waiting || gateErr != nil {
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	if secondErr != nil || secondStatus != common.COMPLETED {
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	return err, true
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	return nil, false
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"secondErr, secondDone := awaitGate(t, runGate(t, context.Background(), ""task-2"", 4), 10*time.Second)"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"t.Fatalf(""gate 1 = %v (returned %v); want nil and COMPLETED"", firstErr, firstDone)"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"t.Fatalf(""gate 2 = %v, status %s while gate 1 was held; want nil, COMPLETED"", secondErr, secondStatus)"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"t.Fatalf(""gate = %v; want ErrVisionGenerationChanged after the route's bump"", gateErr)"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"t.Fatalf(""the gate never waited on the route's lock (gate = %v)"", gateErr)"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	"t.Fatalf(""waited = %v, gate = %v; want the gate queued on the task row and then nil"", waiting, gateErr)"
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	value := make(chan error, 1)
+internal/service/ingestion_task_gate_mysql_integration_test.go	clean	1	0	value <- err
+internal/service/ingestion_task_gate_test.go	clean	1	0	// P8: a terminal task: nil, no write, no event, no generation read.
+internal/service/ingestion_task_gate_test.go	clean	1	0	"err := svc.MarkCompletedIfGeneration(context.Background(), ""task-1"", 4)"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"err := svc.MarkCompletedIfGeneration(context.Background(), ""task-1"", stamp)"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"err.Error() != ""ingestion task: nil database"" {"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"if !errors.As(err, &transition) || transition.From != status || transition.To != common.COMPLETED || transition.TaskID != ""task-1"" {"
+internal/service/ingestion_task_gate_test.go	clean	1	0	if !errors.Is(err, ErrVisionGenerationChanged) {
+internal/service/ingestion_task_gate_test.go	clean	1	0	"if err := NewIngestionTaskService().MarkCompletedIfGeneration(context.Background(), ""task-1"", 4); err == nil ||"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"if err := svc.MarkCompletedIfGeneration(context.Background(), ""task-1"", 3); err != nil {"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"if err := svc.MarkCompletedIfGeneration(context.Background(), ""task-1"", 4); err != nil {"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"if err := svc.MarkCompletedIfGeneration(context.Background(), ""task-gone"", 4); !errors.Is(err, common.ErrTaskNotFound) || reads() != 0 {"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"if err := svc.MarkCompletedIfGeneration(ctx, ""task-1"", 4); err != nil {"
 internal/service/ingestion_task_gate_test.go	clean	2	0	if got := gateTaskStatus(t); got != status || len(emitter.logs) != 0 || reads() != 0 {
 internal/service/ingestion_task_gate_test.go	clean	1	0	if len(emitter.logs) != 0 {
+internal/service/ingestion_task_gate_test.go	clean	10	9	t.Fatal(err)
 internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""events %+v; want none"", emitter.logs)"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""gate error %v, knowledgebase reads %d; want ErrTaskNotFound and none"", err, reads())"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""gate error %v; want ErrVisionGenerationChanged"", err)"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""gate error %v; want nil"", err)"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""gate error %v; want the nil-database error"", err)"
+internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""gate error %v; want the transition error from %s"", err, status)"
 internal/service/ingestion_task_gate_test.go	clean	2	0	"t.Fatalf(""status %s, events %d, knowledgebase reads %d; want %s, none, none"", got, len(emitter.logs), reads(), status)"
+internal/service/ingestion_task_service.go	clean	1	0	// is written. A terminal task is nil with no write and no generation read; any
+internal/service/ingestion_task_service.go	clean	2	1	"conflict := """""
+internal/service/ingestion_task_service.go	clean	1	0	func (s *IngestionTaskService) MarkCompletedIfGeneration(ctx context.Context, taskID string, stamp int32) error {
+internal/service/ingestion_task_service.go	clean	1	0	return &TaskStatusConflictError{TaskID: taskID, ExpectedFrom: common.RUNNING, AttemptedTo: common.COMPLETED, ActualCurrent: conflict}
+internal/service/ingestion_task_service.go	clean	3	2	"return errors.New(""ingestion task: nil database"")"
 internal/service/ingestion_task_service.go	clean	37	36	return nil, err
 internal/service/ingestion_task_service.go	clean	1	0	"s.emitLifecycleEvent(ctx, completed, ""completed"", common.COMPLETED, """")"
 internal/service/model_service_test.go	clean	1	0	"""model-9"":   {""chat"", ""vision""},"

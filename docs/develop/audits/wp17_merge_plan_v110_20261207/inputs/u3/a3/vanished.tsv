@@ -1,0 +1,3 @@
+group	old_id	file	merge_state	line	occurrence	old_verdict
+g3_go_test	3535	internal/service/chunk/chunk_image_restore_test.go	clean	"if err == nil || !strings.Contains(err.Error(), ""insert refused"") {"	1	RULED
+g3_go_test	3577	internal/service/chunk/chunk_image_restore_test.go	clean	"t.Fatalf(""AddChunk() = %v; want the insert refusal"", err)"	1	RULED
