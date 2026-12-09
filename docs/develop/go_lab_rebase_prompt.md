@@ -1026,13 +1026,13 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   and skips the backfill, so a config a server stored in between stays as stored. A migrator that dies drops the
   lock with its connection.
 - Migrate first: every mode other than standalone and `--migrate` refuses to start while `migration.NeedsMigration`
-  is true (`cmd/ragflow_server.go:536-551`, "database migration required"). It is true for an unversioned or older
+  is true (`cmd/ragflow_server.go:551-566`, "database migration required"). It is true for an unversioned or older
   database and while a lab step is pending (`forkStepsReady`, `internal/migration/fork_steps.go:38`: the two
   checks of `dao.ForkStepsReady`, `requireForkSettingsBackfill` and `requireVisionGeneration`, then its own call of
   `forkrun.RequireEnrichmentVerdictsMigrated`, `:42`; operator option A, review_f_d_fix finding 2), with or without fork
   profiles, so no snapshot copies a profile the backfill has not completed. `--migrate` runs `Migrate` on every
   call and writes the backfill row on a database without profiles too. Standalone migrates itself and is refused
-  under fork mode (`cmd/ragflow_server.go:529-531`). `scripts/restart_ingestor.sh:34` runs `--migrate` before its in-flight check and
+  under fork mode (`cmd/ragflow_server.go:544-546`). `scripts/restart_ingestor.sh:34` runs `--migrate` before its in-flight check and
   the stop of the old ingestor. `docker/entrypoint.sh` and `build.sh --run` start the binary with the given
   arguments and no migrate step, and `docker/compose.go-app.yml` has none either: its containers, like any
   directly started mode, need a one-off `--migrate` of this build first.
@@ -1042,7 +1042,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   `--migrate`, `dao/fork_steps.go:19-21`) adds it when missing. A profile table without it fails the readiness
   check `requireForkSettingsBackfill` (`errForkSettingsGenerationMissing`, behind `NeedsMigration`,
   `dao/fork_steps.go:38-51`), so every mode other than standalone and `--migrate` refuses to start ("database
-  migration required", `cmd/ragflow_server.go:545-548`). There is no backfill and the marker is not
+  migration required", `cmd/ragflow_server.go:560-563`). There is no backfill and the marker is not
   bumped: 0 is every existing profile's generation. A vision-setting change holds the tenant index
   lock (Kvrocks `forkindex_ragflow_<tenant_id>`, L26) around its whole transaction; inside it the
   order is the update's (knowledgebase row, profile row) and then the dataset's
@@ -2627,7 +2627,7 @@ after `runServer` has set the logger):
   `admin@ragflow.io`, stripped with Python's `str.strip()` (`pyvalue.Strip`). A set but empty or whitespace-only
   value refuses the start with the fork's message. Checked on every admin start, as the fork does at import. The
   account itself is created or checked when `InitSuperUser` is set, and v1.1.0 sets it for every admin process:
-  `--admin` (`cmd/ragflow_server.go:172`) and the standalone process's admin service (`:709`); there is no
+  `--admin` (`cmd/ragflow_server.go:172`) and the standalone process's admin service (`:724`); there is no
   `--init-superuser` flag (`:73-101`). `Bootstrap(false)` creates nothing (`TestBootstrapNeedsInitSuperuserToCreate`).
 - Password: `ADMIN_DEFAULT_PASSWORD`, then `DEFAULT_SUPERUSER_PASSWORD`, raw (an empty value counts as unset,
   whitespace is kept), else `secrets.token_urlsafe(18)` (`crypto/rand`, 18 bytes, unpadded URL-safe base64) written
@@ -3073,7 +3073,7 @@ branch reviews `review_d15_branch_r{1,2}.md`.
   - L38-f: every apply is preceded by the dry run on a copy and a reading of its row list.
   - L38-g (R2-1): E1 also refuses, on every retry, an upstream database on which a pre-WP17 lab server mode was
     started before its first lab `--migrate` (that server path created the fork tables before it refused). Since
-    v1.1.0 a server mode refuses on `NeedsMigration`, which only reads (`cmd/ragflow_server.go:536-551`,
+    v1.1.0 a server mode refuses on `NeedsMigration`, which only reads (`cmd/ragflow_server.go:551-566`,
     `internal/migration/runner.go:53-76,130-144`), so a merged build does not create this state. Recovery, named in
     the refusal: after reading the listed rows, drop the Go-created fork tables (`fork_dataset_profile`,
     `fork_document_config`, `fork_object_inventory`, `fork_enrichment_decision`) only if all are empty, then re-run
@@ -4040,8 +4040,8 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   (`forkrun.MigrateLegacyEnrichmentVerdicts`, `internal/ingestion/forkrun/enrichment_migration.go:45`, run by the lab
   migrate hook, `internal/migration/fork_steps.go:21-34`). Since v1.1.0 (WP17 U3) every mode other than standalone
   and `--migrate` refuses to start while any remains: `RequireEnrichmentVerdictsMigrated` (`enrichment_migration.go:76`) is one of the lab
-  readiness checks behind `migration.NeedsMigration` (`internal/migration/fork_steps.go:38-48`, `cmd/ragflow_server.go:536-551`); a
-  pending conversion makes standalone and `--migrate` run it, and standalone is refused under fork mode (`:529-531`).
+  readiness checks behind `migration.NeedsMigration` (`internal/migration/fork_steps.go:38-48`, `cmd/ragflow_server.go:551-566`); a
+  pending conversion makes standalone and `--migrate` run it, and standalone is refused under fork mode (`:544-546`).
 - Code review r1 (astra) fixes: (F1) a resource call raises `ResourceCallFailed`, an `Exception`, so the fork's
   `@timeout(60)` thread wrapper in `common/connection_utils.py` forwards it (a `BaseException` hung the caller until Go
   killed the child); `enrich` raises `ResourceFailure` with the code of the `ResourceCallFailed` in the chain of the
@@ -4884,7 +4884,7 @@ Decisions (PLAN §1), one rule each:
   (`internal/server/bootstrap/admin_heartbeat.go:41`) runs in api (`internal/server/api/server.go:381`), ingestor
   (`internal/ingestion/ingestor/server.go:209`), syncer (`internal/syncer/server.go:133`) and chatter
   (`internal/server/chatter/server.go:54`), in untagged files, so the standalone process runs all four
-  (`cmd/ragflow_server.go:733-744`). A failed local-address lookup logs a warning and starts no reporter (`admin_heartbeat.go:49-52`).
+  (`cmd/ragflow_server.go:748-759`). A failed local-address lookup logs a warning and starts no reporter (`admin_heartbeat.go:49-52`).
   No production call site calls upstream's `bootstrap.StartHeartbeat` (`!ee` stub, `internal/server/bootstrap/stub.go:29`) in
   any build; an `ee` build reports through the lab starter too (check the enterprise files on the next merge). The
   lab conf template sets no `heartbeat_interval`, so the 3 s default applies
@@ -4900,7 +4900,10 @@ Decisions (PLAN §1), one rule each:
   transaction (L18).
 - G1-c: the standalone process is refused under fork mode; chatter is allowed; a channel turn over fork datasets is
   refused before the channel session is written (L37; deferred rows (c), (d) below).
-- G1-d (`--port` never assigned): owner U11.
+- G1-d (lab divergence; v1.1.0 and upstream main never assign `--port`): `applyServerPort`
+  (`cmd/ragflow_server.go:408`, called by `runServer`) passes `--port` to the mode's setter and names api/admin
+  `<mode>_server_<port>` from the resolved HTTP port (`--port`, else config) unless `<mode>.name` is configured,
+  which wins; pins `cmd/ragflow_server_port_test.go`.
 - DX: dataset delete keeps the lab boundary; external removals run before the row transaction and return their
   errors (L24).
 - DY: a fork-profile dataset gets no stop phase at dataset delete (L24).
@@ -4948,7 +4951,7 @@ Behaviour changes of the merged tree:
   (`:2770-2787`): the exclusion holds within one API process. The comments at `:2605-2606` and
   `:2710-2711` claim one per-chunk image lock for both. Removals outside the chunk service (`deleteDocumentChunkImages`,
   `document_parse.go:999`; the fork purge) take neither lock: both locks live only in `chunk.go`.
-- R15: the standalone process runs `checkForkMode` (`cmd/fork_mode.go:26-31`, called at `cmd/ragflow_server.go:558`):
+- R15: the standalone process runs `checkForkMode` (`cmd/fork_mode.go:26-31`, called at `cmd/ragflow_server.go:573`):
   with fork mode off and a fork profile present it refuses to start (`dao.CheckForkProfiles`,
   `internal/dao/fork_profile.go:526-543`).
 - R16 (and E-a): the CLI is the tag's kingpin parser (`cmd/ragflow_server.go:73-101`). A single-dash long flag reads
@@ -4990,7 +4993,7 @@ Deferred refusals (refused in this merge, recorded for a later unit):
   channel rows are untouched.
 - (b) R03: a chunk PATCH carrying only `available` on a fork-profile dataset is refused.
 - (c) C23: a channel turn over fork-profile datasets is refused by name before the channel session is written (L37).
-- (d) the standalone process is refused under fork mode (`cmd/ragflow_server.go:529-531`;
+- (d) the standalone process is refused under fork mode (`cmd/ragflow_server.go:544-546`;
   `TestRunServerRefusesStandaloneUnderForkMode`, `cmd/fork_mode_wiring_test.go:304`).
 
 Seams (PLAN §1 "How kept capabilities are carried"; one line per call site). Upstream's `!ee` stubs stay

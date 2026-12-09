@@ -400,6 +400,44 @@ func main() {
 	}
 }
 
+// applyServerPort applies --port to the HTTP port of the serving mode and
+// resolves the final server name. api and admin embed their resolved HTTP port
+// in the name: the --port value when set, otherwise the configured port.
+// Standalone keeps serverName; its per-service names come from
+// startStandaloneService.
+func applyServerPort(cfg *config.Config, serverType common.ServerType, arguments *bootstrap.ServerArgs, serverName string) (string, error) {
+	if arguments.Port != nil {
+		if serverType == common.ServerTypeStandalone || serverType == common.ServerTypeAPI {
+			if err := cfg.SetAPIServerHTTPPort(*arguments.Port); err != nil {
+				return "", err
+			}
+		}
+		if serverType == common.ServerTypeStandalone || serverType == common.ServerTypeAdmin {
+			if err := cfg.SetAdminHTTPPort(*arguments.Port); err != nil {
+				return "", err
+			}
+		}
+	}
+	if serverType == common.ServerTypeStandalone {
+		return serverName, nil
+	}
+
+	var port int
+	switch serverType {
+	case common.ServerTypeAPI:
+		port = cfg.GetAPIServerConfig().HTTPPort
+	case common.ServerTypeAdmin:
+		port = cfg.GetAdminServerConfig().HTTPPort
+	}
+	arguments.Name = cfg.GetServerName(*arguments.Mode)
+	name, err := bootstrap.ResolveServerName(*arguments.Mode, arguments.Name, port)
+	if err != nil {
+		return "", err
+	}
+	arguments.Name = &name
+	return name, nil
+}
+
 func runServer(ctx context.Context, _ context.CancelFunc, arguments *bootstrap.ServerArgs) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -444,32 +482,9 @@ func runServer(ctx context.Context, _ context.CancelFunc, arguments *bootstrap.S
 	}
 	globalConfig.SetLogLevel(resolvedLogLevel)
 
-	var port int
-	if serverType == common.ServerTypeStandalone || serverType == common.ServerTypeAPI {
-		if arguments.Port != nil {
-			err = globalConfig.SetAPIServerHTTPPort(port)
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	if serverType == common.ServerTypeStandalone || serverType == common.ServerTypeAdmin {
-		if arguments.Port != nil {
-			err = globalConfig.SetAdminHTTPPort(port)
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	if serverType != common.ServerTypeStandalone {
-		arguments.Name = globalConfig.GetServerName(*arguments.Mode)
-		serverName, err = bootstrap.ResolveServerName(*arguments.Mode, arguments.Name, port)
-		if err != nil {
-			return err
-		}
-		arguments.Name = &serverName
+	serverName, err = applyServerPort(globalConfig, serverType, arguments, serverName)
+	if err != nil {
+		return err
 	}
 	server.SetServerName(serverName)
 	bootstrap.SetLogger(serverName, resolvedLogLevel)
