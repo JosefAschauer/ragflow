@@ -4944,10 +4944,11 @@ Decisions (PLAN §1), one rule each:
 - DC: chunk add and edit refuse fork-profile datasets (R03 below).
 - DB title boosts: U12 took the tag's `title_tks^2`, `title_sm_tks^2` (`internal/service/nlp/query_builder.go:79-80,
   113-114`), pinned on the builder retrieval uses (`TestInitQueryBuilderGlobalQueryFields`,
-  `query_builder_init_lab_test.go:27`, which checks `InitQueryBuilder`'s global, in a child process because of its
+  `query_builder_init_lab_test.go:26`, which checks `InitQueryBuilder`'s global, in a child process because of its
   `sync.Once`) and in `query_builder_test.go:33-34,386-387`. The Qdrant ChunkStore lexical spec follows it at v2
-  (`u7-lexical-2-fnv1a32`). The reindex is a U13 step by stamp count: re-parse every document with a `chunks_*`
-  point off the v2 stamp.
+  (`u7-lexical-2-fnv1a32`). The reindex is the U13 runbook step (PLAN U13 row; U12 design §9 F1-F3): list the
+  `chunks_*` points off the v2 stamp before the install, re-parse their documents (rows with `doc_id == kb_id`:
+  re-run the dataset compile or delete them), done when each is DONE with chunks > 0 and a recount finds 0.
 - DV `image2text` → `vlm`: taken; `entity` maps `vlm`, `vision` and `image2text` to the image-to-text bit
   (`internal/entity/types.go:162`).
 - L34 (§1) / RV-4: the upstream-profile document PATCH validates `chunk_method` with the tag's registry (L34).
