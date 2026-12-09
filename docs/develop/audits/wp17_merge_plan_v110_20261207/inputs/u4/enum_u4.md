@@ -1,4 +1,4 @@
-# U4 enumeration: D8 callers, M3, fork `/retrieval` access (2026-12-09, lead; r2)
+# U4 enumeration: D8 callers, M3, fork `/retrieval` access (2026-12-09, lead; r3 = r2 plus the lead-applied sol r2 dispositions, `review_enum_dispositions_r2.md`, marked "(r3)"; review capped)
 
 Tree: `wp17/merge-v110` at `4d904b8ed` (T5), worktree `/home/jo/rf/ragflow_go-wp17`. `internal/permission` is
 byte-identical to `v1.1.0` at T5. M3 is committed separately (see §1); read `permission` line numbers at
@@ -50,7 +50,9 @@ lab-only and absent at the tag.
 
 (r2) **Deleted** once C1/C2 move (lab-only, absent at the tag):
 - `dao.KnowledgebaseDAO.Accessible` and `AccessibleE` (`dao/kb.go:370-404`), with their tests
-  `TestKnowledgebaseDAO_Accessible` and `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors` (`dao/kb_test.go:103,149`);
+  `TestKnowledgebaseDAO_Accessible` and `TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors` (`dao/kb_test.go:103,149`),
+  and the `AccessibleE`/`Accessible` lines of `TestKnowledgebaseDAO_LookupsReportDatabaseErrors` (`:224-235`; the test
+  stays for its other lookups) (r3, sol r2 #4);
 - `UserTenantDAO.GetJoinedTenantIDsByUserID` (`user_tenant.go:96-108`) with `TestUserTenantDAO_GetJoinedTenantIDsByUserID`
   (`kb_test.go:205`).
 
@@ -89,6 +91,8 @@ func DatasetReadable(ctx context.Context, db *gorm.DB, kbID, userID string) (boo
     if strings.TrimSpace(kbID) == "" {
         return false, nil // (r2, F4) the 102 answer stays
     }
+    // (r3, sol r2 #1) read the row by the request id (DB collation applies); no row → false, nil;
+    // then check the stored kb.ID, so a collated variant reaches the route's spelling refusal as today.
     ctx = permission.WithIdentity(ctx, userID, permission.TenantIDFromContext(ctx))
     err := permission.NewDatabaseChecker(db).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: kbID}, permission.OperationRead)
     ...
@@ -137,9 +141,9 @@ denial.
 | (r2, F9) Identity attach, upstream branch | `handler.go:96-140` `Handler.Upstream` | **None.** The helper binds its own `userID`, and `retrievalByKind` authenticates separately (`server/api/fork_retrieval.go:263-275`), so an attach here has no observable effect. This is a PLAN-text deviation: §1 D8, the §7 U4 row and §8 "Cross-row" named this attach. The r2 commit of this record amends those PLAN lines. |
 | Identity attach, fork branch | `route.go:395` `Shell.serve` | `ctx = permission.WithIdentity(ctx, userID, permission.TenantIDFromContext(ctx))` at the top (RV-1 (c)). `ReadableDocumentIDs` reads the user from ctx. Entrants as in §8 RV-1 (c). |
 | RV-1 (b)/(d) explicit ids | `route.go:479-495` | After the owned-set check: `route.Store.ReadableDocumentIDs(ctx, kbIDs, docIDs)` (→ `permission.ListReadableDocumentIDs(ctx, s.DB, …)`, RV-1 (e)). A valid id not in the result → the existing message `"The datasets don't own the document " + id`. A non-valid owned id → `Store.DocumentReadable(ctx, id)` (`CheckResource(Document, Read)`): denied → the same refusal; allowed → dropped (RV-1 (d)). (r2, F7) If every id is dropped, the scope is `[]string{}` (non-nil, empty). It never falls back to nil or to the implicit branch. |
-| RV-1 (a) implicit (`document_ids` empty or absent) | computed just before `s.retrieve` (`route.go:678`), after every refusal at `:504-677` | `ReadableDocumentIDs(ctx, kbIDs, nil)`: (1) empty → scope `[]string{}`; (2) the caller reads every document (readable count == valid count, and `DocumentReadable` passes for each non-valid document) → scope `nil`; (3) else the readable ids. |
+| RV-1 (a) implicit (`document_ids` empty or absent) | computed just before `s.retrieve` (`route.go:678`), after every refusal at `:504-677` | `ReadableDocumentIDs(ctx, kbIDs, nil)`: (1) `len == 0` → scope built as `[]string{}` explicitly (the call returns nil when empty; r3, sol r2 #9); (2) the caller reads every document (readable count == valid count, and `DocumentReadable` passes for each non-valid document) → scope `nil`; (3) else the readable ids. |
 | (r2, F5) One scope, four consumers | `route.go:664, 678, 723-730, 782` | The final scope (`nil`, `[]string{}` or a list) is computed once before `s.retrieve`. It is set as `params.DocIDs`, and the same slice is passed as `retrieve`'s `docIDs`. That value goes to `Register` (`Documents`, `:723-724`), the frame (`Documents`, `:730`) and `checkScope` (`:782`). The worker requires `params.doc_ids == documents` (`canonical_query.py:282-283`). The `params` literal at `:658-669` keeps `docIDs`. The scope is assigned to `params.DocIDs` after the `:675-677` model-endpoint refusal, so no refusal changes order. |
-| (r2, F6) Where the empty 200 is answered | `retrieve`, after the dataset loop (`:698-721`: refusals at `:710` spelling, `:712` store, `:719` frameKB) and **before** `Register` (`:723`) | On a scope of `[]string{}`: first `tocEnhance` → `refused(RefuseTocEnhance)`, then `useKG` → `refused(RefuseUseKG)`. Today both are refused unconditionally after the worker (`:770-775`), so these requests keep their answers. Otherwise the route's empty 200 (the `:474` shape `{"total": 0, "chunks": [], "doc_aggs": {}}`), with no delegation. Metadata enrichment (`:779`) refuses only when chunks read it, so an empty answer refuses nothing. Worker exceptions need a worker call and do not apply. |
+| (r2, F6) Where the empty 200 is answered | `retrieve`, after the dataset loop (`:698-721`: refusals at `:710` spelling, `:712` store, `:719` frameKB) and **before** `Register` (`:723`) | On a scope of `[]string{}`: (r3, sol r2 #2) first `Register` with `Documents: nil` (its validation; on error `failed(FailDelegation)` as today), then `Release(token)` (`registry.go:368`); then `tocEnhance` → `refused(RefuseTocEnhance)`, then `useKG` → `refused(RefuseUseKG)`. Today both are refused unconditionally after the worker (`:770-775`), so these requests keep their answers. Otherwise the route's empty 200 (the `:474` shape `{"total": 0, "chunks": [], "doc_aggs": {}}`), with no delegation. Metadata enrichment (`:779`) refuses only when chunks read it, so an empty answer refuses nothing. Worker exceptions need a worker call and do not apply. |
 | Store additions | `store.go` `Store` interface | `ReadableDocumentIDs`, `DocumentCounts` (valid and non-valid ids per dataset), `DocumentReadable(ctx, docID)`. The SQLite fakes in the route tests implement them on the real checker (a SQLite DB, not mocks). |
 
 Not ruled, unchanged (r2): `Recheck`'s document branch (`registry.go:404-425`) checks only that each delegated
@@ -154,24 +158,26 @@ the cell; the pin stays as a regression guard.
 | Pin | Cell | Mutant → why red |
 |---|---|---|
 | M3-* | see §1 and `brief_m3_implementer.md` (shapes × by id / write / `QueryScope` / document / parity / controls / read error) | per the brief's table |
-| M1 | admin of the tenant, team dataset: readable on the fork route | C1 back on `AccessibleE` → its `role = 'normal'` rule denies the admin |
+| M1 | admin of the tenant, team dataset: readable on the fork route | (r3) overlay `datasetResource` with `TenantRequirement: TenantNormalMember` → the admin is denied |
 | M2 | (r2, F8) feature-role member, team dataset: **denied** (CE) | `permission/stub.go` `isTenantRoleID` returns true → the role resolves to normal and the read is admitted |
-| M4 | normal member of a disabled tenant, team dataset: readable | C1 back on `AccessibleE` → its `tenant.status` join denies |
-| M4-golden | `TestGoldens/team_dataset,_tenant_disabled` answered per the Go deviation set (L29) | C1 back on `AccessibleE` → 102 "don't own" again, and the deviation expectation fails |
+| M4 | normal member of a disabled tenant, team dataset: readable | (r3) overlay `GetMembership` with a `tenant.status = valid` join → denied |
+| M4-golden | `TestGoldens/team_dataset,_tenant_disabled` answered per the Go deviation set (L29), in its own class for checker answers (not `runDeviation`), and removed from `answeredByShell` (r3, sol r2 #8) | (r3) the same `GetMembership` overlay → 102 "don't own" again, and the deviation expectation fails |
+| H-coll | (r3, sol r2 #1) MySQL integration tier: a case or trailing-space variant of a readable dataset id → `RefuseDatasetIDSpelling`, as today | `DatasetReadable` passes the request id to the checker → 102 |
 | M5 | tenant owner, a member's private dataset: denied on the fork route | add `kb.TenantID == userID → true` in `DatasetReadable` → admitted |
 | M6 | dataset of a tenant with no owner row: error (code 100), not a denial | map `ErrInvalidPermission` to `false, nil` in `DatasetReadable` → 102 |
 | H-blank | (r2, F4) `dataset_ids: [""]` and `["  "]`: 102 "You don't own the dataset …" | remove the blank-`kbID` guard → `ErrInvalidPermission` → 100 |
 | H-err | empty `userID` into `DatasetReadable`: error | map `ErrUnauthenticated` to `false, nil` → no error |
 | C2 | (r2, F10) `Registry.Recheck` called directly. The ctx user is a still-readable member, `e.UserID` is the revoked user. Before revocation: nil (control); after: `ErrAccessRevoked` | `DatasetReadable` without its own bind (reads the ctx identity) → the ctx member passes → nil. Second mutant: `Recheck` skips the dataset loop → nil |
-| C5 | (r2, F13) `CheckForkEmbedding` and `UpdateForkDataset` on the real checker: a non-member's request for another user's private dataset is refused, and the member is admitted | C5 back on `AccessibleE` with a member who is admin (M1 cell) → refused |
+| C5 | (r2, F13; r3, sol r2 #6) on the real checker: through `CheckForkEmbedding`, a non-member's request for another user's private dataset is refused (on the update path the `OperationShare` lock refuses first, `update.go:741-762`). Through `CheckForkEmbedding` and `UpdateForkDataset`, a team member is admitted | store method ignores the helper and returns true → the non-member is admitted |
 | C1-bg | (r2) forkeval `RetrieveLegs` with a background ctx (no identity, no tenant) on the real checker: the run's user reads the dataset, and the readable set is computed | remove the `Shell.serve` attach → `ReadableDocumentIDs` answers `ErrUnauthenticated` → error |
 | RV-2 | seeded `{tenant_id: owner, user_id: member}`: the member on both routes; the owner's private dataset denied on both. NULL or empty `user_id` → 401 | `Pluck("tenant_id")` → the owner → admitted. For the NULL cell: fall back to `tenant_id` when `user_id` is blank → 200 |
 | RV-x | (r2, F9) an upstream-profile `POST /api/v1/retrieval` through `retrievalByKind` on the real checker is served by upstream (the PLAN cross-row pin) | `DatasetReadable` without its own bind → `Upstream`'s ctx has no identity → `ErrUnauthenticated` → false → the fork route serves it |
-| RV-1 (a)1 | an empty readable set → empty 200, no `Register` | drop the empty branch → `Register` rejects `[]string{}` (`registry.go:217-219`) → failure answer |
+| RV-1 (a)1 | an empty readable set → empty 200, no frame sent, the delegation released | drop the empty branch → `Register` rejects `[]string{}` (`registry.go:217-219`) → failure answer |
+| RV-1 (a)1-reg | (r3, sol r2 #2) an empty readable set with vision generation −1 → `FailDelegation`, as today | skip the `Register`/`Release` pair → 200 |
 | RV-1 (a)1-flags | (r2, F6) an empty readable set with `toc_enhance` (and, separately, `use_kg`) → the lab refusal, as today | drop the flag checks before the empty 200 → 200 |
-| RV-1 (a)2 | full readability → `Documents == nil` and `params.DocIDs == nil`; a readable disabled doc keeps nil (r2, F13 readable cell) | drop the non-valid `DocumentReadable` leg (count valid only) → the explicit list |
-| RV-1 (a)3 | a foreign-created doc in a private dataset is excluded from the explicit list; an **unreadable** disabled doc forces the explicit list (r2, F13 unreadable cell) | scope `nil` instead of the readable list → the foreign doc is in scope |
-| RV-1 scope | (r2, F5) in both narrowing cases (a)3 and (d)-drop: `Register.Documents`, the frame `Documents`, `params.DocIDs` and the `checkScope` input are the same slice | set `params.DocIDs` from the request list → the frame/params mismatch is visible in the captured frame |
+| RV-1 (a)2 | full readability → `Documents == nil` and `params.DocIDs == nil`; a readable disabled doc keeps nil (r2, F13 readable cell) | (r3, sol r2 #3) compare the readable count with the total (valid + non-valid) count → the readable disabled doc forces a list |
+| RV-1 (a)3 | a foreign-created doc in a private dataset is excluded from the explicit list; an **unreadable** disabled doc forces the explicit list (r2, F13 unreadable cell) | scope `nil` instead of the readable list → the foreign doc is in scope. (r3) Unreadable-disabled cell: drop the non-valid `DocumentReadable` leg (count valid only) → nil |
+| RV-1 scope | (r2, F5; r3, sol r2 #7) in both narrowing cases (a)3 and (d)-drop: the captured `Register.Documents`, the frame `Documents`, `params.DocIDs` and the `checkScope` input are the same slice; a worker answer naming an in-dataset document outside the narrowed scope → `FailScope` | set `params.DocIDs` from the request list → mismatch in the captured frame; `checkScope` given the unnarrowed list → no `FailScope` |
 | RV-1 (a)3 edges | the zero-hit scroll and the 10000 cap (L29 edges) | fact (worker behaviour, pinned as recorded edges) |
 | RV-1 (b) | a foreign valid doc id → refused explicitly | skip the readable-set check for explicit ids → admitted |
 | RV-1 (d) | a foreign disabled id → refused; a readable disabled id → dropped | `DocumentReadable` result ignored → the foreign id is dropped instead of refused |
