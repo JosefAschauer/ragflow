@@ -249,6 +249,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **Later on 2026-12-09 (lab, U3 fix batch, lead check):** RC-602 (B, fixed in the batch). RC-592, RC-593, RC-594 and
   RC-602 are **FIXED in the staged U3 tree `4578af07d`** (wp17 worktree, merge uncommitted; they land with the WP17
   merge commit). Not counted in the tally below.
+- **New on 2026-12-09 (lab, U3 diff review round 2):** RC-603 (C, provisional). It is not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10962,6 +10963,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **B, FIXED in the staged U3 tree `4578af07d`**: `lifecycleSpy.waitFailed` polls for up to 5 s, after the
     package's `waitForRunning` (`handle_and_execute_test.go:614`); the same delay overlay is green on the fixed test
     (`L-emit-sleep-fixed`). The file has no other read of the spy.
+- **RC-603 (lab Go, pre-existing at T3 `3e38ece76`; SUSPECTED by the U3 diff review round 2 (sol), 2026-12-09):
+  a run whose completion the gate settles to STOPPED or FAILED still publishes its pending compile and enrichment
+  events and logs "Task completed.".**
+  - Where: `internal/ingestion/service/ingestion_service.go:1118-1121` at T4 `4578af07d` (`:1118` identical at T3):
+    after `completeTask` returns `settled`, `recordTerminalPipelineLog(…, string(settled), "Task completed.")`,
+    `publishPendingCompileEvent` and `publishPendingEnrichment` run for any settled status. Since F3 the stamped gate
+    can return Cancel or Fail there too (`terminalRunStatus`); the unstamped settle path already could at T3.
+  - Not established: whether publishing compile and enrichment for a stopped or failed run is intended. The chunks
+    were written before the gate, so it may be deliberate. Prod's Python counterpart: not read.
+  - Lab: **C, provisional (Low; intent not read).** Trigger: U14, or the next unit that writes `runTask`'s completion
+    tail. Settle the intent first, then the class (B with a pin if it is a bug, D if it is intended).
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
