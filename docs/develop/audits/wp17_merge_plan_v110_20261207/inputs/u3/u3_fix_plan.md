@@ -1,0 +1,213 @@
+# U3 fix plan: the 10-item batch after the tag check (Phase A round 3; lead, 2026-12-09)
+
+Source: `u3_diff_review_dispositions.md`, "Fix batch after the tag check" (#1-#10). Handover 09i step 1.
+This plan replaces nothing in the dispositions; it adds the per-site impact, the reach rulings, the units and the pins.
+
+## 0. Hard facts (lead-verified this session unless marked)
+
+- **Worktree** `/home/jo/rf/ragflow_go-wp17`, branch `wp17/merge-v110`, HEAD `72032afa8`, MERGE_HEAD `43ee1ef65`,
+  merge uncommitted. `git write-tree` = T3 `3e38ece76`; `git diff --quiet` rc 0 (worktree = index).
+- **Index danger** (`u3_end_plan.md` §0): edits outside conflict hunks live only in the index. Never `merge --abort`,
+  `reset`, `checkout`, `restore`, `stash` or `add -A`. Stage named paths only. Recovery: `git read-tree <snapshot>`.
+- **Runner** `/home/jo/rf/ragflow-go-lab/build-wp17/u3-work/end/wp17run.sh` (`WT` defaults to the worktree):
+  `test <go-lab-test.sh args>` (`--network none`; `build.sh --test` runs `go test <args>` then always the native
+  tests), `mysql <go-lab-mysql-it.sh args>` (live lab MySQL container, throwaway DB), `build <build.sh args>`.
+  Runners mount the worktree files, not the index.
+- **Mutants:** read-only overlay of a scratch copy only (`BUILDER_EXTRA="--mount type=bind,src=<copy>,dst=/src/<path>,readonly"`;
+  `u3-work/mutate.sh`). Never edit a worktree file to mutate it.
+- **CodeGraph** has an index in the worktree (`.codegraph/`, untracked); the impact below ran there. Serena indexes the
+  main checkout (pre-merge); in its place a whole-tree `git grep` of each changed name at T3 (a superset for Go
+  method values and callbacks, which must name the method) found no reference beyond the CodeGraph callers.
+- **No new lock, no new query, no reorder** in any production fix (handover 09g step 3). A fix that needs more needs
+  the operator's OK for a second astra pass.
+- The lab app runs the pre-merge binary; no unit talks to the live lab API or app DB, or writes `vision_sidecar/`.
+- `ingestionTaskSvc` is the concrete `*servicepkg.IngestionTaskService` (`ingestion_service.go:135`): no interface,
+  no fake implements the gate.
+- Unit-test `deps.KV` is `kvrocks.Get()` (`test_helpers_test.go:47`), nil without kvrocks, and
+  `markProgressTerminal` returns early on a nil KV or a nil `PipelineLogID` (`progress_kv.go:84`). miniredis v2 is in
+  `go.mod:21` and used by other package tests.
+
+## 1. Impact (CodeGraph callers at T3, plus `git grep`)
+
+| Symbol | Production callers | Test callers |
+|---|---|---|
+| `MarkCompletedIfGeneration` (`service/ingestion_task_service.go:761`) | `completeOrSettle` (`ingestion_service.go:1222`) only | 7 in `ingestion_task_gate_test.go` (132,167,184,201,217,225,249); `runGate` in `ingestion_task_gate_mysql_integration_test.go:73` (**`integration` tag**); a stack-frame name match in `fork_done_gate_test.go:239` (name unchanged) |
+| `completeOrSettle` (`ingestion_service.go:1220`) | `completeTask` (`:1205`) only | none direct |
+| `failVisionGenerationChanged` (`:1137`) | `runTask` (`:1108`) only | via `fork_done_gate_test.go` mismatch tests |
+| `ensureSyncDocumentPostWrite` (`document/sync_document.go:435`) | `Upsert` (`:98`, the unchanged-content skip) only | via `sync_document_test.go`, `sync_realign_lock_test.go` |
+| `newAFileFromDataset` (`dao/file.go:601`) | `InitDatasetDocs` (`:566` container create, `:578` per dataset) | `file_object_test.go:626,673,686,707` |
+| `mergeDuplicateFoldersTx` (`dao/file_object.go:311`) | `mergeDuplicateFolders` (`:305`) | `file_object_test.go:749` (dry-run lock order) |
+| `mergeDuplicateFolders` (`:288`) | `MergeDuplicateFolders` (`:281`); `newAFileFromDataset` (`file.go:626`, with `ownedBy`) | — |
+| `MergeDuplicateFolders` (`:280`) | `InitDatasetDocs` (`file.go:554`, `.knowledgebase` container); `initSkillsFolder` (`service/file/file_folder.go:198`) | `file_object_test.go:524,545,562`; `file_object_mysql_integration_test.go:227` |
+| `onToolDelta` closure (`service/chat_pipeline.go:1474`) | the stream branch of the chat completion; the only `var inThink` inside a callback in `internal/` (`git grep inThink`) | `fork_visible_answer_test.go` (`runScriptedTurn`, `toolKwargs`) drives the tool path |
+| the replaced-image compare (`chunk/chunk.go:1748`) | `UpdateChunk` | `chunk_image_restore_test.go` |
+
+Every test fixture that reaches the folder merge creates its rows with `Type: "folder"`
+(`file_object_test.go:475-478,559,582-591,652-661`; `file_object_mysql_integration_test.go:204-207`;
+`service/file/file_move_test.go:523-525`; `service/file/file_object_mysql_integration_test.go:344-346`), so the type
+guard turns no existing pin red. The sync sibling `DocumentService.newAFileFromKB` (`document/document_upload.go:375`)
+already selects `type = 'folder'`: #5's predicate matches it.
+
+## 2. Rulings that settle the plan's content
+
+- **R1 (#5 guard reach, per caller).** The guard (`keep.Type == "folder"`, `dup.Type == "folder"` on the rows
+  `mergeDuplicateFoldersTx` already locked) refuses; it never writes. Each caller:
+  - `newAFileFromDataset`: its select gets `type = 'folder'`, so the guard is a second line only.
+  - `InitDatasetDocs` container (`file.go:543`): the select filters `source_type = 'knowledgebase'` but not type, and
+    `existing[0]` becomes the parent of every dataset folder (`:564`). **The same `type = 'folder'` predicate goes on
+    this select** (a predicate on the existing query, as in `newAFileFromKB`); no reach evidence is attempted.
+  - `initSkillsFolder`: `fileDAO.Query` (`file.go:457`) is name/parent/tenant only. A regular file named `skills`
+    under the root plus the skills folder makes `len(existing) > 1`, and T3 then deletes whichever row is not
+    `existing[0]` (`file_object.go:338`, unscoped), or re-parents the folder's children under a file. HEAD has the
+    same code (`72032afa8:service/file/file_folder.go:215-227`): **PRE-EXISTING lab code, not rewritten by the merge.**
+    Reach is SUSPECTED, race-only: create and upload make names unique (`file_folder.go:476-489`) with the check
+    outside the parent lock, and `initSkillsFolder` itself is check-then-insert, so a concurrent first listing and a
+    create of `skills` can leave a file and a folder. The guard closes it. **Register RC-594, class B ride-along**,
+    its own pin, its own question in the sol brief. `initSkillsFolder` itself is not changed (filtering its `Query`
+    result would make a lone file named `skills` start creating a folder: a behaviour change outside the batch).
+  - Log: a guard refusal returns `ErrDedupSkipped`, logged at Info as "changed placement; merge skipped". After the
+    two typed selects only `initSkillsFolder` can feed it a non-folder, and then it repeats on each listing of that
+    tenant root. Accepted and recorded (L49 text); no new sentinel.
+- **R2 (#6 against the existing pin).** `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow` case 1 ("change after
+  the skip's read", `sync_document_test.go:1110-1132`) interleaves a newer revision between the unlocked hash check
+  and the parse lock: exactly #6's cell. After the fix the skip writes nothing there (the change wrote the file row
+  itself); the test's assertions (skip = Skipped, change = Updated, `assertCommitted` blob1) still hold, but its name
+  and comment describe the old mechanism. The unit renames/rewords case 1 to the new rule and re-runs its old mutant
+  (file row from the attempt's stale row) to see what still kills it; case 2 (change held by the parse lock after
+  the re-read) is unchanged. L32's skip-path sentence is reworded in the doc unit.
+- **R3 (#1 failover reset dropped).** The batch row also resets `inThink` in the failover attempt closure. A retry
+  runs only when `fullAnswer == "" && thinkState.fullText == ""` (`chat_pipeline.go:1567`), and `fullAnswer += text`
+  (`:1483`) runs before `inThink = true` (`:1486`): at a retry `inThink` is always false, so the reset is dead code
+  with no killable mutant. Not added; recorded in L108.
+- **R4 (#3 compile tier).** `runGate` is behind `//go:build integration`; plain `--test` does not compile it. The
+  unit's DONE includes the integration-tier compile of `./internal/service/` (and the MySQL tier run of the gate
+  test, which exists for this gate).
+- **R5 (#6 cells).** The re-read row's hash against the attempt's `contentHash`: equal (control: today's skip,
+  rename, file row, metadata, auto-parse), different (skip all four, return Skipped), NULL (an attempt mid-publish
+  left it NULL, end-state rows "old-null"/"new-null": skip all four), row gone (unchanged: the re-read's
+  `ErrRecordNotFound` returns as today).
+- **R6 (open item at `go_lab_rebase_prompt.md:2786-2788`, L36).** It names two upstream scenarios: "concurrent
+  revision acks" and "metadata across revisions". #6 settles metadata (and name, file row) across revisions. The
+  doc unit closes the item only for what #6 settles; if "concurrent revision acks" is not covered by #6 or by
+  `TestSyncUpsertInterleavedAttemptsCommitOnePair`, the item stays open with that one scenario named.
+
+## 3. Units
+
+One implementer, sequential, in the worktree. Units touch disjoint production files except F2/F3
+(`ingestion_service.go`). Each unit: edit, package-scoped test green, pin red under its mutant (overlay), stage its
+named paths. Failed record shape: UNIT, VERDICT, REASON, EVIDENCE, SCOPE.
+
+**F1 — S1-F2 tool-path think state** (`internal/service/chat_pipeline.go`; test in `internal/service/`).
+- Input: `:1474-1538`. Output: `var inThink bool` declared beside `fullAnswer` (`:1435`), removed from the closure;
+  no failover reset (R3).
+- Pin: tool path (`toolKwargs`), script `<think>`, reasoning delta `T`, `</think>`, answer delta `A` as separate
+  deltas; collect the streamed results: `T` arrives as `Reasoning` (not `Answer`), `A` as `Answer`, the start and end
+  markers once each. Mutant: the declaration back inside the closure → red.
+- Failure state: if the scripted harness cannot emit the markers as separate tool deltas, stop and report; do not
+  add a production seam.
+
+**F2 — S3-C1 snapshot on the vision-generation failure** (`internal/ingestion/service/ingestion_service.go`).
+- Output: in `failVisionGenerationChanged`, `e.markProgressTerminal(ctx, task, string(entity.TaskStatusFail))` inside
+  `if ok`, after `recordTerminalPipelineLog`.
+- Pin: the mismatch path with a miniredis-backed `deps.KV` and a set `PipelineLogID`: the snapshot reads FAIL. A
+  lease-lost mismatch and a failed `markFailed` write leave it RUNNING. Mutant: delete the call → red. A pin without
+  KV and `PipelineLogID` is vacuous (DONE check: the mutant must go red).
+- Failure state: no way to build a KV-backed Ingestor in the unit tier → report; no production seam.
+
+**F3 — S3-C2 the gate returns the persisted status** (`internal/service/ingestion_task_service.go`,
+`internal/ingestion/service/ingestion_service.go`, the gate tests). Depends on F2's KV fixture.
+- Output: `MarkCompletedIfGeneration(ctx, taskID, stamp) (string, error)`: the locked row's status for
+  COMPLETED/STOPPED/FAILED (no write, as today), `common.COMPLETED` after its update; `""` with every error. The
+  conflict branch is unchanged. `completeOrSettle`'s stamped branch maps COMPLETED → Done, STOPPED → Cancel,
+  FAILED → Fail through one helper that `settleToTerminal` uses too (its three terminal cases; STOPPING stays in
+  `settleToTerminal`). Lock order, the transaction body and the permanent cases are unchanged.
+- Test updates: the 7 unit gate tests and `runGate` take the new result; each asserts the status where it already
+  asserts the outcome.
+- Pin: an already-STOPPED stamped task: the run log records CANCEL and the snapshot reads CANCEL; already-FAILED →
+  FAIL; RUNNING → DONE (control). Mutant: map the gate's terminal status to Done → red.
+- DONE also: integration-tier compile of `./internal/service/` and the MySQL tier run of
+  `ingestion_task_gate_mysql_integration_test.go` (R4).
+- Failure state: a needed change to the transaction or a second read → stop, report (operator OK needed).
+
+**F4 — S1-F4 replaced-image compare** (`internal/service/chunk/chunk.go:1748`).
+- Output: remove when `chunkversion.ImageObjectName(ds, replacedImageID) != chunkversion.ImageObjectName(ds, newImageID)`
+  (an empty new id names "" and still removes).
+- Pin cells: unprefixed old id equal to the new key → no removal (the bug); prefixed old id, same key → no removal;
+  different key → removal; image removed (new id "") → removal. Mutant: compare the raw ids → the first cell red.
+
+**F5 — S2-F1 typed dataset folders and the guard; RC-592, RC-594** (`internal/dao/file.go`,
+`internal/dao/file_object.go`; tests in `internal/dao/`, `internal/service/file/`).
+- Output: `type = ?` "folder" on `newAFileFromDataset`'s select (`:603`) and on `InitDatasetDocs`' container select
+  (`:543`); in `mergeDuplicateFoldersTx` `keep.Type != "folder"` → `ErrDedupSkipped`, and a dup with
+  `Type != "folder"` is skipped like any other mismatch. Use the DAO's existing folder literal or constant.
+- Pins, one per site:
+  - select (newAFileFromDataset): one same-name regular file under `.knowledgebase` (owned by the dataset owner) →
+    a new folder is created and returned, the file is untouched. Mutant: drop the predicate → red.
+  - select (container): a regular file named `.knowledgebase` with `source_type` knowledgebase under the root, older
+    than the folder → the folder is the container; the file is untouched. Mutant → red.
+  - guard, through `MergeDuplicateFolders`: keep = folder, dup = same-name file (with a child row pointing at it if
+    the schema allows) → `ErrDedupSkipped`, file kept; keep = file, dup = folder → `ErrDedupSkipped`, folder and its
+    children kept. Mutant: drop each half of the guard → its cell red.
+  - RC-594, through `initSkillsFolder`: a regular file `skills` and the skills folder under the root → both rows
+    survive, the folder's children stay. Mutant: drop the guard → red.
+- The dry-run lock-order pin (`file_object_test.go:737-761`) stays green unchanged: the guard adds no statement.
+
+**F6 — S1-F3 overtaken skip; RC-593** (`internal/service/document/sync_document.go`; tests in that package).
+- Output: `ensureSyncDocumentPostWrite(ctx, input, docID, filename, contentHash string)`; `Upsert` passes its
+  `contentHash`. After the re-read under the parse lock, when `doc.ContentHash` is nil or differs, unlock and
+  return nil: no rename, no file row, no metadata, no auto-parse. `Upsert` still answers Skipped.
+- Pins (R5 cells): different (case 1 interleave, with the skip carrying a different `SemanticIdentifier`: the name,
+  file row and metadata stay the change's), NULL (row hash set NULL between the check and the lock: nothing
+  written), equal (control: today's rename-and-file-row behaviour, `TestSyncSkipRealignsTheNameUnderTheParseLock`
+  stays green). Mutant: drop the re-check → the different-hash cell red (the rename back).
+- Existing pin per R2: reword case 1 of `TestSyncUpsertSkipWritesTheFileRowFromTheCurrentRow`, re-run its mutant,
+  record which pin kills it.
+
+**F7 — test-only items** (no production file).
+- S1-F6 (`internal/service/chunk/chunk_image_restore_test.go:273-286`): require the "insert refused" message and
+  assert the put happened. Mutant: the production error replaced by another → red.
+- S4-1 (`web/src/pages/agent/version-history/index.test.tsx`): mock the router search params (`?category=`), not
+  `useIsPipeline`; the real hook runs. Run with the layer-7 web jest set-up (`u3-work/l7`, `l7/lead/notes.md`).
+- P6 (`cmd/fork_mode_wiring_test.go:268-316`): the refusal's return must be a call (`errors.New`/`fmt.Errorf`), not a
+  bare ident. Mutant `g1c-nilerr` (`return err`) → red.
+- P2 (`cmd/fork_mode_wiring_test.go:232-260`, `migrateGuard` `:104`): the guard body's first statement is
+  `if !requireMigration { return <error> }` and its second is the `Migrate` call. Mutant `n2-skip`
+  (`if !needsMigration { return nil }` before `Migrate`) → red. The other P2 mutant and P1, P3, P4, P5, P7 stay
+  binding on U14.
+
+**D — doc unit** (`docs/develop/go_lab_rebase_prompt.md` in the worktree; the register in the main checkout).
+- L108: S1-F2 deviates from the tag (`inThink` per stream, not per delta; the failover reset omitted, R3); the gate
+  now returns the persisted status (S3-C2); the vision failure writes the snapshot (S3-C1); the replaced-image
+  compare is by object name (R03's sentence `:1748-1749` updated).
+- L32: the skip-path sentence (re-read under the lock and **skip when the hash moved**), RC-593; R6 for the open
+  item in L36 (`:2786-2788`).
+- L49: dataset folders are selected by type; the merge refuses a non-folder; RC-592, RC-594; the Info log repeat.
+- Citation re-check: every L108/L32/L49 line number that cites a file F1-F6 changed, re-read at the new tree.
+- Register (main checkout, lead): RC-592 and RC-593 FIXED with their rebase-prompt entries; RC-594 added (class B,
+  FIXED). `git diff` the register before staging.
+
+## 4. Verification (per unit, then for the batch)
+
+- Package-scoped: `wp17run.sh test ./internal/service/` (F1, F3), `./internal/ingestion/service/` (F2, F3),
+  `./internal/service/chunk/` (F4, F7), `./internal/dao/ ./internal/service/file/` (F5),
+  `./internal/service/document/` (F6), `./cmd/` (F7). Logs under `build-wp17/u3-work/fix/`.
+- Integration tier: compile `./internal/service/ ./internal/dao/` with the `integration` tag; MySQL tier for the gate
+  test and `file_object_mysql_integration_test.go` (both reach changed code).
+- Web: the S4-1 file under jest, then oxfmt/oxlint on it (A5 gates).
+- Each mutant: overlay run log showing red, recorded in a mutant table (unit, mutant, test, rc).
+- After staging: `git diff --quiet` rc 0, `git write-tree` = the new tree T4; `git diff --stat 3e38ece76 T4` lists
+  only the files named above.
+- Then 09g steps 4-6: freeze 3 (`refs/wp17/u3-end-code-3`), A3 rerun, A5 (web changed), Phase B in full on T4,
+  round 2 (sol, `git diff 3e38ece76 T4` only), merge.
+
+## 5. Questions for the sol review (one each)
+
+1. F3: does the new gate result keep the lock order, the transaction body and every permanent case; is the mapping
+   identical to `settleToTerminal`'s?
+2. F5 / RC-592: is any caller of the folder merge left treating a non-folder as the folder?
+3. F5 / RC-594: is the `initSkillsFolder` reach ruling (R1) right, and is leaving `initSkillsFolder` unfiltered
+   correct?
+4. F6 / RC-593: is skipping on a moved or NULL hash right in every L32 end state (R5), including an attempt
+   mid-publish; does it change auto-parse for a document whose newer revision is still publishing?
+5. R3: is the dropped failover reset really unreachable?
+6. R6: what of the L36 open item does F6 settle?
