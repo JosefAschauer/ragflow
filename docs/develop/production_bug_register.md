@@ -244,7 +244,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **New on 2026-12-09 (lab, WP17 U3 diff review r1 and its tag check):** RC-584 to RC-591 (C) and RC-592, RC-593 (B,
   in the U3 fix batch). They are not counted in the tally below.
 - **New on 2026-12-09 (lab, U3 fix plan R1):** RC-594 (B, in the U3 fix batch #5). **Prod relay the same day (RC-573
-  U3 LIVE, `f0e68b5d0`; light lab check):** RC-595 to RC-600 (all D). They are not counted in the tally below.
+  U3 LIVE, `f0e68b5d0`; light lab check):** RC-595 to RC-600 (all D). **Then (lab, U3 fix plan sol r1 Q3):** RC-601 (C). They are not counted in the tally
+  below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10921,6 +10922,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Prod: RC-573 U2 (stop exit). Lab: **D.** The vendored routes are Go-owned. Go twin, **guarded by state**: a stop
       on CREATED or SCHEDULED goes straight to STOPPED, and cleanup supersedes those states instead of refusing
       (RC-573 entry, `stopActiveTask`, `PrepareDocumentTaskForCleanup`). Not re-read for RUNNING/STOPPING.
+- **RC-601 (lab Go, pre-existing at lab HEAD `72032afa8`; found by the sol review of the U3 fix plan, Q3, 2026-12-09):
+  a root entry named `skills` created before the owner's first root listing keeps the skills folder from ever being
+  created.**
+  - Where: `initSkillsFolder` (wp17 `internal/service/file/file_folder.go:185-201`) returns nil on any non-empty
+    untyped `fileDAO.Query` result, so a file (JSON create or upload) named `skills` under the root suppresses the
+    folder; skill code looks for a folder of that name (`internal/service/skill_space.go:138`,
+    `skill_indexer.go:722`). No race needed. Effect on skills beyond the missing folder: not read.
+  - Production status: Go-only (prod's Python not read for a skills folder).
+  - Lab: **C, Low.** Not fixed in U3 (the batch keeps the early return; plan R1 r2). Trigger: a skills space or index
+    that finds no skills folder for a tenant, or the next unit that writes `initSkillsFolder`.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
