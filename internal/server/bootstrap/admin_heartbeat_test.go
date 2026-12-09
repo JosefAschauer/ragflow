@@ -146,6 +146,12 @@ func waitsOnCtxDone(stmt ast.Stmt) bool {
 	return false
 }
 
+// isIdentNamed reports whether expr is the identifier name.
+func isIdentNamed(expr ast.Expr, name string) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == name
+}
+
 // handleMethod returns the method name of the call handle.Method(), or "".
 func handleMethod(expr ast.Expr, handle string) string {
 	call, ok := expr.(*ast.CallExpr)
@@ -268,6 +274,12 @@ func TestServerRunsStartAdminHeartbeat(t *testing.T) {
 			}
 			if startAt < 0 {
 				t.Fatalf("%s: StartAdminHeartbeat is not the Init of a top-level if statement of Run", c.path)
+			}
+			// The body runs for a started reporter only: StartAdminHeartbeat
+			// answers nil when none starts, and Stop on nil panics.
+			if cond, ok := start.Cond.(*ast.BinaryExpr); handle == "" || !ok || cond.Op != token.NEQ ||
+				!isIdentNamed(cond.X, handle) || !isIdentNamed(cond.Y, "nil") {
+				t.Fatalf("%s: the heartbeat if's condition is not `%s != nil` on the handle its Init assigns", c.path, handle)
 			}
 			if waitAt < 0 {
 				t.Fatalf("%s: Run has no top-level statement waiting on <-ctx.Done()", c.path)

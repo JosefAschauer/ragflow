@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"slices"
 	"testing"
 )
@@ -178,16 +179,60 @@ func isIdent(expr ast.Expr, name string) bool {
 }
 
 // mentionsServerTypeMigrate reports whether node refers to
-// common.ServerTypeMigrate.
-func mentionsServerTypeMigrate(node ast.Node) bool {
+// common.ServerTypeMigrate or to one of the aliases (identifiers assigned from
+// an expression naming it).
+func mentionsServerTypeMigrate(node ast.Node, aliases map[string]bool) bool {
 	found := false
 	ast.Inspect(node, func(n ast.Node) bool {
-		if sel, ok := n.(*ast.SelectorExpr); ok && isIdent(sel.X, "common") && sel.Sel.Name == "ServerTypeMigrate" {
-			found = true
+		if found {
+			return false
+		}
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			// The selected name is not a variable: only the left side is read.
+			found = isIdent(n.X, "common") && n.Sel.Name == "ServerTypeMigrate" || mentionsServerTypeMigrate(n.X, aliases)
+			return false
+		case *ast.Ident:
+			found = aliases[n.Name]
 		}
 		return !found
 	})
 	return found
+}
+
+// migrateAliases returns the identifiers the statements assign (closures
+// excluded) from an expression that names common.ServerTypeMigrate itself:
+// one level, an alias of an alias is not followed.
+func migrateAliases(stmts []ast.Stmt) map[string]bool {
+	aliases := map[string]bool{}
+	assigns := func(lhs []ast.Expr, rhs []ast.Expr) {
+		if !slices.ContainsFunc(rhs, func(e ast.Expr) bool { return mentionsServerTypeMigrate(e, nil) }) {
+			return
+		}
+		for _, target := range lhs {
+			if id, ok := target.(*ast.Ident); ok && id.Name != "_" {
+				aliases[id.Name] = true
+			}
+		}
+	}
+	for _, stmt := range stmts {
+		ast.Inspect(stmt, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.AssignStmt:
+				assigns(n.Lhs, n.Rhs)
+			case *ast.ValueSpec:
+				names := make([]ast.Expr, len(n.Names))
+				for i, name := range n.Names {
+					names[i] = name
+				}
+				assigns(names, n.Values)
+			}
+			return true
+		})
+	}
+	return aliases
 }
 
 // containsReturn reports whether node holds a return of the enclosing
@@ -207,10 +252,10 @@ func containsReturn(node ast.Node) bool {
 }
 
 // returnsForMigrate reports whether stmt holds a return of the enclosing
-// function under a condition that mentions common.ServerTypeMigrate: the Init
-// or Cond of an if (its body or else), the Init or Tag of a switch, or a case
-// list (that case's body).
-func returnsForMigrate(stmt ast.Stmt) bool {
+// function under a condition that mentions common.ServerTypeMigrate or one of
+// the aliases: the Init or Cond of an if (its body or else), the Init or Tag of
+// a switch, or a case list (that case's body).
+func returnsForMigrate(stmt ast.Stmt, aliases map[string]bool) bool {
 	found := false
 	ast.Inspect(stmt, func(n ast.Node) bool {
 		if found {
@@ -220,15 +265,15 @@ func returnsForMigrate(stmt ast.Stmt) bool {
 		case *ast.FuncLit:
 			return false
 		case *ast.IfStmt:
-			if (n.Init != nil && mentionsServerTypeMigrate(n.Init)) || mentionsServerTypeMigrate(n.Cond) {
+			if (n.Init != nil && mentionsServerTypeMigrate(n.Init, aliases)) || mentionsServerTypeMigrate(n.Cond, aliases) {
 				found = containsReturn(n.Body) || (n.Else != nil && containsReturn(n.Else))
 			}
 		case *ast.SwitchStmt:
-			if (n.Init != nil && mentionsServerTypeMigrate(n.Init)) || (n.Tag != nil && mentionsServerTypeMigrate(n.Tag)) {
+			if (n.Init != nil && mentionsServerTypeMigrate(n.Init, aliases)) || (n.Tag != nil && mentionsServerTypeMigrate(n.Tag, aliases)) {
 				found = containsReturn(n.Body)
 			}
 		case *ast.CaseClause:
-			if slices.ContainsFunc(n.List, func(e ast.Expr) bool { return mentionsServerTypeMigrate(e) }) {
+			if slices.ContainsFunc(n.List, func(e ast.Expr) bool { return mentionsServerTypeMigrate(e, aliases) }) {
 				found = slices.ContainsFunc(n.Body, func(s ast.Stmt) bool { return containsReturn(s) })
 			}
 		}
@@ -311,7 +356,8 @@ func TestRunServerWiresForkModeAroundInitDB(t *testing.T) {
 // NeedsMigration answers "needed": the top-level if that guards the Migrate
 // call has serverType == common.ServerTypeMigrate as an || operand, no
 // earlier top-level statement holds a return under an if, switch or case
-// naming common.ServerTypeMigrate, and requireMigration,
+// naming common.ServerTypeMigrate or an identifier assigned from an expression
+// naming it (one level), and requireMigration,
 // the refusal inside the guard, holds for --migrate. Inside the guard the
 // first statement is `if !requireMigration { return <error> }` and the second
 // is the Migrate call, so no statement between them can skip Migrate. The
@@ -343,9 +389,10 @@ func TestRunServerMigratesOnEveryMigrateRun(t *testing.T) {
 		t.Fatal("the guard's second statement is not the migration.Migrate call: a statement before it can skip Migrate for --migrate")
 	}
 	requireMigration := false
+	aliases := migrateAliases(fn.Body.List[:at])
 	for _, stmt := range fn.Body.List[:at] {
-		if returnsForMigrate(stmt) {
-			t.Fatal("runServer can return for --migrate before the guard of migration.Migrate: a statement before it returns under a condition or case naming common.ServerTypeMigrate")
+		if returnsForMigrate(stmt, aliases) {
+			t.Fatalf("runServer can return for --migrate before the guard of migration.Migrate: a statement before it returns under a condition or case naming common.ServerTypeMigrate or an alias of it (%v)", slices.Sorted(maps.Keys(aliases)))
 		}
 		if s, ok := stmt.(*ast.AssignStmt); ok && len(s.Lhs) == 1 && isIdent(s.Lhs[0], "requireMigration") && len(s.Rhs) == 1 {
 			requireMigration = slices.ContainsFunc(orOperands(s.Rhs[0]), isServerTypeMigrate)
