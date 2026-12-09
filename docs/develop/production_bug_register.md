@@ -11073,8 +11073,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Production status: open, pre-existing.
   - Severity (prod, 2026-12-09): **Low**. The orphaned chunks belong to a parse that was already failed or replaced,
     so they show up only as retrieval noise.
-  - The RC-575/577/578 plan (`aftermath_cleanup_20261204/plan_rc575_577_578.md`) is FINAL at the review cap and
-    waits for the operator's OK.
+  - The RC-575/577/578 plan (`aftermath_cleanup_20261204/plan_rc575_577_578.md`) is FINAL at the review cap.
+  - **Operator decisions on that plan, 2026-12-09** (prod handover `60380fe27`):
+    - The U1-U3 build is approved: plan sections 1-7 plus section 8 (A1-A11). Cutover needs its own OK.
+    - Residual 1 is accepted: the lease can overrun, because store calls are not fenced. The TTL comes from a
+      measured longest live store step (the image scan).
+    - Sol reviews the diff. Cutover waits for one astra pass on U2+U3, after about 2026-12-12 23:00Z.
   - Lab: **D (light check, no new trace).**
     - Vendored: INFERRED D, as for RC-608. The vendored `task_executor` exists, but the lab's ingestion queue is
       consumed by the Go ingestor.
