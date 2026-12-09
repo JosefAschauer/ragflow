@@ -49,7 +49,13 @@ Plan: `u3_end_plan.md` rev 3, row A3 (gate row 9).
   - **`TestUpdateChunkMarksWikiDirtyWhenImageRemovalFails`: a pin gap on lab-kept behaviour.** Present at the base
     and LAB, removed at the tag. The merged `UpdateChunk` keeps the lab ordering (wiki marked dirty before the image
     removal, under DC; `chunk/chunk.go:1735-1754`), and the merged `chunk_test.go:1816` still cites the removed test.
-    **Action: a lab-only pin in Phase A** (`u3_end_a3_pin.md` when done), then A5 and A3 once more.
+    **Done in Phase A:** lab-only `internal/service/chunk/chunk_wiki_dirty_lab_test.go` (staged), defining
+    `TestUpdateChunkMarksWikiDirtyWhenImageRemovalFails` (cells: remove fails, replace fails, remove succeeds as the
+    control). Lead re-read: anchored `--- PASS`, package run 0 FAIL (`u3-work/end/a3pin/narrow.log`, `package.log`);
+    mutant m1 (the mark moved after the removal) and m2 (the call removed, `_ = editVersion` to compile) killed with
+    `markWikiDirty calls = [], want [[chunk-1]]` (`mut_m1.log`, `mut_m2.log`). Not pinned (recorded gap for C1): an
+    Available-only change, append mode, and the no-trigger cell with a failing removal. Tree after it: `8d12085b8`.
+    A3 re-run on that tree: `.full.tsv` byte-identical; no web change, so A5 carries.
   - `TestBatchUpdateDocumentStatusRetainsPartialFailure`: ruled "record the removal" (PLAN §8, gate row 11), C1.
 - Not lead-read: the remaining explorer verdicts row by row. Their file-level evidence was checked by citation
   validity and the sample above; G3 and G4 assigned many rows at file or test-function level (their caveats).
