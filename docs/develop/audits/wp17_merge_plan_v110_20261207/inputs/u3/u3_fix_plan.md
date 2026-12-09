@@ -223,6 +223,31 @@ named paths. Failed record shape: UNIT, VERDICT, REASON, EVIDENCE, SCOPE.
 - Register (main checkout, lead): RC-592 and RC-593 FIXED with their rebase-prompt entries; RC-594 (registered
   `104f7f38e`, class B) FIXED. RC-601 (C) registered with r2. `git diff` the register before staging.
 
+## 3a. Binding records from sol r2 (`../../review_u3fix_plan_sol_r2.md`, ACCEPT-WITH-FIXES; review cap reached)
+
+These override §2-§3 where they differ; the implementer brief carries them verbatim.
+- **R5 and the L32 text:** "the skip's locked re-read sees only end states" holds within one syncer process: the
+  parse lock is an in-process mutex (`document_parse.go:44-80`), and L32 already assumes one syncer process
+  (`go_lab_rebase_prompt.md:2474-2476`). Qualify R5 and the L32 sentence with that assumption. Across processes, a
+  NULL hash at the same location may be another process's update in flight; pre-existing (today the skip writes
+  unconditionally), not fixed.
+- **R6:** "the lab covers metadata across revisions" holds within one process only (the tag serialised with a MySQL
+  session lock, `43ee1ef65:sync_document.go:83`). The narrowed L36 item also names cross-process publish ordering.
+- **F5 `initSkillsFolder`:** move the "Found duplicate folders" Warn under the two-or-more-folders condition and log
+  the folder count.
+- **F5 second skills cell:** `Query` has no ORDER BY, so the cell asserts as a precondition that the file is
+  `existing[0]` (fail the test if not, or seed so the dialect's order puts it first and check), else the
+  drop-the-typed-pick mutant can survive.
+- **F6 metadata:** no fallback. Use the package's observing engine (`metadataLockFixture`,
+  `metadata_lock_test.go:74-88`) so the metadata assertions bite.
+- **F6 different-hash cell:** drop "no parse started" (the change creates its own task), or build it as an
+  auto-parse skip over a non-auto-parse change on a fixture with no task; the latter is preferred.
+- **R2 pin:** assert the file row's location equals the document's location (not that L0 was removed).
+- Residual risks, all pre-existing (recorded in L32/L36 by the doc unit, none fixed here): cross-process NULL at the
+  same location; cross-process metadata ordering; a metadata-only change under an unchanged hash; the Skipped vs
+  error ack; a failed update that NULLs the hash but leaves the old task row (the skip then starts no parse); the
+  window between the skip's unlock and its task check (`sync_document.go:452-467`); RC-601.
+
 ## 4. Verification (per unit, then for the batch)
 
 - Package-scoped: `wp17run.sh test ./internal/service/` (F1, F3), `./internal/ingestion/service/` (F2, F3),
