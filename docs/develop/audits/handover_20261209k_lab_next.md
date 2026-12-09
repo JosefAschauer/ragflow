@@ -30,8 +30,20 @@ Supersedes 09j steps 1-2. 09j step 3 (09g steps 4-6) and 09g's facts and constra
 - **No binary build or `--help`** yet; that is Phase B.
 - **D re-anchored citations outside the plan's sections:** L24, L48 and L107 (L107 was already stale at T3).
   Round 2 should see them in the diff.
-- **Unrelated finding (not registered, not ours):** oxlint warns on `web/src/pages/agent/version-history/index.tsx`
-  `:236` and `:180`. Decide at Phase B whether it is in the A5 baseline.
+- **oxlint warnings** on `web/src/pages/agent/version-history/index.tsx` `:236` and `:180`: these are in the layer-7
+  baseline (`u3-work/l7/lead/lint_base.log:220-221`; oxlint rc 0, warnings only). They are not new, so there is no
+  entry.
+- **Integration and MySQL runs end rc 1** in `fix/logs/f3_mysql.log`, `f5_mysql.log` and `final_itcompile.log`. The
+  cause is only the 13 `internal/deepdoc/native` failures (missing testdata), which match the l4 baseline
+  `lead_final_tag_integration.log` (same FAIL-line set hash). There are no other FAIL lines.
+- **F2's kills** (`L-f2-del`, `f2-delete`) hit the `progress snapshot RUNNING; want FAILED` assertion, not the RC-602
+  read.
+- **F7 web** (jest, oxfmt, oxlint on S4-1) rests on the implementer's run only (`fix/logs/f7_web_*.log`). A5 at freeze
+  3 reruns it.
+- **The round-2 brief** must name the RC-602 hunk (`fork_done_gate_test.go`, `lifecycleSpy.waitFailed`) as outside
+  the reviewed plan, added by the lead check.
+- **At the merge commit**, the register's summary line and the RC-592, RC-593, RC-594 and RC-602 entries swap the
+  tree id `4578af07d` for the merge commit id.
 
 ## Next, in order (09g steps 4-6, against T4 `4578af07d`)
 1. **Freeze 3:** a commit object of T4 as `refs/wp17/u3-end-code-3`, with no branch move. Follow the pattern of
