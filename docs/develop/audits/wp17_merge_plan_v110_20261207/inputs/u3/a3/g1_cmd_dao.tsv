@@ -1,0 +1,211 @@
+id	file	merge_state	lab_count	merged_count	line	class	detail
+80	cmd/fork_mode.go	clean	1	0	// admin and syncer.	RESIDUAL	
+81	cmd/fork_mode.go	clean	1	0	case common.ServerTypeAPI, common.ServerTypeIngestion, common.ServerTypeAdmin, common.ServerTypeFileSyncer:	RESIDUAL	
+156	cmd/ragflow_server.go	conflict	1	0	// The abstain commands need the database and object storage only: no doc	RESIDUAL	
+157	cmd/ragflow_server.go	conflict	1	0	// engine, Kvrocks or message queue.	RESIDUAL	
+158	cmd/ragflow_server.go	conflict	1	0	args.Dataset = &dataset	RESIDUAL	
+159	cmd/ragflow_server.go	conflict	1	0	args.DocID = &docID	RESIDUAL	
+160	cmd/ragflow_server.go	conflict	1	0	args.ForkAbstain = &forkAbstain	RESIDUAL	
+161	cmd/ragflow_server.go	conflict	1	0	args.Language = &language	RESIDUAL	
+163	cmd/ragflow_server.go	conflict	1	0	args.Model = &model	RESIDUAL	
+164	cmd/ragflow_server.go	conflict	1	0	args.RepairApply = repairApply	RESIDUAL	
+165	cmd/ragflow_server.go	conflict	1	0	args.RepairLinkedFiles = repairLinkedFiles	RESIDUAL	
+166	cmd/ragflow_server.go	conflict	1	0	args.RepairReport = repairReport	RESIDUAL	
+168	cmd/ragflow_server.go	conflict	1	0	"case ""dataset"":"	RESIDUAL	
+169	cmd/ragflow_server.go	conflict	1	0	"case ""doc-id"":"	RESIDUAL	
+170	cmd/ragflow_server.go	conflict	1	0	"case ""fork-abstain"":"	RESIDUAL	
+171	cmd/ragflow_server.go	conflict	1	0	"case ""language"":"	RESIDUAL	
+172	cmd/ragflow_server.go	conflict	1	0	"case ""model"":"	RESIDUAL	
+173	cmd/ragflow_server.go	conflict	1	0	"case ""repair-linked-files"":"	RESIDUAL	
+174	cmd/ragflow_server.go	conflict	1	0	"case ""report"":"	RESIDUAL	
+175	cmd/ragflow_server.go	conflict	1	0	"case *args.Mode == ""fork-abstain"" && *args.ForkAbstain == ""export"":"	RESIDUAL	
+176	cmd/ragflow_server.go	conflict	1	0	"case *args.Mode == ""fork-abstain"":"	RESIDUAL	
+177	cmd/ragflow_server.go	conflict	1	0	"case *args.Mode == ""repair-linked-files"":"	RESIDUAL	
+178	cmd/ragflow_server.go	conflict	1	0	case common.ServerTypeIngestion, common.ServerTypeFileSyncer, common.ServerTypeDeepDocGPU, common.ServerTypeDeepDocAscend, common.ServerTypeDeepDocCPU, common.ServerTypeMigrate,	RESIDUAL	
+179	cmd/ragflow_server.go	conflict	1	0	"common.Fatal(""Enrichment verdict check failed"", zap.Error(err))"	RESIDUAL	
+180	cmd/ragflow_server.go	conflict	1	0	"common.Fatal(""Failed to migrate enrichment verdicts"", zap.Error(err))"	RESIDUAL	
+181	cmd/ragflow_server.go	conflict	1	0	"common.Fatal(""Fork mode check failed"", zap.Error(err))"	RESIDUAL	
+182	cmd/ragflow_server.go	conflict	1	0	common.ServerTypeForkAbstain, common.ServerTypeRepairLinkedFiles:	RESIDUAL	
+184	cmd/ragflow_server.go	conflict	1	0	dataset            string	RESIDUAL	
+185	cmd/ragflow_server.go	conflict	1	0	docID              string	RESIDUAL	
+186	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""       %s --migrate [OPTIONS]\n\n"", os.Args[0])"	RESIDUAL	
+187	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --admin        \tRun as admin server\n"")"	RESIDUAL	
+188	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --admin-host string\tAdmin server host:port (ingestor, syncer, deepdoc)\n"")"	RESIDUAL	
+189	cmd/ragflow_server.go	conflict	3	0	"fmt.Fprintf(w, ""  --admin-host string\tAdmin server host:port (overrides config file)\n"")"	RESIDUAL	
+190	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --api          \tRun as API server\n"")"	RESIDUAL	
+191	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --deepdoc      \tRun as DeepDoc server\n\n"")"	RESIDUAL	
+192	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --fork-abstain export|ab\tExport abstain candidates or run the abstain A/B of a fork dataset, then exit\n"")"	RESIDUAL	
+193	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --ingestor     \tRun as ingestion worker\n"")"	RESIDUAL	
+194	cmd/ragflow_server.go	conflict	2	0	"fmt.Fprintf(w, ""  --ingestor-concurrent-workers int\tIngestor NATS worker count K, range [1, 256] (default: 1)\n"")"	RESIDUAL	
+195	cmd/ragflow_server.go	conflict	2	0	"fmt.Fprintf(w, ""  --ingestor-page-concurrency int\tProcess-wide page concurrency N, range [1, 16] (default: 2)\n"")"	RESIDUAL	
+196	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --init-superuser\tInitialize superuser account (admin)\n"")"	RESIDUAL	
+197	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --init-superuser\t\t\tInitialize superuser account\n"")"	RESIDUAL	
+198	cmd/ragflow_server.go	conflict	7	3	"fmt.Fprintf(w, ""  --log-level string\tLog level: debug, info, warn, error (default: warn)\n"")"	RESIDUAL	
+199	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --log-level string\t\tLog level: debug, info, warn, error (default: warn)\n"")"	RESIDUAL	
+200	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --migrate      \tRun database migrations and exit\n"")"	RESIDUAL	
+201	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --name string  \tServer name (ingestor, syncer, deepdoc)\n"")"	RESIDUAL	
+202	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --name string\t\t\tDeepDoc server name (default: \""deepdoc_server\"")\n"")"	RESIDUAL	
+203	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --name string\t\t\tIngestion server name (default: \""default_ingestion\"")\n"")"	RESIDUAL	
+204	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --name string\t\t\tSync service server name (default: \""default_syncer\"")\n"")"	RESIDUAL	
+205	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --port int     	\tServer port (overrides config file)\n"")"	RESIDUAL	
+206	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --port int    \t\t\tServer port (overrides config file)\n"")"	RESIDUAL	
+207	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --profile          \t\tEnable pprof server\n"")"	RESIDUAL	
+208	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --profile      \tEnable pprof server\n"")"	RESIDUAL	
+209	cmd/ragflow_server.go	conflict	3	0	"fmt.Fprintf(w, ""  --profile      \t\tEnable pprof server\n"")"	RESIDUAL	
+210	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --profile      \t\t\tEnable pprof server\n"")"	RESIDUAL	
+211	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --repair-linked-files\tReport (or with --apply repair) linked dataset files, then exit\n\n"")"	RESIDUAL	
+212	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  --syncer       \tRun as file sync service\n"")"	RESIDUAL	
+213	cmd/ragflow_server.go	conflict	6	3	"fmt.Fprintf(w, ""  -f --config string\tPath to config file\n"")"	RESIDUAL	
+214	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -f --config string\tPath to configuration file\n"")"	RESIDUAL	
+215	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -f --config string\t\tPath to configuration file\n"")"	RESIDUAL	
+216	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -f, --config string\tPath to configuration file\n"")"	RESIDUAL	
+217	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -h, --help       	  \tShow this help message and exit\n"")"	RESIDUAL	
+218	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -h, --help     \tShow this help message and exit\n\n"")"	RESIDUAL	
+219	cmd/ragflow_server.go	conflict	6	3	"fmt.Fprintf(w, ""  -h, --help     \t\tShow this help message and exit\n"")"	RESIDUAL	
+220	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -h, --help     \t\t\tShow this help message and exit\n"")"	RESIDUAL	
+221	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -p, --port int \tServer port (overrides config file)\n"")"	RESIDUAL	
+222	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -v, --version 	 \tPrint version information and exit\n"")"	RESIDUAL	
+223	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -v, --version  \tPrint version information and exit\n"")"	RESIDUAL	
+224	cmd/ragflow_server.go	conflict	3	0	"fmt.Fprintf(w, ""  -v, --version  \t\tPrint version information and exit\n"")"	RESIDUAL	
+225	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""  -v, --version  \t\t\tPrint version information and exit\n"")"	RESIDUAL	
+226	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Common options:\n"")"	RESIDUAL	
+227	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Mode selection (default: --api):\n"")"	RESIDUAL	
+228	cmd/ragflow_server.go	conflict	8	3	"fmt.Fprintf(w, ""Options:\n"")"	RESIDUAL	
+229	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""RAGFlow API Server\n\n"")"	RESIDUAL	
+230	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""RAGFlow Admin Server\n\n"")"	RESIDUAL	
+231	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""RAGFlow DeepDoc Inference Service - DeepDoc model inference service\n\n"")"	RESIDUAL	
+232	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""RAGFlow Ingestion Worker - Document ingestion processing\n\n"")"	RESIDUAL	
+233	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""RAGFlow Server - Open-source RAG engine based on deep document understanding\n\n"")"	RESIDUAL	
+234	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""RAGFlow Sync Service - Sync files from source to RAGFlow\n\n"")"	RESIDUAL	
+235	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Run '%s --admin --help' for admin server options.\n"", os.Args[0])"	RESIDUAL	
+236	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Run '%s --api --help' for API server options.\n"", os.Args[0])"	RESIDUAL	
+237	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Run '%s --deepdoc --help' for DeepDoc server options.\n"", os.Args[0])"	RESIDUAL	
+238	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Run '%s --ingestor --help' for ingester options.\n"", os.Args[0])"	RESIDUAL	
+239	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Run '%s --syncer --help' for syncer options.\n"", os.Args[0])"	RESIDUAL	
+240	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Standalone action (mutually exclusive with a mode):\n"")"	RESIDUAL	
+241	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Usage: %s --admin [OPTIONS]\n\n"", os.Args[0])"	RESIDUAL	
+242	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Usage: %s --api [OPTIONS]\n\n"", os.Args[0])"	RESIDUAL	
+243	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Usage: %s --api|--admin|--ingestor|--syncer|--deepdoc [OPTIONS]\n"", os.Args[0])"	RESIDUAL	
+244	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Usage: %s --deepdoc [OPTIONS]\n\n"", os.Args[0])"	RESIDUAL	
+245	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Usage: %s --ingestor [OPTIONS]\n\n"", os.Args[0])"	RESIDUAL	
+246	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintf(w, ""Usage: %s --syncer [OPTIONS]\n\n"", os.Args[0])"	RESIDUAL	
+247	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintln(w, ""MCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables."")"	RESIDUAL	
+248	cmd/ragflow_server.go	conflict	1	0	"fmt.Fprintln(w, ""\nMCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables."")"	RESIDUAL	
+249	cmd/ragflow_server.go	conflict	1	0	forkAbstain        string	RESIDUAL	
+250	cmd/ragflow_server.go	conflict	1	0	"fs.BoolVar(&repairApply, ""apply"", false, """")"	RESIDUAL	
+251	cmd/ragflow_server.go	conflict	1	0	"fs.BoolVar(&repairLinkedFiles, ""repair-linked-files"", false, """")"	RESIDUAL	
+252	cmd/ragflow_server.go	conflict	1	0	"fs.StringVar(&dataset, ""dataset"", """", """")"	RESIDUAL	
+253	cmd/ragflow_server.go	conflict	1	0	"fs.StringVar(&docID, ""doc-id"", """", """")"	RESIDUAL	
+254	cmd/ragflow_server.go	conflict	1	0	"fs.StringVar(&forkAbstain, ""fork-abstain"", """", """")"	RESIDUAL	
+255	cmd/ragflow_server.go	conflict	1	0	"fs.StringVar(&language, ""language"", """", """")"	RESIDUAL	
+256	cmd/ragflow_server.go	conflict	1	0	"fs.StringVar(&model, ""model"", """", """")"	RESIDUAL	
+257	cmd/ragflow_server.go	conflict	1	0	"fs.StringVar(&repairReport, ""report"", """", """")"	RESIDUAL	
+258	cmd/ragflow_server.go	conflict	1	0	if err := forkAbstainArgs(args, len(modes) > 0, helpFlag); err != nil {	RESIDUAL	
+259	cmd/ragflow_server.go	conflict	1	0	"if err := repairLinkedFilesArgs(args, len(modes) > 0, seen[""report""], helpFlag); err != nil {"	RESIDUAL	
+260	cmd/ragflow_server.go	conflict	1	0	if err = checkEnrichmentVerdicts(ctx, serverType); err != nil {	RESIDUAL	
+261	cmd/ragflow_server.go	conflict	1	0	if err = migrateEnrichmentVerdicts(ctx); err != nil {	RESIDUAL	
+262	cmd/ragflow_server.go	conflict	1	0	language           string	RESIDUAL	
+263	cmd/ragflow_server.go	conflict	1	0	model              string	RESIDUAL	
+264	cmd/ragflow_server.go	conflict	1	0	repairApply        bool	RESIDUAL	
+265	cmd/ragflow_server.go	conflict	1	0	repairLinkedFiles  bool	RESIDUAL	
+266	cmd/ragflow_server.go	conflict	1	0	repairReport       string	RESIDUAL	
+2528	internal/dao/database.go	conflict	2	1	&entity.ForkDocumentConfig{},	RESIDUAL	
+2529	internal/dao/database.go	conflict	2	1	&entity.ForkEnrichmentDecision{},	RESIDUAL	
+2530	internal/dao/database.go	conflict	2	1	&entity.ForkObjectInventory{},	RESIDUAL	
+2531	internal/dao/database.go	conflict	2	1	&entity.ForkResourceHold{},	RESIDUAL	
+2532	internal/dao/database.go	conflict	1	0	// (the lab's fork tables included), as one source for migrateSchema and the	RESIDUAL	
+2533	internal/dao/database.go	conflict	1	0	// Every step runs on db, the connection holding the migrate lock.	RESIDUAL	
+2534	internal/dao/database.go	conflict	1	0	// One migrator at a time (withMigrateLock); a second one waits and then	RESIDUAL	
+2535	internal/dao/database.go	conflict	1	0	// The Gate F fork settings backfill writes the fork tables AutoMigrate	RESIDUAL	
+2536	internal/dao/database.go	conflict	1	0	// finds the work, the backfill marker included, already done.	RESIDUAL	
+2537	internal/dao/database.go	conflict	1	0	// has just created.	RESIDUAL	
+2538	internal/dao/database.go	conflict	1	0	// migrateSchema is the migrate mode's work: the manual migrations, AutoMigrate	RESIDUAL	
+2539	internal/dao/database.go	conflict	1	0	// of every model, then the data migrations that need the converged schema.	RESIDUAL	
+2540	internal/dao/database.go	conflict	1	0	for _, m := range autoMigrateModels() {	RESIDUAL	
+2541	internal/dao/database.go	conflict	1	0	func migrateSchema(ctx context.Context, db *gorm.DB) error {	RESIDUAL	
+2542	internal/dao/database.go	conflict	1	0	if _, err = migrateVisionGeneration(ctx, db); err != nil {	RESIDUAL	
+2543	internal/dao/database.go	conflict	1	0	if err = migrateForkSettingsBackfill(ctx, db); err != nil {	RESIDUAL	
+2544	internal/dao/database.go	conflict	1	0	if err = migrateForkSettingsGeneration(ctx, db); err != nil {	RESIDUAL	
+2545	internal/dao/database.go	conflict	1	0	if err = requireForkSettingsBackfill(ctx, DB); err != nil {	RESIDUAL	
+2546	internal/dao/database.go	conflict	1	0	if err = requireVisionGeneration(ctx, DB); err != nil {	RESIDUAL	
+2547	internal/dao/database.go	conflict	1	0	if err = withMigrateLock(ctx, DB, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+2548	internal/dao/database.go	conflict	1	0	return append(append(models, permissionDataModelsEE()...), billingDataModelsEE()...)	RESIDUAL	
+2551	internal/dao/database.go	conflict	1	0	return migrateSchema(ctx, conn)	RESIDUAL	
+2552	internal/dao/file.go	conflict	1	0	LogDedupResult(MergeDuplicateFolders(ctx, db, tenantID, parentID, existingFiles[0].ID, fileIDs(existingFiles[1:])), name, existingFiles[0].ID)	RESIDUAL	
+2553	internal/dao/file_object.go	clean	1	0	// mergeDuplicateFoldersTx is the body of MergeDuplicateFolders on its	RESIDUAL	
+2554	internal/dao/file_object.go	clean	1	0	func mergeDuplicateFoldersTx(tx *gorm.DB, rootID, parentID, keepID string, dupIDs []string) error {	RESIDUAL	
+2555	internal/dao/file_object.go	clean	1	0	if !ok || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID {	RESIDUAL	
+2556	internal/dao/file_object.go	clean	1	0	if !ok || keep.ParentID != parentID {	RESIDUAL	
+2557	internal/dao/file_object.go	clean	1	0	return mergeDuplicateFoldersTx(tx, roots[0], parentID, keepID, dupIDs)	RESIDUAL	
+2936	internal/dao/migration.go	clean	1	0	"""(mysql.max_connections)"")"	RESIDUAL	
+2937	internal/dao/migration.go	clean	1	0	"""a server started any other way needs it once"")"	RESIDUAL	
+2938	internal/dao/migration.go	clean	1	0	"""build.sh --run and scripts/restart_ingestor.sh run it before the server modes they start, "" +"	RESIDUAL	
+2939	internal/dao/migration.go	clean	1	0	"""crypto/sha256"""	RESIDUAL	
+2943	internal/dao/migration.go	clean	1	0	"""is running on this database"")"	RESIDUAL	
+2944	internal/dao/migration.go	clean	1	0	"""run `ragflow_server --migrate` of this build first; docker/entrypoint.sh, launch_backend_service.sh, "" +"	RESIDUAL	
+2945	internal/dao/migration.go	clean	1	0	"""unicode/utf8"""	RESIDUAL	
+2946	internal/dao/migration.go	clean	1	0	"// ""ragflow_migrate:<database>"", or, when that exceeds MySQL's 64-character"	RESIDUAL	
+2947	internal/dao/migration.go	clean	1	0	// (TenantDefaultModels, which migrateSchema's earlier steps filled) only when	RESIDUAL	
+2948	internal/dao/migration.go	clean	1	0	// (the tenant_llm columns, the backfill marker, ...) then read what the first	RESIDUAL	
+2949	internal/dao/migration.go	clean	1	0	// --migrate processes started together (two containers, a launcher and	RESIDUAL	
+2950	internal/dao/migration.go	clean	1	0	"// GET_LOCK(""ragflow_migrate:<database>"", timeout), taken and released on one"	RESIDUAL	
+2952	internal/dao/migration.go	clean	1	0	// The lock lives with this session, not with the pool fn uses: a	RESIDUAL	
+2953	internal/dao/migration.go	clean	1	0	// The lock session holds one connection while fn uses the pool.	RESIDUAL	
+2954	internal/dao/migration.go	clean	1	0	// another migrator never runs beside this one's remaining steps.	RESIDUAL	
+2955	internal/dao/migration.go	clean	1	0	// connection of their own (the MySQL migrator's DropTable runs in	RESIDUAL	
+2956	internal/dao/migration.go	clean	1	0	// connection: the lock session would hold it while the migrate waits for another.	RESIDUAL	
+2957	internal/dao/migration.go	clean	1	0	// database in the name (migrateLockName). Other dialects (the SQLite unit	RESIDUAL	
+2958	internal/dao/migration.go	clean	1	0	// db.Connection) cannot run inside a pinned connection. Named locks are server-wide, hence the	RESIDUAL	
+2960	internal/dao/migration.go	clean	1	0	// errMigrateLockTimeout is the answer of a --migrate that waited	RESIDUAL	
+2961	internal/dao/migration.go	clean	1	0	// errMigratePoolTooSmall refuses a --migrate whose pool allows one open	RESIDUAL	
+2962	internal/dao/migration.go	clean	1	0	// limit, the database's SHA-256 in hex (cut to fit), so two long names that	RESIDUAL	
+2964	internal/dao/migration.go	clean	1	0	// migrate lock (killed or reset connection).	RESIDUAL	
+2965	internal/dao/migration.go	clean	1	0	// migrate of the lab's data (seconds), so a timeout means a stuck migrator.	RESIDUAL	
+2967	internal/dao/migration.go	clean	1	0	// migrateLockName is the server-wide lock name of a database's migrate:	RESIDUAL	
+2968	internal/dao/migration.go	clean	1	0	// migrateLockTimeout bounds the wait for another migrator. It is far above a	RESIDUAL	
+2970	internal/dao/migration.go	clean	1	0	// moment the session no longer holds the lock (killed, reset), so	RESIDUAL	
+2971	internal/dao/migration.go	clean	1	0	// one wrote, and it skips the backfill instead of completing a config a	RESIDUAL	
+2972	internal/dao/migration.go	clean	1	0	// pinned connection; a migrator that dies drops it with its connection. fn	RESIDUAL	
+2973	internal/dao/migration.go	clean	1	0	// restart_ingestor.sh) run one after the other: the second one's checks	RESIDUAL	
+2974	internal/dao/migration.go	clean	1	0	// runs on db's pool while that session holds the lock: GORM steps that open a	RESIDUAL	
+2975	internal/dao/migration.go	clean	1	0	// server stored in between. The lock is a MySQL named lock,	RESIDUAL	
+2976	internal/dao/migration.go	clean	1	0	// share a prefix never share a lock and no character is split.	RESIDUAL	
+2977	internal/dao/migration.go	clean	1	0	// tests, one process) run fn on db without a lock.	RESIDUAL	
+2979	internal/dao/migration.go	clean	1	0	// under the migrate lock (withMigrateLock), so a migrator that waited for	RESIDUAL	
+2980	internal/dao/migration.go	clean	1	0	// watcher keeps the session busy (no idle timeout) and cancels fn the	RESIDUAL	
+2981	internal/dao/migration.go	clean	1	0	// withMigrateLock runs fn with the database's migrate lock held, so two	RESIDUAL	
+2984	internal/dao/migration.go	clean	1	0	"cancel(fmt.Errorf(""%w (lock %s; check: %v)"", errMigrateLockLost, name, err))"	RESIDUAL	
+2986	internal/dao/migration.go	clean	1	0	case <-fnCtx.Done():	RESIDUAL	
+2989	internal/dao/migration.go	clean	1	0	"const prefix = ""ragflow_migrate:"""	RESIDUAL	
+2990	internal/dao/migration.go	clean	1	0	database := conn.Migrator().CurrentDatabase()	RESIDUAL	
+2993	internal/dao/migration.go	clean	1	0	err := fn(db.WithContext(fnCtx))	RESIDUAL	
+2995	internal/dao/migration.go	clean	1	0	"err = fmt.Errorf(""release the migrate lock %s: %w"", name, releaseErr)"	RESIDUAL	
+2996	internal/dao/migration.go	clean	1	0	fnCtx, cancel := context.WithCancelCause(ctx)	RESIDUAL	
+2998	internal/dao/migration.go	clean	1	0	func migrateLockName(database string) string {	RESIDUAL	
+2999	internal/dao/migration.go	clean	1	0	func withMigrateLock(ctx context.Context, db *gorm.DB, timeout time.Duration, fn func(*gorm.DB) error) error {	RESIDUAL	
+3003	internal/dao/migration.go	clean	1	0	"if database == """" {"	RESIDUAL	
+3004	internal/dao/migration.go	clean	1	0	"if db.Dialector.Name() != ""mysql"" {"	RESIDUAL	
+3005	internal/dao/migration.go	clean	1	0	"if err := conn.Raw(""SELECT GET_LOCK(?, ?)"", name, int64(timeout/time.Second)).Row().Scan(&acquired); err != nil {"	RESIDUAL	
+3006	internal/dao/migration.go	clean	1	0	"if err := conn.WithContext(fnCtx).Raw(""SELECT IS_USED_LOCK(?) = CONNECTION_ID()"", name).Row().Scan(&held); err != nil || !held.Valid || held.Int64 != 1 {"	RESIDUAL	
+3008	internal/dao/migration.go	clean	1	0	if fnCtx.Err() == nil {	RESIDUAL	
+3010	internal/dao/migration.go	clean	1	0	if name := prefix + database; utf8.RuneCountInString(name) <= 64 {	RESIDUAL	
+3012	internal/dao/migration.go	clean	1	0	if pool, err := db.DB(); err != nil {	RESIDUAL	
+3015	internal/dao/migration.go	clean	1	0	lost := context.Cause(fnCtx)	RESIDUAL	
+3016	internal/dao/migration.go	clean	1	0	name := migrateLockName(database)	RESIDUAL	
+3017	internal/dao/migration.go	clean	1	0	"releaseErr := conn.WithContext(context.WithoutCancel(ctx)).Raw(""SELECT RELEASE_LOCK(?)"", name).Row().Scan(&released)"	RESIDUAL	
+3019	internal/dao/migration.go	clean	1	0	return db.WithContext(ctx).Connection(func(conn *gorm.DB) error {	RESIDUAL	
+3020	internal/dao/migration.go	clean	1	0	return errMigratePoolTooSmall	RESIDUAL	
+3021	internal/dao/migration.go	clean	1	0	"return errors.New(""take the migrate lock: no database selected"")"	RESIDUAL	
+3022	internal/dao/migration.go	clean	1	0	"return fmt.Errorf(""%w (lock %s, waited %s)"", errMigrateLockTimeout, name, timeout)"	RESIDUAL	
+3023	internal/dao/migration.go	clean	1	0	"return fmt.Errorf(""take the migrate lock %s: %w"", name, err)"	RESIDUAL	
+3024	internal/dao/migration.go	clean	1	0	"return fmt.Errorf(""take the migrate lock %s: GET_LOCK returned NULL"", name)"	RESIDUAL	
+3025	internal/dao/migration.go	clean	1	0	"return fmt.Errorf(""take the migrate lock: %w"", err)"	RESIDUAL	
+3026	internal/dao/migration.go	clean	1	0	return fn(db)	RESIDUAL	
+3028	internal/dao/migration.go	clean	1	0	return prefix + hex.EncodeToString(sum[:])[:64-len(prefix)]	RESIDUAL	
+3030	internal/dao/migration.go	clean	1	0	sum := sha256.Sum256([]byte(database))	RESIDUAL	
+3033	internal/dao/migration.go	clean	1	0	"var errMigrateLockLost = errors.New(""the migrate lock was lost during the migrate"")"	RESIDUAL	
+3034	internal/dao/migration.go	clean	1	0	"var errMigrateLockTimeout = errors.New(""timed out waiting for the migrate lock: another `ragflow_server --migrate` "" +"	RESIDUAL	
+3035	internal/dao/migration.go	clean	1	0	"var errMigratePoolTooSmall = errors.New(""the migrate lock needs a database pool of at least two connections "" +"	RESIDUAL	
+3040	internal/dao/migration.go	clean	1	0	} else if pool.Stats().MaxOpenConnections == 1 {	RESIDUAL	
+3041	internal/dao/model_type_layout_migration.go	clean	1	0	// records its own marker. It runs first in migrateSchema: the rest of the run	RESIDUAL	
+3042	internal/dao/model_type_layout_migration.go	clean	1	0	// the start of migrateSchema before any step of the run changes it.	RESIDUAL	

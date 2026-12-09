@@ -1,0 +1,510 @@
+id	file	merge_state	lab_count	merged_count	line	class	detail
+73	cmd/fork_abstain_test.go	clean	1	0	str(args.DocID), str(args.Model), str(args.Language), args.HelpFlag)	RESIDUAL	
+74	cmd/fork_abstain_test.go	clean	1	0	"str(args.Model) != c.model || str(args.Language) != c.language || args.HelpFlag != (c.help != """") {"	RESIDUAL	
+75	cmd/fork_abstain_test.go	clean	1	0	"{[]string{""--api"", ""--"", ""--fork-abstain=export""}, ""Failed to parse arguments: unexpected argument: --fork-abstain=export\n"", """"},"	RESIDUAL	
+76	cmd/fork_abstain_test.go	clean	1	0	"{[]string{""--api"", ""--port"", ""x""}, ""Failed to parse arguments: invalid value \""x\"" for flag -port: parse error\n"", """"},"	RESIDUAL	
+77	cmd/fork_abstain_test.go	clean	1	0	"{[]string{""--bogus"", ""--fork-abstain=export"", ""--dataset"", ""kb1""}, """", ""fork-abstain: args: flag provided but not defined: -bogus\n""},"	RESIDUAL	
+78	cmd/fork_abstain_test.go	clean	1	0	"{[]string{""--fork-abstain"", ""export"", ""--dataset"", ""kb1"", ""--bogus""}, """", ""fork-abstain: args: flag provided but not defined: -bogus\n""},"	RESIDUAL	
+79	cmd/fork_abstain_test.go	clean	1	0	"{[]string{""-fork-abstain=ab"", ""--dataset"", ""kb1""}, """", ""fork-abstain: args: --fork-abstain=ab requires --model\n""},"	RESIDUAL	
+82	cmd/fork_mode_test.go	clean	1	0	// checkForkMode runs the startup check in the api, ingestor, admin and	RESIDUAL	
+83	cmd/fork_mode_test.go	clean	1	0	// refuse to start, the other modes do not check.	RESIDUAL	
+84	cmd/fork_mode_test.go	clean	1	0	// syncer only: off fork mode over a database with a fork profile those four	RESIDUAL	
+85	cmd/fork_mode_test.go	clean	1	0	func TestCheckForkModeRunsInTheFourUpstreamProcesses(t *testing.T) {	RESIDUAL	
+86	cmd/fork_mode_wiring_test.go	clean	1	0	// and services), so this pin reads its body: each call is present once, in	RESIDUAL	
+87	cmd/fork_mode_wiring_test.go	clean	1	0	// fork-profile startup check right after it (fork predicate design D1, D2).	RESIDUAL	
+88	cmd/fork_mode_wiring_test.go	clean	1	0	// if err = checkForkMode(...); err != nil { common.Fatal(...) }	RESIDUAL	
+89	cmd/fork_mode_wiring_test.go	clean	1	0	// main decides the fork mode before the database opens and runs the	RESIDUAL	
+90	cmd/fork_mode_wiring_test.go	clean	1	0	// main itself cannot run in a unit test (it opens the configured database	RESIDUAL	
+91	cmd/fork_mode_wiring_test.go	clean	1	0	// that order, and checkForkMode's error stops the start.	RESIDUAL	
+92	cmd/fork_mode_wiring_test.go	clean	1	0	ast.Inspect(mainFn.Body, func(n ast.Node) bool {	RESIDUAL	
+93	cmd/fork_mode_wiring_test.go	clean	1	0	checkHandled := false	RESIDUAL	
+94	cmd/fork_mode_wiring_test.go	clean	1	0	checkHandled = true	RESIDUAL	
+95	cmd/fork_mode_wiring_test.go	clean	1	0	"file, err := parser.ParseFile(fset, ""ragflow_server.go"", nil, 0)"	RESIDUAL	
+96	cmd/fork_mode_wiring_test.go	clean	1	0	for _, stmt := range node.Body.List {	RESIDUAL	
+98	cmd/fork_mode_wiring_test.go	clean	1	0	func TestMainWiresForkModeAroundInitDB(t *testing.T) {	RESIDUAL	
+99	cmd/fork_mode_wiring_test.go	clean	1	0	if !checkHandled {	RESIDUAL	
+100	cmd/fork_mode_wiring_test.go	clean	1	0	if assign, ok := node.Init.(*ast.AssignStmt); ok && len(assign.Rhs) == 1 {	RESIDUAL	
+101	cmd/fork_mode_wiring_test.go	clean	1	0	if call, ok := assign.Rhs[0].(*ast.CallExpr); ok {	RESIDUAL	
+102	cmd/fork_mode_wiring_test.go	clean	1	0	if expr, ok := stmt.(*ast.ExprStmt); ok {	RESIDUAL	
+103	cmd/fork_mode_wiring_test.go	clean	1	0	if fatal, ok := expr.X.(*ast.CallExpr); ok {	RESIDUAL	
+104	cmd/fork_mode_wiring_test.go	clean	1	0	"if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == ""main"" {"	RESIDUAL	
+105	cmd/fork_mode_wiring_test.go	clean	1	0	"if id, ok := call.Fun.(*ast.Ident); ok && id.Name == ""checkForkMode"" {"	RESIDUAL	
+106	cmd/fork_mode_wiring_test.go	clean	1	0	if mainFn == nil {	RESIDUAL	
+107	cmd/fork_mode_wiring_test.go	clean	1	0	"if sel, ok := fatal.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == ""Fatal"" {"	RESIDUAL	
+108	cmd/fork_mode_wiring_test.go	clean	1	0	mainFn = fn	RESIDUAL	
+109	cmd/fork_mode_wiring_test.go	clean	1	0	"name := pkg.Name + ""."" + fun.Sel.Name"	RESIDUAL	
+110	cmd/fork_mode_wiring_test.go	clean	1	0	"order := []string{""initForkMode"", ""dao.InitDB"", ""checkForkMode""}"	RESIDUAL	
+111	cmd/fork_mode_wiring_test.go	clean	1	0	positions[fun.Name] = append(positions[fun.Name], node.Pos())	RESIDUAL	
+112	cmd/fork_mode_wiring_test.go	clean	1	0	positions[name] = append(positions[name], node.Pos())	RESIDUAL	
+113	cmd/fork_mode_wiring_test.go	clean	1	0	switch fun := node.Fun.(type) {	RESIDUAL	
+115	cmd/fork_mode_wiring_test.go	clean	1	0	"t.Fatal(""main does not stop the start (common.Fatal) when checkForkMode fails"")"	RESIDUAL	
+116	cmd/fork_mode_wiring_test.go	clean	1	0	"t.Fatal(""no func main in ragflow_server.go"")"	RESIDUAL	
+117	cmd/fork_mode_wiring_test.go	clean	1	0	"t.Fatalf(""main calls %s %d times; want once"", name, len(positions[name]))"	RESIDUAL	
+118	cmd/fork_mode_wiring_test.go	clean	1	0	"t.Fatalf(""main calls %s out of order; want %v"", name, order)"	RESIDUAL	
+119	cmd/fork_mode_wiring_test.go	clean	1	0	var mainFn *ast.FuncDecl	RESIDUAL	
+122	cmd/knowledge_compile_wiring_test.go	clean	1	0	// Every call anywhere in main, for the order checks.	RESIDUAL	
+123	cmd/knowledge_compile_wiring_test.go	clean	1	0	// The one call is a top-level statement of main with the server's handles.	RESIDUAL	
+124	cmd/knowledge_compile_wiring_test.go	clean	1	0	// a plain statement of its own body (not deferred, conditional or inside a	RESIDUAL	
+125	cmd/knowledge_compile_wiring_test.go	clean	1	0	// and the message queue are initialized and before the servers start and any	RESIDUAL	
+126	cmd/knowledge_compile_wiring_test.go	clean	1	0	// body, as TestMainWiresForkModeAroundInitDB does.	RESIDUAL	
+127	cmd/knowledge_compile_wiring_test.go	clean	1	0	// closure), on dao.DB and engine.GetMessageQueueEngine(), after the database	RESIDUAL	
+128	cmd/knowledge_compile_wiring_test.go	clean	1	0	// events on the real database (the ingestor later replaces it with its	RESIDUAL	
+129	cmd/knowledge_compile_wiring_test.go	clean	1	0	// main installs the process-wide knowledge_compile publisher exactly once, as	RESIDUAL	
+130	cmd/knowledge_compile_wiring_test.go	clean	1	0	// mode runs. Every process that changes documents then publishes its lifecycle	RESIDUAL	
+131	cmd/knowledge_compile_wiring_test.go	clean	1	0	// provisioned scheduler). main cannot run in a unit test, so this pin reads its	RESIDUAL	
+132	cmd/knowledge_compile_wiring_test.go	clean	1	0	ast.Inspect(mainFn.Body, func(n ast.Node) bool {	RESIDUAL	
+133	cmd/knowledge_compile_wiring_test.go	clean	1	0	"file, err := parser.ParseFile(fset, ""ragflow_server.go"", nil, 0)"	RESIDUAL	
+134	cmd/knowledge_compile_wiring_test.go	clean	1	0	"for _, after := range []string{""server.StartServer"", ""apipkg.Run"", ""admin.Run"", ""ingestorpkg.Run"", ""syncerpkg.Run""} {"	RESIDUAL	
+136	cmd/knowledge_compile_wiring_test.go	clean	1	0	for _, stmt := range mainFn.Body.List {	RESIDUAL	
+138	cmd/knowledge_compile_wiring_test.go	clean	1	0	func TestMainInstallsKnowledgeCompilePublisherAfterQueue(t *testing.T) {	RESIDUAL	
+139	cmd/knowledge_compile_wiring_test.go	clean	1	0	"if call, ok := expr.X.(*ast.CallExpr); ok && selector(call.Fun) == ""knowledge_compile.InitializePublisher"" {"	RESIDUAL	
+140	cmd/knowledge_compile_wiring_test.go	clean	1	0	"if call, ok := install.Args[1].(*ast.CallExpr); !ok || selector(call.Fun) != ""engine.GetMessageQueueEngine"" || len(call.Args) != 0 {"	RESIDUAL	
+143	cmd/knowledge_compile_wiring_test.go	clean	1	0	"if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == ""main"" {"	RESIDUAL	
+144	cmd/knowledge_compile_wiring_test.go	clean	1	0	if mainFn == nil {	RESIDUAL	
+145	cmd/knowledge_compile_wiring_test.go	clean	1	0	"if name := selector(call.Fun); name != """" {"	RESIDUAL	
+146	cmd/knowledge_compile_wiring_test.go	clean	1	0	mainFn = fn	RESIDUAL	
+150	cmd/knowledge_compile_wiring_test.go	clean	1	0	"t.Fatal(""knowledge_compile.InitializePublisher is not a plain top-level statement of main"")"	RESIDUAL	
+151	cmd/knowledge_compile_wiring_test.go	clean	1	0	"t.Fatal(""no func main in ragflow_server.go"")"	RESIDUAL	
+153	cmd/knowledge_compile_wiring_test.go	clean	1	0	"t.Fatalf(""%s must run after knowledge_compile.InitializePublisher (positions %v, install %v)"", after, p, at)"	RESIDUAL	
+154	cmd/knowledge_compile_wiring_test.go	clean	1	0	"t.Fatalf(""knowledge_compile.InitializePublisher appears %d times in main, want 1"", n)"	RESIDUAL	
+155	cmd/knowledge_compile_wiring_test.go	clean	1	0	var mainFn *ast.FuncDecl	RESIDUAL	
+281	internal/admin/bootstrap_test.go	clean	1	0	// Validated on every start, with or without --init-superuser.	RESIDUAL	
+282	internal/admin/bootstrap_test.go	clean	1	0	"created, err := NewService().CreateUser(t.Context(), ""new@example.com"", ""plain-password"", ""user"")"	RESIDUAL	
+283	internal/admin/bootstrap_test.go	clean	1	0	"t.Fatalf(""logs directory touched without --init-superuser: %v"", err)"	RESIDUAL	
+284	internal/admin/bootstrap_test.go	clean	1	0	"t.Fatalf(""users = %d without --init-superuser"", n)"	RESIDUAL	
+2013	internal/admin/user_delete_test.go	conflict	1	0	// userDeletionTables is every table admin user delete reads or writes.	RESIDUAL	
+2025	internal/admin/user_delete_test.go	conflict	1	0	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return userDeleteRunLock{free: true}, nil }	RESIDUAL	
+2037	internal/admin/user_delete_test.go	conflict	1	0	func setupUserDeletionDB(t *testing.T) *gorm.DB {	RESIDUAL	
+2052	internal/admin/user_delete_test.go	conflict	4	0	"if err := db.Model(&entity.User{}).Where(""id = ?"", ""user-1"").Count(&count).Error; err != nil || count != 1 {"	RESIDUAL	
+2057	internal/admin/user_delete_test.go	conflict	1	0	return []any{	RESIDUAL	
+2085	internal/admin/user_delete_test.go	conflict	9	0	var count int64	RESIDUAL	
+2481	internal/agent/canvas/fork_refusal_test.go	clean	1	0	Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },	RESIDUAL	
+2482	internal/agent/canvas/fork_refusal_test.go	clean	1	0	Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { refused(); return nil, nil },	RESIDUAL	
+2483	internal/agent/canvas/fork_refusal_test.go	clean	1	0	Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },	RESIDUAL	
+2484	internal/agent/retrievalbridge/runtime_adapter_fork_test.go	clean	1	0	Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },	RESIDUAL	
+2485	internal/agent/retrievalbridge/runtime_adapter_fork_test.go	clean	1	0	Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { refused(); return nil, nil },	RESIDUAL	
+2486	internal/agent/retrievalbridge/runtime_adapter_fork_test.go	clean	1	0	Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },	RESIDUAL	
+2498	internal/agent/tool/retrieval_fork_served_test.go	clean	1	0	Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { return nil, fail() },	RESIDUAL	
+2499	internal/agent/tool/retrieval_fork_served_test.go	clean	1	0	func (s *spyEnhancer) FilterDocuments(context.Context, map[string]any, string, *modelModule.ChatModel, []string, []string) ([]string, error) {	RESIDUAL	
+2500	internal/agent/tool/retrieval_fork_test.go	clean	1	0	Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },	RESIDUAL	
+2501	internal/agent/tool/retrieval_fork_test.go	clean	1	0	Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { refused(); return nil, nil },	RESIDUAL	
+2502	internal/agent/tool/retrieval_fork_test.go	clean	1	0	Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },	RESIDUAL	
+2503	internal/agent/tool/retrieval_nlp_test.go	conflict	5	4	a := &NLPRetrievalAdapter{	RESIDUAL	
+2504	internal/agent/tool/retrieval_nlp_test.go	conflict	5	4	kbDAO: fakeKnowledgebaseLookup{	RESIDUAL	
+2506	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	"_, err := NewGrepAdapter(e).Grep(t.Context(), runtime.GrepRequest{TenantID: ""t"", DatasetIDs: []string{""kb1""}, Pattern: ""text 1""})"	RESIDUAL	
+2507	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	full, err := adapter.FetchChunksByID(t.Context(), req)	RESIDUAL	
+2508	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	"got := structureNodeLoader(t.Context(), e, ""t"", []string{""kb1""}, []string{""c1"", ""c2""})"	RESIDUAL	
+2509	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	index, err := NewGrepAdapter(e).ListDocumentChunkIndex(t.Context(),	RESIDUAL	
+2510	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	index, err := adapter.ListDocumentChunkIndex(t.Context(), req)	RESIDUAL	
+2511	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	"req := runtime.GrepRequest{TenantID: ""t"", DatasetIDs: []string{""kb1""}, DocScope: []string{""d1""}}"	RESIDUAL	
+2512	internal/agentic_rag/deep_read_paging_test.go	clean	1	0	"runtime.GrepRequest{TenantID: ""t"", DatasetIDs: []string{""kb1""}, DocScope: []string{""d1""}})"	RESIDUAL	
+2525	internal/dao/connector_lockorder_test.go	clean	2	0	Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}	RESIDUAL	
+2526	internal/dao/connector_rebuild_files_test.go	clean	1	0	Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}	RESIDUAL	
+2558	internal/dao/file_object_test.go	clean	1	0	"dup := entity.File{ID: ""D"", ParentID: parent, TenantID: ""t"", CreatedBy: ""u"", Name: name, Type: ""folder""}"	RESIDUAL	
+2559	internal/dao/file_object_test.go	clean	1	0	"err := NewFileDAO().addFileFromKB(context.Background(), db, doc, ""kb-folder"", ""t"", nil)"	RESIDUAL	
+2560	internal/dao/file_object_test.go	clean	1	0	"if err := mergeDuplicateFoldersTx(db, ""R"", ""R"", ""K"", []string{""D""}); !errors.Is(err, ErrDedupSkipped) {"	RESIDUAL	
+2561	internal/dao/file_object_test.go	clean	1	0	"keep := entity.File{ID: ""K"", ParentID: parent, TenantID: ""t"", CreatedBy: ""u"", Name: name, Type: ""folder""}"	RESIDUAL	
+2562	internal/dao/file_object_test.go	clean	1	0	"kept, err := NewFileDAO().newAFileFromDataset(ctx, db, ""t"", ""dataset"", ""P"")"	RESIDUAL	
+2563	internal/dao/fork_add_file_lock_mysql_integration_test.go	clean	1	0	"addErr = NewFileDAO().addFileFromKB(context.Background(), db, doc, folderID, ""tenant-1"", NewFile2DocumentDAO())"	RESIDUAL	
+2704	internal/dao/fork_settings_test.go	clean	1	0	// TestConcurrentMigratesRunOneAfterTheOtherOnMySQL.	RESIDUAL	
+2705	internal/dao/fork_settings_test.go	clean	1	0	// TestMigrateLockRunsWithoutALockOffMySQL pins withMigrateLock's other	RESIDUAL	
+2706	internal/dao/fork_settings_test.go	clean	1	0	// dialects: SQLite has no named locks and its database here belongs to one	RESIDUAL	
+2707	internal/dao/fork_settings_test.go	clean	1	0	// pinned by the integration-tier	RESIDUAL	
+2708	internal/dao/fork_settings_test.go	clean	1	0	// test process, so fn runs on the handle it was given. The MySQL lock is	RESIDUAL	
+2709	internal/dao/fork_settings_test.go	clean	9	8	db := setupForkSettingsDB(t)	RESIDUAL	
+2710	internal/dao/fork_settings_test.go	clean	1	0	func TestMigrateLockRunsWithoutALockOffMySQL(t *testing.T) {	RESIDUAL	
+2711	internal/dao/fork_settings_test.go	clean	1	0	got = conn	RESIDUAL	
+2712	internal/dao/fork_settings_test.go	clean	1	0	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+2713	internal/dao/fork_settings_test.go	clean	1	0	if got != db {	RESIDUAL	
+2716	internal/dao/fork_settings_test.go	clean	1	0	"t.Fatalf(""fn ran on %p, want the given handle %p"", got, db)"	RESIDUAL	
+2717	internal/dao/fork_settings_test.go	clean	1	0	var got *gorm.DB	RESIDUAL	
+2719	internal/dao/forkmode_off_test.go	clean	1	0	Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}	RESIDUAL	
+3044	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	// P17: two migrators under the migrate lock, cell E and cell D. The second	RESIDUAL	
+3045	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	// waits in GET_LOCK, then finds the marker and changes nothing.	RESIDUAL	
+3046	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	<-proceedA	RESIDUAL	
+3049	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	aErr <- withMigrateLock(ctx, dbA, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+3050	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	aLocked, proceedA, aMigrated, releaseA := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})	RESIDUAL	
+3051	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	afterA := m.snapshot()	RESIDUAL	
+3052	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	afterB := m.snapshot()	RESIDUAL	
+3053	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	await := func(ch <-chan struct{}, what string) {	RESIDUAL	
+3054	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"await(aLocked, ""A to take the lock"")"	RESIDUAL	
+3055	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"await(aMigrated, ""A to migrate"")"	RESIDUAL	
+3058	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	bErr <- withMigrateLock(ctx, dbB, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+3060	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	case <-ch:	RESIDUAL	
+3065	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	close(aMigrated)	RESIDUAL	
+3067	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	close(proceedA)	RESIDUAL	
+3071	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	database := m.plain.Migrator().CurrentDatabase()	RESIDUAL	
+3072	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	database).Row().Scan(&n); err != nil {	RESIDUAL	
+3073	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	dbA, dbB := m.migrateHandle(2), m.migrateHandle(2)	RESIDUAL	
+3074	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+3076	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	for id, updated := range afterA.UpdateTimes {	RESIDUAL	
+3077	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	forkSettingsBackfillMarker, forkSettingsBackfillVersion)	RESIDUAL	
+3078	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	func TestModelTypeLayoutConcurrentMigratesDecideOnceOnMySQL(t *testing.T) {	RESIDUAL	
+3080	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	if afterA.Marker != modelTypeLayoutValue {	RESIDUAL	
+3081	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	if afterB.Marker != afterA.Marker || afterB.MarkerTime != afterA.MarkerTime {	RESIDUAL	
+3082	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	if afterB.UpdateTimes[id] != updated || afterB.Types[id] != afterA.Types[id] {	RESIDUAL	
+3085	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	if err := layoutCall(func() error { return migrateSchema(ctx, conn) }); err != nil {	RESIDUAL	
+3086	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"if err := m.plain.Raw(""SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE 'SELECT GET_LOCK%'"","	RESIDUAL	
+3087	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+3088	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	if tc.labMarker {	RESIDUAL	
+3090	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	labMarker bool	RESIDUAL	
+3091	internal/dao/model_type_layout_mysql_integration_test.go	clean	2	1	"m.exec(""INSERT INTO system_settings (name, source, data_type, value) VALUES (?, 'migration', 'string', ?)"","	RESIDUAL	
+3092	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	m.wantTypes(tc.want)	RESIDUAL	
+3094	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	return layoutCall(func() error { return migrateSchema(ctx, conn) })	RESIDUAL	
+3095	internal/dao/model_type_layout_mysql_integration_test.go	clean	2	0	return layoutCall(func() error { return migrateSchema(t.Context(), conn) })	RESIDUAL	
+3098	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	rows      map[string]int	RESIDUAL	
+3100	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatal(""migrator B is not waiting for the migrate lock"")"	RESIDUAL	
+3102	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatal(""timed out waiting for migrator B"")"	RESIDUAL	
+3104	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatalf(""marker after A = %q, want %q"", afterA.Marker, modelTypeLayoutValue)"	RESIDUAL	
+3105	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatalf(""migrator A ended before %s: %v"", what, err)"	RESIDUAL	
+3107	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatalf(""migrator B changed tenant_model %s: %+v -> %+v"", id, afterA, afterB)"	RESIDUAL	
+3109	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatalf(""migrator B rewrote the marker: %+v -> %+v"", afterA, afterB)"	RESIDUAL	
+3111	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"t.Fatalf(""timed out waiting for %s"", what)"	RESIDUAL	
+3116	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	want      map[string]int	RESIDUAL	
+3117	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"{""cell D"", true, map[string]int{""a"": 130, ""c"": 1}, map[string]int{""a"": 130, ""c"": 1}},"	RESIDUAL	
+3118	internal/dao/model_type_layout_mysql_integration_test.go	clean	1	0	"{""cell E"", false, map[string]int{""a"": 128, ""c"": 1}, map[string]int{""a"": 512, ""c"": 1}},"	RESIDUAL	
+3121	internal/dao/vision_generation_mysql_integration_test.go	clean	1	0	// --migrate work (migrateSchema under the migrate lock) on a NULL-able column	RESIDUAL	
+3122	internal/dao/vision_generation_mysql_integration_test.go	clean	1	0	// TestMigrateSchemaConvergesNullableVisionGenerationOnMySQL runs the real	RESIDUAL	
+3123	internal/dao/vision_generation_mysql_integration_test.go	clean	1	0	// autoMigrateSafely swallows, so only migrateVisionGeneration converges it.	RESIDUAL	
+3124	internal/dao/vision_generation_mysql_integration_test.go	clean	1	0	// holding a NULL: AutoMigrate's MODIFY fails there with Error 1138, which	RESIDUAL	
+3125	internal/dao/vision_generation_mysql_integration_test.go	clean	1	0	if err := withMigrateLock(t.Context(), db, migrateLockTimeout, func(conn *gorm.DB) error {	RESIDUAL	
+3126	internal/dao/vision_generation_mysql_integration_test.go	clean	1	0	return layoutCall(func() error { return migrateSchema(t.Context(), conn) })	RESIDUAL	
+3149	internal/engine/infinity/metadata_encode_test.go	clean	1	0	// R8-3): the merged record it writes holds every incoming value.	RESIDUAL	
+3158	internal/entity/models/huggingface_runtime_test.go	clean	1	0	"raw, err := os.ReadFile(filepath.Join(findRepoRoot(), ""vision_sidecar"", ""testdata"", ""hf_runtime_embed_golden.json""))"	RESIDUAL	
+3165	internal/forkquery/route/auth_test.go	clean	1	0	// Authenticate follows _load_user (vendor/api/apps/__init__.py:150-235):	RESIDUAL	
+3169	internal/forkquery/route/store_mysql_integration_test.go	clean	1	0	"// peewee passes ""7abc"" through (IntegerField.adapt), MySQL compares it as 7:"	RESIDUAL	
+3182	internal/handler/dify_retrieval_feature_gate_test.go	clean	1	0	"h, r := setupDifyTest(""user1"")"	RESIDUAL	
+3183	internal/handler/dify_retrieval_fork_test.go	clean	2	0	"h, _ := setupDifyTest(""user1"")"	RESIDUAL	
+3186	internal/handler/document_apply_parser_config_test.go	conflict	1	0	func (s *reparseRequiredService) ApplyDatasetParserConfig(_ context.Context, datasetID string) (*document.ApplyDatasetParserConfigResponse, common.ErrorCode, error) {	RESIDUAL	
+3189	internal/handler/document_test.go	clean	26	25	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {	RESIDUAL	
+3191	internal/handler/document_test.go	clean	20	19	t.Cleanup(func() { dao.DB = orig })	RESIDUAL	
+3196	internal/handler/forkmode_off_test.go	clean	1	0	"h, _ := setupDifyTest(""user1"")"	RESIDUAL	
+3198	internal/ingestion/forkrun/vision_replay_manual_test.go	clean	1	0	if err := dao.InitDB(ctx, false); err != nil {	RESIDUAL	
+3199	internal/ingestion/service/complete_task_not_found_test.go	clean	1	0	"err := newUnitIngestor(""test"", 1, []string{""pdf""}).completeTask(t.Context(), taskID, nil)"	RESIDUAL	
+3207	internal/ingestion/service/doc_state_test.go	conflict	2	1	if s.metaData == nil {	RESIDUAL	
+3208	internal/ingestion/service/doc_state_test.go	conflict	1	0	s.metaData = make(map[string]any)	RESIDUAL	
+3209	internal/ingestion/service/fork_admission_test.go	clean	1	0	"ingestor := newUnitIngestor(""test-batch-delivery"", 1, []string{""pdf""})"	RESIDUAL	
+3210	internal/ingestion/service/fork_admission_test.go	clean	2	0	ingestor.handleAndExecute(handle)	RESIDUAL	
+3211	internal/ingestion/service/fork_admission_test.go	clean	1	0	"return taskID, newUnitIngestor(""test-fork-delivery"", 1, []string{""pdf""})"	RESIDUAL	
+3223	internal/ingestion/service/fork_document_test.go	clean	1	0	// lost ends without a terminal status (never recorded as a user stop).	RESIDUAL	
+3224	internal/ingestion/service/fork_document_test.go	clean	1	0	<-ctx.Done()	RESIDUAL	
+3225	internal/ingestion/service/fork_document_test.go	clean	5	4	"_, kbID, docID, taskID := testutil.SeedTestData(t, db, testutil.WithTenantID(""tenant-1""), testutil.WithKBID(""kb-1""),"	RESIDUAL	
+3226	internal/ingestion/service/fork_document_test.go	clean	1	0	ctx, release, err := ingestor.leaseForkRun(task)	RESIDUAL	
+3229	internal/ingestion/service/fork_document_test.go	clean	1	0	held, release, err := forkrun.HoldLease(context.Background(), fakeForkLock{acquire: true, renew: false}, 30*time.Millisecond, 10*time.Millisecond)	RESIDUAL	
+3230	internal/ingestion/service/fork_document_test.go	clean	1	0	if _, _, err := ingestor.leaseForkRun(task); !errors.Is(err, forkrun.ErrLeaseUnavailable) || len(docs) != 1 || docs[0] != docID {	RESIDUAL	
+3231	internal/ingestion/service/fork_document_test.go	clean	1	0	if _, _, err := ingestor.leaseForkRun(task); err != nil || len(docs) != 0 {	RESIDUAL	
+3232	internal/ingestion/service/fork_document_test.go	clean	1	0	"if err := db.Model(&entity.IngestionTask{}).Where(""id = ?"", taskID).Pluck(""status"", &status).Error; err != nil || status != common.RUNNING {"	RESIDUAL	
+3233	internal/ingestion/service/fork_document_test.go	clean	1	0	if settled := ingestor.runTask(held, task); settled {	RESIDUAL	
+3234	internal/ingestion/service/fork_document_test.go	clean	6	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"	RESIDUAL	
+3235	internal/ingestion/service/fork_document_test.go	clean	2	0	"ingestor := newUnitIngestor(""test-fork-lease"", 1, []string{""pdf""})"	RESIDUAL	
+3236	internal/ingestion/service/fork_document_test.go	clean	2	0	ingestor.handleAndExecute(handle)	RESIDUAL	
+3240	internal/ingestion/service/fork_document_test.go	clean	1	0	"t.Fatal(""a lost lease must leave the task for redelivery"")"	RESIDUAL	
+3241	internal/ingestion/service/fork_document_test.go	clean	1	0	"t.Fatalf(""task status = %q, %v; want it left RUNNING"", status, err)"	RESIDUAL	
+3242	internal/ingestion/service/fork_document_test.go	clean	1	0	task := &entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: kbID, Status: common.RUNNING}	RESIDUAL	
+3243	internal/ingestion/service/fork_document_test.go	clean	5	4	"testutil.WithDocID(""doc-1""), testutil.WithTaskID(""task-1""))"	RESIDUAL	
+3244	internal/ingestion/service/fork_document_test.go	clean	1	0	var status string	RESIDUAL	
+3245	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	// with its count.	RESIDUAL	
+3246	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	"f.ingestor = newUnitIngestor(""test-done-gate"", 1, []string{""pdf""})"	RESIDUAL	
+3247	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})	RESIDUAL	
+3248	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(first)	RESIDUAL	
+3249	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(handle)	RESIDUAL	
+3250	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	f.ingestor.handleAndExecute(second)	RESIDUAL	
+3251	internal/ingestion/service/fork_done_gate_test.go	clean	1	0	"if err := f.ingestor.completeTask(t.Context(), ""task-gone"", &stamp); !errors.Is(err, common.ErrTaskNotFound) || locking() != 3 {"	RESIDUAL	
+3252	internal/ingestion/service/fork_enrichment_marker_test.go	clean	3	0	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})	RESIDUAL	
+3253	internal/ingestion/service/fork_enrichment_nats_integration_test.go	clean	1	0	"next := newUnitIngestor(""test-enrich-2"", 1, []string{""pdf""})"	RESIDUAL	
+3254	internal/ingestion/service/fork_enrichment_test.go	clean	2	0	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})	RESIDUAL	
+3255	internal/ingestion/service/fork_enrichment_test.go	clean	2	0	f.ingestor.handleAndExecute(handle)	RESIDUAL	
+3256	internal/ingestion/service/fork_enrichment_test.go	clean	1	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"	RESIDUAL	
+3257	internal/ingestion/service/fork_enrichment_test.go	clean	1	0	"ingestor := newUnitIngestor(""test-enrich"", 1, []string{""pdf""})"	RESIDUAL	
+3258	internal/ingestion/service/fork_purge_open_test.go	clean	1	0	f.ingestor.handleAndExecute(handle)	RESIDUAL	
+3259	internal/ingestion/service/fork_purge_open_test.go	clean	1	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"	RESIDUAL	
+3260	internal/ingestion/service/fork_redelivery_test.go	clean	1	0	f.ingestor.handleAndExecute(handle)	RESIDUAL	
+3261	internal/ingestion/service/fork_redelivery_test.go	clean	1	0	"ingestor := newUnitIngestor(""test-redelivery"", 1, []string{""pdf""})"	RESIDUAL	
+3262	internal/ingestion/service/fork_redelivery_test.go	clean	1	0	ingestor.handleAndExecute(first)	RESIDUAL	
+3263	internal/ingestion/service/fork_redelivery_test.go	clean	1	0	ingestor.handleAndExecute(redelivered)	RESIDUAL	
+3264	internal/ingestion/service/fork_vision_generation_test.go	clean	1	0	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})	RESIDUAL	
+3265	internal/ingestion/service/fork_visual_graph_test.go	clean	1	0	"if got := newUnitIngestor(""test"", 1, []string{""pdf""}).visualGraphSweep; got != want {"	RESIDUAL	
+3266	internal/ingestion/service/fork_visual_graph_test.go	clean	2	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"	RESIDUAL	
+3267	internal/ingestion/service/forkmode_off_test.go	clean	1	0	if _, release, err := ingestor.leaseForkRun(&entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: kbID}); err != nil || locks != 0 {	RESIDUAL	
+3268	internal/ingestion/service/forkmode_off_test.go	clean	3	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"	RESIDUAL	
+3280	internal/ingestion/service/nil_database_guard_test.go	clean	3	0	"ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"	RESIDUAL	
+3281	internal/ingestion/task/wiki_products_vectorless_test.go	clean	1	0	"rows, []string{""entity/alpha""}, nil, nil, false)"	RESIDUAL	
+3285	internal/server/api/fork_retrieval_kind_test.go	clean	1	0	if err := server.InitLocalVariables(); err != nil {	RESIDUAL	
+3299	internal/service/bot_completion_history_test.go	clean	1	0	"row, err := dao.NewAPI4ConversationDAO().GetBySessionID(t.Context(), dao.DB, ""sess-marker"", ""dlg-s1"", true)"	RESIDUAL	
+3300	internal/service/bot_completion_history_test.go	clean	1	0	"sess := &entity.API4Conversation{ID: ""sess-audio"", DialogID: ""dlg-s1"", UserID: ""tenant-1""}"	RESIDUAL	
+3301	internal/service/bot_completion_history_test.go	clean	1	0	"sess := &entity.API4Conversation{ID: ""sess-marker"", DialogID: ""dlg-s1"", UserID: ""tenant-1""}"	RESIDUAL	
+3341	internal/service/chat_channel_test.go	conflict	1	0	// The native frame form since RC-352 U4: a marker frame carries the	RESIDUAL	
+3342	internal/service/chat_channel_test.go	conflict	1	0	// flag and the marker result's own text, never the tag text.	RESIDUAL	
+3343	internal/service/chat_channel_test.go	conflict	1	0	"Source: ""s3"", InputType: ""poll"", Config: entity.JSONMap{}}).Error; err != nil {"	RESIDUAL	
+3344	internal/service/chat_channel_test.go	conflict	5	0	close(frames)	RESIDUAL	
+3345	internal/service/chat_channel_test.go	conflict	1	0	for _, f := range tc.frames {	RESIDUAL	
+3357	internal/service/chat_channel_test.go	conflict	1	0	frames := make(chan string, len(tc.frames))	RESIDUAL	
+3358	internal/service/chat_channel_test.go	conflict	1	0	frames <- f	RESIDUAL	
+3360	internal/service/chat_channel_test.go	conflict	4	0	got := consumeChannelStream(frames, func(text string) { seen = append(seen, text) })	RESIDUAL	
+3361	internal/service/chat_channel_test.go	conflict	1	0	if err = db.AutoMigrate(&entity.ChatChannel{}, &entity.Chat{}, &entity.UserCanvas{}, &entity.User{}, &entity.UserTenant{}, &entity.Tenant{}); err != nil {	RESIDUAL	
+3362	internal/service/chat_channel_test.go	conflict	2	0	"if got.answer != ""Hello"" {"	RESIDUAL	
+3363	internal/service/chat_channel_test.go	conflict	4	0	if got.err != nil {	RESIDUAL	
+3364	internal/service/chat_channel_test.go	conflict	1	0	"if len(seen) != 1 || seen[0] != ""Hello"" {"	RESIDUAL	
+3366	internal/service/chat_channel_test.go	conflict	1	0	"return ""data:"" + `{""code"": 0, ""message"": ""success"", ""data"": ` + data + `}` + ""\n\n"""	RESIDUAL	
+3367	internal/service/chat_channel_test.go	conflict	2	0	"t.Fatalf(""answer = %q, want Hello"", got.answer)"	RESIDUAL	
+3368	internal/service/chat_channel_test.go	conflict	4	0	"t.Fatalf(""consumeChannelStream error = %v"", got.err)"	RESIDUAL	
+3369	internal/service/chat_channel_test.go	conflict	1	0	"t.Fatalf(""deltas = %q, want only the visible answer"", seen)"	RESIDUAL	
+3371	internal/service/chat_channel_test.go	conflict	4	0	var seen []string	RESIDUAL	
+3375	internal/service/chat_duplicate_ids_test.go	clean	1	0	// The fork passes a non-str element of ids to peewee, which converts it by the	RESIDUAL	
+3377	internal/service/chat_fork_test.go	clean	1	0	// (review r1 #4).	RESIDUAL	
+3378	internal/service/chat_fork_test.go	clean	1	0	// B-P14: a channel message to a dialog over fork datasets is refused by name	RESIDUAL	
+3379	internal/service/chat_fork_test.go	clean	1	0	// The platform handlers only log an error, so the refusal is answered as	RESIDUAL	
+3380	internal/service/chat_fork_test.go	clean	1	0	// api4_conversation row, no message row).	RESIDUAL	
+3381	internal/service/chat_fork_test.go	clean	1	0	// before the channel session exists, and the user still gets a reply, on the	RESIDUAL	
+3382	internal/service/chat_fork_test.go	clean	1	0	// guard's.	RESIDUAL	
+3383	internal/service/chat_fork_test.go	clean	1	0	// owns the dialog, so upstream's binding check passes and the refusal is the	RESIDUAL	
+3384	internal/service/chat_fork_test.go	clean	1	0	// plain and on the streaming path (onDelta set). The channel's owner tenant-1	RESIDUAL	
+3385	internal/service/chat_fork_test.go	clean	1	0	// the completion's error branch answers: the apology text, no error	RESIDUAL	
+3386	internal/service/chat_fork_test.go	clean	1	0	Config: entity.JSONMap{}, ChatID: &chatID, Status: 1})	RESIDUAL	
+3387	internal/service/chat_fork_test.go	clean	5	4	calls := 0	RESIDUAL	
+3388	internal/service/chat_fork_test.go	clean	1	0	"chatID := ""dialog-fork"""	RESIDUAL	
+3389	internal/service/chat_fork_test.go	clean	1	0	"chatSessionSvc: &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{err: errors.New(""must not run"")}},"	RESIDUAL	
+3390	internal/service/chat_fork_test.go	clean	1	0	"createServiceTestChannel(t, db, &entity.ChatChannel{ID: ""channel-1"", TenantID: ""tenant-1"", Name: ""bot"", Channel: ""dingtalk"","	RESIDUAL	
+3391	internal/service/chat_fork_test.go	clean	1	0	db.Model(&entity.API4ConversationMessage{}).Count(&messages)	RESIDUAL	
+3392	internal/service/chat_fork_test.go	clean	1	0	db.Model(&entity.API4Conversation{}).Count(&sessions)	RESIDUAL	
+3393	internal/service/chat_fork_test.go	clean	1	0	for _, stream := range []bool{false, true} {	RESIDUAL	
+3394	internal/service/chat_fork_test.go	clean	1	0	forkGuard:      refusingChatGuard(&calls)}	RESIDUAL	
+3395	internal/service/chat_fork_test.go	clean	1	0	func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {	RESIDUAL	
+3396	internal/service/chat_fork_test.go	clean	1	0	"if _, err := svc.HandleIncomingMessage(t.Context(), message, onDelta); err == nil || err.Error() != ""chat channel: fork guard is not configured"" {"	RESIDUAL	
+3397	internal/service/chat_fork_test.go	clean	1	0	"if err != nil || reply != ""Sorry, I couldn't process your message right now."" || calls != 1 {"	RESIDUAL	
+3398	internal/service/chat_fork_test.go	clean	1	0	if err := db.Create(forkDialog()).Error; err != nil {	RESIDUAL	
+3399	internal/service/chat_fork_test.go	clean	1	0	if len(deltas) != 0 {	RESIDUAL	
+3400	internal/service/chat_fork_test.go	clean	1	0	if len(store.createCalled) != 0 || len(store.updateCalled) != 0 {	RESIDUAL	
+3401	internal/service/chat_fork_test.go	clean	8	7	if stream {	RESIDUAL	
+3402	internal/service/chat_fork_test.go	clean	1	0	"message := ChatChannelIncomingMessage{Channel: ""dingtalk"", AccountID: ""channel-1"", ChatID: ""external-1"", Text: ""hi""}"	RESIDUAL	
+3403	internal/service/chat_fork_test.go	clean	1	0	onDelta = func(text string) { deltas = append(deltas, text) }	RESIDUAL	
+3404	internal/service/chat_fork_test.go	clean	2	1	pipeline: &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}}	RESIDUAL	
+3405	internal/service/chat_fork_test.go	clean	1	0	reply, err := svc.HandleIncomingMessage(t.Context(), message, onDelta)	RESIDUAL	
+3406	internal/service/chat_fork_test.go	clean	2	1	store := newFakeSessionStore()	RESIDUAL	
+3407	internal/service/chat_fork_test.go	clean	1	0	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), api4ConversationDAO: dao.NewAPI4ConversationDAO(),	RESIDUAL	
+3408	internal/service/chat_fork_test.go	clean	1	0	svc := &ChatChannelService{chatChannelDAO: dao.NewChatChannel(), chatDAO: dao.NewChatDAO(),	RESIDUAL	
+3409	internal/service/chat_fork_test.go	clean	1	0	"t.Errorf(""%d api4_conversation rows and %d message rows written before the refusal"", sessions, messages)"	RESIDUAL	
+3410	internal/service/chat_fork_test.go	clean	1	0	"t.Errorf(""stream=%v: %d deltas sent before the refusal: %q"", stream, len(deltas), deltas)"	RESIDUAL	
+3411	internal/service/chat_fork_test.go	clean	1	0	"t.Errorf(""stream=%v: a channel service without a guard: %v"", stream, err)"	RESIDUAL	
+3412	internal/service/chat_fork_test.go	clean	1	0	"t.Errorf(""stream=%v: channel session written before the refusal: %d creates, %d updates"", stream, len(store.createCalled), len(store.updateCalled))"	RESIDUAL	
+3413	internal/service/chat_fork_test.go	clean	1	0	"t.Fatalf(""stream=%v: reply %q error %v (guard calls %d), want the apology after one refusal"", stream, reply, err, calls)"	RESIDUAL	
+3414	internal/service/chat_fork_test.go	clean	1	0	var deltas []string	RESIDUAL	
+3415	internal/service/chat_fork_test.go	clean	1	0	var onDelta func(string)	RESIDUAL	
+3479	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"""ragflow/internal/entity/models"""	RESIDUAL	
+3480	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// Invariant 198 for update-chunk: a refused update leaves the chunk's image as	RESIDUAL	
+3481	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// Invariant 198: until the insert commits, a failed add-chunk leaves the	RESIDUAL	
+3482	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// P-C2 (RC-507): the restore of a store that found no prior object removes the	RESIDUAL	
+3483	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// S1: a failed read of the existing object fails the store before any write,	RESIDUAL	
+3484	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"// answer ""Failed to store chunk image"" and have no restore to run."	RESIDUAL	
+3485	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// chunk's image object exactly as it was before the request.	RESIDUAL	
+3486	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// it was; a committed one keeps the new image.	RESIDUAL	
+3487	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// object exists at the chunk's key.	RESIDUAL	
+3488	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// restoreImageBase64 is a decodable 1x1 PNG: an append decodes both images.	RESIDUAL	
+3489	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// so no restore can lose it.	RESIDUAL	
+3490	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// stored object with one unconditional Remove, so a probe failing at restore	RESIDUAL	
+3491	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// time cannot keep it; a Remove error is logged.	RESIDUAL	
+3492	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	// write, in both modes. storeChunkImage returns the probe error; its callers	RESIDUAL	
+3493	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	ImageBase64:     strPtr(restoreImageBase64(t)),	RESIDUAL	
+3494	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	c.onEmbed()	RESIDUAL	
+3495	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	case tc.seed == nil:	RESIDUAL	
+3496	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	embedding := c.embedding	RESIDUAL	
+3497	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	embedding = func() (*models.EmbeddingModel, error) {	RESIDUAL	
+3498	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	embedding func() (*models.EmbeddingModel, error)	RESIDUAL	
+3499	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"engine:  &addChunkTestEngine{insertErr: errors.New(""insert refused"")},"	RESIDUAL	
+3500	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"entries := logs.FilterMessageSnippet(""failed to restore the image of a refused chunk write"").All()"	RESIDUAL	
+3501	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"err := runUpdateChunkWithImage(t, imageUpdateModeReplace, errors.New(""update refused""))"	RESIDUAL	
+3502	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	err := runUpdateChunkWithImage(t, tc.mode, updateErr)	RESIDUAL	
+3503	internal/service/chunk/chunk_image_restore_test.go	clean	6	4	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))	RESIDUAL	
+3504	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	existsErr  error // ObjectExists answers (false, existsErr), even for a stored object	RESIDUAL	
+3505	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fineGrainedTokenizeFunc: func(text, _ string) (string, error) { return text + ""_fg"", nil },"	RESIDUAL	
+3506	internal/service/chunk/chunk_image_restore_test.go	clean	2	1	for _, mode := range []string{imageUpdateModeAppend, imageUpdateModeReplace} {	RESIDUAL	
+3507	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"fs := setup(t, ""chunk-1"")"	RESIDUAL	
+3508	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	fs := setup(t, addChunkKey())	RESIDUAL	
+3509	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fs.putErrFrom, fs.putErr = 2, errors.New(""put down"")"	RESIDUAL	
+3510	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"fs.seed(t, ""kb-1"", ""chunk-1"", existing)"	RESIDUAL	
+3511	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fs.seed(t, ""kb-1"", ""chunk-1"", mustEncodePNG(t, image.Rect(0, 0, 2, 2)))"	RESIDUAL	
+3512	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fs.seed(t, ""kb-1"", ""chunk-1"", tc.seed)"	RESIDUAL	
+3513	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fs.seed(t, ""kb-1"", addChunkKey(), existing)"	RESIDUAL	
+3514	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fs.seed(t, ""kb-1"", addChunkKey(), tc.seed)"	RESIDUAL	
+3515	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"fs.seed(t, ""kb-1"", key, existing)"	RESIDUAL	
+3516	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"func addChunkKey() string { return common.ChunkID(""doc-1"", restoreContent) }"	RESIDUAL	
+3517	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	func restoreEmbeddingModel(embeddings []models.EmbeddingData, embedErr error) *models.EmbeddingModel {	RESIDUAL	
+3518	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	func restoreImageBase64(t *testing.T) string {	RESIDUAL	
+3519	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	func runUpdateChunkWithImageCtx(t *testing.T, ctx context.Context, mode string, updateErr error, onUpdate func()) error {	RESIDUAL	
+3520	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	getEmbeddingModelFunc: func(string, string) (*models.EmbeddingModel, error) {	RESIDUAL	
+3521	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	getErr     error	RESIDUAL	
+3522	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	gets       int	RESIDUAL	
+3523	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"got, ok := fs.object(t, ""kb-1"", ""chunk-1"")"	RESIDUAL	
+3524	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"got, ok := fs.object(t, ""kb-1"", addChunkKey())"	RESIDUAL	
+3525	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if !errors.Is(err, probeErr) || prior.stored {	RESIDUAL	
+3526	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if !ok || !bytes.Equal(got, tc.seed) {	RESIDUAL	
+3527	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if !ok || bytes.Equal(got, tc.seed) {	RESIDUAL	
+3528	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if _, ok := fs.object(t, ""kb-1"", addChunkKey()); !ok {"	RESIDUAL	
+3529	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"if _, ok := fs.object(t, ""kb-1"", addChunkKey()); ok {"	RESIDUAL	
+3530	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if c.onEmbed != nil {	RESIDUAL	
+3531	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if embedding == nil {	RESIDUAL	
+3532	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if err := common.InitLogger(""warn"", common.FileOutput{}, """"); err != nil {"	RESIDUAL	
+3533	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if err := runUpdateChunkWithImageCtx(t, ctx, imageUpdateModeReplace, errors.New(""update refused""), cancel); err == nil || !strings.Contains(err.Error(), ""update refused"") {"	RESIDUAL	
+3534	internal/service/chunk/chunk_image_restore_test.go	clean	4	3	"if err == nil || !strings.Contains(err.Error(), ""insert refused"") {"	RESIDUAL	
+3535	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if err == nil || !strings.Contains(err.Error(), ""update refused"") || strings.Contains(err.Error(), ""put down"") {"	RESIDUAL	
+3536	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"if err == nil || err.Error() != ""Failed to store chunk image"" {"	RESIDUAL	
+3537	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if err == nil || prior.stored {	RESIDUAL	
+3538	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if fs.puts != 2 {	RESIDUAL	
+3539	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"if got, ok := fs.object(t, ""kb-1"", ""chunk-1""); !ok || !bytes.Equal(got, existing) {"	RESIDUAL	
+3540	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if got, ok := fs.object(t, ""kb-1"", addChunkKey()); !ok || !bytes.Equal(got, existing) {"	RESIDUAL	
+3541	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if got, ok := fs.object(t, ""kb-1"", key); !ok || !bytes.Equal(got, existing) {"	RESIDUAL	
+3542	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if ok {	RESIDUAL	
+3543	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if s.putErrFrom > 0 && s.puts >= s.putErrFrom {	RESIDUAL	
+3544	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if tc.seed != nil && (!ok || !bytes.Equal(got, tc.seed)) {	RESIDUAL	
+3545	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	if tc.seed != nil {	RESIDUAL	
+3546	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	if tc.seed == nil && ok {	RESIDUAL	
+3547	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"if want := []string{""kb-1/"" + key}; !slices.Equal(fs.probed, want) {"	RESIDUAL	
+3548	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"name := ""embed-1"""	RESIDUAL	
+3550	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	onEmbed   func() // runs when the embedding model is resolved, after the image store	RESIDUAL	
+3551	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	onEmbed: cancel,	RESIDUAL	
+3552	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"onEmbed: func() { fs.existsErr = errors.New(""stat down"") },"	RESIDUAL	
+3553	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	onUpdate:  onUpdate,	RESIDUAL	
+3554	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"prior, err := svc.storeChunkImage(t.Context(), ""kb-1"", ""chunk-1"", mustEncodePNG(t, image.Rect(0, 0, 1, 1)), mode)"	RESIDUAL	
+3555	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	probed     []string // bucket/key of every ObjectExists call	RESIDUAL	
+3556	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	putErr     error	RESIDUAL	
+3557	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	putErrFrom int // the putErrFrom-th Put (1-based) and every later one fail; 0 never	RESIDUAL	
+3558	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	puts       int	RESIDUAL	
+3559	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	removeErr  error	RESIDUAL	
+3560	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	removes    int	RESIDUAL	
+3561	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	req.ImageBase64 = strPtr(restoreImageBase64(t))	RESIDUAL	
+3562	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return base64.StdEncoding.EncodeToString(mustEncodePNG(t, image.Rect(0, 0, 1, 1)))	RESIDUAL	
+3563	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return embedding()	RESIDUAL	
+3564	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return models.NewEmbeddingModel(&stubEmbeddingDriver{embeddings: embeddings, embedErr: embedErr}, &name, &models.APIConfig{}, 0)	RESIDUAL	
+3565	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"return nil, errors.New(""no model"")"	RESIDUAL	
+3566	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return restoreEmbeddingModel([]models.EmbeddingData{{Embedding: []float64{1, 1}}, {Embedding: []float64{1, 1}}}, nil), nil	RESIDUAL	
+3567	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return restoreEmbeddingModel([]models.EmbeddingData{{Embedding: []float64{1, 2}}, {Embedding: []float64{1}}}, nil), nil	RESIDUAL	
+3568	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return restoreEmbeddingModel([]models.EmbeddingData{{Embedding: []float64{1}}}, nil), nil	RESIDUAL	
+3569	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"return restoreEmbeddingModel(nil, errors.New(""embed down"")), nil"	RESIDUAL	
+3570	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	return runUpdateChunkWithImageCtx(t, t.Context(), mode, updateErr, nil)	RESIDUAL	
+3571	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"return svc.UpdateChunk(permission.WithIdentity(ctx, ""user-1"", ""user-1""), &service.UpdateChunkRequest{"	RESIDUAL	
+3572	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	seed      []byte	RESIDUAL	
+3573	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	seed   []byte	RESIDUAL	
+3574	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	setup := func(t *testing.T, key string) *faultStorage {	RESIDUAL	
+3575	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	svc := &ChunkService{docEngine: engine, kbDAO: dao.NewKnowledgebaseDAO()}	RESIDUAL	
+3576	internal/service/chunk/chunk_image_restore_test.go	clean	4	3	"t.Fatalf(""AddChunk() = %v; want the insert refusal"", err)"	RESIDUAL	
+3577	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a failed add-chunk changed the existing chunk's image (present %v, %d bytes, want %d)"", ok, len(got), len(tc.seed))"	RESIDUAL	
+3578	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a failed add-chunk left an image object (%d bytes)"", len(got))"	RESIDUAL	
+3579	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a refused update changed the chunk's image (present %v)"", ok)"	RESIDUAL	
+3580	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""a refused update left an image object (%d bytes)"", len(got))"	RESIDUAL	
+3581	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""initialize test logger: %v"", err)"	RESIDUAL	
+3582	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""puts = %d, want the store and the failed restore"", fs.puts)"	RESIDUAL	
+3583	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""store over an unreadable object: prior %+v err %v"", prior, err)"	RESIDUAL	
+3584	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"t.Fatalf(""store under a failing probe: prior %+v err %v, want the probe error"", prior, err)"	RESIDUAL	
+3585	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	t.Run(mode, func(t *testing.T) {	RESIDUAL	
+3586	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	tokenizeFunc:            func(text, _ string) (string, error) { return text, nil },	RESIDUAL	
+3587	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	untouched := func(t *testing.T, fs *faultStorage, key string) {	RESIDUAL	
+3588	internal/service/chunk/chunk_image_restore_test.go	clean	2	0	"untouched(t, fs, ""chunk-1"")"	RESIDUAL	
+3589	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	untouched(t, fs, addChunkKey())	RESIDUAL	
+3590	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	updateChunkTestEngine: updateChunkTestEngine{existingChunk: map[string]interface{}{	RESIDUAL	
+3591	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	updateErr: updateErr,	RESIDUAL	
+3592	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{""U1 replace over X, refused"", imageUpdateModeReplace, existing, true},"	RESIDUAL	
+3593	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{""U2 append, no object, refused"", imageUpdateModeAppend, nil, true},"	RESIDUAL	
+3594	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{""U3 replace over X, committed"", imageUpdateModeReplace, existing, false},"	RESIDUAL	
+3595	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{""U4 append over X, refused"", imageUpdateModeAppend, existing, true},"	RESIDUAL	
+3596	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{""U5 replace, no object, refused"", imageUpdateModeReplace, nil, true},"	RESIDUAL	
+3597	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{name: ""A1 insert refused, no prior object"", c: addChunkImageCase{engine: &addChunkTestEngine{insertErr: refused}}, wantError: ""insert refused""},"	RESIDUAL	
+3598	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{name: ""A2 insert refused, prior object"", seed: existing, c: addChunkImageCase{engine: &addChunkTestEngine{insertErr: refused}}, wantError: ""insert refused""},"	RESIDUAL	
+3599	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{name: ""A3 embed fails"", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {"	RESIDUAL	
+3600	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{name: ""A8 embedding count"", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {"	RESIDUAL	
+3601	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{name: ""A8 embedding merge"", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {"	RESIDUAL	
+3602	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"{name: ""A8 embedding model missing"", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {"	RESIDUAL	
+3603	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"}}, wantError: ""embed down""},"	RESIDUAL	
+3604	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"}}, wantError: ""no model""},"	RESIDUAL	
+3605	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	"}}, wantError: ""unexpected embedding count""},"	RESIDUAL	
+3606	internal/service/chunk/chunk_image_restore_test.go	clean	1	0	}}},	RESIDUAL	
+3607	internal/service/chunk/chunk_test.go	conflict	1	0	"_, err := svc.storeChunkImage(ctx, ""kb-1"", chunkID, appendedImage, imageUpdateModeAppend)"	RESIDUAL	
+3608	internal/service/chunk/chunk_test.go	conflict	1	0	"_, err := svc.storeChunkImage(ctx, ""kb-1"", chunkID, replacedImage, imageUpdateModeReplace)"	RESIDUAL	
+3609	internal/service/chunk/chunk_test.go	conflict	1	0	"if _, err := svc.storeChunkImage(ctx, ""kb-1"", ""chunk-1"", newImage, imageUpdateModeAppend); err != nil {"	RESIDUAL	
+3610	internal/service/chunk/chunk_test.go	conflict	1	0	"if _, err := svc.storeChunkImage(ctx, ""kb-1"", ""chunk-1"", newImage, imageUpdateModeReplace); err != nil {"	RESIDUAL	
+3612	internal/service/connector_syncer_test.go	clean	1	0	Config: entity.JSONMap{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},	RESIDUAL	
+3615	internal/service/dataset/crud_delete_lockorder_test.go	clean	1	0	"[]string{""document"", ""knowledgebase"", ""fork_dataset_profile"", ""fork_object_inventory"", ""fork_document_config"", ""task""})"	RESIDUAL	
+3616	internal/service/dataset/fork_routes_test.go	clean	1	0	// Upstream's locking permission checker re-reads the dataset row and locks	RESIDUAL	
+3617	internal/service/dataset/fork_routes_test.go	clean	1	0	// its tenant's owner row (internal/permission, knowledgebase before	RESIDUAL	
+3618	internal/service/dataset/fork_routes_test.go	clean	1	0	// user_tenant) between the two.	RESIDUAL	
+3619	internal/service/dataset/fork_routes_test.go	clean	1	0	"if !reflect.DeepEqual(locked, []string{""knowledgebase"", ""knowledgebase"", ""user_tenant"", ""fork_dataset_profile""}) {"	RESIDUAL	
+3620	internal/service/dataset/fork_vision_converge_test.go	clean	1	0	"if err := common.InitLogger(""info"", common.FileOutput{}, """"); err != nil {"	RESIDUAL	
+3622	internal/service/dataset/list_test.go	clean	1	0	"[]dao.OrderTerm{{Column: ""create_time"", Desc: true}}, """", nil, """", nil, """")"	RESIDUAL	
+3623	internal/service/dataset/list_test.go	clean	1	0	"[]dao.OrderTerm{{Column: ""create_time"", Desc: true}}, """", nil, """", tc.ids, """")"	RESIDUAL	
+3638	internal/service/document/add_file_from_kb_lock_test.go	clean	1	0	"err := testDocumentService(t).addFileFromKB(t.Context(), doc, ""kb-folder"", ""tenant-1"")"	RESIDUAL	
+3639	internal/service/document/cleanup_file_key_test.go	clean	1	0	func TestCleanupFileReferencesKeepsAnObjectAnotherDocumentNames(t *testing.T) {	RESIDUAL	
+3640	internal/service/document/cleanup_file_key_test.go	clean	1	0	func TestCleanupFileReferencesKeepsTheObjectWhenTheKeyLookupFails(t *testing.T) {	RESIDUAL	
+3641	internal/service/document/cleanup_file_key_test.go	clean	1	0	func TestCleanupFileReferencesRemovesAnUnnamedObject(t *testing.T) {	RESIDUAL	
+3642	internal/service/document/cleanup_file_key_test.go	clean	1	0	"if err := f.svc.documentSvc.cleanupFileReferences(f.t.Context(), ""deleted-doc"", ""kb-b""); err != nil {"	RESIDUAL	
+3643	internal/service/document/dataset_delete_late_insert_mysql_integration_test.go	clean	1	0	&entity.UserTenant{}); err != nil {	RESIDUAL	
+3645	internal/service/document/document_apply_parser_config_test.go	conflict	1	0	"if _, _, err := svc.ApplyDatasetParserConfig(ctx, ""kb-1""); !errors.Is(err, context.Canceled) {"	RESIDUAL	
+3661	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"""Field: <chunk_method> - Message: <`chunk_method` "" + strings.Repeat(""a"", 65535) + "" doesn't exist> - Value: <"" + strings.Repeat(""a"", 125) + ""...>""},"	RESIDUAL	
+3662	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"""Field: <enabled> - Message: <"" + ge + ""> - Value: <-1>\n"" +"	RESIDUAL	
+3663	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"""Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <3>\n"" +"	RESIDUAL	
+3664	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"""{\""meta_fields\"": [1], \""token_count\"": \""x\"", \""name\"": [1], \""chunk_method\"": \""bogus\"", \""pipeline_id\"": 1, \""enabled\"": \""y\"", \""chunk_count\"": -1, \""progress\"": 9, \""parser_config\"": {\""chunk_token_num\"": \""z\""}}"": ""Field: <name> - Message: <Input should be a valid string> - Value: <[1]>\nField: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>\nField: <pipeline_id> - Message: <Input should be a valid string> - Value: <1>\nField: <enabled> - Message: <Input should be a valid integer> - Value: <y>\nField: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <token_count> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <9>\nField: <meta_fields> - Message: <Input should be a valid dictionary> - Value: <[1]>"","	RESIDUAL	
+3665	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"""{\""name\"": 5, \""chunk_method\"": \""bogus\""}"":                                      ""Field: <name> - Message: <Input should be a valid string> - Value: <5>\nField: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>"","	RESIDUAL	
+3666	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	// afterwards by validate_chunk_method; null passes.	RESIDUAL	
+3667	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	// checked as sent (no strip, `audio` valid); the empty string is refused only	RESIDUAL	
+3668	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"// failing field in the model's field order, joined by ""\n""; chunk_method is"	RESIDUAL	
+3669	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""chunk_count"": -1}`:        ""Field: <chunk_count> - Message: <"" + ge + ""> - Value: <-1>"","	RESIDUAL	
+3670	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""chunk_method"": ""   ""}`:    ""Field: <chunk_method> - Message: <`chunk_method`     doesn't exist> - Value: <   >"","	RESIDUAL	
+3671	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""chunk_method"": "" naive""}`: ""Field: <chunk_method> - Message: <`chunk_method`  naive doesn't exist> - Value: < naive>"","	RESIDUAL	
+3672	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""chunk_method"": """"}`:       ""`chunk_method` (empty string) is not valid"","	RESIDUAL	
+3673	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""chunk_method"": ""naive ""}`: ""Field: <chunk_method> - Message: <`chunk_method` naive  doesn't exist> - Value: <naive >"","	RESIDUAL	
+3674	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""enabled"": 2}`:             ""Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>"","	RESIDUAL	
+3675	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""meta_fields"": {""a"": [null]}, ""progress"": -0.5, ""token_count"": -2, ""chunk_count"": -1, ""enabled"": -1, ""chunk_method"": "" qa""}`: ""Field: <chunk_method> - Message: <`chunk_method`  qa doesn't exist> - Value: < qa>\n"" +"	RESIDUAL	
+3676	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"`{""progress"": 2, ""chunk_method"": ""bogus"", ""meta_fields"": {""a"": null}, ""enabled"": 3}`: ""Field: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>\n"" +"	RESIDUAL	
+3677	internal/service/document/document_dataset_update_r7_test.go	clean	1	0	"{""chunk_method at the bound reaches its validator"", body(""chunk_method"", str(""a"", 65535)),"	RESIDUAL	
+3678	internal/service/document/document_dataset_update_test.go	conflict	1	0	// The fork's UpdateDocumentReq refusal (L34).	RESIDUAL	
+3679	internal/service/document/document_dataset_update_test.go	conflict	1	0	// chunk_method takes the fork's vocabulary (L34): naive, the general template.	RESIDUAL	
+3680	internal/service/document/document_dataset_update_test.go	conflict	1	0	// chunk_method takes the fork's vocabulary (L34): naive.	RESIDUAL	
+3681	internal/service/document/document_dataset_update_test.go	conflict	1	0	"for _, file := range []struct{ method, name, stored string }{{""naive"", ""report.docx"", ""naive""}, {""audio"", ""recording.mp3"", ""audio""}} {"	RESIDUAL	
+3682	internal/service/document/document_dataset_update_test.go	conflict	1	0	"if current == ""general"" || selection == ""chunk_method"" {"	RESIDUAL	
+3683	internal/service/document/document_dataset_update_test.go	conflict	1	0	if resp.ParserID != file.stored || doc.ParserID != file.stored {	RESIDUAL	
+3684	internal/service/document/document_dataset_update_test.go	conflict	1	0	"t.Fatalf(""selection not saved: response=%q stored=%q want=%q"", resp.ParserID, doc.ParserID, file.stored)"	RESIDUAL	
+3685	internal/service/document/document_dataset_update_test.go	conflict	1	0	"wantError = ""`chunk_method` does-not-exist doesn't exist"""	RESIDUAL	
+3692	internal/service/document/document_reparse_test.go	clean	1	0	"&entity.Document{ID: docID, KbID: kbID, ParserID: ""naive"", ParserConfig: entity.JSONMap{""from"": ""row""}, TokenNum: 30, ChunkNum: 10,"	RESIDUAL	
+3693	internal/service/document/document_test.go	conflict	1	0	"`{""chunk_method"": ""` + strings.Repeat(""x"", 200) + `""}`: ""Field: <chunk_method> - Message: <`chunk_method` "" + strings.Repeat(""x"", 200) + "" doesn't exist> - Value: <"" + strings.Repeat(""x"", 125) + ""...>"","	RESIDUAL	
+3694	internal/service/document/document_test.go	conflict	2	0	"if err := dao.DB.Create(&entity.File{ID: ""file-1"", ParentID: ""kb-1"", TenantID: ""tenant-1"", CreatedBy: ""user-1"","	RESIDUAL	
+3695	internal/service/document/document_test.go	conflict	1	0	"if err := db.Create(&entity.File{ID: ""file-1"", ParentID: parent, TenantID: ""tenant-1"", CreatedBy: ""user-1"","	RESIDUAL	
+3696	internal/service/document/document_test.go	conflict	1	0	"if objectPresent(t, store, ""kb-1"", loc) {"	RESIDUAL	
+3697	internal/service/document/document_test.go	conflict	2	1	return &types.SearchMetadataResult{MetadataRecords: []map[string]interface{}{}}, nil	RESIDUAL	
+3705	internal/service/document/existence_probe_test.go	clean	1	0	// P-M2e (RC-510): a failed first lookup fails replaceDocumentMetadata before	RESIDUAL	
+3706	internal/service/document/existence_probe_test.go	clean	1	0	// P-M3e (RC-510, the named delete-then-write window): the first lookup finds	RESIDUAL	
+3707	internal/service/document/existence_probe_test.go	clean	1	0	// inside SetDocumentMetadata, fails, and the write does not run.	RESIDUAL	
+3708	internal/service/document/existence_probe_test.go	clean	1	0	// the delete and the write.	RESIDUAL	
+3709	internal/service/document/existence_probe_test.go	clean	1	0	// the record with the lease held and the delete runs; the second lookup,	RESIDUAL	
+3710	internal/service/document/existence_probe_test.go	clean	1	0	engine.searches, engine.deletes, engine.updates)	RESIDUAL	
+3711	internal/service/document/existence_probe_test.go	clean	2	1	"err := svc.replaceDocumentMetadata(t.Context(), ""doc-1"", map[string]any{""author"": ""bob""})"	RESIDUAL	
+3712	internal/service/document/existence_probe_test.go	clean	1	0	func TestReplaceDocumentMetadataStopsWhenTheSecondLookupFails(t *testing.T) {	RESIDUAL	
+3713	internal/service/document/existence_probe_test.go	clean	3	2	if !errors.Is(err, errProbe) {	RESIDUAL	
+3714	internal/service/document/existence_probe_test.go	clean	1	0	"if !slices.Equal(engine.lookedUp, []string{""[doc-1]"", ""[doc-1]""}) {"	RESIDUAL	
+3715	internal/service/document/existence_probe_test.go	clean	1	0	if engine.searches != 2 || engine.deletes != 1 || engine.updates != 0 {	RESIDUAL	
+3716	internal/service/document/existence_probe_test.go	clean	1	0	svc, engine := metadataProbeFixture(t, 2)	RESIDUAL	
+3717	internal/service/document/existence_probe_test.go	clean	1	0	"t.Fatalf(""SearchMetadata %d, DeleteMetadata %d, UpdateMetadata %d; want 2, 1, 0"","	RESIDUAL	
+3718	internal/service/document/existence_probe_test.go	clean	1	0	"t.Fatalf(""looked up %v, want doc-1 twice"", engine.lookedUp)"	RESIDUAL	
+3719	internal/service/document/existence_probe_test.go	clean	2	1	"t.Fatalf(""replaceDocumentMetadata = %v, want the lookup error"", err)"	RESIDUAL	
+3722	internal/service/document/file2document_copy_test.go	clean	1	0	"if err := common.InitLogger(""info"", common.FileOutput{}, ""test""); err != nil {"	RESIDUAL	
+3724	internal/service/document/fork_add_file_lock_mysql_integration_test.go	clean	1	0	"addErr = svc.addFileFromKB(context.Background(), doc, folderID, ""tenant-1"")"	RESIDUAL	
+3725	internal/service/document/fork_apply_mysql_integration_test.go	clean	1	0	result, applyCode, applyErr = testDocumentService(t).ApplyDatasetParserConfig(ctx, kbID)	RESIDUAL	
+3726	internal/service/document/fork_apply_parser_config_test.go	clean	1	0	"documentTestActorContext(t.Context(), ""member-1"", ""tenant-1""), ""kb-1"")"	RESIDUAL	
+3727	internal/service/document/fork_apply_parser_config_test.go	clean	1	0	"documentTestActorContext(t.Context(), ""outsider"", ""tenant-other""), ""kb-1"")"	RESIDUAL	
+3728	internal/service/document/fork_apply_parser_config_test.go	clean	1	0	"return svc.ApplyDatasetParserConfig(documentTestContext(t.Context()), ""kb-1"")"	RESIDUAL	
+3729	internal/service/document/fork_batch_metadata_lease_test.go	clean	1	0	"resp, code, err := svc.BatchUpdateDocumentMetadatas(t.Context(), ""kb-1"","	RESIDUAL	
+3730	internal/service/document/fork_document_update_test.go	clean	1	0	"metaExists, metaExists, metaExists, ""PUT /collections/ragflow_doc_meta_tenant-1"","	RESIDUAL	
+3731	internal/service/document/fork_snapshot_test.go	clean	1	0	if err := svc.deleteDocRecordWithCounters(t.Context(), doc, kb.ID); err != nil {	RESIDUAL	
+3732	internal/service/document/forkmode_off_test.go	clean	1	0	"if err := db.Create(&entity.File{ID: ""file-1"", ParentID: parent, TenantID: ""tenant-1"", CreatedBy: ""user-1"","	RESIDUAL	
+3733	internal/service/document/forkmode_off_test.go	clean	1	0	"result, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), ""kb-1"")"	RESIDUAL	
+3734	internal/service/document/metadata_lock_test.go	clean	1	0	"if _, _, err := svc.BatchUpdateDocumentMetadatas(t.Context(), ""kb-1"", &MetadataSelector{DocumentIDs: []string{""doc-1""}},"	RESIDUAL	
+3756	internal/service/forkmode_off_test.go	clean	1	0	"""AsyncChat (NewChatPipelineService)"":         NewChatPipelineService().forkGuard,"	RESIDUAL	
+3757	internal/service/forkmode_off_test.go	clean	1	0	"""ChatbotCompletion (NewBotService pipeline)"": NewBotService(nil).pipeline.forkGuard,"	RESIDUAL	
+3758	internal/service/forkmode_off_test.go	clean	1	0	"""channel message (NewChatChannelService)"":    NewChatChannelService().forkGuard,"	RESIDUAL	
+3759	internal/service/forkmode_off_test.go	clean	1	0	// message) admit the dialog's datasets without a fork-table read.	RESIDUAL	
+3760	internal/service/forkmode_off_test.go	clean	1	0	// rows 1-3: AsyncChat, ChatbotCompletion through its pipeline, the channel	RESIDUAL	
+3761	internal/service/forkmode_off_test.go	clean	1	0	Config: entity.JSONMap{}, Status: string(entity.TaskStatusFail), TimeoutSecs: 60},	RESIDUAL	
+3762	internal/service/ingestion_task_gate_test.go	clean	2	0	if got := gateTaskStatus(t); got != status || len(emitter.logs) != 0 || reads() != 0 {	RESIDUAL	
+3763	internal/service/ingestion_task_gate_test.go	clean	1	0	if len(emitter.logs) != 0 {	RESIDUAL	
+3764	internal/service/ingestion_task_gate_test.go	clean	1	0	"t.Fatalf(""events %+v; want none"", emitter.logs)"	RESIDUAL	
+3765	internal/service/ingestion_task_gate_test.go	clean	2	0	"t.Fatalf(""status %s, events %d, knowledgebase reads %d; want %s, none, none"", got, len(emitter.logs), reads(), status)"	RESIDUAL	
+3768	internal/service/model_service_test.go	clean	1	0	"""model-9"":   {""chat"", ""vision""},"	RESIDUAL	
+3769	internal/service/model_service_test.go	clean	1	0	"models, _, err := NewModelProviderService().ListModelsForUserInTenant(ctx, """", ""embedding"")"	RESIDUAL	
+3770	internal/service/model_service_test.go	clean	1	0	"models, code, err := NewModelProviderService().ListModelsForUserInTenant(serviceTestContext(t, ""user-1"", ""user-1""), """", filter)"	RESIDUAL	
