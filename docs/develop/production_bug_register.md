@@ -251,7 +251,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   fix tree `4578af07d` plus the round-2 pin and doc fixes). Not counted in the tally below.
 - **New on 2026-12-09 (lab, U3 diff review round 2):** RC-603 (C, provisional). **Prod relay the same day (RC-573
   U2 design, light lab check):** RC-604 to RC-608 (all D). They are not counted in the tally below. **Later (lab, U4
-  M3 diff review):** RC-609 (C), plus RC-160 item 4 (the M3 leaver keeps the dataset-linked File grant). Not counted.
+  M3 diff review):** RC-609 (C), plus RC-160 item 4 (the M3 leaver keeps the dataset-linked File grant). Not counted. **Prod relay
+  (session 26, RC-575/577/578 plan r0):** RC-610 (D), plus prod facts appended to RC-577 and RC-578. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10591,6 +10592,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       mtime change.
     - NOT READ (prod): whether `increase_docs` (`:286`) persists `poll_range_start` itself.
     - Lab class unchanged (D). Prod plans RC-575, RC-577 and RC-578 together after its U3/U1.
+  - Prod fact (prod relay 2026-12-09, RC-575/577/578 plan r0 `63bd19ea0`): RC-59's comment "a refused refresh is
+    retried by the next sync" (`file_service.py:1118-1120`) is false today for time-windowed connectors.
+    - The window advances past the refused document.
+    - The connector writes `content_hash` before the parse, so a re-delivery would not re-parse anyway.
+    - The plan's fix: hold the window, and set `content_hash = ""` on any per-document parse-start failure. Lab class
+      unchanged (D).
 - **RC-578 (fork Python, pre-existing, not observed; found by Neon r1 on prod's RC-573 U3 design, validated by the
   prod lead, `54421cb77`): an unlocked purge deletes a newer parse's task rows by `doc_id`, which can leave a
   document RUNNING with no rows and no exit but a user action.**
@@ -10615,6 +10622,14 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Not read: whether Go's document delete can return between the row delete and the document delete.
   - Trigger: a lab document left RUNNING or row-less after a delete or a settle, or a port of the Python settle to
     Go.
+  - Prod fact (prod relay 2026-12-09, RC-575/577/578 plan r0 `63bd19ea0`): the enumeration's SUSPECTED K1r is
+    **VERIFIED REAL for non-vision documents.**
+    - With `auto_parse` off, the sync writes only `size` and `content_hash` (`file_service.py:1112-1126`).
+    - A later sync that restores the content re-parses. `_queue_tasks` reuses the prior 1.0 rows
+      (`task_service.py:1010-1016`), because the digest's `size` and `content_hash` match the earlier parse
+      (`document_service.py:1593-1612`).
+    - Vision documents are exempt (`task_service.py:1010`).
+    - Lab class unchanged (D).
 - **Lab note on the R3 consumer rule (same relay; not an entry):** the Go ingest run=1 without delete
   (`document_ingest.go:169-182`, `RerunWithDelete` false at `:143`) wipes nothing; `createAndEnqueueWithKBCache`
   refuses RUNNING/STOPPING/SCHEDULED/COMPLETED (`ingestion_task_service.go:946-1000`). A row-less document with stale
@@ -11028,6 +11043,34 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Fork: not read.
   - Lab: **C.** Upstream code; no census use is affected. Trigger: the next upstream tag that changes
     `loadDatasetNames`, or the chat unit that next touches the list. Check upstream first.
+- **RC-610 (fork Python, pre-existing, prod reach live; prod relay 2026-12-09, ragflow_p1 session 26, from the
+  RC-575/577/578 plan r0 `63bd19ea0`; line refs at prod `rc573/u2` `6db795248`): a worker whose task row is deleted
+  while it runs leaves its chunks orphaned in the stores.**
+  - Where (prod):
+    - On the default refactored path, `TaskHandler` inserts text, vision, images and TOC first
+      (`rag/svr/task_executor_refactor/task_handler.py:1106`, `:1131-1154`).
+    - Only then does it call `DocumentService.credit_task_chunks` (`:1162-1166`), which raises `LookupError` on a
+      gone row (`api/db/services/document_service.py:1442-1444`).
+  - Nothing in the catch chain deletes from the stores:
+    - `TaskHandler.handle_task` (`:227-243`) aborts the counter and re-raises.
+    - `task_executor.handle_task`'s `except` calls `set_progress(-1)`, a no-op on a gone row. Its `finally` calls
+      `record_pipeline_operation`, which reaches the settle, and the settle continues on a row-less document
+      (`document_service.py:2076-2077`).
+    - Legacy `do_handle_task` cleans up only when the Redis cancel flag is also set.
+    - Both dataflow paths swallow the error.
+  - No periodic sweep removes rowless chunks. The only later removal is a user re-parse through
+    `wipe_orphaned_parse_leftovers`, and only when `chunk_num == 0`.
+  - Reach: any row delete under a live worker, for example the connector's unguarded swap of in-flight rows (RC-578's
+    start side). This is outside the RC-578 plan's scope.
+  - Production status: open, pre-existing. Severity: not set by prod.
+  - Lab: **D (light check, no new trace).**
+    - Vendored: INFERRED D, as for RC-608. The vendored `task_executor` exists, but the lab's ingestion queue is
+      consumed by the Go ingestor.
+    - Go twin: not read. The trigger shape, a row delete under a live worker, is guarded by state:
+      `PrepareDocumentTaskForCleanup` refuses RUNNING/STOPPING (RC-578 entry). This is INFERRED; the Go ingestor's
+      insert-then-credit order was not traced.
+  - Trigger: a Go path that deletes or swaps a task row while its worker runs, or chunks without a task row seen in
+    the lab.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
