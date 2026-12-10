@@ -6,26 +6,32 @@ Supersedes 10g. This file stands alone.
   `*.log` is gitignored too: save evidence as `.txt`.
 - **wp17 worktree:** `/home/jo/rf/ragflow_go-wp17`, branch `wp17/merge-v110`, tip `ffdf1d59b`. **FROZEN:** no commit,
   checkout or reset. Its `conf/` is live-mounted into the lab app. Build or run web things on an archive copy, never in it.
-  Read-only reads only this session.
+  Read-only reads only this session. Checked at handoff: HEAD `ffdf1d59bb`, no tracked changes, `.serena/project.yml` md5
+  `d6814b433ff906ebda80e2aa1a5791a7` (unchanged).
 - **Main checkout:** `spike/go-qdrant-rc1`, tip = this file's commit. `.serena/project.yml` md5 `26876eb1f0c84ef9a0595b7e492d5eee`.
 - **Lab app:** api, ingestor and admin run `607ad247…` on the wp17 conf override (started 12:14:55Z).
 - **Lab web:** `:13000` serves `dist-ffdf1d59b` (F25).
 
-## Done this session (commits `a7407727f1`, `963d9f668e`, `a149407a57`, `f53434f21b`)
+## Done this session (commits `a7407727f1`, `963d9f668e`, `a149407a57`, `f53434f21b`, and the amendment after this file)
 - **F19 PASS (native PDF smoke):** upstream-kind dataset, `Doc1.pdf` ran COMPLETED with 1 chunk.
   - The ingestor log shows `parse_method: DeepDOC`, then render, ocr and `dla_tsr done`.
   - The dataset was deleted; 0 qdrant-go points remain for it.
+  - Limit: one page, so only the cold DLA path ran; the session-cache reuse was not exercised.
   - Side finding **RC-631 (C, new)**: every successful run writes its terminal pipeline log twice.
     - The writers: executor `pipeline_executor.go:400`, then ingestor `ingestion_service.go:1114`.
     - The second write logs "pipeline log … is gone or already terminal; 3 entry dropped".
     - The row keeps the mid-run `progress` (0.2 for a DONE run).
     - Pre-existing at lab HEAD (`:276`/`:997`), so not from the merge.
-    - The web overview does not render `progress`.
+    - Pre-existing too: pre-deploy DONE rows carry 0.2, 0.8 and 0.96.
+    - No web reach: the overview renders `progress_msg` only, and the merged progress endpoint takes `percent` from
+      the progress store (`progress.go:149`).
     - **F24 must expect this warn once per successful run.**
 - **F20 PASS:** providers and instances by id and by name, recent-apps, ingestion progress, and admin users all
   answer code 0. The admin user list has no `role_id`, and `?role=` is ignored.
-  - `GET /providers/<provider_id>` is a 404 by design: registry providers are looked up by name only, and the web
-    never asks by id.
+  - `GET /providers/<provider_id>` answers 404: `ShowProvider` looks up names only, unlike its sibling instance routes.
+    **RC-632 (C, new)**, no web reach.
+  - Admin roles: the community web gates `/admin/roles*` behind `IS_ENTERPRISE`; on `!ee` the route answers NoRoute
+    404.
 - **F21 PASS, RC-580 closed:** the F9 fixture ran without `embedding_model` in the template, for tcm-copy with no tenant
   default embedding (`user_tenant.embd_id ''`).
   - The compile ran with `embed_ready: true`, made 3 pages, and logged 0 errors. Stub run `u13f21wiki`: 4/4 hits.
@@ -57,7 +63,7 @@ Supersedes 10g. This file stands alone.
 2. **F24:** re-scan the logs (`byte drift|traceback|panic`; api, ingestor, admin). Expect the RC-631 warns.
 3. **Gates U13 DONE:** trace by call path whether a canonical sidecar mode reaches the vendored agent code
    `vendor/api/db/services/canvas_service.py:357`. It reads `API4Conversation.dsl`/`version_title`, which the merge
-   dropped. If a mode reaches it, the breakage is merge-introduced: register it (next RC-632) and fix it before U15.
+   dropped. If a mode reaches it, the breakage is merge-introduced: register it (next RC-633) and fix it before U15.
 4. **RC-628's unread half:** does Go's re-parse cleanup remove images that only vision-collection points reference?
    A vision PDF re-parse with delete is a go-live route. Settle the class: D with the twin check, or C.
 5. Then the operator decision on 6b (+RC-579), then U15 per handover 10d.
@@ -70,9 +76,10 @@ Supersedes 10g. This file stands alone.
   - Then start the old binary (`backups/ragflow_server.pre-u13-20261210T121439Z`) on the main compose file.
   - **Also** re-point `/home/jo/rf/ragflow-go-lab/web/current` to `dist-6e07737a9` and run
     `docker compose -f docker/compose.go-web.yml up -d --force-recreate web`.
-- **Next free register number: RC-632.**
+- **Next free register number: RC-633.**
 - **Lab leftovers, on purpose:**
-  - RC-582 orphans: 12-08's set, F9's 4 commits, 4 items and 1 `knowledge_compile_docs` row, plus F21's set (not counted).
+  - RC-582 orphans: 12-08's set, F9's 4 commits, 4 items and 1 `knowledge_compile_docs` row, plus F21's 3 commits, 3 items
+    and 1 `knowledge_compile_docs` row.
   - The soft-deleted F9 and F21 groups.
 - **Smoke helpers:**
   - API calls: copy `inputs/u13/f19/f19_pdf_smoke.sh` (`AJ`, `_tok`). The tcm-copy token goes on stdin into

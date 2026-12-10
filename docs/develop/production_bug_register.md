@@ -11577,20 +11577,39 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     introduce it.
   - Observed on `607ad247` (F19, `inputs/u13/f19/res/`):
     - `ingestor_window.txt:23`: the warn on a fresh single-task PDF run.
-    - `pipeline_log_rows.txt`: row `fe7581ec…` has `operation_status` 3 with DSL and duration filled (the executor
-      write landed), but `progress` 0.2, while the task is COMPLETED and the document progress is 1. The executor
-      reloads the document before its final progress is written.
+    - `pipeline_log_rows.txt`: row `fe7581ec…` has `operation_status` 3, with DSL and duration filled (the executor
+      write landed), but `progress` is 0.2 and the task is COMPLETED. `doc_status.json` shows document progress 1.
+      The executor reloads the document before its final progress is written.
     - The warn appears 3 times in the ingestor log since the 12:14:55Z start, one for each smoke parse.
+    - The stale `progress` also predates the merge. Of the DONE rows created since 2026-11 and before the deploy,
+      60 carry 1 and 6 carry 0.2, 0.8 or 0.96 (14 carry 0). After the deploy: 2 carry 1 and 4 less.
+      Read-only query, 2026-12-10.
   - Effects:
     - The warn fires on every successful run, so it is noise in log scans and hides the superseded-run case it is
       meant to flag.
-    - API readers of the log's `progress` get the mid-run value. The web dataset overview does not render `progress`
-      (wp17 `web/src/pages/dataset/dataset-overview/overview-table.tsx` uses `progress_msg` only). The terminal
+    - API readers of the log's `progress` get the mid-run value. Neither web reader uses the column:
+      - the dataset overview renders `progress_msg` only (wp17
+        `web/src/pages/dataset/dataset-overview/overview-table.tsx`);
+      - the merged progress endpoint (`/ingestions/:log_id/progress`) takes `percent` from the progress store's unit
+        position, not from the log row (`internal/service/dataset/progress.go:34,149`). F20 saw `percent 0`,
+        `fallback true` for a DONE row whose `progress` is 1. The terminal
       event is still written: `recordTerminalPipelineLog` goes on to `RecordTerminal` because the update returns nil.
   - Severity (lab): Low. Prod is unaffected (Python; this is Go-owned code).
   - Lab: **C.** No data loss and no visible web effect. Trigger: the next upstream tag that touches either writer,
     or any reader of the log's `progress`. Check upstream first. The fix would drop one of the two DONE writes, or
     have the executor write the final progress.
+- **RC-632 (upstream Go, merged in wp17 `ffdf1d59b`; found by WP17 U13 F20, 2026-12-10): `GET /providers/:id` looks up
+  names only, although its route parameter is `provider_id_or_name`.**
+  - Where: `ShowProvider` (wp17 `internal/handler/providers.go:165-178`) calls only `GetProviderByName`. The instance
+    routes on the same parameter resolve an id: F20 saw `/providers/<provider_id>/instances` and
+    `/providers/<provider_id>/instances/<instance_id>` answer code 0.
+  - Observed on `607ad247`: `GET /providers/290ba289…` returns 404 "provider … not found"; by name it returns code 0
+    (`wp17_merge_plan_v110_20261207/inputs/u13/f20/res/`).
+  - Effect: an API client that holds a provider id cannot show the provider. The provider list carries no `id`, and
+    the web calls this route by name only (`web/src/utils/api.ts:50-68`). No web reach.
+  - Production status: not applicable (Go code). Severity (lab): Low.
+  - Lab: **C.** Trigger: the next upstream tag that touches `ShowProvider`, or the first id-based client. Check
+    upstream first. The fix would resolve the id the way the instance routes do.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
@@ -11618,6 +11637,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - The compilation template group delete is a soft delete (`status` 0), as designed: `DeleteGroup` "soft-deletes
         a group and its valid child templates. Mirrors Python delete_group()" (wp17
         `internal/service/compilation_template_group_service.go:224-225`).
+    - **Again on `607ad247`** (WP17 U13 F21, 2026-12-10): after deleting the F21 fixture `0f471fd7…`, 3 `file_commit`
+      rows (compile only, no Save), 3 `file_commit_item` rows and 1 `knowledge_compile_docs` row remain. The
+      knowledgebase and canvas rows are gone (`inputs/u13/f21/res/post_cleanup_counts.txt`). The rows are left in place.
   - Effect: orphan rows only; no reader was found that reaches them once the dataset is gone (NOT READ in full).
     Production status: NOT READ (prod's Python delete path). Severity (lab): Low.
   - Lab: **C.** No census use of wiki or compilation.
