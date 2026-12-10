@@ -100,3 +100,25 @@ questions cap-01 and cap-03.
 - **`page_sparse` stays "unknown"**, for the same arithmetic reason. It cannot reach the first page, so its absence
   proves nothing (r2 review F3).
 - R-b is consistent with this and adds little: it is a pass on a list that equals (b).
+
+## Review (codex-code-reviewer, TIER regular, `review_m1_harness_sol.md`)
+
+Codex returned REVISE, with its F1 graded a blocker. The Claude re-grade returned **ACCEPT WITH FIXES**, and the lead
+checked each finding against the code.
+
+- **Folded and verified:**
+  - **#1:** `summarize` marks TCM C1/C2 (both fidelities and stage-1 survival) "unavailable" when any TCM (c) call
+    failed (design r2 Variants (c), F6). Check: a scratch copy of the smoke rows with an injected TCM (c) error.
+    TCM shows "unavailable" and excludes the question; music is unchanged.
+  - **#2:** R-b now checks against the post-dedup (b) list.
+  - **#3:** the re-check mirrors the vendored `_matches_condition` rules: `float()` of `available_int`, missing
+    counts as available, IsEmpty means missing/None/[], and list membership for `vision_context_only_b`.
+  - **#6:** a new gate, `readonly_transport_installed`. A PATCH on a non-existent collection must be refused
+    in-process and must appear in the refused list.
+  - After these fixes the preflight was re-run: **PASS** on every gate, including the new one.
+- **Accepted as NITs:**
+  - **#4:** a tie at rank 20 is broken among 21 points by hit id. Ties are flagged (`tie_at_cutoff`), and the smoke
+    shows none.
+  - **#5:** a subset `--pilot` run is not the recorded preflight.
+  - **#7:** `filter_equals_vendored` proves `_build_filter` applied to the hand-copied lane condition. The R-a list
+    match covers what the lane actually sends.

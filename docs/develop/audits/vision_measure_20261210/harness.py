@@ -144,15 +144,20 @@ def vision_filter(kb_id):
 
 
 def _empty(value):
-    return value is None or value == [] or value == ""
+    """IsEmpty as the vendored re-check reads it (qdrant_conn.py:514): missing, None or []."""
+    return value is None or value == []
 
 
 def recheck(payload, kb_id):
     """The post-limit re-check (qdrant_conn.py:1683-1699) for this condition: True keeps the point."""
     available = payload.get("available_int")
-    if available is not None and not (isinstance(available, (int, float)) and available >= 1):
+    try:  # qdrant_conn.py:475-486: missing counts as available; float() of the stored value, else reject
+        if (1.0 if available is None else float(available)) < 1:
+            return False
+    except Exception:
         return False
-    if payload.get("vision_context_only_b") is True:
+    vcob = payload.get("vision_context_only_b")  # _match_field_condition membership rules (487-493)
+    if vcob is True or (isinstance(vcob, list) and True in vcob):
         return False
     if not _empty(payload.get("artifact_group_kind")) or not _empty(payload.get("navigation_kind_kwd")):
         return False
@@ -500,6 +505,19 @@ def preflight(args):
     gate("qdrant_collections", all(len(v) >= 1 and v[0] == expected[DATASETS[k]][0] for k, v in present.items()),
          {"present": present, "legacy_present": any(cols[1] in names for cols in expected.values())})
 
+    # 1b. the read-only transport is the one in use: a PATCH on a collection name that does not exist must be
+    # refused in-process (if it reached Qdrant it would be a 404 on a missing collection, no effect).
+    probe = "harness_readonly_probe_nonexistent"
+    try:
+        client.update_collection(collection_name=probe, optimizer_config=None)
+        installed = False
+    except PermissionError:
+        installed = True
+    except Exception as error:  # qdrant_client may wrap the transport's error
+        installed = "refused non-read" in repr(error)
+    gate("readonly_transport_installed", installed and any(probe in r for r in REFUSED), {"refused": list(REFUSED)})
+    REFUSED.clear()
+
     # 2. relation rows (visual graph) and mom_id still 0.
     text_coll = "ragflow_%s" % TENANT
     rel = {"%s=%s" % (k, v): count(client, text_coll, [(k, v)]) for k, v in RELATION_FIELDS}
@@ -561,7 +579,7 @@ def preflight(args):
         for c in recs:
             branches[c["source_branch"]] = branches.get(c["source_branch"], 0) + 1
         rec.setdefault("fused_branches", {})[NAMES[kb]] = branches
-        rb = rb_check(recs, b["points"]) if kept else {"verdict": "unavailable"}
+        rb = rb_check(recs, b_list) if kept else {"verdict": "unavailable"}
         gate("rb_%s" % NAMES[kb], rb["verdict"] in ("pass", "inconclusive", "unavailable"), rb)
         mism = [c for c in recs if c["source_branch"] in VISION_BRANCHES and c["page_num"] is not None
                 and page_num(c["page_num"]) not in c["pages"]]
@@ -758,6 +776,7 @@ def summarize(args):
     def mean(xs):
         return None if not xs else round(sum(xs) / len(xs), 4)
 
+    c_failed = {r["dataset"] for r in recs if "c" in r["errors"]}
     summary = {}
     for name, ds in per.items():
         summary[name] = {"questions": ds["n"], "excluded_failed": ds["excluded"], "failed_calls": ds["failed"],
@@ -766,6 +785,10 @@ def summarize(args):
                          "stage1_survival_by_point": {"mean": mean(ds["survival"]), "n": len(ds["survival"])},
                          "page_recall20_captured": {v: {"mean": mean(x), "n": len(x)} for v, x in ds["recall"].items()},
                          "tcm007_anchors_found": ds["anchor"]}
+        if name == "TCM" and name in c_failed:
+            # Design r2 Variants (c), F6: a TCM exhaustive call over the bound makes TCM C1/C2 unavailable.
+            for key in ("fidelity20_b_vs_c", "fidelity20_a_vs_c", "stage1_survival_by_point"):
+                summary[name][key] = "unavailable: a TCM (c) call failed or exceeded the bound"
     (RES / (args.out or "summary.json")).write_text(json.dumps(summary, indent=1) + "\n")
     print(json.dumps(summary, indent=1))
     return 0

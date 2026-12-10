@@ -1,5 +1,5 @@
 {
- "started": "2026-12-10T18:30:16Z",
+ "started": "2026-12-10T18:43:18Z",
  "gates": {
   "qdrant_collections": {
    "ok": true,
@@ -16,6 +16,14 @@
      ]
     },
     "legacy_present": false
+   }
+  },
+  "readonly_transport_installed": {
+   "ok": true,
+   "detail": {
+    "refused": [
+     "PATCH /collections/harness_readonly_probe_nonexistent"
+    ]
    }
   },
   "relation_rows_zero": {
@@ -308,14 +316,14 @@
   "exhaustive_tcm_within_bound": {
    "ok": true,
    "detail": {
-    "seconds": 5.4,
+    "seconds": 5.26,
     "bound": 300
    }
   }
  },
  "records": {
   "qdrant_ip": "172.20.0.2",
-  "encode_seconds": 0.165,
+  "encode_seconds": 0.155,
   "ra_inputs": {
    "TCM": {
     "collections": [
@@ -377,7 +385,7 @@
    "music": 0,
    "Psychology": 0
   },
-  "exhaustive_tcm_seconds": 5.4,
+  "exhaustive_tcm_seconds": 5.26,
   "refused_requests": [],
   "warnings_outside_ra": []
  },
