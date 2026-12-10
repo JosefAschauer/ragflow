@@ -11208,6 +11208,35 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `vision_sidecar/vendor/scripts/audit_vision_image_refs.py:149`), but no canonical sidecar mode, compose file
       or Go path runs it: the only references are the vendor tool lists (`vendor_tool.py:26`, `test_vendor.py:279`).
     - It is a manual operator CLI, and Go owns the document counters.
+  - **RC-628 (prod, pre-existing; relayed 2026-12-10 as RR-4 of the W2-X4 plan,
+    `plan_rc578_residual_b_w2_x4.md` r1, on `combine/rc575-578` `8858f6e7f` and main): a re-parse with delete leaks
+    the document's chunk images.** The routes wipe the text index, vision points and metadata before W2
+    (`document_api.py:88-104`, `chunk_api.py:263-273`, `canvas_app.py:353-363`, `agent_api.py:1313-1326`) and never
+    call `delete_chunk_images`. That function (`document_service.py:914-938`) finds image ids only by scanning the
+    text and vision indexes by `doc_id`, so once the route has wiped them no later purge or settle can find the
+    images. Every re-parse with delete leaves the old parse's image objects in storage. Static. Prod: no owner yet
+    (that unit records RR-4 as pre-existing and unchanged).
+    - Lab: **D**. The routes are vendored REST routes that Go owns. Go's re-parse cleanup deletes the chunk images
+      before it deletes the source chunks (wp17 `internal/service/document/document_parse.go:517-520`,
+      `deleteDocumentChunkImages` `:996`); F12 ran that path on the lab (`document_parse.go:524`). Images that only
+      vision-collection points reference: not read.
+  - **RC-629 (prod, pre-existing; relayed 2026-12-10 as RR-5, W2-X4 plan sol r2, `combine/rc575-578` `11f03eab8`): a
+    dataflow task row reaches progress 1 before its index writes.** `rag/flow/pipeline.py:85-102` writes the sum of
+    the component completions, which is 1 once the last component finishes; `run_dataflow` then still writes
+    metadata and `insert_chunks` (`rag/svr/task_executor.py:2528` → `:2637-2661`). `is_document_ingestion_task`
+    counts `dataflow*` as ingestion (`task_service.py:59-62`). Any reader that takes progress >= 1 as "writer
+    finished" can act early on a dataflow document: candidates are the settle's DONE decision, the purge claim's busy
+    test and X4's `0 <= p < 1` test (prod has not checked them). Static. Prod: not owned (W2-X4 excludes dataflow).
+    - Lab: **D**, by call path. Index mode admits only a naive/general PDF or EPUB
+      (`vision_sidecar/canonical_plan.py:395-403`) and runs the task-handler path; no canonical mode runs
+      `run_dataflow`. The named readers are combine-branch code that is not vendored. Go owns the lab's task rows.
+  - **RC-630 (prod, pre-existing, Low; relayed 2026-12-10 as RR-6, same plan r2): a stop of an unreceived task zeroes
+    `chunk_num` under a manual chunk.** `_stop_unreceived_txn` X4 (`document_service.py:2042-2048`) calls
+    `_reset_chunk_counts_in_transaction(doc, 0, 0)`. A manual chunk added after the stop route's wipe
+    (`chunk_api.py:1310-1323` credits `chunk_num`) stays indexed while `chunk_num` reads 0. Counter drift. Static.
+    Prod: the RC-596 counter unit.
+    - Lab: **D**. `_stop_unreceived_txn` is not in the vendored tree (combine-branch code); the stop and chunk-add
+      routes are REST routes that Go owns, and Go applies the document counters.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
