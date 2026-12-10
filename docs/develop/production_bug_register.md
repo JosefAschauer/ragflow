@@ -11549,6 +11549,33 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C.** The prod census was not read for agent deletion. Trigger: the first lab or prod agent-delete use, or
     a later upstream tag that changes `DeleteAgent`. Check upstream first. The fix would delete the canvas's
     sessions in the same transaction.
+- **RC-631 (upstream Go, pre-existing at lab HEAD and in wp17 `ffdf1d59b`; found by WP17 U13 F19, 2026-12-10): a
+  successful run writes its terminal pipeline log twice. The second write warns "is gone or already terminal", and
+  the row keeps a mid-run `progress`.**
+  - Where (wp17):
+    - first write: the executor's DONE write, `internal/ingestion/task/pipeline_executor.go:400`;
+    - second write: the ingestor's completion, `internal/ingestion/service/ingestion_service.go:1114`
+      (`recordTerminalPipelineLog(…, string(settled), "Task completed.")`).
+    - Both reach `updateOpenLogRow` (`pipeline_executor.go:1399-1411`), which targets only open statuses. The second
+      write therefore finds 0 rows and logs the warn, whose comment says it is meant for superseded runs only.
+  - Lab HEAD has the same pair (`pipeline_executor.go:276` and `ingestion_service.go:997`), so the merge did not
+    introduce it.
+  - Observed on `607ad247` (F19, `inputs/u13/f19/res/`):
+    - `ingestor_window.txt:23`: the warn on a fresh single-task PDF run.
+    - `pipeline_log_rows.txt`: row `fe7581ec…` has `operation_status` 3 with DSL and duration filled (the executor
+      write landed), but `progress` 0.2, while the task is COMPLETED and the document progress is 1. The executor
+      reloads the document before its final progress is written.
+    - The warn appears 3 times in the ingestor log since the 12:14:55Z start, one for each smoke parse.
+  - Effects:
+    - The warn fires on every successful run, so it is noise in log scans and hides the superseded-run case it is
+      meant to flag.
+    - API readers of the log's `progress` get the mid-run value. The web dataset overview does not render `progress`
+      (wp17 `web/src/pages/dataset/dataset-overview/overview-table.tsx` uses `progress_msg` only). The terminal
+      event is still written: `recordTerminalPipelineLog` goes on to `RecordTerminal` because the update returns nil.
+  - Severity (lab): Low. Prod is unaffected (Python; this is Go-owned code).
+  - Lab: **C.** No data loss and no visible web effect. Trigger: the next upstream tag that touches either writer,
+    or any reader of the log's `progress`. Check upstream first. The fix would drop one of the two DONE writes, or
+    have the executor write the final progress.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`

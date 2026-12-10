@@ -1,0 +1,1 @@
+90cb2cdfe4188cce605852c32663cc51  /home/jo/rf/ragflow_go/test/benchmark/test_docs/Doc1.pdf

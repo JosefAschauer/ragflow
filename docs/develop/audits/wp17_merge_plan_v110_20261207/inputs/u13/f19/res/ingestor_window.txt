@@ -1,0 +1,26 @@
+2026-12-10 13:37:50.880+00:00	info	ingestor_server	Received task id: d65aaf84fa51418494cef62d6250101e, type: ingestion_task	{"pid": 50, "task_id": "d65aaf84fa51418494cef62d6250101e", "task_type": "ingestion_task"}
+2026-12-10 13:37:50.889+00:00	info	ingestor_server	Starting task d65aaf84fa51418494cef62d6250101e	{"pid": 50}
+2026-12-10 13:37:50.890+00:00	info	ingestor_server	load built in DSL for: general	{"pid": 50}
+2026-12-10 13:37:50.896+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "File Started", "phase": 0, "component": "File", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:50.902+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "File Done", "phase": 1, "component": "File", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:50.903+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "Parser Started", "phase": 0, "component": "Parser:HipSignsRhyme", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:50.907+00:00	info	ingestor_server	------------file: Doc1.pdf, parse_method: DeepDOC	{"pid": 50}
+2026-12-10 13:37:50.919+00:00	info	ingestor_server	deepdoc pdf parse: total pages	{"pid": 50, "page_count": 1, "pages_to_parse": 1}
+2026-12-10 13:37:50.919+00:00	info	ingestor_server	deepdoc pdf parse: page ranges applied	{"pid": 50, "configured_ranges": [[1,100000]], "page_count": 1, "pages_to_parse": [0]}
+2026-12-10 13:37:51.007+00:00	info	ingestor_server	deepdoc pdf parse: stage	{"pid": 50, "page": 0, "stage": "render start"}
+2026-12-10 13:37:51.034+00:00	info	ingestor_server	deepdoc pdf parse: stage	{"pid": 50, "page": 0, "stage": "render done"}
+2026-12-10 13:37:51.034+00:00	info	ingestor_server	deepdoc pdf parse: stage	{"pid": 50, "page": 0, "stage": "ocr start"}
+2026-12-10 13:37:51.400+00:00	info	ingestor_server	deepdoc pdf parse: stage	{"pid": 50, "page": 0, "stage": "ocr done"}
+2026-12-10 13:37:54.196+00:00	info	ingestor_server	deepdoc pdf parse: stage	{"pid": 50, "page": 0, "stage": "dla_tsr done"}
+2026-12-10 13:37:54.196+00:00	info	ingestor_server	deepdoc pdf parse: page finished	{"pid": 50, "page": 0, "done": 1, "total": 1}
+2026-12-10 13:37:54.197+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "Parser Done", "phase": 1, "component": "Parser:HipSignsRhyme", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.199+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "GeneralChunker Started", "phase": 0, "component": "GeneralChunker:SixApplesFall", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.298+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "GeneralChunker Done", "phase": 1, "component": "GeneralChunker:SixApplesFall", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.300+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "Extractor Started", "phase": 0, "component": "Extractor:AutoExtractDefault", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.303+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "Extractor Done", "phase": 1, "component": "Extractor:AutoExtractDefault", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.304+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "Tokenizer Started", "phase": 0, "component": "Tokenizer:LegalReadersDecide", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.531+00:00	info	ingestor_server	component progress	{"pid": 50, "message": "Tokenizer Done", "phase": 1, "component": "Tokenizer:LegalReadersDecide", "task_id": "d65aaf84fa51418494cef62d6250101e", "document_id": "892f9f5a0fbe4daf85691ab881edadb5"}
+2026-12-10 13:37:54.647+00:00	warn	ingestor_server	pipeline log fe7581ec1b464031bd9879d59d2d5148 for document 892f9f5a0fbe4daf85691ab881edadb5 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 13:37:54.649+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "d65aaf84fa51418494cef62d6250101e", "pipeline_log_id": "fe7581ec1b464031bd9879d59d2d5148", "before": 13, "after": 13, "deleted": 0, "omitted": 0, "protected": 0, "summary_id": 0, "duration": 0.00054712, "result": "success"}
+2026-12-10 13:37:54.650+00:00	info	ingestor_server	ingestion log run deletion completed	{"pid": 50, "event": "ingestion_log_run_delete", "document_id": "892f9f5a0fbe4daf85691ab881edadb5", "task_id": "d65aaf84fa51418494cef62d6250101e", "preserve_pipeline_log_id": "fe7581ec1b464031bd9879d59d2d5148", "before": 13, "after": 13, "deleted_runs": 0, "deleted_events": 0, "duration": 0.000499802, "result": "success", "reason": "document_event_cap"}
+2026-12-10 13:37:54.650+00:00	info	ingestor_server	Task d65aaf84fa51418494cef62d6250101e completed	{"pid": 50}

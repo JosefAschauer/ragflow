@@ -1,0 +1,27 @@
+*************************** 1. row ***************************
+              id: fe7581ec1b464031bd9879d59d2d5148
+       run_count: 1
+operation_status: 3
+          status: 1
+        progress: 0.2
+process_duration: 3.753705337
+process_begin_at: 2026-12-10 13:37:50.884
+   document_name: Doc1.pdf
+  pipeline_title: general
+           dsl80: {"components":{"Extractor:AutoExtractDefault":{"component_name":"Extractor","dow
+     create_time: 1796909870877
+     update_time: 1796909874638
+*************************** 1. row ***************************
+             id: d65aaf84fa51418494cef62d6250101e
+        user_id: 18ae692a25c011f0b40b0242ac140007
+    document_id: 892f9f5a0fbe4daf85691ab881edadb5
+     dataset_id: 0c37225b5b8143ab8c9cf15c9b3f3872
+         schema: NULL
+         status: COMPLETED
+component_total: 5
+pipeline_log_id: fe7581ec1b464031bd9879d59d2d5148
+    create_time: 1796909870875
+    create_date: 2026-12-10 13:37:50.000
+    update_time: 1796909874645
+    update_date: 2026-12-10 13:37:54.000
+ERROR 1054 (42S22) at line 3: Unknown column 'run' in 'field list'
