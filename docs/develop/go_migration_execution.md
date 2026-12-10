@@ -1,22 +1,22 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-10: WP17 U14-F done (RC-619 fixed in wp17, tip `3dcf0785a`); next is U14-V
+## 2026-12-10: WP17 U14-F done (RC-619 fixed in wp17, tip `fde54cfcd`); next is U14-V
 
-- **Fix:** wp17 `a8eb53e02` and `3dcf0785a`. The bounded qdrant `Search` accepts `{doc_id}` plus a `kb_id` that
+- **Fix:** wp17 `3f93dc0a1` and `fde54cfcd`. The bounded qdrant `Search` accepts `{doc_id}` plus a `kb_id` that
   repeats the one dataset. It drops that `kb_id` and sends the plain `{doc_id}` scroll (`searchFilter`; the
   oracle's merged condition). `parseChunkCondition` is unchanged. Rebase prompt: L17 clause and L108 "RC-619".
 - **Order followed:**
   1. Red pins on the unfixed tree: router, delete, keep-file, re-parse (`inputs/u14/u14f_red_pins.md`).
   2. The enumeration of every changed request shape on the bounded surface (`u14f_enumeration.md`, sol r1 REVISE,
-     text only), committed `51b097ede` before any code.
+     text only), committed `456146363` before any code.
   3. The design (`u14f_design.md`, sol r1 REVISE on pins; the `kb_id` check moved into the `Search` gate).
   4. Code, pins, and mutants M1-M7 each killed.
-  5. The sol r1 diff review: APPROVE, 3 Low. Two were applied in `3dcf0785a`; finding 1 is recorded as an accepted gap
+  5. The sol r1 diff review: APPROVE, 3 Low. Two were applied in `fde54cfcd`; finding 1 is recorded as an accepted gap
      in L108.
-- **Checks on `3dcf0785a`:**
+- **Checks on `fde54cfcd`:**
   - `wp17run.sh test ./internal/engine/... ./internal/service/document/`: all ok; the re-run after the review fix
     was `./internal/service/document/` ok;
-  - `build --go`: ok on `a8eb53e02`. The later commit changed only a test file and the rebase prompt, so the build
+  - `build --go`: ok on `3f93dc0a1`. The later commit changed only a test file and the rebase prompt, so the build
     was not re-run;
   - `--api`/`--ingestor` help prints; LLD 20.1.8.
 - **Register:** RC-619 settled as **A, FIXED in wp17**, not deployed; U13's smoke still has to show fork delete and
@@ -27,6 +27,13 @@
   reason to that gate.
 - **Process slip:** one import line in a wp17 test file was added with a shell script instead of Edit, before the
   first commit. The content was reviewed in the diff review.
+- **Re-authored** (a prod gate run had written `[user] Rebase Test` into the shared `.git/config` from about 07:30Z
+  to 08:30Z; the prod session's report). The commits were rebuilt with `commit-tree` (same trees, messages and dates),
+  and each branch was moved with a guarded `update-ref`. Old → new:
+  - wp17: `a8eb53e02` → `3f93dc0a1`; `3dcf0785a` → `fde54cfcd`.
+  - main: `785c4213a` → `d2a0e03af`; `096130faa` → `6f9917c2c`; `51b097ede` → `456146363`; `6144a63a1` →
+    `2adde7abb`; `b6e858aa4` → `9bb0c8219`.
+  - The review records and handover 10a keep the old IDs as written.
 - **Records review** (the binding gap from handover 10a): `review_u14f_records_sol_r1.md`, sol, REVISE on the
   records only. F1-F7 were applied.
   - The U13 RC-619 smoke now names re-parse with `delete` true, a successful opposite-status toggle and the exact WARN
@@ -36,7 +43,7 @@
   - RC-619's upstream commit is `15b2c78885`, not `a18c60ba1` as the 2026-12-10 U14-R checkpoint below says.
   - F8 (keep-file as its own smoke step) was declined with the reviewer's reasoning.
 - **Next:**
-  - **U14-V** (read-only) on `3dcf0785a`. The cite-check baseline moves to the new tip.
+  - **U14-V** (read-only) on `fde54cfcd`. The cite-check baseline moves to the new tip.
   - Then the U13a gate (the operator's U10 answer).
 
 ## 2026-12-10: WP17 U14 records done (U14-T, U14-C, U14-D, U14-R); RC-619 found; next is U14-F, then U14-V

@@ -258,7 +258,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   new. **RC-619 (A-candidate, merge-introduced) is new and gates U13a.** RC-68 is re-scoped to connector-internal
   skips (B stays, P-SYNC). RC-494 is narrowed (C). The seven U6 rows carry "defect at the merged tree" lines: RC-129,
   RC-397, RC-418, RC-458, RC-501 and RC-503 yes; RC-499 no. None of these existing rows changed class. Not counted.
-  **WP17 U14-F (2026-12-10):** RC-619 is settled as **A, FIXED in wp17** (`a8eb53e02`, `3dcf0785a`), not deployed.
+  **WP17 U14-F (2026-12-10):** RC-619 is settled as **A, FIXED in wp17** (`3f93dc0a1`, `fde54cfcd`), not deployed.
   RC-620 (C, pre-existing: fork purge before the last fallible engine reads on delete) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
@@ -11344,7 +11344,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     path, and the failure leaves a purged document behind. Fix unit before U13a: design first. The candidates are the
     bounded `Search` accepting the scoped `kb_id` key that equals `KbIDs[0]`, or the router or caller dropping it.
     Then pins through the router for delete, re-parse and the reader, each with a killed mutant, and a sol review.
-  - **Lab A, FIXED 2026-12-10 in wp17 (U14-F), not deployed.** Commits `a8eb53e02` and `3dcf0785a` on
+  - **Lab A, FIXED 2026-12-10 in wp17 (U14-F), not deployed.** Commits `3f93dc0a1` and `fde54cfcd` on
     `wp17/merge-v110`; rebase prompt L17 and L108 "RC-619".
     - The fix: `searchFilter` (`internal/engine/qdrant/docengine.go`) accepts `{doc_id}` plus a `kb_id` that repeats
       the one dataset (a string or a one-element list, which is the oracle's merged condition, `qdrant_conn.py:1760,
@@ -11356,7 +11356,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `TestSearchRefusesOtherKbIDsNamingTheForkRoute`, `TestDeleteDocumentFullOnTheBoundedEngine`,
       `TestRemoveDocumentKeepFileOnTheBoundedEngine` and `TestClearParseResultsOnTheBoundedEngine`. Four were red
       first; the two `Search` pins were written with the fix. Mutants M1-M6 (`u14f_design.md`) and M7 (the clear
-      skipping the read; commit `3dcf0785a`) were killed.
+      skipping the read; commit `fde54cfcd`) were killed.
     - Attribution corrected by the records review (F5): the upstream commit that added the `VisitChunkGroups` call
       and the `kb_id` injection is `15b2c78885`, not `a18c60ba1`. Neither is in BASE.
     - Effect, corrected by the diff review:

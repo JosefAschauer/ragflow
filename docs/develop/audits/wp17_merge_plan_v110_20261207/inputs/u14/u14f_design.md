@@ -1,6 +1,6 @@
 # U14-F design: the bounded Search accepts the redundant scope `kb_id` (RC-619), 2026-12-10
 
-Inputs: `u14f_enumeration.md` (sol r1 applied, commit `51b097ede`) and `u14f_red_pins.md`. The code goes on the wp17
+Inputs: `u14f_enumeration.md` (sol r1 applied, commit `456146363`) and `u14f_red_pins.md`. The code goes on the wp17
 worktree (`/home/jo/rf/ragflow_go-wp17`, `wp17/merge-v110`, tip `0e2a67c02`).
 
 ## Problem
