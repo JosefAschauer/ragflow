@@ -1,0 +1,48 @@
+2026-12-10 10:21:27.439+00:00	info	migrate	Starting RAGFlow	{"pid": 1, "server": "migrate"}
+2026-12-10 10:21:27.440+00:00	info	migrate	=== All Configurations ===	{"pid": 1}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "general", "value": {"analytic_engine":"clickhouse","cache_engine":"kvrocks","database":"mysql","doc_engine":"qdrant","language":"en","mode":"release","queue_engine":"nats","storage_engine":"minio"}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "api", "value": {"host":"0.0.0.0","http_port":9380,"trusted_proxies":[]}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "log", "value": {"level":"info"}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "qdrant", "value": {"host":"qdrant-go","http_port":6333,"timeout":60}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "nats", "value": {"host":"nats-go","port":4222}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "opengauss", "value": {"database":"postgres","host":"localhost","port":5432,"schema":"public","user":"ragflow"}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "otel", "value": {"enable":false,"host":"otel-go","port":4318,"sample_ratio":0,"secure":false,"stdout":false}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":5,"mq_type":"nats"}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "fork_sidecar", "value": {"abstain":{"endpoints":["chat-stub:18090"]},"admit":{"max_rss_mib":2240,"queue":8,"startup_budget":"81s","timeout":"10s","workers":1},"answer":{"db_user":"golab_answer","endpoints":["model-egress:18080","jina-reranker-m0:8000","openrouter.ai:443","chat-stub:18090","api.x.ai:443","router.huggingface.co:443","dashscope-intl.aliyuncs.com:443","litellm-gateway:4000"],"workers":1},"canonical_lookahead_children":5,"canonical_lookahead_slots":1,"canonical_parallel":2,"chat_model":"stub","chat_stub_url":"http://chat-stub:18090/v1","child_sample_interval":"200ms","dir":"/sidecar","embedding_runtime_endpoints":["model-egress:18080"],"env":[],"eval_store":{"dir":"/ragflow-go/eval-store"},"image_model":"stub","index_slots":3,"probe":{"coverage_covered_rank":3,"coverage_max_queries":0,"coverage_top_k":10,"endpoints":["model-egress:18080"],"eval_top_k":10,"max_rss_mib":2048,"queue":2,"startup_budget":"120s","timeout":"120s","workers":1},"python":"/lab-python/bin/python","query":{"endpoints":["model-egress:18080","jina-reranker-m0:8000"],"max_content_length":1000000000,"max_rss_mib":3072,"queue":4,"startup_budget":"120s","timeout":"600s","workers":1},"symbol_map_dirs":["/lab-assets/rag/res/symbol_maps","/config/symbol_maps"],"validate":{"max_rss_mib":128,"queue":8,"startup_budget":"30s","timeout":"10s","workers":1},"vision_slots":3}}
+2026-12-10 10:21:27.440+00:00	info	migrate	config	{"pid": 1, "key": "admin", "value": {"host":"0.0.0.0","http_port":9381}}
+2026-12-10 10:21:27.440+00:00	info	migrate	=== End Configurations ===	{"pid": 1}
+2026-12-10 10:21:27.460+00:00	info	migrate	model_type layout step	{"pid": 1, "cell": "A", "rows": 0}
+2026-12-10 10:21:27.469+00:00	info	migrate	Modifying column type	{"pid": 1, "table": "tenant_model_instance", "column": "api_key", "from": "varchar(512)", "to": "varchar(4096)"}
+2026-12-10 10:21:27.480+00:00	info	migrate	Modifying column type	{"pid": 1, "table": "dialog", "column": "tenant_llm_id", "from": "varchar(32)", "to": "varchar(35)"}
+2026-12-10 10:21:27.486+00:00	info	migrate	Modifying column type	{"pid": 1, "table": "dialog", "column": "tenant_rerank_id", "from": "varchar(32)", "to": "varchar(35)"}
+2026-12-10 10:21:27.493+00:00	info	migrate	Modifying column type	{"pid": 1, "table": "knowledgebase", "column": "tenant_embd_id", "from": "varchar(32)", "to": "varchar(35)"}
+2026-12-10 10:21:27.501+00:00	info	migrate	Modifying column type	{"pid": 1, "table": "memory", "column": "tenant_embd_id", "from": "varchar(32)", "to": "varchar(35)"}
+2026-12-10 10:21:27.507+00:00	info	migrate	Modifying column type	{"pid": 1, "table": "memory", "column": "tenant_llm_id", "from": "varchar(32)", "to": "varchar(35)"}
+2026-12-10 10:21:27.529+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_llm_id", "width": 35}
+2026-12-10 10:21:27.536+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_embd_id", "width": 35}
+2026-12-10 10:21:27.543+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_asr_id", "width": 35}
+2026-12-10 10:21:27.549+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_img2txt_id", "width": 35}
+2026-12-10 10:21:27.555+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_rerank_id", "width": 35}
+2026-12-10 10:21:27.561+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_tts_id", "width": 35}
+2026-12-10 10:21:27.567+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_ocr_id", "width": 35}
+2026-12-10 10:21:27.573+00:00	info	migrate	Widened column	{"pid": 1, "table": "user_tenant", "column": "tenant_decision_id", "width": 35}
+2026-12-10 10:21:27.582+00:00	info	migrate	Widened column	{"pid": 1, "table": "dialog", "column": "tenant_decision_id", "width": 35}
+2026-12-10 10:21:27.594+00:00	info	migrate	Widened column	{"pid": 1, "table": "skill_search_configs", "column": "tenant_rerank_id", "width": 35}
+2026-12-10 10:21:27.608+00:00	info	migrate	Tenant model tables already migrated, skipping base step	{"pid": 1, "current_version": "v1.0.0.1", "step_version": "v0.26.0"}
+2026-12-10 10:21:27.608+00:00	info	migrate	Tenant model data already migrated, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v0.27.2"}
+2026-12-10 10:21:27.609+00:00	info	migrate	All manual migrations completed successfully	{"pid": 1}
+2026-12-10 10:21:27.616+00:00	info	migrate	Migrating database schema...	{"pid": 1}
+2026-12-10 10:21:28.150+00:00	info	migrate	Conversation history already split, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v1.0.0-rc1"}
+2026-12-10 10:21:28.151+00:00	info	migrate	Tenant model max_tokens already migrated, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v1.0.0-rc2.dev2"}
+2026-12-10 10:21:28.158+00:00	info	migrate	Knowledge compilation queue migration completed	{"pid": 1, "version": "v1.0.0.1", "target_version": "v1.0.0-rc3.dev5"}
+2026-12-10 10:21:28.162+00:00	info	migrate	DSL version bindings already backfilled, skipping	{"pid": 1, "current_version": "v1.0.0.1", "target_version": "v1.0.0-rc3.dev6"}
+2026-12-10 10:21:28.167+00:00	info	migrate	Normalized legacy ingestion parser configs	{"pid": 1, "table": "knowledgebase", "version": "v1.0.0.2", "rows": 0}
+2026-12-10 10:21:28.172+00:00	info	migrate	Normalized legacy ingestion parser configs	{"pid": 1, "table": "document", "version": "v1.0.0.2", "rows": 0}
+2026-12-10 10:21:28.173+00:00	info	migrate	Normalized legacy ingestion canvas DSLs	{"pid": 1, "table": "user_canvas", "version": "v1.0.0.2", "rows": 0}
+2026-12-10 10:21:28.173+00:00	info	migrate	Normalized legacy ingestion canvas DSLs	{"pid": 1, "table": "user_canvas_version", "version": "v1.0.0.2", "rows": 0}
+2026-12-10 10:21:28.233+00:00	info	migrate	Database schema migrated successfully	{"pid": 1}
+2026-12-10 10:21:28.236+00:00	info	migrate	Seeded system settings	{"pid": 1, "rows_affected": 2}
+2026-12-10 10:21:28.240+00:00	warn	migrate	No template directories found, skipping canvas template seeding	{"pid": 1}
+2026-12-10 10:21:28.242+00:00	info	migrate	Applied database version 000000 (Historical database baseline)	{"pid": 1}
+2026-12-10 10:21:28.244+00:00	info	migrate	Applied database version 000001 (Remove legacy database version setting)	{"pid": 1}
+2026-12-10 10:21:28.262+00:00	info	migrate	Database migrations completed	{"pid": 1}

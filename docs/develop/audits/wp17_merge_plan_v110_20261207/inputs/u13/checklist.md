@@ -32,9 +32,9 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 
 | # | Item | Source | Result |
 |---|---|---|---|
-| C1 | §6.3: dump the lab DB; record path and size | PLAN §6.3 | |
-| C2 | Stop `api`, `ingestor`, `admin` | PLAN §6.3 | |
-| C3 | U12: list `chunks_*` points off `u7-lexical-2-fnv1a32` (id, `kb_id`, `doc_id`), qdrant-go by IP | PLAN U13 row | **Pre-read:** qdrant-go has no `chunks_*` collection, so the list is empty (as the U12 design expected). Re-check at C3 time |
+| C1 | §6.3: dump the lab DB; record path and size | PLAN §6.3 | **Done 12:14Z** (after the A1/A2 re-run: 0 active ingestion, 3 idle `visual_graph_due`): `backups/ragflow_go-pre-u13-20261210T121432Z.sql`, 172.5 MB, sha256 `795384921c47…1b9a` |
+| C2 | Stop `api`, `ingestor`, `admin` | PLAN §6.3 | **Done** (main compose `stop`, before the dump) |
+| C3 | U12: list `chunks_*` points off `u7-lexical-2-fnv1a32` (id, `kb_id`, `doc_id`), qdrant-go by IP | PLAN U13 row | **Pre-read:** qdrant-go has no `chunks_*` collection, so the list is empty (as the U12 design expected). Re-check at C3 time. **Done:** still no `chunks_*` collection after the stop; list empty |
 
 ## D. Dry run
 
@@ -48,18 +48,18 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 
 | # | Item | Source | Result |
 |---|---|---|---|
-| E1 | **OP:** OK for the real `--migrate`, asked with the dump path, the count comparison and the RC-617 result | PLAN §6.5 | |
+| E1 | **OP:** OK for the real `--migrate`, asked with the dump path, the count comparison and the RC-617 result | PLAN §6.5 | **Operator OK 2026-12-10** (after sol r1 on the amendment) |
 
 ## F. Install, migrate, smoke
 
 | # | Item | Source | Result |
 |---|---|---|---|
-| F1 | Install: `.new` + `mv -f`; sha256 inside each container after the recreate | `reference_lab_go_binary_deploy` | |
-| F2 | §6.6 `--migrate` (baseline, then the G1-a lab hook) | PLAN §6.6 | |
-| F3 | §6.7 recreate `api`, `ingestor`, `admin` without `--init-superuser` | PLAN §6.7 | |
-| F4 | U12 reindex: re-parse every C3 document; each DONE with chunks > 0; recount 0 off-stamp points | PLAN U13 row | |
-| F5 | Retrieval smoke, one per test dataset | PLAN §6.7 | |
-| F6 | Log scan `byte drift|traceback|panic` on API and ingestor (`rtk proxy docker logs`) | PLAN §6.7 | |
+| F1 | Install: `.new` + `mv -f`; sha256 inside each container after the recreate | `reference_lab_go_binary_deploy` | **Done:** old binary → `backups/ragflow_server.pre-u13-20261210T121439Z` (`52c0f452…`); installed `607ad247…`; the same inside api, ingestor, admin |
+| F2 | §6.6 `--migrate` (baseline, then the G1-a lab hook) | PLAN §6.6 | **Done 12:14:49Z**, wp17 compose + override, EXIT 0, the same steps as the dry run (`deploy/migrate_real.txt`). After: `database_version` 0 and 1, legacy marker gone, layout kept, api_4_conversation columns as the dry run, fork columns kept, settings 22, tables 61 |
+| F3 | §6.7 recreate `api`, `ingestor`, `admin` without `--init-superuser` | PLAN §6.7 | **Done:** wp17 compose + override; all running, RestartCount 0; args without `--init-superuser`; `/ragflow-go/conf` source `/home/jo/rf/ragflow_go-wp17/conf` in all three |
+| F4 | U12 reindex: re-parse every C3 document; each DONE with chunks > 0; recount 0 off-stamp points | PLAN U13 row | **Done (vacuous):** C3 listed 0 documents; no `chunks_*` collection exists |
+| F5 | Retrieval smoke, one per test dataset | PLAN §6.7 | **Done:** Psychology, music, TCM: HTTP 200, code 0, 30 chunks each (8.8 s, 1.6 s, 6.2 s) |
+| F6 | Log scan `byte drift|traceback|panic` on API and ingestor (`rtk proxy docker logs`) | PLAN §6.7 | **Done (start-up window):** 0 hits in api, ingestor, admin; 0 error lines. WARNs: ingestor "embedding tokenizers unavailable" (pre-existing, in earlier deploy logs) and the start-order admin-unavailable line. `deploy/logs_*.txt`. Re-scan after the F smokes |
 | F7 | Admin Service Status page shows `api` and `ingestor` (D7; gate row 6b) | PLAN §6.7, §8 | |
 | F8 | Gate row 6a: `f1-c` agent-tool smoke through the deployed API | PLAN §8 | |
 | F9 | R43: runtime proof of the Save path | PLAN §8 | |
