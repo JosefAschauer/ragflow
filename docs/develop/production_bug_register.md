@@ -11496,6 +11496,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       the dataset gate, not proof that the stored pages are gone.
     - The rows are left in place as evidence.
     - Lab HEAD is observed. The wp17 claim comes from a code search only.
+    - **Observed on the merged binary `607ad247`** (WP17 U13 F9, 2026-12-10): after `DELETE /api/v1/datasets` of the
+      F9 fixture `f19f6946…`, the dataset, document, canvas, versions and session rows are gone.
+      - Left behind: 4 `file_commit` rows (3 compile, 1 Save), 4 `file_commit_item` rows and 1
+        `knowledge_compile_docs` row.
+      - No `.wiki_commits` object was found under the MinIO data dir (depth 6).
+      - The rows are left in place, as the 12-08 ones were.
+      - The compilation template group delete is a soft delete (`status` 0), as designed.
   - Effect: orphan rows only; no reader was found that reaches them once the dataset is gone (NOT READ in full).
     Production status: NOT READ (prod's Python delete path). Severity (lab): Low.
   - Lab: **C.** No census use of wiki or compilation.

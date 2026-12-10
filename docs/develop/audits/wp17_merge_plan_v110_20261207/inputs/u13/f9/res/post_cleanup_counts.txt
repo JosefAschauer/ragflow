@@ -1,0 +1,10 @@
+kb	0
+doc	0
+canvas	0
+versions	0
+group	1
+tmpl	1
+commits	4
+items	4
+kcd	1
+sessions	0

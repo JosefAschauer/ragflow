@@ -1,0 +1,1 @@
+2026-12-10 12:26:10.420+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "PUT", "path": "/api/v1/datasets/f19f6946aa4849edb5370bd5d14328ed/artifacts/entity/org/kestrel-labs", "latency": 0.407567986, "client_ip": "127.0.0.1", "size": 846, "has_query": false, "query_len": 0}

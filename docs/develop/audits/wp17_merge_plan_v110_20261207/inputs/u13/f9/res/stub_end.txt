@@ -1,0 +1,1 @@
+{"run": "u13f9wiki", "mode": "script", "fail": [], "fixtures": null, "bodies": "u13f9wiki.bodies.jsonl", "requests": 4, "hits": 4, "misses": 0, "statuses": {"200": 4}, "kinds": {"batch": 4}, "distinct_hashes": 4, "multiset_sha256": "aea5f5718fb0fbd8e10d1a6c10c255225e1f3738f0424d74de32f2aef48edbd9", "seconds": 50.6}
