@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: RC-579 agent-template seed unit done and deployed (binary `68370bfe…`)
+
+- **Plan** `audits/rc579_agent_seed_20261210/plan.md` (r1; sol plan review: 7 findings, all folded). **Fix**
+  `c69630d21` (fast-forwarded into `spike/go-qdrant-rc1`; sol diff review APPROVE, no findings).
+  - `migration.migrateForkSteps` seeds `canvas_template` last on every `--migrate`. No readiness term.
+  - The seeder skips non-catalogue files (RC-636, upstream defect: `compiler.json` became an `id ''` row).
+  - The api binds `internal/agent/templates` read-only.
+- **Tests:** unit pins and four mutants through `inputs/u3/wp17run.sh` (the merged-tree runner; `build-u2adm` cannot
+  build post-v1.1.0 trees). The MySQL lock test passes. `TestSingleProcessStartupAndShutdown` skips without
+  `RAGFLOW_SINGLE_PROCESS_TEST_CONFIG`: UNVERIFIED.
+- **Deploy 17:36Z:**
+  - Backups `ragflow_go-pre-rc579-20261210T173623Z.sql` and `ragflow_server.pre-rc579-20261210T173623Z` (= `607ad247`).
+  - `--migrate` twice: `"count": 15`, `15, 0`, same id set; gallery 15.
+  - F7 and F22 PASS, retrieval 30/30/30, log scan 0, 0 restarts. Evidence: `audits/rc579_agent_seed_20261210/res/`.
+- **Rollback:** install `backups/ragflow_server.pre-rc579-20261210T173623Z`, revert `c69630d21` (or drop the api bind),
+  recreate api, ingestor and admin with `up -d --force-recreate`. The 15 rows are harmless to the old binary.
+- **Standing rule:** a lab deploy that changes `internal/agent/templates` runs `--migrate`.
+- **Next:** U7-U9 per decision B (PLAN U14 row and §8), with the first `vision_rag_goal.md` measurement before them.
+
 ## 2026-12-10: WP17 U13 and U15 done; v1.1.0 is merged into `spike/go-qdrant-rc1` and deployed
 
 - **U13 (deploy of the merged binary) DONE.** Record: `audits/wp17_merge_plan_v110_20261207/inputs/u13/checklist.md`.

@@ -1,0 +1,28 @@
+Usage: /b/ragflow_server [OPTIONS]
+
+RAGFlow Server - runs admin, API, ingestor, syncer and chatter in one process by default.
+Default startup runs database migrations and initializes the superuser automatically.
+Default ports: admin 9381, API 9380.
+
+Select at most one mode:
+  --admin            	Run only the admin server and initialize the superuser
+  --api              	Run only the API server
+  --ingestor         	Run only the ingestion worker
+  --syncer           	Run only the file syncer
+  --chatter          	Run only the chat-channel service
+  --migrate          	Run database migrations and exit
+  --fork-abstain export|ab	Export abstain candidates or run the abstain A/B of a fork dataset, then exit
+  --repair-linked-files	Report (or with --apply repair) linked dataset files, then exit
+Run --migrate before starting individual services.
+
+  -f, --config string	Path to configuration file
+  --data-dir string  	Data directory for in-process backends (desktop build only)
+  --ui               	Serve the bundled web UI on a loopback port (desktop build only)
+  --ui-ready-file string	Publish the UI URL to this file for the window shell
+  -v, --version      	Print version information and exit
+  --log-level string 	Log level: debug, info, warn, error (default: warn)
+  --port int         	HTTP port: API by default, admin with --admin (1-65535)
+  --profile          	Enable pprof server
+  -h, --help         	Show this help message and exit
+Run '/b/ragflow_server --fork-abstain=export --help' or '--fork-abstain=ab --help' for the abstain commands.
+Run '/b/ragflow_server --repair-linked-files --help' for the linked-file repair command.

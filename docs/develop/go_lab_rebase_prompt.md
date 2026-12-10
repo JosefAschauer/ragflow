@@ -1089,6 +1089,24 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   name (`dao.ErrForkDocumentPatch`, `TestForkPatchIsRefusedByName`, D15, L38); fork documents are
   written by the fork PATCH (F-e) and by apply-parser-config through the fork row (L38).
 
+- Amended by RC-579 (agent-template seed, 2026-12-10; plan `audits/rc579_agent_seed_20261210/plan.md`, sol r1
+  plan and diff reviews): `migrateForkSteps` (`internal/migration/fork_steps.go:21`) calls
+  `dao.SeedCanvasTemplates` last, after the verdict conversion, so every `--migrate` re-seeds `canvas_template`
+  from `internal/agent/templates` on a versioned database too (upstream seeds only in the baseline
+  `MigrateLegacy`, at v1.1.0 and at `origin/main` 2026-12-10). The seed is not part of `forkStepsReady`: a missing
+  directory must not stop the servers, and a seed error cannot block a gated step. Consequence: a deploy whose
+  change touches `internal/agent/templates` must run `--migrate`; nothing forces one. The lab binds the directory
+  read-only into the api service only (`docker/compose.go-app.yml`), which `--migrate` runs through.
+  - Upstream-code change (RC-636): `seedCanvasTemplates` (`internal/dao/canvas_template_seed.go`) skips a file whose
+    `dsl` is not a JSON object, as Python's `is_canvas_template_payload` does; without it `compiler.json` (a bare
+    pipeline DSL) seeds an `id ''` row. Upstream PR candidate.
+  - Pins: `TestSecondMigrateReseedsAgentTemplates` (`internal/migration/fork_steps_test.go`; mutants: seed call
+    removed, seed only when empty), `TestSeedCanvasTemplatesSkipsNonCatalogueFiles`
+    (`internal/dao/canvas_template_seed_test.go`; mutants: filter removed, empty-id filter instead).
+  - Removal: drop the seed call when upstream seeds or re-seeds templates on a versioned database; drop the filter
+    when upstream's seeder skips non-catalogue payloads. On a merge, re-check that `findAgentTemplatesDir` still
+    resolves the api bind and that the seeder's `DELETE … id NOT IN` still has no user-facing writer beside it
+    (plan §2).
 - Anchors: `internal/entity/fork_profile.go`, `internal/dao/fork_profile.go`,
   `internal/service/dataset/crud.go` (create, GET and delete), `internal/service/document/document_crud.go`,
   `internal/service/user_delete.go`, `internal/forksettings/create.go`, `internal/dao/migration.go`

@@ -1,0 +1,4 @@
+COUNT(*)	SUM(id = "")	GROUP_CONCAT(id ORDER BY id)
+15	0	1,11,12,13,14,16,17,20,22,26,27,37,41,8,9
+MAX(id)
+1

@@ -267,6 +267,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   **WP17 U15 (2026-12-10 17:03Z):** the 6b carry landed in `docker/compose.go-app.yml` (`7e750daf8`). F7 and F22
   pass on the main compose file. **Prod relay, session 36:** RC-633 widened to the RR-9 family (S1-S4; still D), and
   RC-635 (D; a prod code-exec contract test fails) is new. Not counted.
+  **RC-579 seed unit (2026-12-10 17:36Z):** RC-579's agent half is FIXED in the lab (`c69630d21`, deployed); only
+  the go-live image COPY stays open. RC-636 (D, upstream Go: empty-id template row) is new and fixed in the lab.
+  Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10783,6 +10786,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Check first whether a later upstream tag already re-seeds on versioned DBs.
     - **Go-live:** the image should COPY both directories as upstream does (`Dockerfile:315,320`), so that a fresh DB
       seeds through the baseline.
+  - **Agent half FIXED in the lab (RC-579 unit, 2026-12-10 17:36Z; record `audits/rc579_agent_seed_20261210/`):**
+    - Upstream check: no GA tag after v1.1.0; `origin/main` (2026-12-10) still seeds only in the baseline, and its
+      numbered steps 2-6 do not seed. Upstream has the same gap on versioned DBs.
+    - Fix `c69630d21`: `migration.migrateForkSteps` calls `dao.SeedCanvasTemplates` last, on every `--migrate`;
+      not part of `forkStepsReady` (plan §4.2). The api service binds `internal/agent/templates` read-only.
+    - The `DELETE … id NOT IN` constraint is settled by writer enumeration (plan §2): no user-facing writer of
+      `canvas_template` exists in Go, and the vendored Python seeder is reached only from `api/ragflow_server.py`,
+      which no lab container runs.
+    - Reviews: plan sol r1 (7 findings, all folded), diff sol r1 APPROVE, no findings. Pins and mutants: plan §5 and
+      the rebase prompt's L18 amendment.
+    - Deploy: binary `68370bfe…` (LLD 20.1.8). The first `--migrate` logs `Seeded canvas templates {"count": 15}`;
+      `canvas_template` holds `15, 0` (rows, empty ids) with the id set of the 15 catalogue files.
+      `GET /api/v1/agents/templates` returns 15. A second `--migrate` gives the same result. F7 and F22 pass,
+      retrieval returns 30 chunks on music, Psychology and TCM, and the log scan finds 0 hits (`res/`).
+    - Still open: the go-live image COPY (above). From now on, a lab deploy that changes
+      `internal/agent/templates` must run `--migrate`.
 - **RC-580 (upstream Go, pre-existing at lab HEAD; found by the lab while building the U3 smoke wiki fixture,
   2026-12-08): the Compiler ignores the dataset's embedding model, so a wiki compile fails when neither the template
   nor the tenant names one.**
@@ -11372,6 +11391,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         `vendor/agent/tools/code_exec.py`.
       - The test file is not in this tree.
       - Go's canonical-content twin was not read: agent code-exec is not a census-used go-live route.
+  - **RC-636 (upstream Go, pre-existing at v1.1.0 and `origin/main` 2026-12-10; found by the lab while planning the
+    RC-579 seed unit, 2026-12-10): the Go agent-template seeder inserts an `id ''` row for `compiler.json`.**
+    - `internal/agent/templates/compiler.json` is a bare pipeline DSL (no `id`, no `dsl`). `parseCanvasTemplateFile`
+      (`internal/dao/canvas_template_seed.go`) has no payload check, so it yields `ID ""`, and every Go baseline
+      seed inserts a row with no id, no title and no DSL.
+    - `GET /api/v1/agents/templates` returns the row. The web gallery hides it (`normalizeAgentTemplates`,
+      `web/src/utils/agent-template.ts:30-33` drops blank ids), so the effect is a junk catalogue row for any other
+      API client.
+    - Python and prod skip it: `is_canvas_template_payload` (`dsl` must be a dict; prod
+      `api/db/init_data.py:129`). Production status: not affected.
+    - Lab: **D, FIXED in the lab** by the RC-579 unit (`c69630d21`): the seeder skips a file whose `dsl` is not a
+      JSON object. Pin `TestSeedCanvasTemplatesSkipsNonCatalogueFiles` (mutants: filter removed, empty-id filter
+      instead). The lab DB never held the row: its baseline ran without the template directory. Upstream PR
+      candidate; the rebase prompt's L18 amendment names the removal condition.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

@@ -1,0 +1,8 @@
+Retrieval smoke after the RC-579 recreate, 2026-12-10T17:38:13Z:
+music: http 200 6.273843 ; code 0 chunks 30 docs 10
+Psychology: http 200 4.758422 ; code 0 chunks 30 docs 10
+TCM: http 200 6.154581 ; code 0 chunks 30 docs 25
+Log scan since 2026-12-10T17:37:11Z:
+api: lines=62 hits=0 errors=0 restarts=0
+ingestor: lines=58 hits=0 errors=0 restarts=0
+admin: lines=49 hits=0 errors=0 restarts=0
