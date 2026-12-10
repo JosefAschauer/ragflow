@@ -1,0 +1,238 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+✓ office_oxide v0.1.17 native library found at /home/alice/ragflow-native-libs/office_oxide/v0.1.17
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static/v7809
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide/v0.3.78
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/v0.1.17/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/v0.1.17/lib/liboffice_oxide.a "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libpdfium.a"             "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libc++.a"             "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libc++abi.a"             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/v0.3.78/lib/linux_amd64/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+ok  	ragflow/cmd	0.104s
+ok  	ragflow/internal/admin	5.570s
+ok  	ragflow/internal/agent/audio	0.072s
+ok  	ragflow/internal/agent/canvas	2.270s
+ok  	ragflow/internal/agent/chat	0.224s
+ok  	ragflow/internal/agent/component	2.846s
+ok  	ragflow/internal/agent/component/io	0.145s
+?   	ragflow/internal/agent/component/prompts	[no test files]
+ok  	ragflow/internal/agent/dsl	0.094s
+ok  	ragflow/internal/agent/retrievalbridge	0.120s
+ok  	ragflow/internal/agent/runlog	0.029s
+ok  	ragflow/internal/agent/runtime	0.189s
+ok  	ragflow/internal/agent/sandbox	0.832s
+ok  	ragflow/internal/agent/tool	1.229s
+ok  	ragflow/internal/agent/workflowx	0.070s
+ok  	ragflow/internal/agentic_rag	4.903s
+ok  	ragflow/internal/agentic_rag/decisionhead	0.007s
+?   	ragflow/internal/binding	[no test files]
+ok  	ragflow/internal/channels	5.465s
+?   	ragflow/internal/channels/core	[no test files]
+ok  	ragflow/internal/cli	0.155s
+ok  	ragflow/internal/cli/filesystem	0.005s
+ok  	ragflow/internal/cli/filesystem/skill_hub/security	0.004s
+ok  	ragflow/internal/cli/filesystem/skill_hub/source	0.003s
+ok  	ragflow/internal/cli/utils	0.001s
+ok  	ragflow/internal/common	0.210s
+ok  	ragflow/internal/compliance	0.001s
+ok  	ragflow/internal/dao	4.048s
+ok  	ragflow/internal/dao/locktest	0.019s
+?   	ragflow/internal/dao/mysqltest	[no test files]
+ok  	ragflow/internal/dao/transaction	0.005s
+ok  	ragflow/internal/deepdoc/native	0.005s
+ok  	ragflow/internal/deepdoc/native/croptest	0.031s
+ok  	ragflow/internal/deepdoc/parser/image	0.010s
+ok  	ragflow/internal/deepdoc/parser/office	0.014s
+ok  	ragflow/internal/deepdoc/parser/pdf	0.430s
+ok  	ragflow/internal/deepdoc/parser/pdf/inference/native_analyzer	0.024s
+ok  	ragflow/internal/deepdoc/parser/pdf/layout	0.808s
+ok  	ragflow/internal/deepdoc/parser/pdf/pdfium	0.006s
+ok  	ragflow/internal/deepdoc/parser/pdf/pdfoxide	0.008s
+?   	ragflow/internal/deepdoc/parser/pdf/pdfsync	[no test files]
+ok  	ragflow/internal/deepdoc/parser/pdf/table	0.486s
+ok  	ragflow/internal/deepdoc/parser/pdf/tool	0.074s
+ok  	ragflow/internal/deepdoc/parser/pdf/type	0.016s
+ok  	ragflow/internal/deepdoc/parser/pdf/util	2.754s
+ok  	ragflow/internal/deepdoc/parser/type	0.687s
+ok  	ragflow/internal/engine	0.347s
+?   	ragflow/internal/engine/clickhouse	[no test files]
+ok  	ragflow/internal/engine/elasticsearch	12.078s
+ok  	ragflow/internal/engine/infinity	0.095s
+ok  	ragflow/internal/engine/internal/esoscommon	0.011s
+ok  	ragflow/internal/engine/kvrocks	3.981s
+ok  	ragflow/internal/engine/metafilter	0.007s
+ok  	ragflow/internal/engine/nats	5.327s
+ok  	ragflow/internal/engine/oceanbase	0.020s
+ok  	ragflow/internal/engine/opengauss	1.205s
+ok  	ragflow/internal/engine/opensearch	12.090s
+ok  	ragflow/internal/engine/qdrant	0.425s
+ok  	ragflow/internal/engine/serenedb	0.050s
+ok  	ragflow/internal/engine/types	0.004s
+ok  	ragflow/internal/engine/vastbase	0.014s
+ok  	ragflow/internal/entity	0.004s
+ok  	ragflow/internal/entity/models	15.592s
+ok  	ragflow/internal/forkanswer	0.017s
+ok  	ragflow/internal/forkeval	0.008s
+ok  	ragflow/internal/forkeval/abstain	0.349s
+ok  	ragflow/internal/forkeval/jobs	0.496s
+ok  	ragflow/internal/forkeval/py	0.002s
+ok  	ragflow/internal/forkeval/store	0.139s
+ok  	ragflow/internal/forkeval/symbols	0.005s
+ok  	ragflow/internal/forkmode	0.001s
+?   	ragflow/internal/forkmode/forkmodetest	[no test files]
+ok  	ragflow/internal/forkprofile	0.022s
+ok  	ragflow/internal/forkquery	5.978s
+ok  	ragflow/internal/forkquery/labdata	2.915s
+ok  	ragflow/internal/forkquery/retrieval	0.422s
+?   	ragflow/internal/forkquery/retrieval/retrievaltest	[no test files]
+ok  	ragflow/internal/forkquery/route	28.308s
+ok  	ragflow/internal/forkquery/worker	15.959s
+ok  	ragflow/internal/forksettings	0.268s
+ok  	ragflow/internal/forksettings/validate	0.344s
+ok  	ragflow/internal/handler	5.943s
+ok  	ragflow/internal/handler/components_testpkg	0.059s
+ok  	ragflow/internal/harness	0.059s
+ok  	ragflow/internal/harness/core	17.212s
+?   	ragflow/internal/harness/core/backend	[no test files]
+ok  	ragflow/internal/harness/core/evals	0.006s
+ok  	ragflow/internal/harness/core/evals/coding	0.008s
+?   	ragflow/internal/harness/core/internal	[no test files]
+ok  	ragflow/internal/harness/core/middlewares/dynamictool/toolsearch	0.004s
+ok  	ragflow/internal/harness/core/middlewares/filesystem	0.004s
+ok  	ragflow/internal/harness/core/middlewares/patchtoolcalls	0.007s
+ok  	ragflow/internal/harness/core/middlewares/plantask	0.005s
+ok  	ragflow/internal/harness/core/middlewares/reduction	0.010s
+ok  	ragflow/internal/harness/core/middlewares/skill	0.006s
+ok  	ragflow/internal/harness/core/middlewares/subagent	0.506s
+ok  	ragflow/internal/harness/core/middlewares/summarization	0.004s
+ok  	ragflow/internal/harness/core/middlewares/telemetry	0.004s
+ok  	ragflow/internal/harness/core/prebuilt/coding	0.005s
+ok  	ragflow/internal/harness/core/prebuilt/deep	0.004s
+ok  	ragflow/internal/harness/core/prebuilt/planexecute	0.005s
+ok  	ragflow/internal/harness/core/prebuilt/supervisor	0.004s
+ok  	ragflow/internal/harness/core/profile	0.006s
+ok  	ragflow/internal/harness/core/profile/providers	0.008s
+?   	ragflow/internal/harness/core/schema	[no test files]
+ok  	ragflow/internal/harness/events	0.027s
+ok  	ragflow/internal/harness/graph/channels	0.004s
+ok  	ragflow/internal/harness/graph/checkpoint	0.076s
+?   	ragflow/internal/harness/graph/constants	[no test files]
+ok  	ragflow/internal/harness/graph/errors	0.001s
+ok  	ragflow/internal/harness/graph/graph	3.895s
+ok  	ragflow/internal/harness/graph/interrupt	0.004s
+ok  	ragflow/internal/harness/graph/managed	0.002s
+ok  	ragflow/internal/harness/graph/pregel	14.767s
+ok  	ragflow/internal/harness/graph/runnable	0.005s
+ok  	ragflow/internal/harness/graph/store	0.244s
+ok  	ragflow/internal/harness/graph/task	0.671s
+ok  	ragflow/internal/harness/graph/types	0.114s
+ok  	ragflow/internal/harness/metrics	0.001s
+ok  	ragflow/internal/harness/prebuilt	0.004s
+ok  	ragflow/internal/harness/replay	0.005s
+ok  	ragflow/internal/ingestion	0.023s
+ok  	ragflow/internal/ingestion/chunkcache	0.017s
+ok  	ragflow/internal/ingestion/compilation/extractor	0.005s
+ok  	ragflow/internal/ingestion/component	36.845s
+ok  	ragflow/internal/ingestion/component/chunker	2.186s
+ok  	ragflow/internal/ingestion/component/globals	0.031s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler	0.190s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/common	0.086s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/golden	0.021s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/mindmap	0.010s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/structure	0.153s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/tree	7.524s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/wiki	0.167s
+ok  	ragflow/internal/ingestion/component/progress	0.058s
+ok  	ragflow/internal/ingestion/component/schema	0.017s
+ok  	ragflow/internal/ingestion/forkindex	0.754s
+ok  	ragflow/internal/ingestion/forkrun	28.820s
+?   	ragflow/internal/ingestion/ingestor	[no test files]
+ok  	ragflow/internal/ingestion/knowledge_compile	0.687s
+ok  	ragflow/internal/ingestion/mediacache	0.009s
+ok  	ragflow/internal/ingestion/pipeline	0.232s
+ok  	ragflow/internal/ingestion/registry	0.068s
+ok  	ragflow/internal/ingestion/service	16.202s
+ok  	ragflow/internal/ingestion/task	6.194s
+ok  	ragflow/internal/ingestion/task/indexdoc	0.019s
+ok  	ragflow/internal/ingestion/task/tool	0.058s
+ok  	ragflow/internal/ingestion/testutil	0.038s
+ok  	ragflow/internal/ingestion/wire	0.037s
+?   	ragflow/internal/license	[no test files]
+ok  	ragflow/internal/mcp	0.198s
+ok  	ragflow/internal/mcp/client	0.364s
+ok  	ragflow/internal/migration	1.869s
+ok  	ragflow/internal/observability	0.005s
+ok  	ragflow/internal/parser/charset	0.003s
+ok  	ragflow/internal/parser/chunk	0.004s
+ok  	ragflow/internal/parser/media	0.016s
+ok  	ragflow/internal/parser/parser	10.722s
+ok  	ragflow/internal/parser/splitter	0.029s
+ok  	ragflow/internal/parser/tableutil	0.006s
+ok  	ragflow/internal/permission	0.370s
+ok  	ragflow/internal/permission/response	0.004s
+?   	ragflow/internal/permission/testsupport	[no test files]
+ok  	ragflow/internal/pyvalue	0.921s
+ok  	ragflow/internal/rag/prompts	0.001s
+?   	ragflow/internal/retrievalaccount	[no test files]
+ok  	ragflow/internal/router	0.127s
+ok  	ragflow/internal/server	0.017s
+ok  	ragflow/internal/server/api	0.244s
+ok  	ragflow/internal/server/bootstrap	0.177s
+ok  	ragflow/internal/server/chatter	0.029s
+ok  	ragflow/internal/server/config	0.011s
+ok  	ragflow/internal/server/deepdoc	0.029s
+?   	ragflow/internal/server/desktop	[no test files]
+?   	ragflow/internal/server/local	[no test files]
+ok  	ragflow/internal/service	28.661s
+?   	ragflow/internal/service/billing	[no test files]
+ok  	ragflow/internal/service/chunk	2.437s
+ok  	ragflow/internal/service/chunkversion	0.004s
+ok  	ragflow/internal/service/dataset	23.123s
+ok  	ragflow/internal/service/datasetartifact	0.465s
+ok  	ragflow/internal/service/datasetversion	0.014s
+ok  	ragflow/internal/service/document	32.845s
+ok  	ragflow/internal/service/file	4.237s
+ok  	ragflow/internal/service/graph	0.093s
+ok  	ragflow/internal/service/ingestprogress	0.019s
+ok  	ragflow/internal/service/nav	0.003s
+ok  	ragflow/internal/service/nlp	2.533s
+ok  	ragflow/internal/service/wikisearch	0.033s
+ok  	ragflow/internal/service/youcom	0.002s
+ok  	ragflow/internal/storage	36.280s
+ok  	ragflow/internal/syncer	11.162s
+ok  	ragflow/internal/syncer/connector	1.823s
+?   	ragflow/internal/syncer/connector/mock	[no test files]
+ok  	ragflow/internal/tokenizer	4.013s
+ok  	ragflow/internal/utility	0.301s
+ok  	ragflow/internal/utility/modelcontext	0.287s
+ok  	ragflow/internal/utility/sqllex	0.008s
+ok  	ragflow/internal/visioncanonical	9.852s
+?   	ragflow/internal/webui	[no test files]
+ok  	ragflow/test/api	0.004s
+ok  	ragflow/tools/buildguard	3.567s
+?   	ragflow/tools/covsweep	[no test files]
+ok  	ragflow/tools/gen-component-parity	0.046s
+ok  	ragflow/tools/golabegress	0.102s
+?   	ragflow/tools/golabforkindex	[no test files]
+ok  	ragflow/tools/golabinfra	0.174s
+ok  	ragflow/tools/gomigration	0.010s
+ok  	ragflow/tools/machorename	0.002s
+?   	ragflow/tools/mdprobe	[no test files]
+ok  	ragflow/tools/migrate-canvas	0.042s
+?   	ragflow/tools/migrationcheck	[no test files]
+
+[1;33m>>> Running native unit tests[0m
+ok  	ragflow/internal/deepdoc/native	0.003s
+ok  	ragflow/internal/deepdoc/native/croptest	0.004s
+EXIT=0

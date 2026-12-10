@@ -1,0 +1,37 @@
+# L-sections of go_lab_rebase_prompt.md naming a file U8 changes (path tail or basename match)
+L66 (line 4189)
+    internal/ingestion/component/knowledge_compiler/common/types.go lines [4202]
+L108 (line 4983)
+    internal/ingestion/component/knowledge_compiler/common/kinds_lab.go lines [5047]
+    internal/ingestion/component/knowledge_compiler/structure/timeline_lab.go lines [5048]
+    internal/ingestion/knowledge_compile/dataset_log_lab.go lines [5049]
+    internal/service/dataset/compilation_kinds_lab.go lines [5050]
+    internal/service/datasetartifact/structure_kinds_lab.go lines [5051]
+    internal/ingestion/component/knowledge_compiler/common/kinds_oss_test.go lines [5060]
+    internal/ingestion/component/knowledge_compiler/structure/kinds_oss_test.go lines [5060]
+    internal/service/compilation_templates_stub_test.go lines [5061]
+    internal/ingestion/knowledge_compile/dataset_log_test.go lines [5062]
+    web/src/constants/knowledge.ts lines [5065]
+    web/src/hooks/use-dataset-generate.ts lines [5066]
+    web/src/pages/dataset/compilation/constants.ts lines [5067]
+    web/src/pages/dataset/compilation/empty-state.tsx lines [5068]
+    web/src/components/structure-graph/adapters.tsx lines [5069]
+    internal/ingestion/component/knowledge_compiler/common/kinds_lab_test.go lines [5073]
+    internal/ingestion/component/knowledge_compiler/structure/timeline_lab_test.go lines [5073]
+    internal/ingestion/knowledge_compile/dataset_log_lab_test.go lines [5075]
+    internal/service/dataset/compilation_kinds_lab_test.go lines [5075]
+    internal/service/compilation_templates_lab_test.go lines [5076]
+    internal/service/datasetartifact/structure_kinds_lab_test.go lines [5076]
+    internal/ingestion/component/knowledge_compiler/storage_lab_test.go lines [5077]
+    web/src/components/structure-graph/__tests__/timeline-kind.test.tsx lines [5077]
+    web/src/hooks/__tests__/use-dataset-generate-status.test.tsx lines [5078]
+    internal/ingestion/component/knowledge_compiler/common/types.go lines [5244]
+    internal/ingestion/component/knowledge_compiler/structure/chain.go lines [5246]
+    internal/ingestion/component/knowledge_compiler/structure/structure.go lines [5247, 5248]
+    internal/ingestion/knowledge_compile/dataset_log.go lines [5251]
+    internal/service/dataset/compilation_status.go lines [5254]
+    internal/service/datasetartifact/structure_graph.go lines [5257]
+
+Reviewed by hand: L66 line 4202 names `types.go` of internal/entity/models (APIConfig), not knowledge_compiler/common/types.go: false positive.
+A broader grep (compilation_status, structure_graph.go, dataset_log.go, representation-renderer, locales/<lang>, chain.go, knowledge_compiler/structure, compilation_template_service, use-dataset-generate, constants/compilation, timeline) outside L108's lines 4983-5260 finds nothing.
+Result: only L108 names files U8 changes (the D7 Timeline bullet and the Timeline seams bullet U8 adds).

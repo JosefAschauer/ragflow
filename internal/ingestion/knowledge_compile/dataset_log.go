@@ -38,11 +38,11 @@ var allDatasetTaskTypes = slices.Concat([]string{
 	kccommon.TaskTypeTree,
 	kccommon.TaskTypeGraph,
 	kccommon.TaskTypeMindmap,
-}, additionalStructureTaskTypes, []string{kccommon.TaskTypePageIndex})
+}, labStructureTaskTypes, []string{kccommon.TaskTypePageIndex})
 
 var structureTaskTypes = slices.Concat([]string{
 	kccommon.TaskTypeGraph,
-}, additionalStructureTaskTypes, []string{kccommon.TaskTypePageIndex})
+}, labStructureTaskTypes, []string{kccommon.TaskTypePageIndex})
 
 // Dataset ingestion logs use the status values exposed by the API and
 // consumed by the shared frontend. The Go scheduler uses a different set of
@@ -127,7 +127,7 @@ func normalizeTaskType(taskType string) string {
 	case "pageindex", "page_index":
 		return kccommon.TaskTypePageIndex
 	default:
-		for _, additional := range additionalStructureTaskTypes {
+		for _, additional := range labStructureTaskTypes {
 			if strings.EqualFold(strings.TrimSpace(taskType), additional) {
 				return additional
 			}

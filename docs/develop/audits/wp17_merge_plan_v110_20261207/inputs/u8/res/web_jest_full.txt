@@ -1,0 +1,446 @@
+# filtered from the raw jest log: suite PASS/FAIL lines, failing test headers and the totals
+PASS src/pages/next-chats/chat/web-search-api-key.test.ts
+PASS src/components/structure-graph/__tests__/timeline-kind.test.tsx
+PASS src/pages/agent/utils/clear-sensitive-fields.test.ts
+PASS src/pages/dataset/dataset/utils.test.ts
+PASS src/pages/agent/utils/__tests__/dsl-bridge.test.ts
+PASS src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts
+PASS src/pages/agent/utils.test.ts
+PASS src/pages/agent/form/parser-form/utils.test.ts
+PASS src/utils/__tests__/pipeline-operator.test.ts
+PASS src/hooks/logic-hooks/navigate-hooks.test.tsx
+PASS src/pages/user-setting/data-source/constant/index.test.tsx
+PASS src/pages/dataset/dataset/use-upload-document.test.ts
+PASS src/pages/agent/utils/__tests__/canvas-checklist.test.ts
+PASS src/utils/__tests__/chat.test.ts
+FAIL src/pages/user-setting/setting-model/instance-card/gpustack-instance-card.test.tsx
+  ● GPUStackInstanceCard saved › changes a saved type through the PATCH endpoint, keeping settings
+PASS src/components/message-item/__tests__/use-speech-flush.test.ts
+PASS src/pages/dataset/dataset/parsing-status-cell.test.tsx
+PASS src/hooks/__tests__/use-document-request-cancel-chain.test.tsx
+FAIL src/pages/agent/form/parser-form/image-form-fields.test.tsx
+  ● image OCR engine selection › defaults to DeepDoc and fetches the canvas owner models
+  ● image OCR engine selection › auto-selects the first model for external and restores the last pick after a DeepDoc detour
+  ● image OCR engine selection › distinguishes a successful empty list from a failed request
+  ● image OCR engine selection › shows a request failure and a missing saved model after loading ends
+  ● image OCR engine selection › preserves cached models and the selected ID when refetch fails
+  ● image OCR engine selection › keeps DeepDoc selected and external disabled when the first model request fails
+  ● image OCR engine selection › offers only supported enrolled OCR models and saves their IDs
+  ● image OCR engine selection › preserves the selected model while OCR is off and restores it on re-enable
+  ● image OCR engine selection › keeps a deleted model visible instead of silently choosing DeepDoc
+  ● image OCR switch guard › blocks turning OCR off while vision enhancement is off
+  ● image OCR switch guard › allows turning OCR off while vision enhancement is on
+  ● image OCR switch guard › always allows turning OCR on
+PASS src/pages/user-setting/setting-model/instance-card/bedrock-instance-card.test.tsx
+PASS src/pages/dataset/corpus-gaps/__tests__/corpus-gaps.test.tsx
+PASS src/pages/dataset/dataset/hooks.test.ts
+PASS src/layouts/components/app-sidebar/index.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/form-schema.test.ts
+PASS src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts
+PASS src/pages/agent/store.test.ts
+PASS src/pages/next-chats/chat/index.test.tsx
+PASS src/hooks/__tests__/use-pipeline-operator.test.tsx
+PASS src/pages/agents/index.test.tsx
+PASS src/components/next-markdown-content/__tests__/index.test.tsx
+PASS src/pages/dataset/setting/index.test.tsx
+PASS src/pages/agent/hooks/use-before-delete.test.tsx
+PASS src/components/document-preview/hooks.test.ts
+PASS src/components/parser-tree-select/index.test.tsx
+PASS src/components/__tests__/knowledge-base-item.test.tsx
+PASS src/pages/agent/explore/components/session-chat.test.tsx
+PASS src/pages/agent/utils/__tests__/extractor-transform.test.ts
+PASS src/pages/user-setting/setting-model/instance-card/saved-credential-save.test.tsx
+FAIL src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx
+  ● API-key-gated model listing (SystemOne / RAGcon) › auto-fetches a saved RAGcon instance using server-stored credentials
+  ● API-key-gated model listing (SystemOne / RAGcon) › auto-fetches a saved Nace instance using server-stored credentials
+  ● API-key-gated model listing (SystemOne / RAGcon) › does not send endpoint overrides with saved credentials for a non-owner
+FAIL src/pages/agent/canvas/node/card.test.tsx
+  ● LLMLabelCard › flags a model missing from the current user list, keeping the owner-resolved name
+  ● CompilationTemplateLabelCard › flags a group the current user cannot resolve
+PASS src/components/artifact-force-graph/__tests__/index.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/graph-rag-form-fields.test.ts
+PASS src/pages/home/banner-carousel.test.tsx
+PASS src/pages/agent/version-history/index.test.tsx
+PASS src/components/__tests__/floating-chat-widget-markdown.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/artifact-enrichment-toggle.test.ts
+PASS src/components/agent-creation/template-retrieval-binding.test.ts
+PASS src/pages/agent/form-sheet/single-debug-sheet/index.test.tsx
+PASS src/components/compilation-template-group/index.test.tsx
+PASS src/hooks/__tests__/use-chunk-request-async.test.tsx
+PASS src/pages/agent/hooks/use-add-node.test.tsx
+PASS src/hooks/__tests__/use-send-message-with-sse-audio.test.tsx
+PASS src/pages/next-chats/chat-stream/__tests__/run-stream-audio.test.ts
+PASS src/constants/__tests__/remark-display-math.test.ts
+PASS src/components/agent-creation/hooks/use-copy-builtin-pipeline.test.tsx
+FAIL src/components/layout-recognize-form-field.test.tsx
+  ● backend-contributed parser options › keeps the static parser list when the extension is empty
+  ● backend-contributed parser options › appends the extra options after the static parser list
+PASS src/hooks/use-single-debug-request.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/saving-button.test.tsx
+PASS src/pages/agent/form/anysearch-search-form/index.test.tsx
+PASS src/pages/agent/debug-content/uploader.test.tsx
+PASS src/pages/agents/use-import-json.test.ts
+PASS src/pages/agent/chat/use-send-agent-message.test.tsx
+PASS src/pages/next-chats/chat/chat-box/next-multiple-chat-box.test.tsx
+PASS src/pages/chunk/representation/hooks/use-graph-entity-search.test.ts
+PASS src/pages/next-search/index.test.tsx
+PASS src/pages/next-chats/chat/chat-box/single-chat-box.test.tsx
+FAIL src/hooks/use-unavailable-value-validation.test.tsx
+  ● useUnavailableModelFormSchema › flags a persisted model missing from the current user models
+  ● useUnavailableCompilationTemplateGroupFormSchema › flags a template group the current user cannot resolve
+PASS src/pages/user-setting/setting-model/provider-schema/field-config/provider-config-map.test.ts
+PASS src/hooks/use-user-setting-response.test.tsx
+PASS src/utils/__tests__/llm-util.test.ts
+PASS src/hooks/__tests__/use-pipeline-version-request.test.tsx
+PASS src/pages/agent/form/querit-form/utils.test.ts
+PASS src/pages/dataset/dataset/dataset-action-cell.test.tsx
+PASS src/pages/agents/builtin-pipeline-list.test.ts
+PASS src/pages/agent/form/parser-form/vision-form-fields.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/request-body.test.ts
+PASS src/pages/agent/hooks/use-run-preflight.test.ts
+PASS src/pages/dataset/ingestion-progress.test.tsx
+PASS src/pages/agent/form/tool-form/anysearch-search-form/index.test.tsx
+PASS src/pages/next-chats/hooks/use-send-chat-message.test.tsx
+PASS src/pages/dataset/dataset/change-parser-dialog.test.tsx (6.503 s)
+PASS src/hooks/__tests__/cancel-stop-loss.test.ts
+FAIL src/components/ui/__tests__/multi-select.test.tsx
+  ● MultiSelect locked options › locked options cannot be removed via badge remove icon
+PASS src/hooks/__tests__/use-model-valid-ids.test.tsx
+PASS src/pages/agent/utils/pipeline-connection.test.ts
+PASS src/pages/dataset/setting/hooks.test.tsx
+PASS src/pages/agent/sidebar/index.test.tsx
+PASS src/pages/agents/builtin-pipeline-section.test.tsx
+PASS src/hooks/__tests__/logic-hooks-add-newest-answer.test.tsx
+PASS src/components/list-filter-bar/__tests__/filter-popover.test.tsx
+PASS src/components/compilation-template-form-field.test.tsx
+PASS src/pages/agents/agent-templates.test.tsx
+PASS src/pages/agents/builtin-pipeline-card.test.tsx
+PASS src/components/document-pipeline-dialog/use-document-pipeline-form.test.tsx
+PASS src/pages/agent/form/begin-form/webhook/__tests__/request-schema.test.tsx
+PASS src/components/next-message-item/uploaded-message-files.test.tsx
+PASS src/pages/agent/form/anysearch-extract-form/index.test.tsx
+PASS src/hooks/use-parser-options.test.ts
+PASS src/layouts/components/app-sidebar/user-footer.test.tsx
+PASS src/pages/agent/utils/__tests__/build-dsl-components.test.ts
+PASS src/utils/__tests__/file-util.test.ts
+PASS src/pages/agent/form/parser-form/schema.test.ts
+PASS src/utils/__tests__/citation-utils.test.ts
+PASS src/pages/memory/memory-setting/memory-setting-hooks.test.ts
+PASS src/pages/datasets/__tests__/dataset-creating-dialog.test.tsx
+PASS src/hooks/__tests__/use-wiki-history-request.test.tsx
+PASS src/components/message-input/next.test.tsx
+PASS src/pages/next-chats/chat/app-settings/__tests__/chat-settings-save.test.tsx (7.182 s)
+PASS src/hooks/use-knowledge-request-datasets.test.tsx
+PASS src/pages/dataset/dataset/cancel-parsing-dropdown.test.tsx
+PASS src/pages/user-setting/mcp/mcp-connection.test.ts
+PASS src/layouts/components/app-sidebar/nav-item.test.tsx
+PASS src/pages/agent/canvas/node/handle-readd-group-node.test.tsx
+PASS src/hooks/__tests__/use-chunk-request-image-eviction.test.tsx
+PASS src/pages/next-chats/chat/app-settings/__tests__/chat-llm-setting-schema.test.ts
+PASS src/components/model-tree-select.test.tsx
+PASS src/pages/dataset/process-log-modal.test.tsx
+PASS src/pages/home/recents.test.tsx
+PASS ./jest-esbuild-transformer.test.ts
+PASS src/layouts/components/app-sidebar/navigation.test.ts
+PASS src/components/image/__tests__/image-cache.test.tsx
+PASS src/pages/chunk/components/chunk-card/index.test.tsx
+FAIL src/components/document-preview/doc-preview.test.tsx
+  ● DocPreviewer › disables internal DOCX page virtualization to avoid update loops
+PASS src/hooks/__tests__/document-ingest-in-flight.test.ts
+PASS src/hooks/__tests__/use-agent-list-by-page.test.tsx
+PASS src/components/document-preview/eml-preview.test.tsx
+PASS src/hooks/__tests__/use-add-provider-instance.test.tsx
+PASS src/pages/dataset/dataset/use-document-pipeline-version.test.ts
+PASS src/hooks/__tests__/use-delete-file.test.tsx
+PASS src/pages/agent/form/parser-form/spreadsheet-form-fields.test.tsx
+PASS src/pages/builtin-pipeline/index.test.tsx
+PASS src/pages/next-search/search-setting-model-validation.test.ts
+PASS src/pages/login-next/index.test.tsx
+PASS src/pages/agent/form/querit-contents-form/index.test.tsx
+PASS src/pages/agent/form/agent-form/tool-popover/use-update-tools.test.tsx
+PASS src/pages/next-chats/chat/app-settings/use-chat-setting-schema.test.tsx
+PASS src/hooks/parser-config-utils.test.ts
+PASS src/pages/memories/hooks.test.tsx
+PASS src/components/web-search-form-field.test.tsx
+PASS src/components/markdown-content/__tests__/index.test.tsx
+PASS src/pages/agent/layout.test.tsx
+PASS src/components/highlight-markdown/__tests__/index.test.tsx
+PASS src/utils/__tests__/date.test.ts
+FAIL src/pages/dataset/dataset/dataset-table.test.tsx
+  ● DatasetTable › renders dataset creation time, total size and shared status counts
+PASS src/pages/agent/hooks/use-agent-tool-initial-values.test.ts
+PASS src/pages/memory/sidebar/index.test.tsx
+PASS src/utils/__tests__/delimiter-preview.test.ts
+PASS src/pages/agents/hooks/use-create-agent.test.ts
+PASS src/pages/files/files-table.test.tsx
+PASS src/pages/user-setting/compilation-templates/edit-next/page.test.tsx
+PASS src/pages/agent/utils/__tests__/scored-switch-dsl.test.ts
+PASS src/pages/user-setting/data-source/hooks.test.ts
+PASS src/pages/user-setting/preferences/index.test.tsx
+PASS src/components/document-preview/excel-source-locate.test.ts
+PASS src/components/copy-to-clipboard.test.tsx
+PASS src/components/agent-creation/create-agent-dialog.test.tsx
+PASS src/pages/agent/hooks/use-snapshot-graph.test.tsx
+PASS src/pages/next-chats/chat/app-settings/chat-setting-schema.test.ts
+PASS src/pages/files/use-navigate-to-folder.test.ts
+PASS src/pages/chunk/representation/index.test.tsx
+PASS src/pages/agent/log-sheet/tool-name.test.ts
+PASS src/services/__tests__/knowledge-service-chunk-list.test.ts
+PASS src/components/llm-select/next.test.tsx
+FAIL src/layouts/components/app-sidebar/help-menu.test.tsx
+  ● HelpMenu › loads and formats GitHub stars only after the menu opens
+PASS src/pages/user-setting/setting-model/instance-card/gpustack-instance-utils.test.ts
+PASS src/hooks/__tests__/use-file-list-not-found.test.tsx
+PASS src/components/document-preview/audio-preview.test.tsx
+PASS src/pages/dataset/setting/__tests__/apply-parser-config-dialog.test.tsx
+PASS src/components/bulk-operate-bar.test.tsx
+PASS src/pages/agent/hooks/use-fetch-data.test.ts
+PASS src/pages/home/templates/pipeline-view.test.tsx
+FAIL src/pages/dataset/testing/testing-form.test.tsx
+  ● shows localized inline errors instead of native validation for decimals
+PASS src/components/settings-form-layout.test.tsx
+PASS src/components/ui/__tests__/switch.test.tsx
+PASS src/pages/files/sidebar/index.test.tsx
+PASS src/pages/dataset/sidebar/index.test.tsx
+PASS src/pages/chunk/components/document-view-switch/index.test.tsx
+PASS src/pages/agent/form/querit-form/use-watch-change.test.tsx
+FAIL src/pages/user-setting/preferences/hooks/use-preferences.test.tsx
+  ● usePreferences › falls back to the browser time zone when none is saved
+PASS src/pages/dataset/setting/__tests__/upstream-save-body.test.tsx
+PASS src/pages/agent/explore/components/session-list.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/chunk-methods.test.ts
+PASS src/utils/__tests__/form.test.ts
+PASS src/pages/home/templates/workflow-view.test.tsx
+PASS src/pages/home/templates/compilation-view.test.tsx
+FAIL src/pages/agent/form/categorize-form/index.test.tsx
+  ● offers chat and decision models and saves the selected decision model ID
+PASS src/pages/user-setting/profile/index.test.tsx
+PASS src/services/__tests__/knowledge-service-chunk-image.test.ts
+PASS src/pages/dataset/setting/fork-profile/__tests__/fork-dataset-keys.test.tsx
+PASS src/components/message-item/history-details.test.tsx
+PASS src/pages/agent/hooks/use-node-focus-request.test.tsx
+PASS src/components/secondary-sidebar.test.tsx
+PASS src/hooks/__tests__/use-select-llm-options-by-model-type.test.tsx
+PASS src/pages/files/layout.test.tsx
+PASS src/pages/next-chats/hooks/__tests__/use-send-single-message-audio-seq.test.tsx
+PASS src/pages/agent/form/title-chunker-form/media-context.test.ts
+PASS src/components/theme-provider.test.tsx
+PASS src/routes.test.ts
+PASS src/hooks/use-memory-request.test.tsx
+PASS src/pages/user-setting/setting-model/instance-card/aimlapi-get-key-button.test.tsx
+PASS src/pages/user-setting/setting-model/provider-schema/field-config/local-llm-configs.test.ts
+PASS src/pages/next-chats/chat/app-settings/__tests__/vision-chat-retrieval-settings.test.tsx
+PASS src/pages/datasets/__tests__/use-rename-dataset.test.tsx
+PASS src/pages/agent/form/tool-form/querit-form/use-watch-change.test.tsx
+PASS src/pages/next-chats/chat-stream/__tests__/run-stream-audio-seq.test.ts
+PASS src/pages/dataset/dataset/document-info-sheet.test.tsx
+PASS src/pages/agent/form/tool-form/anysearch-extract-form/index.test.tsx
+PASS src/constants/__tests__/assistant-markdown-renderers.test.ts
+PASS src/pages/dataset/index.test.tsx
+PASS src/pages/next-chats/chat/app-settings/use-reveal-submit-errors.test.tsx
+PASS src/hooks/__tests__/use-canvas-version-list.test.tsx
+PASS src/components/paginated-table-layout.test.tsx
+PASS src/pages/user-setting/data-source/backend-adapter.test.ts
+PASS src/pages/memory/index.test.tsx
+PASS src/components/tree-select.test.tsx
+PASS src/pages/skills/components/delete-selected-spaces-dialog.test.tsx
+PASS src/pages/dataset/dataset/fork-profile/__tests__/artifact-grouping.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/run-refusals.test.ts
+PASS src/pages/next-chats/chat/app-settings/validate-chat-prompt.test.ts
+PASS src/pages/dataset/setting/fork-profile/__tests__/use-save-dataset-of-kind.test.tsx
+PASS src/pages/document-viewer/index.test.tsx
+PASS src/hooks/__tests__/use-update-knowledge.test.tsx
+PASS src/components/next-message-item/__tests__/utils.test.ts
+PASS src/pages/user-setting/data-source/dingtalk-ai-table.test.ts
+PASS src/pages/next-search/markdown-content/__tests__/index.test.tsx
+PASS src/pages/agent/components/canvas-checklist.test.tsx
+PASS src/components/template-card.test.tsx
+PASS src/pages/dataset/dataset/fork-profile/chunk-method-dialog/__tests__/index.test.tsx
+PASS src/components/__tests__/slider-input-form-field.test.tsx
+PASS src/pages/agents/agent-card.test.tsx
+PASS src/components/__tests__/switch-fom-field.test.tsx
+PASS src/pages/next-chats/chat/app-settings/agentic-template-form-field.test.tsx
+PASS src/pages/agent/setting/index.test.tsx
+PASS src/pages/dataset/process-log-sheet.test.tsx
+PASS src/pages/agent/hooks.test.tsx
+PASS src/pages/dataset/dataset/use-change-document-parser.test.tsx
+PASS src/components/compilation-template-group/utils.test.ts
+PASS src/pages/admin/forms/user-form.test.tsx
+PASS src/utils/__tests__/source-locate.test.ts
+PASS src/components/metadata-filter/metadata-filter-conditions.test.tsx
+PASS src/pages/next-chats/chat/app-settings/agentic-rag-submit.test.ts
+PASS src/components/children-delimiter-form.test.tsx
+PASS src/pages/next-chats/chat/app-settings/__tests__/llm-setting-put-body.test.ts
+PASS src/components/__tests__/collapse.test.tsx
+PASS src/pages/agent/utils/__tests__/pipeline-connection.test.ts
+PASS src/components/embed-dialog/__tests__/index.test.tsx
+PASS src/pages/agent/form/extractor-form/schema.test.ts
+PASS src/pages/datasets/dataset-card.test.tsx
+PASS src/services/__tests__/wiki-history-service.test.ts
+PASS src/pages/builtin-pipeline/use-fetch-builtin-pipeline-data.test.ts
+PASS src/pages/agent/form/tool-form/anysearch-discover-form/index.test.tsx
+PASS src/components/conversation-list.test.tsx
+PASS src/hooks/__tests__/use-fetch-session-list.test.tsx
+PASS src/hooks/__tests__/use-session-history-request.test.tsx
+PASS src/hooks/__tests__/use-knowledge-metadata-keys.test.tsx
+PASS src/pages/agent/form/tool-form/querit-form/utils.test.ts
+PASS src/pages/user-setting/setting-model/provider-schema/hooks/use-provider-fields.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/element-grouping.test.ts
+PASS src/pages/dataset/dataset/__tests__/reparse-dialog.test.tsx
+PASS src/pages/dataset/setting/fork-profile/hooks.test.ts
+PASS src/ee-stub/pages/chunk/components/chunk-result-bar/chunk-search-entry.parity.test.tsx
+PASS src/layouts/nav-group-layout.test.tsx
+PASS src/pages/dataset/process-log-modal-progress.test.tsx
+PASS src/utils/wiki-link-util.test.ts
+PASS src/pages/agent/webhook-sheet/__tests__/status.test.ts
+PASS src/pages/agent/form/components/prompt-editor/__tests__/insert-variable-trigger.test.ts
+PASS src/pages/dataset/setting/form-schema.test.ts
+PASS src/utils/agent-template.test.ts
+PASS src/pages/agent/utils/__tests__/compilation-transform.test.ts
+PASS src/pages/agent/form/parser-form/index.test.tsx
+PASS src/components/document-preview/html-preview.test.tsx
+PASS src/pages/agent/form/anysearch-extract-form/index.a11y.test.tsx
+PASS src/pages/next-search/llm-setting-defaults.test.ts
+PASS src/pages/user-setting/setting-api/index.test.tsx
+PASS src/pages/next-chats/chat-card.test.tsx
+PASS src/ee-stub/components/model-reference-select/__tests__/index.test.tsx
+PASS src/components/metadata-filter/utils.test.ts
+PASS src/hooks/__tests__/use-document-request-query-keys.test.ts
+PASS src/pages/dataset/setting/fork-profile/__tests__/use-update-fork-knowledge.test.tsx
+PASS src/components/artifact-force-graph/__tests__/node-label.test.ts
+PASS src/constants/__tests__/markdown-rehype-plugins.test.ts
+PASS src/pages/agent/form-sheet/title-input.test.tsx
+PASS src/components/resource-metadata.test.tsx
+PASS src/pages/home/templates/index.test.tsx
+PASS src/components/llm-select/llm-label.test.tsx
+PASS src/layouts/components/app-sidebar/use-sidebar-collapse.test.tsx
+PASS src/pages/agent/canvas/node/toolbar.test.tsx
+PASS src/pages/user-setting/sidebar/index.test.tsx
+PASS src/pages/dataset/dataset-overview/__tests__/utils.test.ts
+PASS src/pages/agent/log-sheet/tool-timeline-item.test.tsx
+PASS src/pages/home/templates/template-grid.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/parser-config-ext.test.ts
+FAIL src/pages/next-search/search-setting-hooks.test.ts
+  ● buildSearchSettingFormSchema › uses Chinese required-field messages
+  ● buildSearchSettingFormSchema › uses English required-field messages
+PASS src/components/virtual-message-list/index.test.tsx
+PASS src/components/document-preview/use-preview-file.test.ts
+PASS src/pages/next-search/search-home.test.tsx
+PASS src/constants/__tests__/markdown-sanitize-schema.test.ts
+PASS src/ee-stub/hooks/__tests__/use-additional-model-valid-ids.test.tsx
+PASS src/pages/agent/form-hooks.test.tsx
+PASS src/pages/user-setting/setting-model/__tests__/model-type-filter.test.tsx
+PASS src/services/document-filter-adapter.test.ts
+PASS src/components/document-preview/sandboxed-html.test.tsx
+PASS src/services/__tests__/fork-dataset-service.test.ts
+PASS src/pages/memory/memory-message/index.test.tsx
+PASS src/hooks/use-dataset-sidebar-collapse.test.tsx
+PASS src/layouts/components/app-sidebar/theme-options.test.tsx
+PASS src/services/__tests__/corpus-coverage-service.test.ts
+PASS src/pages/dataset/setting/chunk-method-learn-more.test.tsx
+PASS src/pages/dataset/components/metedata/hooks/__tests__/use-metadata-operations.test.ts
+PASS src/services/document-ingest-adapter.test.ts
+PASS src/pages/agent/form/searchapi-form/index.test.tsx
+PASS src/pages/next-chats/chat/use-show-internet.test.ts
+PASS src/pages/dataset/ingestion-progress-policy.test.ts
+PASS src/utils/__tests__/simple-history-util.test.ts
+PASS src/pages/dataset/setting/fork-profile/__tests__/heading-prefix-refusal.test.tsx
+PASS src/pages/agent/form/title-chunker-form/token-cap.test.ts
+PASS src/pages/next-chats/hooks/use-message-references.test.tsx
+PASS src/components/edit-tag/__tests__/index.test.tsx
+PASS src/pages/agent/canvas/edge/readonly-edge.test.tsx
+PASS src/pages/dataset/sidebar/__tests__/sidebar.test.tsx
+PASS src/utils/audio-flush-seq.test.ts
+PASS src/pages/agent/form/begin-form/__tests__/use-watch-change.test.tsx
+PASS src/pages/dataset/corpus-gaps/__tests__/route.test.ts
+PASS src/layouts/root-layout.test.tsx
+PASS src/pages/agent/form/begin-form/utils.test.ts
+PASS src/utils/__tests__/dataset-util.test.ts
+PASS src/pages/dataset/setting/parser-config.test.ts
+PASS src/components/originui/number-input.test.tsx
+PASS src/ee-stub/components/model-reference-label.test.tsx
+PASS src/pages/user-setting/setting-model/provider-schema/field-config/generic-api-key-config.test.ts
+PASS src/pages/user-setting/setting-model/instance-card/saved-credential-input.test.tsx
+FAIL src/services/knowledge-parser-config.test.ts
+  ● applies saved dataset parser settings with a bodyless POST
+PASS src/pages/user-setting/chat-channel/connect-target.test.ts
+PASS src/pages/dataset/dataset/fork-profile/__tests__/document-dialogs.test.tsx (13.349 s)
+PASS src/pages/agent/__tests__/chunker-delimiter-hints.test.ts
+PASS src/pages/dataflow-result/__tests__/query-key.test.ts
+PASS src/ee-stub/utils/source-locate-private.test.ts
+PASS src/components/pipeline-operator-tabs/parser-config-validation.test.ts
+PASS src/pages/user-setting/index.test.tsx
+PASS src/ee-stub/utils/__tests__/add-model-group-tenant-params.test.ts
+PASS src/pages/agent/scored-switch.test.ts
+PASS src/pages/dataflow-result/components/rerun-button/__tests__/index.test.tsx
+PASS src/components/jsonjoy-builder/components/schema-editor/types/array-editor.test.tsx
+PASS src/pages/agent/form-sheet/single-debug-sheet/utils.test.ts
+PASS src/components/structure-graph/__tests__/representation-renderer.test.tsx
+PASS src/pages/dataset/setting/__tests__/index.test.tsx
+PASS src/pages/dataset/compilation/nav-tree-left-panel.test.tsx
+PASS src/pages/dataset/compilation/utils/nav-tree.test.ts
+PASS src/pages/dataset/compilation/wiki-generation-eligibility.test.ts
+PASS src/components/structure-graph/adapters.test.ts
+PASS src/components/structure-graph/__tests__/knowledge-graph-node-style.test.ts
+PASS src/pages/dataset/compilation/wiki-history/__tests__/wiki-version-diff-panel.test.tsx
+PASS src/components/structure-graph/__tests__/knowledge-graph-view.test.tsx
+PASS src/ee-stub/hooks/__tests__/use-visible-integration-children.test.ts
+PASS src/pages/agent/hooks/use-save-graph.test.ts
+PASS src/pages/dataset/compilation/view-mode-nav.test.tsx
+PASS src/pages/dataset/compilation/wiki-history/__tests__/llm-wiki-view-seat.test.tsx
+PASS src/pages/dataset/setting/fork-profile/__tests__/save-body.test.tsx (6.386 s)
+PASS src/pages/dataset/compilation/wiki-history/__tests__/llm-wiki-view-reselect.test.tsx
+PASS src/hooks/__tests__/use-dataset-generate-status.test.tsx
+PASS src/pages/dataset/compilation/wiki-history/__tests__/wiki-history-detail-content.test.tsx (5.148 s)
+FAIL src/pages/user-setting/setting-model/instance-card/gpustack-instance-card.test.tsx
+  ● GPUStackInstanceCard saved › changes a saved type through the PATCH endpoint, keeping settings
+FAIL src/pages/agent/form/parser-form/image-form-fields.test.tsx
+  ● image OCR engine selection › defaults to DeepDoc and fetches the canvas owner models
+  ● image OCR engine selection › auto-selects the first model for external and restores the last pick after a DeepDoc detour
+  ● image OCR engine selection › distinguishes a successful empty list from a failed request
+  ● image OCR engine selection › shows a request failure and a missing saved model after loading ends
+  ● image OCR engine selection › preserves cached models and the selected ID when refetch fails
+  ● image OCR engine selection › keeps DeepDoc selected and external disabled when the first model request fails
+  ● image OCR engine selection › offers only supported enrolled OCR models and saves their IDs
+  ● image OCR engine selection › preserves the selected model while OCR is off and restores it on re-enable
+  ● image OCR engine selection › keeps a deleted model visible instead of silently choosing DeepDoc
+  ● image OCR switch guard › blocks turning OCR off while vision enhancement is off
+  ● image OCR switch guard › allows turning OCR off while vision enhancement is on
+  ● image OCR switch guard › always allows turning OCR on
+FAIL src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx
+  ● API-key-gated model listing (SystemOne / RAGcon) › auto-fetches a saved RAGcon instance using server-stored credentials
+  ● API-key-gated model listing (SystemOne / RAGcon) › auto-fetches a saved Nace instance using server-stored credentials
+  ● API-key-gated model listing (SystemOne / RAGcon) › does not send endpoint overrides with saved credentials for a non-owner
+FAIL src/pages/agent/canvas/node/card.test.tsx
+  ● LLMLabelCard › flags a model missing from the current user list, keeping the owner-resolved name
+  ● CompilationTemplateLabelCard › flags a group the current user cannot resolve
+FAIL src/components/layout-recognize-form-field.test.tsx
+  ● backend-contributed parser options › keeps the static parser list when the extension is empty
+  ● backend-contributed parser options › appends the extra options after the static parser list
+FAIL src/hooks/use-unavailable-value-validation.test.tsx
+  ● useUnavailableModelFormSchema › flags a persisted model missing from the current user models
+  ● useUnavailableCompilationTemplateGroupFormSchema › flags a template group the current user cannot resolve
+FAIL src/components/ui/__tests__/multi-select.test.tsx
+  ● MultiSelect locked options › locked options cannot be removed via badge remove icon
+FAIL src/components/document-preview/doc-preview.test.tsx
+  ● DocPreviewer › disables internal DOCX page virtualization to avoid update loops
+FAIL src/pages/dataset/dataset/dataset-table.test.tsx
+  ● DatasetTable › renders dataset creation time, total size and shared status counts
+FAIL src/layouts/components/app-sidebar/help-menu.test.tsx
+  ● HelpMenu › loads and formats GitHub stars only after the menu opens
+FAIL src/pages/dataset/testing/testing-form.test.tsx
+  ● shows localized inline errors instead of native validation for decimals
+FAIL src/pages/user-setting/preferences/hooks/use-preferences.test.tsx
+  ● usePreferences › falls back to the browser time zone when none is saved
+FAIL src/pages/agent/form/categorize-form/index.test.tsx
+  ● offers chat and decision models and saves the selected decision model ID
+FAIL src/pages/next-search/search-setting-hooks.test.ts
+  ● buildSearchSettingFormSchema › uses Chinese required-field messages
+  ● buildSearchSettingFormSchema › uses English required-field messages
+FAIL src/services/knowledge-parser-config.test.ts
+  ● applies saved dataset parser settings with a bodyless POST
+Test Suites: 15 failed, 346 passed, 361 total
+Tests:       32 failed, 2561 passed, 2593 total
+Snapshots:   0 total
+Time:        19.545 s
+EXIT=1

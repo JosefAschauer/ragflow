@@ -166,6 +166,7 @@ enum BaseProcessingType {
   artifact = 'wiki',
   skill = 'Skill',
   mindmap = 'Mindmap',
+  timeline = 'Timeline',
   sessionEssence = 'Session_Essence',
   sessionGraph = 'Session_Graph',
   // Task types written by the Go knowledge-compile pipeline
@@ -188,6 +189,7 @@ export const ProcessingTypeMap = {
   [ProcessingType.artifact]: 'Artifact',
   [ProcessingType.skill]: 'Skill',
   [ProcessingType.mindmap]: 'Mind Map',
+  [ProcessingType.timeline]: 'Timeline',
   ...PrivateProcessingTypeMap,
   [ProcessingType.sessionEssence]: 'Session Essence',
   [ProcessingType.sessionGraph]: 'Session Graph',
@@ -207,6 +209,7 @@ enum BaseGenerateType {
   Artifact = 'Artifact',
   ToSkills = 'ToSkills',
   MindMap = 'MindMap',
+  Timeline = 'Timeline',
   SessionEssence = 'SessionEssence',
   SessionGraph = 'SessionGraph',
 }
@@ -220,6 +223,7 @@ enum BaseTraceType {
   Artifact = 'wiki',
   Skill = 'skill',
   MindMap = 'mindmap',
+  Timeline = 'timeline',
   SessionEssence = 'session_essence',
   SessionGraph = 'session_graph',
 }
@@ -233,6 +237,7 @@ export const GenerateTypeMap = {
   [GenerateType.Artifact]: ProcessingType.artifact,
   [GenerateType.ToSkills]: ProcessingType.skill,
   [GenerateType.MindMap]: ProcessingType.mindmap,
+  [GenerateType.Timeline]: ProcessingType.timeline,
   ...PrivateGenerateTypeMap,
   [GenerateType.SessionEssence]: ProcessingType.sessionEssence,
   [GenerateType.SessionGraph]: ProcessingType.sessionGraph,

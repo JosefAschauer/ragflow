@@ -1,0 +1,35 @@
+# mutant M02_types355: internal/ingestion/component/knowledge_compiler/common/types.go :: 355s/labKindTaskTypes/additionalKindTaskTypes/
+355c355
+< 		if taskType, ok := labKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
+---
+> 		if taskType, ok := additionalKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+✓ office_oxide v0.1.17 native library found at /home/alice/ragflow-native-libs/office_oxide/v0.1.17
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static/v7809
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide/v0.3.78
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/v0.1.17/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/v0.1.17/lib/liboffice_oxide.a "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libpdfium.a"             "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libc++.a"             "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libc++abi.a"             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/v0.3.78/lib/linux_amd64/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestLabTimelineKindToVariant
+--- PASS: TestLabTimelineKindToVariant (0.00s)
+=== RUN   TestLabTimelineKindToTaskType
+    kinds_lab_test.go:17: KindToTaskType(timeline) = "", knowledge_compiler: unknown variant: "timeline"; want Timeline
+--- FAIL: TestLabTimelineKindToTaskType (0.00s)
+FAIL
+FAIL	ragflow/internal/ingestion/component/knowledge_compiler/common	0.007s
+FAIL
+EXIT=1

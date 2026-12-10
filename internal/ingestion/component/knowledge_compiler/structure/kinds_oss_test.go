@@ -10,7 +10,7 @@ import (
 )
 
 func TestUnsupportedTemplateKind(t *testing.T) {
-	for _, kind := range []string{"timeline", "unknown"} {
+	for _, kind := range []string{"unknown"} {
 		_, err := Run(t.Context(), common.Deps{}, testParam(), common.Inputs{
 			VariantSpecific: map[string]any{"parser_config": map[string]any{"kind": kind}},
 		})

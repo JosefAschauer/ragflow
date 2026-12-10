@@ -32,9 +32,11 @@ import { useTranslation } from 'react-i18next';
 import {
   adaptKnowledgeGraphToForceGraph,
   adaptPageIndexToTreeData,
+  adaptTimelineToX6Data,
   adaptTreeToTreeData,
 } from './adapters';
 import MindMapG6Graph from './mindmap-g6-graph';
+import TimelineX6Graph from './timeline-x6-graph';
 import {
   getKnowledgeGraphNodeLabel,
   useKnowledgeGraphNodeColor,
@@ -121,6 +123,15 @@ export function RepresentationRenderer({
     [onNodeClick],
   );
 
+  const handleTimelineNodeClick = useCallback(
+    (node: { id: string; name: string; source_chunk_ids?: string[] }) => {
+      if (node.source_chunk_ids?.length) {
+        onNodeClick?.(node);
+      }
+    },
+    [onNodeClick],
+  );
+
   const handleMindMapNodeClick = useCallback(
     (node: ClickableNode) => {
       if (node.source_chunk_ids?.length) {
@@ -194,6 +205,16 @@ export function RepresentationRenderer({
             highlightNodeId={highlightNodeId}
             totalEntities={totalEntities}
             returnedEntities={returnedEntities}
+          />
+        </div>
+      );
+    case CompilationTemplateKind.Timeline:
+      return (
+        <div className="mt-6 flex-1 min-h-0">
+          <TimelineX6Graph
+            data={adaptTimelineToX6Data(template)}
+            show
+            onNodeClick={handleTimelineNodeClick}
           />
         </div>
       );

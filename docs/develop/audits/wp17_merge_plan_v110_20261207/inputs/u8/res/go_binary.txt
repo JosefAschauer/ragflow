@@ -1,0 +1,22 @@
+sha256 3f0e187c11f5b17ae5fa7523ba262a5c5ac0f0c689b9043e9219e0c39e56d161
+  [    9e]  Linker: Ubuntu LLD 20.1.8
+help --api: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer
+help --admin: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer
+help --ingestor: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer
+help --syncer: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer

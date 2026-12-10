@@ -1,0 +1,60 @@
+# U8 evidence summaries (2026-12-10), worktree /home/jo/rf/ragflow_go-u8, branch lab/u8-timeline, base ae93721420
+## Go changed packages (wp17run.sh test <pkg> -v; filtered logs go_pkg_*.txt)
+knowledge_compiler/common: ok, EXIT=0
+knowledge_compiler/structure: ok, EXIT=0
+knowledge_compiler (P7): ok, EXIT=0
+ingestion/knowledge_compile: ok, EXIT=0
+service/dataset: ok, EXIT=0
+service/datasetartifact: ok, EXIT=0
+internal/service (P6 + edited stub test): ok, EXIT=0
+## Go mutants (in-tree, reverted with cmp; -run anchored on TestLab*, the restored and the edited tests; mut_*.txt)
+M01 types.go:331 -> additionalKindTaskTypes: FAIL TestLabTimelineKindToVariant TestStructureRunTimelineKind TestLabKwdToVariantTimeline TestLabBuiltinTemplatesListTimeline; knowledge_compiler (P7) ok (converter does not read KindToVariant)
+M02 types.go:355 -> additionalKindTaskTypes: FAIL TestLabTimelineKindToTaskType
+M03 labKindTaskTypes empty: FAIL TestLabTimelineKindToVariant TestLabTimelineKindToTaskType
+M04 labIsChainKind without timeline: FAIL TestStructureRunTimelineKind TestLabIsChainKind TestLabValidateAndCorrectChainTimelineFanOut
+M05 labPostprocessKind no-op: FAIL TestStructureRunTimelineKind TestLabPostprocessKindTimelineDropsOrphan
+M06 structure.go:281 -> isChainKind: FAIL TestStructureRunTimelineKind
+M07 chain.go:309 -> isChainKind: FAIL TestStructureRunTimelineKind TestLabValidateAndCorrectChainTimelineFanOut
+M08 structure.go:290 -> postprocessAdditionalKind: FAIL TestStructureRunTimelineKind
+M09 dataset_log.go:41 -> additionalStructureTaskTypes: FAIL TestLabAllDatasetTaskTypesOrder
+M10 dataset_log.go:45 -> additionalStructureTaskTypes: FAIL TestLabStructureTaskTypesOrder TestTaskTypesForEntryLegacyFallbacks
+M11 dataset_log.go:130 -> additionalStructureTaskTypes: FAIL TestLabNormalizeTaskTypeTimeline
+M12 compilation_status.go:156 -> additionalStructureCompilationKinds: FAIL TestLabNormalizeCompilationKindTimeline TestLabCompilationQueueCountsTimeline
+M13 compilation_status.go:136 -> additionalStructureCompilationKinds: FAIL TestLabCompilationStatusStructureEntryMatchesTimeline TestLabCompilationQueueCountsTimeline
+M14 structure_graph.go:717 -> additionalDatasetStructureKinds: FAIL TestLabResolveDatasetStructureKindTimeline
+M15 delete templates/timeline.yaml: FAIL TestLabBuiltinTemplatesListTimeline
+M16 engine/types CanonicalCompilationKind folds timeline into graph (P7 converter mutant): FAIL TestLabProductsToChunkDocsTimelineKind
+## Go unit tier (wp17run.sh test ./...; go_unit_all.txt)
+UNIT EXIT=0
+ok packages: 189; FAIL lines: 0
+## Build (wp17run.sh build --go; go_build.txt, go_binary.txt)
+BUILD EXIT=0
+sha256 3f0e187c11f5b17ae5fa7523ba262a5c5ac0f0c689b9043e9219e0c39e56d161
+  Linker: Ubuntu LLD 20.1.8
+help --api / --admin / --ingestor / --syncer: rc=0, "Usage: /b/ragflow_server [OPTIONS]" (app image, --entrypoint, --network none)
+## Web narrow jest (structure-graph, pages/dataset/compilation, locales, hooks/__tests__/use-dataset-generate-status; web_jest_narrow.txt)
+Test Suites: 14 passed, 14 total
+Tests:       105 passed, 105 total
+(src/locales holds no test file; the en keys are pinned in timeline-kind.test.tsx)
+## Web mutants (timeline-kind.test.tsx + use-dataset-generate-status.test.tsx, 9 tests; wmut_*.txt; re-run on the committed, oxfmt-formatted pin set)
+WM1 drop renderer case: 1 failed (renders the timeline graph for the timeline kind)
+WM2 drop CompilationTemplateKind.Timeline: 1 failed (renders the timeline graph for the timeline kind)
+WM3 drop StructureKinds entry: 1 failed (wires the timeline view into the compilation constants)
+WM4 TraceTypeMap Timeline -> TraceType.MindMap: 1 failed (scopes the timeline status request to the timeline kind)
+WM5 adapter drops every edge: 1 failed (adapts timestamps to circles, ... keeps only edges between known entities)
+WM6 drop empty-state entry: 1 failed (titles the timeline empty state)
+WM7 drop en structureTimeline: 1 failed (carries the timeline keys in the en resources)
+## Web full jest (web_jest_full.txt, web_red_set.txt)
+Test Suites: 15 failed, 346 passed, 361 total
+Tests:       32 failed, 2561 passed, 2593 total
+red set (file › test) == inputs/u3/web_known_red_tag_v110.txt (32 lines): no new, none missing
+## tsc (tsc_base.txt at ae93721420 before any web edit, tsc_u8.txt re-run on the committed tree)
+base: 69 errors; U8: 69 errors; sorted error-line sets identical
+## oxfmt / oxlint on the 19 changed web files (web_lint.txt)
+oxfmt --check exit 0; oxlint exit 0 (two pre-existing no-unused-vars warnings, use-dataset-generate.ts:191,201, present at base)
+## Stubs
+git diff ae93721420 over the six Go stub files (seven stub symbols), web/src/ee-stub, templates/, internal/engine, vision_sidecar: empty
+## Lead additions after the diff review sol r1 (2026-12-10; review_u8diff_sol_r1.md, dispositions beside it)
+WM2 tsc half (tsc_wm2.txt): WM2 applied, npx tsc --noEmit EXIT=2, 70 errors; the only new line is representation-renderer.tsx(211,34) TS2339 'Timeline'; file restored, git diff --quiet
+Full web jest re-run on the committed tree (web_jest_full_rerun.txt): 15 failed / 346 passed suites, 32 failed / 2561 passed tests; red set == known 32-line list
+TSX callback sweep (tsx_sweep.txt): the six timeline TS symbols have only direct uses (import, JSX, call, type)
