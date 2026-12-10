@@ -1055,7 +1055,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   A second `--migrate` started together with the first waits, then reads the first one's schema and backfill row
   and skips the backfill, so a config a server stored in between stays as stored. A migrator that dies drops the
   lock with its connection.
-  - Cut-over (PLAN.md:717; recorded in U14, 2026-12-09): the pre-merge lab build locked
+  - Cut-over (PLAN.md:718; recorded in U14, 2026-12-09): the pre-merge lab build locked
     `GET_LOCK('ragflow_migrate:<database>')` (`withMigrateLock`, pre-merge `internal/dao/migration.go`), this build
     `ragflow:migrate:` (`lock.go:36`; Postgres `:153`). The two names do not exclude each other, so a pre-merge
     `--migrate` beside a merged one is not serialised; the deploy stops the app first (PLAN's sequence, not a code
@@ -2337,7 +2337,7 @@ run does not catch a missing entry; `bash build.sh --go` does).
 - `knowledgebase.structure_published` (r36, fork inv-230): Go declares the nullable column (`type:text`, the fork's
   `TextField(null=True)`, `json:"-"`), so the baseline AutoMigrate adds it. Since v1.1.0 `--migrate` runs that
   baseline only on an unversioned database (`internal/migration/runner.go:104-116`; `dataModels` AutoMigrate,
-  `internal/dao/database.go:759-763`), and the lab's fork steps add no `knowledgebase` column
+  `internal/dao/database.go:759-763`), and no lab fork step adds `structure_published`
   (`internal/dao/fork_steps.go:19-31`): on a versioned database a new fork column needs a step in the lab's migrate hook (`dao.MigrateForkSteps`)
   with its readiness check in `ForkStepsReady` (`internal/dao/fork_steps.go:38`), as `settings_generation` and
   `vision_generation` do (`internal/migration/README.md`; never a numbered ID, which would collide with upstream's) (U14,
@@ -3444,8 +3444,9 @@ L37, L38 this section supersedes); silent-blend hunt `d16_silent_blend_hunt.md`;
   (#22031, operator O-e) return before the dialog guard; their retrieval is refused by the L30 adapter guard.
 - Migrate (`--migrate`, marker `v1.0.0.1`): one model list `autoMigrateModels` (the lab's fork tables + upstream's,
   pin `TestAutoMigrateModelsHoldsTheForkTablesAndUpstreams`); `migrateResourceUserIDs` after
-  `migrateConversationReferences`, `migrateColumnWidths` (the tag's rename of `migrateNameColumnWidths`,
-  `internal/dao/migration.go:166`, called at `:87`) in `RunMigrations`, all inside the L18 lock;
+  `migrateConversationReferences` in `MigrateLegacy` (`internal/dao/database.go:808`, `:811`), `migrateColumnWidths`
+  (the tag's rename of `migrateNameColumnWidths`, `internal/dao/migration.go:166`, called at `:87`) in
+  `RunMigrations`, all inside the L18 lock;
   `SeedSystemSettings` (`internal/dao/database.go:827`) runs only in the baseline `MigrateLegacy`, under the same lock
   (`internal/migration/runner.go:84-89`, `:104-116`; corrected in U14, 2026-12-09: no unlocked tail runs it: the
   server modes refuse on `NeedsMigration`, and standalone runs the same locked `migration.Migrate`,
@@ -5060,7 +5061,7 @@ Behaviour changes of the merged tree:
   chunk's edit lock, in `AddChunk` (chunk id from `common.ChunkID(docID, content)`, `:2143`, lock `:2145-2148`) and
   `UpdateChunk` (`:1475-1479`, the replaced-image removal at `:1752`); each restore is a deferred call registered
   after the lock (`:2222-2224`, `:1638-1642`), so it runs before the unlock. Both lock maps are in-process
-  (`:2770-2787`): the exclusion holds within one API process. The store comment (`:2605-2606`, "Every mode holds
+  (`:2770-2787`): the exclusion holds within one API process. The store comment (`:2604-2605`, "Every mode holds
   the same per-chunk lock") is true of the store's own modes. The remove comment claimed that lock for the removal
   too; U14-C (`b69712df5`, `3bc93af1a`) corrected it (`:2707-2712`: it locks `bucket/objectKey`, and its
   `AddChunk` and `UpdateChunk` callers hold the chunk's edit lock). Removals outside the chunk service (`deleteDocumentChunkImages`,
@@ -5249,8 +5250,11 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   `removeChunkImage` lock comment (R09 above); the removed-flag clauses of `internal/server/config/ingestor_config.go`
   and `internal/common/environments.go`; the duplicated paragraph in `ingestion_service.go`; the `DeleteTx`
   outer-transaction sentence in `user_delete.go` (its CE caller `admin/service.go:328` passes `dao.DB`).
-- Q-TT: the tag tests that run under `forkmodetest.Off` are the three of R21; the earlier count of two predates the
-  bootstrap test (U3 layer 5 r3a).
+- Q-TT: the tag tests that the merge put under `forkmodetest.Off` are the three of R21; the earlier count of two
+  predates the bootstrap test (U3 layer 5 r3a). Other tag-file tests already ran under it before the merge, through
+  lab helpers and cells from `20f3a335b` (`internal/service/dataset/create_test.go:38`,
+  `internal/handler/dataset_list_test.go:34`, `internal/service/document/document_applykb_chain_test.go:301`,
+  `internal/service/dataset/list_test.go:430`).
 - S2-F3 (not restored): `internal/service/user_delete_keep_test.go` (package `service`) reads D2's storage address
   by DAO calls instead of `document.GetDocumentStorageAddress` (`internal/service/document/document_crud.go:27`),
   because `service/document` imports `service` (`document.go:23`, `document_list.go:13`). An external
@@ -5263,7 +5267,11 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   the L9 manual entrypoint pin, the L10 weight hashes and the L14 runtime probes (not run read-only); the L18/L38
   `deleteDatabaseRows` row order (read from comments only); L26's gateway text against U10; the L37 PUT caller; L38
   and L41 (checked by caller listing only); the L31 historical rename gap; the sidecar beyond its bytes (verify_b).
-- SUSPECTED, owner U14-V (before U13a): six new engine-delete sites outside L23's document paths (from nine new
+- Checked in U14-V (2026-12-10), no gap: six new engine-delete sites outside L23's document paths (from nine new
   sink lines in verify_a's sink diff): `internal/ingestion/knowledge_compile/writer.go:1150,1967,1979,2006`,
   `internal/ingestion/task/knowledge_compiler_wiring.go:635`, `internal/ingestion/task/pipeline_executor.go:967`.
-  U14-V checks each against L23/L24's engine-delete rule; a gap gets a register entry and its class decides any gate.
+  On a fork-profile dataset the first five are refused by the bounded engine before any HTTP (their filters carry
+  `scope_kwd`, `type_kwd` or `compile_kwd`, `internal/engine/qdrant/docengine.go:230-231`; the `writer.go` sites at
+  lines 1150 and 1967 also stop at the engine-type gate `datasetStructureSupported`, `writer.go:364-376`). The sixth sends an accepted
+  `{id, kb_id}` shape, but a fork-profile document never reaches the pipeline executor
+  (`internal/ingestion/service/ingestion_service.go:1520-1526`). Each returns its delete error.
