@@ -5105,8 +5105,13 @@ Behaviour changes of the merged tree:
   one dataset (a string or a one-element list). It drops that `kb_id` and sends the plain `{doc_id}` scroll
   (`searchFilter`, `internal/engine/qdrant/docengine.go`).
   - Why: the tag's `engine.VisitChunkGroups` (`internal/engine/group.go:44`) adds that key. Without the accept,
-    `documentKnowledgeCompileTypes` failed for every fork-profile document, so delete, keep-file removal, the
-    re-parse clear and the status publish all failed. The oracle merges the same key (`qdrant_conn.py:1760, 1777`).
+    `documentKnowledgeCompileTypes` failed for every fork-profile document. Delete and keep-file removal failed; the
+    re-parse clear failed whenever the collection exists (`document_parse.go:502-512`); and the status toggle skipped
+    its compile publish with a warning (`knowledge_compile_status.go:38-42`). The oracle merges the same key
+    (`qdrant_conn.py:1760, 1777`).
+  - Accepted gap (diff review sol r1 finding 1): `{doc_id: <non-string>, kb_id}` is refused by
+    `parseChunkCondition` without the fork-route hint, as a plain `{doc_id: <non-string>}` already was. No caller
+    sends one.
   - Every other `kb_id` (another dataset, two or more values, an empty list, a blank or non-string value, a third
     key) is refused before HTTP with the fork-route hint.
   - Enumeration and flip set: `audits/wp17_merge_plan_v110_20261207/inputs/u14/u14f_enumeration.md`.

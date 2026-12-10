@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -117,7 +118,14 @@ func TestClearParseResultsOnTheBoundedEngine(t *testing.T) {
 	// source-chunk read and the delete verification scroll too.
 	read := false
 	for _, call := range server.recorded() {
-		if strings.Contains(call, "/points/scroll ") && strings.Contains(call, "compilation_template_kind_kwd") {
+		route, body, _ := strings.Cut(call, " {")
+		if !strings.HasSuffix(route, "/points/scroll") {
+			continue
+		}
+		var scroll struct {
+			WithPayload []string `json:"with_payload"`
+		}
+		if err := json.Unmarshal([]byte("{"+body), &scroll); err == nil && slices.Contains(scroll.WithPayload, "compilation_template_kind_kwd") {
 			read = true
 		}
 	}
