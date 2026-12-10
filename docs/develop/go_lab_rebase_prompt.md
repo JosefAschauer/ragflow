@@ -856,7 +856,8 @@ Operator decision: engine route C, split by operation. `doc_engine: qdrant` regi
 Every DocEngine method is classified in `internal/engine/qdrant/COVERAGE.md`:
 - **Native, in the fork's shapes:** deletes by document, id or dataset, scoped by `kb_id` and
   verified after the delete; the availability toggle; pagerank set and remove; `GetChunk`; the
-  bounded filter-only `Search` the lifecycle needs; and the metadata store
+  bounded filter-only `Search` the lifecycle needs (`{doc_id}`, optionally with a `kb_id` that repeats the one
+  dataset: L108 RC-619); and the metadata store
   `ragflow_doc_meta_<tenant>` (one-dimensional `[0.0]` vector, payload `{id, kb_id, meta_fields}`).
 - **Refused with `ErrUnsupported`:** content-bearing inserts and updates (sidecar plus gateway
   only); retrieval search (query seam, later gate); rename (Go tokens differ from the fork's);
@@ -5100,6 +5101,25 @@ Behaviour changes of the merged tree:
   carried; `wikiPageSourceReadable` stays the tag's stub, unreferenced
   (`internal/handler/dataset_artifact_permission_stub.go:21`). A6's residual: the non-carry sweep is path-selected,
   not exhaustive.
+- RC-619 (U14-F, 2026-12-10): the bounded qdrant `Search` serves `{doc_id}` plus a `kb_id` that repeats the request's
+  one dataset (a string or a one-element list). It drops that `kb_id` and sends the plain `{doc_id}` scroll
+  (`searchFilter`, `internal/engine/qdrant/docengine.go`).
+  - Why: the tag's `engine.VisitChunkGroups` (`internal/engine/group.go:44`) adds that key. Without the accept,
+    `documentKnowledgeCompileTypes` failed for every fork-profile document, so delete, keep-file removal, the
+    re-parse clear and the status publish all failed. The oracle merges the same key (`qdrant_conn.py:1760, 1777`).
+  - Every other `kb_id` (another dataset, two or more values, an empty list, a blank or non-string value, a third
+    key) is refused before HTTP with the fork-route hint.
+  - Enumeration and flip set: `audits/wp17_merge_plan_v110_20261207/inputs/u14/u14f_enumeration.md`.
+  - Pins:
+    - `TestSearchAcceptsTheScopeKbID` and `TestSearchRefusesOtherKbIDsNamingTheForkRoute` (`qdrant`);
+    - `TestRouterForkDatasetServesChunkGroupFallback` (`engine`);
+    - `TestDeleteDocumentFullOnTheBoundedEngine`, `TestRemoveDocumentKeepFileOnTheBoundedEngine` and
+      `TestClearParseResultsOnTheBoundedEngine` (`service/document`).
+  - Mutation-checked:
+    - the old `{doc_id}`-only gate, and passing `kb_id` on to the parser: both fail the router, accept, delete,
+      keep-file and re-parse pins;
+    - dropping the equality check, the one-element bound or the key-count check: each fails the refusal pin;
+    - an extra `kb_id` condition: fails the accept pin's body comparison.
 
 Deferred refusals (refused in this merge, recorded for a later unit):
 - (a) G1-c: chat channels do not start without a chatter process, and no compose file runs `--chatter`; existing
