@@ -39,7 +39,8 @@ Supersedes 10b. This file stands alone.
 3. **Then U15.**
 
 ## Carried (binding)
-- **Next free register number: RC-621.**
+- **Next free register number: RC-625.** RC-621 to RC-624 (all D) and the RC-596 and RC-605 updates come from the
+  prod relay of 2026-12-10, the RC-596 enumeration r2 FINAL.
 - **Open register checks** (carried from U14-V and not verified; each needs a class or a "not a defect" before U13):
   - The sol reviewer's Codex note: admin user delete (`admin/service.go:328` → `user_delete.go:587`) may send a second
     engine delete for a document in a surviving fork-profile dataset, after the guard is released. It predates the

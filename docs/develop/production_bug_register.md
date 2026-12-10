@@ -11025,6 +11025,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     release needs `run=1` and DONE; rows and indexes are deleted at `:1704-1708`. Dataset aggregates stay inflated,
     and `wipe_orphaned_parse_leftovers` refuses (`chunk_num != 0`). API only; the UI never sends it. INFERRED. Prod:
     a fix next to U2. Lab: **D** for the vendored route, which Go owns. Go twin: not read.
+    - Prod relay 2026-12-10 (enumeration r2 FINAL, ragflow_p1 main `26df2a222`, record
+      `aftermath_cleanup_20261204/enumeration_rc596_counter_release.md`, review `enumeration_rc596_sol_r2.md`; static
+      read on combine/rc575-578 `9ca63f22f`, nothing run): **CONFIRMED (static), narrowed by RC-578 U2.**
+      - `run=2` without delete now converges: the settle purge zeroes both ledgers (`document_service.py:2650-2652`).
+      - `run=2, delete=true` still strands the counts. Its rows are deleted (`document_api.py:1719`), the settle
+        skips a row-less document (`:2347-2349`), and the exit finds nothing.
+      - New reach: a later `run=1, delete=true` makes the dataset excess permanent. Its plain zero write (`:1645-1648`
+        → `:1714`) carries no dataset delta, and every later reset reads 0 (`begin2parse_for_rows`, `queue_dataflow`,
+        the no-task plan). That follow-up is UI-reachable (`reparse-dialog.tsx:54` sends `delete: chunk_num > 0`);
+        `run=2, delete=true` itself stays API only.
+      - Heal paths before that point: S2 stop, reset, chunk_api parse, /documents/parse, a canvas or agent rerun, a
+        start without delete, document delete, account teardown.
+      - Lab class unchanged: **D** (vendored route, Go-owned; Go twin not read).
   - **RC-597: bulk stop returns on the first refused document.** `document_api.py:1680` `_run_sync`: earlier
     documents are already written, and later ones (a stuck one included) are never reached. INFERRED. Prod: U2.
     Lab: **D** for the vendored route, which Go owns. Go twin: not read.
@@ -11126,6 +11139,38 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `release_reparse_counters` credits again (S2, `document_api.py:1971-1976`; RC-596's release would share it), and
     `release_reparse_counters` raises `LookupError` for a missing dataset (`document_counter_service.py:37-64`). Prod:
     the RC-596 unit (operator 2026-12-09: its own unit after U2). Lab: **D**, vendored route Go-owned.
+    - Prod relay 2026-12-10 (the RC-596 enumeration r2 FINAL, same record; static, nothing run):
+      - (a) Main live case: dataset-scope RAPTOR credits a real document (`task_handler.py:521`, `:564`) from a task
+        row keyed to `GRAPH_RAPTOR_FAKE_DOC_ID` (`dataset_api_service.py:1414`). No per-document purge or row delete
+        locks that row, so the credit lands after any release or purge; only a later reset, release or delete
+        absorbs it.
+      - (b) Re-parse window: a credit between the release and the document's plain zero write leaves a permanent
+        dataset excess (C1 `document_api.py:1706` → `:1714`; C2 `:1865` → `:1874`). Sources: dataset RAPTOR and
+        manual add_chunk.
+      - (c) The `LookupError` half: on S2, a release failure after `cancel_all_task_of` skips the CANCEL write and
+        the U2 exit; with the dataset gone the settle never purges either (`document_service.py:2435-2441`). No
+        caller that catches `LookupError` tells a missing dataset from a missing document.
+      - Lab class unchanged: **D**. The sidecar refuses RAPTOR (`vision_sidecar/canonical_plan.py:413-417`, and
+        `canonical_index.py:73` refuses any phase but index); the REST routes are Go-owned.
+  - **RC-621 (prod, pre-existing; relayed 2026-12-10 from the RC-596 enumeration, W1c): RAPTOR credits `len(chunks)`
+    even when `insert_chunks` failed or was cancelled.** `task_handler.py:525-564`, executor live path (`TE_RUN_MODE`
+    default "0"). Static, INFERRED. Prod: the RC-596 unit. Lab: **D**. The sidecar never runs RAPTOR: the plan
+    refuses `do_raptor` (`canonical_plan.py:413-417`) and index mode refuses any other phase (`canonical_index.py:73`).
+  - **RC-622 (prod, pre-existing; relayed 2026-12-10, C6): the reset releases the counters, then runs the store and
+    vision deletes with no compensation.** `document_api_service.py:264-285`. A raise there leaves a row-less UNSTART
+    document, its chunks partly in place and its counts released. API. Static, INFERRED. Prod: the RC-596 unit. Lab:
+    **D**, vendored REST route, Go-owned. Go twin: not read.
+  - **RC-623 (prod, pre-existing; relayed 2026-12-10, C4): `chunk_api` parse stamps RUNNING before its release.**
+    `chunk_api` `:356-367`. On a row-less input (RC-596's output) a release failure leaves a RUNNING document with no
+    rows, which the settle never visits. API. Static, INFERRED. Prod: the RC-596 unit. Lab: **D**, vendored REST
+    route, Go-owned. Go twin: not read.
+  - **RC-624 (prod, pre-existing, INFERRED aside; relayed 2026-12-10): `_add_chunk_counts` raises `LookupError` when
+    the dataset UPDATE reports 0 rows.** `document_service.py:1320-1329`. A duration-only credit (dataflow, delta 0,
+    duration > 0) could raise falsely on MySQL without `CLIENT_FOUND_ROWS`. The driver flag was not checked. Prod:
+    check the flag in the RC-596 unit. Lab: **D**. No `vision_sidecar/canonical_*.py` module calls
+    `increment_chunk_num` or `credit_task_chunks`, the two callers of `_add_chunk_counts` (vendored
+    `document_service.py:1173`, `:1379`). Go applies the counts of Go-owned documents. Reach through other vendored
+    helpers: not read.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
