@@ -5016,6 +5016,25 @@ Decisions (PLAN §1), one rule each:
   any build; an `ee` build reports through the lab starter too (check the enterprise files on the next merge). The
   lab conf template sets no `heartbeat_interval`, so the 3 s default applies
   (`internal/server/config/general_config.go:41`).
+- D7 DingTalk AI Table (U7, 2026-12-10; record `audits/wp17_merge_plan_v110_20261207/inputs/u7/design_u7.md`):
+  upstream `8d301ed26` moved the connector to the enterprise edition; the lab keeps it as production has it. The
+  lab file `internal/syncer/connector/dingtalk_ai_table.go` is the `8d301ed26^` file (byte-identical to
+  production's) minus its `truncateRunes`, which the package now has in `models.go`. It is registered by one lab
+  line, `builtin.go:53`, above the `!ee` seam `registerEnterpriseBuiltIns(registry)` (`builtin.go:73`; stub
+  `connector/stub.go`, registers none, byte-identical). Registration replaces by key, so an `ee` build that also
+  registers the source keeps the enterprise factory; if the enterprise web overlay also lists the key in
+  `eeDataSourceKeys`, an `ee` build duplicates it in the flat available-key list (`backend-adapter.ts:8-9`, which
+  feeds the role-integration items), not in the category cards, whose groups filter through a set (check the
+  enterprise files on the next merge). Web: the
+  `DataSourceKey.DINGTALK_AI_TABLE` entries in `web/src/pages/user-setting/data-source/constant/index.tsx` (enum
+  `:68`, category Business applications `:174` (a lab choice; the category groups came after the deletion),
+  deleted-file sync `:256`, card `:449`, form fields `:1419`, default values `:2774`) and
+  `setting.dingtalkAITableDescription` in 17 locales; `web/src/ee-stub/.../ee-extensions.tsx` stays
+  byte-identical. Pins: `internal/syncer/connector/dingtalk_ai_table_registry_test.go` (registry open, base-URL
+  host, request-config validation) and the six restored `dingtalk_ai_table_test.go` tests;
+  `web/src/pages/user-setting/data-source/dingtalk-ai-table.test.ts`. Each was mutation-checked. The lab runs no
+  syncer process, so a DingTalk sync is not observed at runtime; the api's test-connection route reaches the
+  connector.
 - D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and
   auto-parse checks `run` per document (L29). M3 and the fork-rule callers (three on the tag's checker, two keep
   `IsJoinedTenant`): U4, L29.
@@ -5173,6 +5192,8 @@ byte-identical and are no-ops; the lab's code runs beside them in every build:
   stays byte-identical.
 - `internal/service/stub.go:463` `deleteFileCommitsEE` (no caller): user delete deletes the commit rows itself (L51).
 - `internal/server/bootstrap/stub.go:29` `StartHeartbeat` (no production caller; `bootstrap/runtime_test.go:69` calls it): D7 above.
+- `internal/syncer/connector/builtin.go:73` `registerEnterpriseBuiltIns` (stub `connector/stub.go:23`, registers
+  none): the lab line `builtin.go:53` registers `dingtalk_ai_table` above it (D7 DingTalk above).
 - Wiring: `internal/server/api/server.go:204,224` build the commit handler and the artifact handler on
   `file.NewFileCommitService()`.
 - The lab's Save and compile commit paths are covered by unit pins only; their runtime proof (a Save through the
