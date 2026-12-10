@@ -11318,7 +11318,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `dao.DB` (`internal/admin/service.go:328`).
   - Lab: **C.** Fix shape: narrow the test to `dao.DB`, or delete it. Trigger: the next unit that touches
     `user_delete_postcommit_test.go` or the `DeleteTx` contract.
-- **RC-619 (lab Go, merge-introduced by upstream `a18c60ba1` in the WP17 v1.1.0 merge; found by the U14-R sol r1
+- **RC-619 (lab Go, merge-introduced by upstream `15b2c78885` in the WP17 v1.1.0 merge; found by the U14-R sol r1
   review, finding 1, 2026-12-10; lead-verified by code read, not yet probed at runtime): on a fork-profile dataset,
   deleting or re-parsing a document fails after the fork purge has already run.**
   - Where (wp17 `0e2a67c02`):
@@ -11340,7 +11340,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     before the merge `{doc_id}` at `72032afa8:…/reader.go:170`). Whether the Go compile reads fork-profile datasets is
     open. The dataset-artifact and structure-graph callers already sent `kb_id` before the merge, so they are not new.
   - No pin covers it: no test sends a two-key filter through the router.
-  - Lab: **A-candidate, merge-introduced; it gates U13a.** Document delete and re-parse are in prod use on the fork
+  - Lab (superseded by the FIXED line below): **A-candidate, merge-introduced; it gates U13a.** Document delete and re-parse are in prod use on the fork
     path, and the failure leaves a purged document behind. Fix unit before U13a: design first. The candidates are the
     bounded `Search` accepting the scoped `kb_id` key that equals `KbIDs[0]`, or the router or caller dropping it.
     Then pins through the router for delete, re-parse and the reader, each with a killed mutant, and a sol review.
@@ -11354,8 +11354,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       inputs/u14/u14f_red_pins.md`).
     - Pins: `TestRouterForkDatasetServesChunkGroupFallback`, `TestSearchAcceptsTheScopeKbID`,
       `TestSearchRefusesOtherKbIDsNamingTheForkRoute`, `TestDeleteDocumentFullOnTheBoundedEngine`,
-      `TestRemoveDocumentKeepFileOnTheBoundedEngine` and `TestClearParseResultsOnTheBoundedEngine`. Seven mutants
-      were killed (`u14f_design.md`; M7 is the clear skipping the read).
+      `TestRemoveDocumentKeepFileOnTheBoundedEngine` and `TestClearParseResultsOnTheBoundedEngine`. Four were red
+      first; the two `Search` pins were written with the fix. Mutants M1-M6 (`u14f_design.md`) and M7 (the clear
+      skipping the read; commit `3dcf0785a`) were killed.
+    - Attribution corrected by the records review (F5): the upstream commit that added the `VisitChunkGroups` call
+      and the `kb_id` injection is `15b2c78885`, not `a18c60ba1`. Neither is in BASE.
     - Effect, corrected by the diff review:
       - delete and keep-file failed;
       - the re-parse clear failed only when the collection exists;
@@ -11365,7 +11368,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       the `datasetStructureSupported` gate (`writer.go:364-376`, `:1898-1900`), at BASE and at TIP.
     - Reviews: enumeration, design and diff, sol r1 each (`review_u14f_{enum,design,diff}_sol_r1.md`). The diff
       review approved, and its three Low findings were applied or accepted.
-    - Still open: the U13 deploy smoke (fork document delete and re-parse on the lab).
+    - The service pins inject the bounded engine on a dataset with no fork profile, so the fork purge does not run in
+      them. The router plus service composition is first observed in the U13 RC-619 smoke (PLAN U13 row: re-parse,
+      status toggle and delete in a fork-profile dataset whose collection exists).
+    - Still open: that U13 smoke.
     - Related: RC-620.
 - **RC-620 (lab Go, pre-existing at lab HEAD and at BASE `72032afa8`; found in U14-F, 2026-12-10): a fork-profile
   document delete purges the fork output before its last fallible engine reads, so an engine error there leaves
@@ -11373,13 +11379,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Where:
     - `deleteDocumentFull` runs `forkGuard.Purge` (wp17 `internal/service/document/document_crud.go:385`; BASE
       `:297`) before `documentKnowledgeCompileTypes` (`:402`; BASE `:314`) and `deleteDocEngineData` (`:406`).
-    - The re-parse clear has the same order (`document_parse.go:484` purge, `:510` read).
-  - Effect: any error on those reads or deletes after the purge (a Qdrant outage or timeout) fails the request. The
-    document row survives, and its fork objects, ledger and metadata are already purged.
-  - RC-619 made this certain on every fork document. Since its fix, only a transient engine error triggers it.
+    - Other fatal steps after the purge: the task cleanup (`:391`) and the row delete (`:409`).
+    - Keep-file removal purges at `:466` (BASE `:362`), before its fatal steps at `:472` and `:481` (BASE `:377`).
+    - The re-parse clear has the same order: the purge at wp17 `document_parse.go:484`, and at lab HEAD and BASE
+      `:459`. It is followed by the reset and counters (wp17 `:490`, `:493`), `ChunkStoreExists` (`:503`) and the
+      read (wp17 `:510`, lab HEAD and BASE `:484`).
+  - Effect: any fatal error after the purge and before the row delete fails the request, whether the error is a
+    Qdrant outage, a timeout or a persistent fault. The document row survives, and its fork objects, ledger and
+    metadata are already purged.
+  - RC-619 made this certain for every fork delete that reached the read. Since its fix, only another failure
+    triggers it.
   - Recovery: a retried delete runs the whole path again (guard, purge, read, delete). Whether the purge of
     already-purged output is a clean no-op was not checked.
-  - Lab: **C** (trigger: an engine error between the purge and the row delete). A fix would reorder the fallible
+  - Lab: **C** (trigger: any fatal error after the purge and before the row delete; records review F4). A fix would reorder the fallible
     engine reads before the purge, or make them non-fatal after it. That reaches the L24 lease contract, so it needs
     its own design.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,

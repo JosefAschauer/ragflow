@@ -27,6 +27,14 @@
   reason to that gate.
 - **Process slip:** one import line in a wp17 test file was added with a shell script instead of Edit, before the
   first commit. The content was reviewed in the diff review.
+- **Records review** (the binding gap from handover 10a): `review_u14f_records_sol_r1.md`, sol, REVISE on the
+  records only. F1-F7 were applied.
+  - The U13 RC-619 smoke now names re-parse with `delete` true, a successful opposite-status toggle and the exact WARN
+    string, because as first written it could pass without exercising the fix.
+  - The RC-617 preflight checks in `information_schema` whether `database_version` exists.
+  - RC-620 covers every fatal step after the purge, keep-file included.
+  - RC-619's upstream commit is `15b2c78885`, not `a18c60ba1` as the 2026-12-10 U14-R checkpoint below says.
+  - F8 (keep-file as its own smoke step) was declined with the reviewer's reasoning.
 - **Next:**
   - **U14-V** (read-only) on `3dcf0785a`. The cite-check baseline moves to the new tip.
   - Then the U13a gate (the operator's U10 answer).
