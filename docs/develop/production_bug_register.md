@@ -10817,6 +10817,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C.** Trigger: the MySQL tier becomes a CI gate, or the next change to one of these files. The fix would
     skip on an unreachable service or absent fixture, check the decode errors, and skip on a missing font as the
     siblings do. Check upstream first for the upstream files.
+  - **Also the qdrant tier** (WP17 U13 F11, 2026-12-10, wp17 `ffdf1d59b`):
+    - `docker/go-lab-qdrant-it.sh` sets `RAGFLOW_GO_TAGS=integration`. `build.sh --test` always appends
+      `run_native_tests` (wp17 `build.sh:2269-2275`), and that compiles `./internal/deepdoc/native/...` with
+      `EXTRA_TAGS`.
+    - So every qdrant-it run also runs the native integration tests, and they hit the same 13 absent-fixture reds and
+      the mixed-stress panic. The wrapper exits 1 even when every qdrant test passes (`TestChunkStoreLiveGates` PASS,
+      `ok ragflow/internal/engine/qdrant`).
+    - The fix belongs with the rest: skip on an absent fixture. Alternatively, `run_native_tests` could leave out
+      the `integration` tag.
 - **RC-584 (fork and upstream web, pre-existing; found by the lab's U3 diff review S4, finding 3, 2026-12-09): a wiki
   page with more than 100 source documents shows no reference documents.**
   - Where (T3 = the wp17 worktree index): `web/src/hooks/use-document-request.ts:347-380` (`useFetchDocumentsByIds`)
