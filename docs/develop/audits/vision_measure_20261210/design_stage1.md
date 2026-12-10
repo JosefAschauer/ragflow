@@ -142,7 +142,13 @@ Similarity is never used as an answer.
 - **G1, the lab is unchanged.**
   - Re-run (c) for every question with M2's tie rule (id at rank 20). It must equal M2's (c) point for point, with
     M2's 3 TCM cutoff ties reproduced as ties.
-  - `points_count` (270,473 / 4,103 / 3,165) is checked before and after each dataset's scan.
+  - `points_count` (272,075 / 4,103 / 3,165) is checked before and after each dataset's scan.
+  - **Amendment A1 (S1 gates run, 2026-12-10).** r2 gave TCM as 270,473, which is the page + region sum
+    (16,267 + 254,206), not `points_count`. The first gates run failed on it (272,075). A read-only count by
+    `vision_scope_kwd` showed page 16,267, region 254,206 and group 1,602 (all 1,602 carry `artifact_group_kind`,
+    so the live filter excludes them); music and Psychology have no group points. The page and region counts equal
+    M0's table, and G1 and G4 reproduced every M2 list, so the lab is unchanged. The constant is corrected; no other
+    gate changes.
 - **G2, pooling.** For every streamed point, `pool_multivector_rows(vision_late, 32)` must equal the stored
   `vision_dense` rows within 1e-5 (maximum absolute difference).
   - It confirms that the stored rows are the row mean of the stored `vision_late`. It cannot confirm

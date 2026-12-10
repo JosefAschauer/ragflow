@@ -34,8 +34,9 @@ import harness as H
 RES = H.RES
 PREFLIGHT = RES / "s1cmp_preflight.json"
 D1_OUT = RES / "s1cmp_d1.jsonl"
-# design_stage1.md G1: points_count per collection, checked before and after each dataset's scan.
-EXPECTED_POINTS = {"TCM": 270473, "music": 4103, "Psychology": 3165}
+# design_stage1.md G1 (amendment A1): points_count per collection, checked before and after each dataset's scan.
+# TCM includes 1,602 group points the live filter excludes (page 16,267 + region 254,206 + group 1,602).
+EXPECTED_POINTS = {"TCM": 272075, "music": 4103, "Psychology": 3165}
 K = H.CANDIDATE_K  # 128
 BAND = 1e-4  # G3 score band at rank 128
 G2_TOL = 1e-5

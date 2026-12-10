@@ -1,0 +1,9 @@
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+g1_points_count_unchanged        OK   {"before": {"points_count": 4103, "exact_total": 4103, "filtered": 4085}, "after": {"points_count": 4103, "exact_total": 4103, "filtered": 4085}, "expected": 4103}
+g2_pooling                       OK   {"max_abs_diff": 0.0, "bad": [], "missing": []}
+g5_no_warning                    OK   {"per_point": [], "toolkit_warnings": []}
+scan_complete                    OK   {"streamed": 4085, "filtered": 4085}
+g3_client_scorer                 OK   {"failed": {}, "max_score_diff_common": 3.2452252938242054e-05, "max_limit": 256}
+readonly_no_refusals             OK   
+SCAN_MUSIC PASS seconds 76.3 peak_kb 2337900

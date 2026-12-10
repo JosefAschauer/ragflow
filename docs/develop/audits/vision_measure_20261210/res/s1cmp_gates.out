@@ -1,0 +1,13 @@
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+g5_toolkit_available             OK   {"toolkit_warnings": []}
+legacy_collection_absent         OK   
+g1_points_count                  OK   {"TCM": [272075, 272075], "Psychology": [3165, 3165], "music": [4103, 4103]}
+g1_c_reproduced                  OK   {"failed": {}, "ties": ["cap-01", "lead-tcm-07", "lead-tcm-16"]}
+g4_stage2_reproduced             OK   {"failed": {}, "allowance_used": {"tcm-004": [{"block": [1, 2], "kind": "order"}, {"block": [3, 4], "kind": "order"}, {"block": [6, 7], "kind": "order"}], "lead-tcm-17": [{"block": [17, 18], "kind": "order"}], "lead-tcm-20": [{"block": [3, 4], "kind": "order"}]}, "m2_ties_at_19_20": ["cap-01", "lead
+d1_retrieve_complete             OK   []
+g2_on_d1_points                  OK   []
+g5_no_warning_d1                 OK   []
+g3_d1_unpooled_zero_gap          OK   []
+readonly_no_refusals             OK   
+GATES PASS

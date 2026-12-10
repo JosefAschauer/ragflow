@@ -1,0 +1,7 @@
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+g1_points_count_unchanged        OK   {"before": {"points_count": 272075, "exact_total": 272075, "filtered": 267650}, "after": {"points_count": 272075, "exact_total": 272075, "filtered": 267650}, "expected": 272075}
+g2_pooling                       OK   {"max_abs_diff": 0.0, "bad": [], "missing": []}
+g5_no_warning                    OK   {"per_point": [], "toolkit_warnings": []}
+readonly_no_refusals             OK   
+PILOT_TCM PASS seconds 14.5 peak_kb 1743068
