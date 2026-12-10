@@ -17,8 +17,9 @@ rm -rf $W; mkdir -p $W/src
 git -C $WT archive $T web internal docs | tar -x -C $W/src
 ln -s $NM $W/src/web/node_modules
 # F14: L68
-node /home/jo/rf/ragflow_go/docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs $W/src $NM > $R14/pipeline_replay.txt 2>&1
-echo "F14 replay rc=$?"; grep -E 'XSS_SURVIVORS|CODE_TEXT_LOST' $R14/pipeline_replay.txt
+# The rc192 original refuses ./remark-display-math since RC-226; the rc226 copy inlines it (F14 row).
+node /home/jo/rf/ragflow_go/docs/develop/audits/rc226_display_math_20261119/pipeline_replay.mjs $W/src $NM > $R14/pipeline_replay_rc226.txt 2>&1
+echo "F14 replay rc=$?"; grep -E 'XSS_SURVIVORS|CODE_TEXT_LOST' $R14/pipeline_replay_rc226.txt
 # F15: R32
 cd $W/src/web
 npx jest --ci --json --outputFile=$W/jest.json > $W/jest.log 2>&1; echo "jest rc=$?"

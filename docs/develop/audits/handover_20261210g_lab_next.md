@@ -6,7 +6,9 @@ Supersedes 10f. This file stands alone.
   `*.log` is gitignored too: save evidence as `.txt`.
 - **wp17 worktree:** `/home/jo/rf/ragflow_go-wp17`, branch `wp17/merge-v110`, tip `ffdf1d59b`. **FROZEN:** no commit,
   checkout or reset. Its `conf/` is live-mounted into the lab app. Build or run web things on an archive copy, never in it.
-- **Main checkout:** `spike/go-qdrant-rc1`, tip `3970e06aac`. `.serena/project.yml` md5 `26876eb1f0c84ef9a0595b7e492d5eee`.
+  Checked at handoff: no tracked changes (only `.codegraph/`, `.serena/` untracked), HEAD `ffdf1d59bb`,
+  `.serena/project.yml` md5 `d6814b433ff906ebda80e2aa1a5791a7` (unchanged).
+- **Main checkout:** `spike/go-qdrant-rc1`, tip = this file's commit. `.serena/project.yml` md5 `26876eb1f0c84ef9a0595b7e492d5eee`.
 - **Lab app:** api, ingestor and admin run `607ad247…` on the wp17 conf override (started 12:14:55Z).
 - **Lab web:** `:13000` now serves `dist-ffdf1d59b` (F25).
 
@@ -24,7 +26,7 @@ Supersedes 10f. This file stands alone.
 - **F14 PASS (L68):** `XSS_SURVIVORS=0 CODE_TEXT_LOST=0`. The rc192 `pipeline_replay.mjs` refuses the relative
   `./remark-display-math` import since RC-226. **Use the rc226 copy** (`audits/rc226_display_math_20261119/`).
 - **F15 PASS (R32):** 32 failed of 2584 tests, 15 of 359 suites; the red set equals the known-red file (0 extra, 0 green).
-  - Script `inputs/u13/f15/web_gate.sh`: an archive of `ffdf1d59b` at `/home/jo/rf/ragflow-go-lab/build-wp17/u13-work/web`.
+  - Script `inputs/u13/f15/web_gate.sh` (now calls the rc226 replay): an archive of `ffdf1d59b` at `/home/jo/rf/ragflow-go-lab/build-wp17/u13-work/web`.
   - `deps-e0aeecf4/node_modules` was gone. It is re-installed (`npm ci --legacy-peer-deps=false`, rc 0, lock md5
     equal).
 - **F16 done:** memory `feedback_rc3_server_start_does_not_migrate.md` now carries the v1.1.0 mechanism.
@@ -36,7 +38,7 @@ Supersedes 10f. This file stands alone.
   - The datasets footer shows "Total 3", the same as the API `total`.
   - Run on a throwaway `:13001`, then on the deployed `:13000`.
   - Control: the pre-merge bundle showed "Total 0" and never reached the chat Configuration.
-- **F25 (new row) done:** the web bundle deploy.
+- **F25 (new row) done:** the web bundle deploy, built by the L69 recipe.
   - `current` points at `dist-ffdf1d59b`, and the web container was recreated on the unchanged compose file.
   - The PLAN had no web step; the old bundle mis-read the merged API.
 - **Register:** RC-628 (RR-4), RC-629 (RR-5) and RC-630 (RR-6), all D, with the not-read Go-twin parts named.
@@ -56,8 +58,11 @@ Supersedes 10f. This file stands alone.
 4. F22: RC-579.
 5. F11b: plan the run under `CONFORMANCE.md` §Execution gate first.
 6. F24: the log re-scan.
-7. The F13 note above: the `canvas_service` reach.
-8. Then the operator decision on 6b, then U15 per handover 10d.
+7. **Gates U13 DONE:** the F13 note above, the `canvas_service` reach by call path. If a canonical mode reaches it, the
+   breakage is merge-introduced: register it and fix before U15.
+8. **RC-628's unread half:** trace whether Go's re-parse cleanup removes images that only vision-collection points
+   reference (a vision PDF re-parse with delete is a go-live route). Settle the class: D with the twin check, or C.
+9. Then the operator decision on 6b, then U15 per handover 10d.
 
 ## Carried (binding)
 - **Until U15 or a rollback:** every `ragflow-go-app` compose call uses the wp17 compose file plus
@@ -82,7 +87,9 @@ Supersedes 10f. This file stands alone.
 - **Unrelated findings to schedule:**
   - the comment at `chunk.go:2711-2712`;
   - the cite at `canonical_index.py:928`;
-  - the merged canvas-template seeder runs only in the baseline.
+  - the merged canvas-template seeder runs only in the baseline;
+  - rebase prompt L68 and the F14 row name the rc192 replay command, stale since RC-226 (use the rc226 copy);
+  - PLAN §6 and L69 have no web-bundle step in the deploy sequence (F25 did it ad hoc).
 - **`AGENTS.md` in the main checkout:** modified and not ours. Leave it unstaged.
 - **Before trusting new commits:** `git var GIT_AUTHOR_IDENT` is Josh66, and `core.worktree` is unset.
 - **Reviewers:** Codex sol. Neon is out until about 2026-12-12 23:00Z.
