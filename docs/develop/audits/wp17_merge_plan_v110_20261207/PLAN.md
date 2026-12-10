@@ -317,6 +317,27 @@ The merge does not fix them; they are not regressions.
 
 On the sidecar side, no Peewee edit is needed. Never point `harness/oracle_run.py` at the lab DB.
 
+**Amendment 2026-12-10 (U13 lead; record `inputs/u13/checklist.md`, `inputs/u13/conf_readers.md`): the conf mount.**
+The app containers bind-mount `conf/` from the main checkout (`docker/compose.go-app.yml:33,113,157`), which is
+pre-merge until U15. The merge changes 31 `conf/` files. The `--migrate` baseline reads `conf/llm_factories.json` and
+`conf/system_settings.json`, and `api`, `ingestor` and `admin` load `conf/models/*.json` at start (a parse error is
+fatal). `vision_sidecar/` and the two `rag/res` files are identical between the trees, and the app image's inputs are
+unchanged (`Dockerfile.go-lab-app` is not in the merge).
+- Steps 6 and 7 run from `/home/jo/rf/ragflow_go-wp17` with its `docker/compose.go-app.yml` (no `--init-superuser`)
+  plus `inputs/u13/compose.u13-conf.yml`, which points `/ragflow-go/conf` at the wp17 tree. The resolved `compose
+  config` differs from the main checkout's in exactly 7 lines: `--init-superuser` and three conf sources. The project
+  name is the same. After the recreate, check the mounts with `docker inspect --format '{{json .Mounts}}'`.
+- The binary is `build-wp17/bin-u13/ragflow_server` (sha256 `607ad247…`), installed with `.new` and a rename over
+  `ragflow-go-lab/build/bin/ragflow_server`. The pre-merge binary (sha256 `52c0f452…`) is copied to `backups/` first.
+  Rollback = the dump plus that binary, recreated on the main checkout's compose file.
+- The wp17 worktree is frozen (no commit, checkout or reset) while it is mounted.
+- U15 adds: after the merge-back, check that main's `conf/` equals `ffdf1d59b`'s, recreate on the main compose file
+  without the override, then re-check the mounts and run one retrieval smoke and the log scan. Remove the wp17 worktree
+  only after that.
+- Dry run (step 4) done 2026-12-10: the merged binary's `--migrate` on a copy of the dump in a throwaway MySQL 8.4.5
+  on an internal-only network, with wp17 `conf/`. Exit 0; baseline `000000` then `000001`; a second run applies nothing.
+  See `inputs/u13/checklist.md` D for the before and after.
+
 ## 7. Units
 
 One implementer works in `/home/jo/rf/ragflow_go-wp17`. A merge commit is one commit, so U2-U3 are phases inside it.

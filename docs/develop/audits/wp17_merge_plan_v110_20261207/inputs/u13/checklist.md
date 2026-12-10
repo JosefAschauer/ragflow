@@ -24,9 +24,9 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 | # | Item | Source | Result |
 |---|---|---|---|
 | B1 | wp17 worktree clean at `ffdf1d59b`; `git var GIT_AUTHOR_IDENT` = Josh66; `core.worktree` unset | handover 10c | **Done:** clean (only `.codegraph/`, `.serena/` untracked), HEAD `ffdf1d59bb86`, author Josh66, `core.worktree` unset |
-| B2 | Offline build through `inputs/u3/wp17run.sh build` into `build-u2adm/bin-<topic>` | PLAN U13a; `reference_lab_go_binary_deploy` | Correction: the wrapper writes to `build-wp17/bin` (wp17 native pins). Build fresh, record sha256, copy to its own `build-wp17/bin-u13` |
-| B3 | Help for each mode via `--entrypoint`; `readelf -p .comment` = LLD 20 | same; CLAUDE.md | |
-| B4 | Pre-merge (rollback) binary path and sha256 recorded | advisor | |
+| B2 | Offline build through `inputs/u3/wp17run.sh build` into `build-u2adm/bin-<topic>` | PLAN U13a; `reference_lab_go_binary_deploy` | Correction: the wrapper writes to `build-wp17/bin` (wp17 native pins). Build fresh, record sha256, copy to its own `build-wp17/bin-u13` | **Done:** EXIT 0; sha256 `607ad24738d6…0416` (identical to the earlier `fde54cfcd` build, same code); copied to `build-wp17/bin-u13` |
+| B3 | Help for each mode via `--entrypoint`; `readelf -p .comment` = LLD 20 | same; CLAUDE.md | **Done:** Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin`, `--migrate` help OK |
+| B4 | Pre-merge (rollback) binary path and sha256 recorded | advisor | **Done:** `ragflow-go-lab/build/bin/ragflow_server` sha256 `52c0f4529fdf…26a6`, the same inside api, ingestor and admin. Copy it to `backups/` in F1 |
 
 ## C. Dump, stop, U12 listing
 
@@ -34,15 +34,15 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 |---|---|---|---|
 | C1 | §6.3: dump the lab DB; record path and size | PLAN §6.3 | |
 | C2 | Stop `api`, `ingestor`, `admin` | PLAN §6.3 | |
-| C3 | U12: list `chunks_*` points off `u7-lexical-2-fnv1a32` (id, `kb_id`, `doc_id`), qdrant-go by IP | PLAN U13 row | |
+| C3 | U12: list `chunks_*` points off `u7-lexical-2-fnv1a32` (id, `kb_id`, `doc_id`), qdrant-go by IP | PLAN U13 row | **Pre-read:** qdrant-go has no `chunks_*` collection, so the list is empty (as the U12 design expected). Re-check at C3 time |
 
 ## D. Dry run
 
 | # | Item | Source | Result |
 |---|---|---|---|
-| D1 | Throwaway MySQL from the dump; separate conf; print resolved host/db before running | PLAN §6.4; advisor | |
-| D2 | Check what `--migrate` and the G1-a hook reach besides MySQL; isolate it | advisor | |
-| D3 | Merged binary `--migrate` on the copy; compare A3-A5 counts | PLAN §6.4 | |
+| D1 | Throwaway MySQL from the dump; separate conf; print resolved host/db before running | PLAN §6.4; advisor | **Done:** dump `backups/ragflow_go-dryrun-u13-20261210T101836Z.sql` (172.5 MB, `--single-transaction`); `u13dry-mysql` on the `--internal` network `u13dry-net`; conf mysql host `u13dry-mysql`; A2-A8 counts identical on the copy |
+| D2 | Check what `--migrate` and the G1-a hook reach besides MySQL; isolate it | advisor | **Done:** `conf_readers.md`: the baseline reads `conf/llm_factories.json`, `conf/system_settings.json` and the canvas templates; it returns before the provider manager. Isolated by construction: the only reachable host was `u13dry-mysql`, and the run exited 0. Conf gap → PLAN §6 amendment (wp17 conf override) |
+| D3 | Merged binary `--migrate` on the copy; compare A3-A5 counts | PLAN §6.4 | **Done:** EXIT 0. Steps: layout cell A (0 rows), 6 type changes + 10 widenings, manual migrations skipped by version, schema AutoMigrate, the v1.0.0.2 normalisations (0 rows each), system settings seeded (2), canvas template seeding skipped (WARN: no template directories), versions `000000` and `000001`. After: `database_version` rows 0 and 1; legacy marker gone; layout kept; `api_4_conversation` loses `dsl`/`version_title`, gains `agent_version_id`/`runtime_state`; fork columns kept; system_settings 21→22; tables 59→61; every A4-A7 count unchanged. Second run: EXIT 0, no step |
 
 ## E. Operator
 
