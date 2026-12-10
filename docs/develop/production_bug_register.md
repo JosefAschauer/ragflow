@@ -11396,8 +11396,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - **Widened (prod relay 2026-12-10, enumeration FINAL `ragflow_p1` `ef7655e5d8`,
       `docs/develop/audits/aftermath_cleanup_20261204/enumeration_rc634_wipe_tenant.md`; sol r1 REVISE, r2 APPROVE
       WITH CHANGES): the write side too.** Dataflow tasks write text chunks and Compiler rows (tree, graph JSON, nav
-      doc, `merge_compiled_structures`) under the queue message's tenant, i.e. the caller's (`task_executor.py:464`
-      copies the message tenant; `dataflow_service.py:172`; `compiler.py:551`), while metadata goes to the owner
+      doc) under the queue message's tenant, i.e. the caller's (`task_executor.py:464` copies the message tenant;
+      read and confirmed: the dataflow chunk insert `dataflow_service.py:172` and the Compiler's tree rows, graph
+      JSON and nav upsert `compiler.py:469-513`; `merge_compiled_structures` is passed that tenant but its sink was
+      not read, `runner.py:368-374`; prod correction 2026-12-10), while metadata goes to the owner
       (`doc_metadata_service.py:601-612`). Callers that pass the requester: E3 `document_api.py:1892` and E4
       `chunk_api.py:386` (pipeline documents), E5 `canvas_app.py:383` and E6 `agent_api.py:1346` (always dataflow),
       and the connector `connector_service.py:670` (connector tenant). Retrieval reads `kb.tenant_id`, so a team
@@ -11516,13 +11518,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Prod owner: fix with a pin (order the image lookup before the chunk deletes).
     - Lab: **D.** Go owns the document PATCH route; the vendored service is reached only from vendored REST apps
       (RC-637 entry). Go twin not read: light treatment.
-  - **RC-643 (prod, pre-existing; relayed 2026-12-10, outside RC-634, not lead-validated by prod): the task cancel
-    route has no access gate.**
-    - Where (prod): `_cancel_task` (`api/apps/restful_apis/task_api.py:37-95`) checks no ownership, so any logged-in
-      user can stop any task id.
-    - Prod owner: add the access check with a pin.
-    - Lab: **D.** Go owns the `/tasks` routes (`router.go:649`, `RegisterAgentCancelRoutes`) and the ingestion stop
-      (`router.go:453`). Go twins not read: not census-used go-live routes, light treatment.
+  - **RC-643 (prod, pre-existing, security; relayed 2026-12-10, outside RC-634, lead-validated by prod in a second
+    relay): the task cancel routes have no access gate.**
+    - Where (prod): `_cancel_task` (`api/apps/restful_apis/task_api.py:53-95`) sets the Redis cancel flag, then
+      CANCELs the task's document, with no ownership or `accessible()` check. Three routes reach it behind
+      `login_required` only: `POST /tasks/<id>/cancel` (`:30-34`), `PATCH /tasks/<id>` with `action=stop`
+      (`:37-50`) and canvas `PUT /cancel/<task_id>` (`canvas_app.py:387-391`). Any logged-in user can stop any
+      tenant's task and cancel its document.
+    - Prod owner: planned as a security fix (Mythos planning rule).
+    - Lab: **D.** Go owns these routes; the vendored ones are not served.
+      - Lab twin, lead-read 2026-12-10: Go registers only `POST /tasks/:session_id/cancel`
+        (`internal/router/agent_routes.go:113`). Its service `AgentService.CancelSessionRun`
+        (`internal/service/agent.go:3415-3462`) returns `ErrAgentNotOwner` for a non-owner of a locally active run
+        (`:3421`) and of a remotely active run (`:3444`; a remote lease with an empty `UserID` is not checked). It
+        touches no document state, and an inactive session is a no-op.
+      - The ingestion stop (`router.go:453`, `StopIngestionTasks`) was not read for this entry.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
