@@ -11195,6 +11195,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - `increment_chunk_num`: its callers (`codegraph callers`) are `chunk_api.add_chunk` (`:1309`, a REST route Go
       owns) and `doc_upload_and_parse` (`document_service.py:2870`, an upload route). A canonical mode reaching the
       latter was not traced; answer mode refuses `api.apps` (`canonical_answer.py:307`).
+  - **RC-627 (prod, pre-existing; relayed 2026-12-10 from the residual-B enumeration, §4,
+    `aftermath_cleanup_20261204/enumeration_rc578_residual_b_w2_x4.md` on `combine/rc575-578`):
+    `audit_vision_image_refs.py --requeue` zeroes a document's counts without a dataset delta.**
+    `scripts/audit_vision_image_refs.py:150` (combine `caa1bd0dc`, unchanged on main) writes `chunk_num=0,
+    token_num=0` through `DocumentService.update_by_id`. The dataset totals keep the document's old counts. Static,
+    INFERRED. Prod: the RC-596 unit.
+    - Lab: **D**, by call path. The script is vendored (`vision_sidecar/manifest.json:4268`; the same write at
+      `vision_sidecar/vendor/scripts/audit_vision_image_refs.py:149`), but no canonical sidecar mode, compose file
+      or Go path runs it: the only references are the vendor tool lists (`vendor_tool.py:26`, `test_vendor.py:279`).
+    - It is a manual operator CLI, and Go owns the document counters.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
