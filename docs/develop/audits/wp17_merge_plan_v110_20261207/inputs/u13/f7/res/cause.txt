@@ -1,0 +1,16 @@
+# ingestor -> admin ping (12:3xZ)
+curl: (7) Failed to connect to 0.0.0.0 port 9381 after 0 ms: Couldn't connect to server
+exit=7
+# api Admin server transitions
+2026-12-10 12:14:56.397+00:00	warn	api_server_9380	Admin server is available	{"pid": 7}
+# ingestor Admin server transitions
+2026-12-10 12:14:56.333+00:00	warn	ingestor_server	Admin server is unavailable, code: 1, reason: Post "http://0.0.0.0:9381/api/v1/admin/reports": dial tcp 0.0.0.0:9381: connect: connection refused	{"pid": 50}
+# admin reports in the last 2 min
+10
+api netmode=ragflow-go-lab_answer-chat restarts=0
+ingestor netmode=ragflow-go-lab_chat-stub restarts=0
+admin netmode=container:cfd1074853aadcac2b4ef8f8c9b5847820fb94b259e65e816363dcf209098f04 restarts=0
+# pre-merge deploy logs with the same ingestor line
+rc251_rc258_vendor_20261125/deploy/logs_ingestor.txt
+p_xlang_20261201/deploy/logs_ingestor.txt
+rc211_vendor_20261119/deploy/logs_ingestor.txt

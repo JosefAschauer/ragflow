@@ -1,0 +1,4 @@
+login status: HTTP/1.1 200 OK
+Authorization Content-Length Content-Type Date 
+body code 0 Welcome back!
+{"code":0,"message":"Get all services","data":[{"type":"database","name":"mysql","host":"mysql-go","port":3306,"status":"alive","elapsed":"0","message":""},{"type":"doc_engine","name":"qdrant","host":"-","port":0,"status":"alive","elapsed":"0","message":""},{"type":"storage_engine","name":"minio","host":"minio-go","port":9000,"status":"alive","elapsed":"0","message":""},{"type":"cache","name":"kvrocks","host":"kvrocks-go","port":6379,"status":"alive","elapsed":"0","message":""},{"type":"message_queue","name":"nats","host":"nats-go","port":4222,"status":"alive","elapsed":"0","message":""},{"type":"api","name":"ragflow-server-bb93f8a6","host":"172.24.0.3","port":9380,"status":"alive","elapsed":"11465","message":""}]}
