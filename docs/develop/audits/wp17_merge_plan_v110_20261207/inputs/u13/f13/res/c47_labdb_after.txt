@@ -1,0 +1,11 @@
+test_a12a_conversation_query_on_the_narrowed_orm (test_canonical_answer.LabDatabaseTests.test_a12a_conversation_query_on_the_narrowed_orm) ... ok
+test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof (test_canonical_answer.LabDatabaseTests.test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof) ... ok
+test_the_fork_default_model_readers_answer_the_owner_row (test_canonical_answer.LabTenantDefaultsTests.test_the_fork_default_model_readers_answer_the_owner_row) ... ok
+test_p13_bump_window_absent_collection (test_canonical_answer.VisionGenerationAnswerWorkerTests.test_p13_bump_window_absent_collection) ... ok
+test_p14_bump_window_empty_collection (test_canonical_answer.VisionGenerationAnswerWorkerTests.test_p14_bump_window_empty_collection) ... ok
+test_p8w_each_dataset_is_searched_at_its_rows_generation (test_canonical_answer.VisionGenerationAnswerWorkerTests.test_p8w_each_dataset_is_searched_at_its_rows_generation) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 101.660s
+
+OK

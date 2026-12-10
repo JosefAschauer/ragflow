@@ -1,0 +1,21 @@
+test_a12a_conversation_query_on_the_narrowed_orm (test_canonical_answer.LabDatabaseTests.test_a12a_conversation_query_on_the_narrowed_orm) ... ok
+test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof (test_canonical_answer.LabDatabaseTests.test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof) ... FAIL
+test_the_fork_default_model_readers_answer_the_owner_row (test_canonical_answer.LabTenantDefaultsTests.test_the_fork_default_model_readers_answer_the_owner_row) ... ok
+test_p13_bump_window_absent_collection (test_canonical_answer.VisionGenerationAnswerWorkerTests.test_p13_bump_window_absent_collection) ... ok
+test_p14_bump_window_empty_collection (test_canonical_answer.VisionGenerationAnswerWorkerTests.test_p14_bump_window_empty_collection) ... ok
+test_p8w_each_dataset_is_searched_at_its_rows_generation (test_canonical_answer.VisionGenerationAnswerWorkerTests.test_p8w_each_dataset_is_searched_at_its_rows_generation) ... ok
+
+======================================================================
+FAIL: test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof (test_canonical_answer.LabDatabaseTests.test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_answer.py", line 2176, in test_a20_real_main_reaches_ready_and_ends_cleanly_at_eof
+    self.assertEqual(ready["masked"], EXPECTED_MASKED)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'api[15 chars]': ['dsl', 'message', 'reference', 'version_ti[878 chars]ht']} != {'api[15 chars]': ['message', 'reference'], 'conversation': [[854 chars]ht']}
+Diff is 1890 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 6 tests in 100.487s
+
+FAILED (failures=1)
