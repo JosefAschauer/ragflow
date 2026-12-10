@@ -1,4 +1,16 @@
-# U8: Timeline compile kind kept (D7) — enumeration and design r1 (2026-12-10)
+# U8: Timeline compile kind kept (D7) — enumeration and design r2 (2026-12-10)
+
+r2 folds sol r1 (`../../review_u8design_sol_r1.md`, APPROVE WITH CHANGES; Codex's raw REJECT rested on F1, which
+the review agent re-rated Medium after reading the code). Every finding is applied:
+- F1: §1 and §6 now state the Qdrant write gate. It is pre-existing and registered as **RC-644** (C).
+- F2: wording only. One seam call is kept, and the call-site count is 11.
+- F3: the §6 test command.
+- F4: P2's mutant claims, and a fan-out fixture for the direct chain pin.
+- F5: P7 and P8 restore the two dropped timeline assertions.
+- F6: the web pin covers the trace kind literal, a surviving edge, the `en` keys, the W2 maps and the W5 key.
+- F7: `--syncer` is counted as reach and gets a help check.
+
+Q1 (web half in scope): yes.
 
 Base: `spike/go-qdrant-rc1` at `ad283959ff`; code unchanged since U7 `a21c3efdb0`. Ruling: PLAN §1 D7 ("Keep"
 Timeline compile kind), the rule "How kept capabilities are carried" (lab code in untagged lab files; one line per
@@ -58,7 +70,10 @@ U8's records commit to name `998096ce38`. **Reviewer question Q1:** is the web h
     differs by a later upstream layout fix (`nodeSize`, `ranksep 80`, `nodesep 120`), and the adapter uses `fontSize`
     24 where prod has 12. Both are later upstream changes, so `998096ce38^` is the restore source.
 - **Reach (by call path):** the lab compiles through the Go `KnowledgeCompilerComponent`
-  (`knowledge_compiler/component.go`) → `structure.Run`, under `--ingestor`. No dataset-kind gate exists in
+  (`knowledge_compiler/component.go`) → `structure.Run`, under `--ingestor`. The kind maps G1-G5 are shared code,
+  read by every server mode that links them (`--api` serves the palette, status and structure routes; `--syncer`
+  re-parses connector documents through the same document service). Every mode counts as reach (r2, sol F7). No
+  dataset-kind gate exists in
   `knowledge_compile`, `knowledge_compiler` or `knowledge_compiler_wiring.go`, so fork and `?dataset_kind=upstream`
   datasets take the same path. The vendored Python `knowlege_compile/structure.py`
   (`cleanup_timeline_isolated_entities`) is reached only from vendor-internal callers (`rag/svr/task_executor*.py`,
@@ -75,9 +90,16 @@ U8's records commit to name `998096ce38`. **Reviewer question Q1:** is the web h
   - `compile_kwd=timeline` points: 0 in every qdrant-go collection (172.20.0.2).
 
   No stored read fails today, and U8 changes no stored row.
-- **Pre-existing, not U8:** on the lab engine (qdrant) `artifacts/structure` answers 500 "dataset structure graph
-  unsupported on doc engine \"qdrant\"" for `kind=mindmap` too (control below). The timeline view therefore cannot
-  render in the lab whatever U8 does. The web restore is pinned by jest, and the runtime probe can only show kind
+- **Pre-existing, not U8 (RC-644, C; r2, sol F1):** the lab engine (qdrant) fails structure kinds in two places:
+  - **Read:** `artifacts/structure` answers 500 "dataset structure graph unsupported on doc engine \"qdrant\"", for
+    `kind=mindmap` too (control below).
+  - **Write:** a non-empty structure compile, timeline included, fails at `WriteMergedStructure`'s engine gate
+    (`writer.go:364-376`, `:698-706`). `consumer.go:884-891` returns that error, so the batch fails and is left for
+    retry. The same gate already hits `knowledge_graph` and `mind_map`, which the palette offers today.
+
+  No lab dataset is bound to a structure template, and the prod census shows 0 use. U8 makes timeline selectable
+  under the same gate as its siblings and does not change the gate. The timeline view cannot render in the lab, and a
+  timeline compile cannot complete there. The jest and Go unit pins cover the code; the runtime probe shows only kind
   resolution.
 - **Controls on the live U7 binary `ac3469b5`** (`res/probes_pre.txt`, script `res/u8_probe.sh`, dataset
   Psychology):
@@ -90,8 +112,10 @@ U8's records commit to name `998096ce38`. **Reviewer question Q1:** is the web h
 
 ## 2. Go sites (enumeration)
 
-Lab files are untagged, with lab names. Each seam read in §1 changes by one identifier at its call site. Stub files are
-untouched.
+Lab files are untagged, with lab names. Each seam read in §1 except one changes by one identifier at its call site,
+11 production call sites in all. The exception is `compilation_template_service.go:306` (`additionalBuiltinTemplates`,
+§1). It keeps calling the `!ee` stub on purpose: `timeline.yaml` is in the shared directory, so the stub's empty extra
+list is correct (r2, sol F2). Stub files are untouched.
 
 | # | File | Change |
 |---|---|---|
@@ -142,11 +166,13 @@ it. Those tests still hold, and the lab pins below carry the timeline cases.
 | Pin | File (lab, new) | Asserts | Mutant → expected red |
 |---|---|---|---|
 | P1 | `common/kinds_lab_test.go` | `KindToVariant("timeline")`, `(" Timeline ")` → `VariantStructure`; `KindToTaskType("timeline")` → `"Timeline"` | revert G1a `:331` → red; revert G1a `:355` → red; drop the map entry → red |
-| P2 | `structure/timeline_lab_test.go` | the two restored tests; plus `labIsChainKind(timeline)`/`(list)` true, `(set)` false | `labIsChainKind` without timeline → `TestStructureRunTimelineKind` red (fan-out kept); `labPostprocessKind` no-op → both red; revert G2a `structure.go:281` → Run test red; revert G2b → Run test red. G2a `chain.go:309`: a direct call `validateAndCorrectChain(…, Type("timeline"))` in P2 → red on revert |
+| P2 | `structure/timeline_lab_test.go` | the two restored tests; `labIsChainKind(timeline)`/`(list)` true, `(set)` false; `labPostprocessKind(timeline, rows)` drops an orphan entity and `labPostprocessKind(list, rows)` keeps it; a direct `validateAndCorrectChain(…, Type("timeline"))` on the `TestValidateAndCorrectChainFanOut` fixture (`keepFirstChainChat`, rows A→B and A→G) asserts that the fan-out relation is dropped (r2, sol F4) | `labIsChainKind` without timeline → `TestStructureRunTimelineKind` and the direct chain pin red; `labPostprocessKind` no-op → `TestStructureRunTimelineKind` and the `labPostprocessKind` assert red (`TestDropIsolatedTimelineEntities` calls the helper directly and stays green, r2 F4); revert G2a `structure.go:281` → Run test red; revert G2a `chain.go:309` → direct chain pin red; revert G2b → Run test red |
 | P3 | `knowledge_compile/dataset_log_lab_test.go` | `normalizeTaskType("timeline")` and `("TIMELINE")` → `"Timeline"`; `allDatasetTaskTypes` = the six in `18a0b0b4f^` order; `structureTaskTypes` = Graph, Timeline, PageIndex; `KwdToVariant("timeline")` → structure | revert `:41` → order assert red; revert `:45` → red; revert `:130` → normalize red |
-| P4 | `service/dataset/compilation_kinds_lab_test.go` | `normalizeCompilationKind("timeline")` → `"Timeline"`; `compilationStatusEntryMatches` of a `variants:["structure"]` entry with kind `Timeline` → true | revert `:156` → red; revert `:136` → red |
+| P4 | `service/dataset/compilation_kinds_lab_test.go` | `normalizeCompilationKind("timeline")` → `"Timeline"`; `compilationStatusEntryMatches` of an entry with **empty `TaskTypes`** and `variants:["structure"]`, kind `Timeline` → true (the `:136` arm is reached only then, r2 sol Q5) | revert `:156` → red; revert `:136` → red |
 | P5 | `service/datasetartifact/structure_kinds_lab_test.go` | `resolveDatasetStructureKind("timeline")`/`("Timeline")` → `"timeline"`; `("bogus")` → `""` | revert G5a → red |
 | P6 | `service/compilation_templates_lab_test.go` | `loadBuiltinTemplates()` (with `t.Chdir("../..")`, as the tag's test) lists a template of kind `timeline` | revert G1a `:331` → red (the palette filter); delete `timeline.yaml` → red |
+| P7 | `knowledge_compiler/storage_lab_test.go` (r2, sol F5) | the dropped `TestProductsToChunkDocsCanonicalKinds` row: a structure product of kind `timeline` converts to a chunk doc with `compile_kwd` `timeline` | revert G1a `:331` → red if the converter reads the kind through `KindToVariant`; otherwise the pin guards the converter only (stated in the evidence) |
+| P8 | in P4's file (r2, sol F5) | the dropped `compilation_status_test.go` count: a `TaskTypes:["Timeline"]` queue entry counts under kind `Timeline` (`countCompilationStatusEntries`, the same SQLite fixture as the tag's test) | revert `:156` → red |
 
 Each mutant is applied, run and reverted in the worktree, and the output is kept in `res/`.
 
@@ -163,26 +189,51 @@ Each mutant is applied, run and reverted in the worktree, and the output is kept
 | W7 | `web/src/locales/{az,en,ja,tr,uz,zh}.ts` | restore the deleted keys at their old neighbours: `timeline` in the kind labels (6 files), plus `structureTimeline` and `noStructureTimeline` (5 files; `ja` had only the first) |
 | W8 | `…/structure-graph/__tests__/representation-renderer.test.tsx` | add back the `../timeline-x6-graph` mock beside the tag's `@/ee/...` mock |
 
-W pin, new `web/src/components/structure-graph/__tests__/timeline-kind.test.tsx`:
-- `adaptTimelineToX6Data` maps a `timestamp` entity to a circle and others to a rect, and drops edges with an unknown
-  endpoint.
-- `RepresentationRenderer` with `kind: 'timeline'` renders the (mocked) `TimelineX6Graph`, not the placeholder.
-- `ViewMode.Timeline` is in `StructureKinds` and maps to `GenerateType.Timeline`.
-- `TraceTypeMap`'s timeline entry is not exported, so it is covered through `useTraceRunData`'s status call only if
-  cheap; otherwise it is left to tsc's total-`Record` check (`Record<GenerateType, TraceType>`).
+W pin, new `web/src/components/structure-graph/__tests__/timeline-kind.test.tsx` (r2, sol F6):
+- **Adapter:** `adaptTimelineToX6Data` maps a `timestamp` entity to a circle and others to a rect, keeps the valid
+  edge (source and target asserted), and drops an edge with an unknown endpoint.
+- **Renderer:** `RepresentationRenderer` with `kind: 'timeline'` renders the (mocked) `TimelineX6Graph`, not the
+  placeholder.
+- **Compilation constants:**
+  - `ViewMode.Timeline` is in `StructureKinds`;
+  - `ViewModeGenerateTypeMap[timeline]` is `GenerateType.Timeline`;
+  - `ProcessingTypeViewModeMap['Timeline']` is `ViewMode.Timeline`;
+  - `ViewModeLabelKeyMap` and `ViewModeIconMap` have the timeline entries.
+- **Knowledge constants (W2):** `ProcessingTypeMap['Timeline']` is `'Timeline'`, and `GenerateTypeMap.Timeline` is
+  `'Timeline'`.
+- **Empty state (W5):** `CompilationEmptyState` for `ViewMode.Timeline` shows the key
+  `knowledgeCompilation.noStructureTimeline` (with the `t` mock).
+- **Locale keys:** the `en` resources hold `knowledgeCompilation.structureTimeline`,
+  `knowledgeCompilation.noStructureTimeline` and the kind label `timeline`. This is required:
+  `locale-keys.test.ts` scans only the fork trees.
+- **Trace kind (W3):** a hook test for `useTraceRunData(GenerateType.Timeline)` asserts that
+  `getDatasetCompilationStatus` was called with the literal `'timeline'`. tsc's total `Record` cannot catch a wrong
+  value. It goes in the existing hook test file if there is one, otherwise in the W pin.
 
-Mutants:
-- drop the renderer case → red;
-- drop W1 → tsc and the test red;
-- drop the `StructureKinds` entry → red;
-- drop one locale key in `en` → `locale-keys.test.ts` red (verify it covers these keys; if not, the W pin asserts
-  `en` has them).
+Mutants (each red):
+- drop the renderer case;
+- drop W1 (tsc red too);
+- drop the `StructureKinds` entry;
+- point the W3 entry at `TraceType.MindMap`;
+- make the adapter drop every edge;
+- drop the W5 entry;
+- drop the `en` `structureTimeline` key.
 
 ## 6. Verification
 
-- Worktree `/home/jo/rf/ragflow_go-u8` (branch `lab/u8-timeline`); run `codegraph init` once it exists. Go:
-  `WT=<tree> bash …/inputs/u3/wp17run.sh test --test` on the five changed packages, then the unit tier as the runner
-  runs it. Then `build --go`, `ld.lld` 20, and the help of `--api`, `--admin` and `--ingestor`.
+- Worktree `/home/jo/rf/ragflow_go-u8` (branch `lab/u8-timeline`); run `codegraph init` once it exists. Go (r2,
+  sol F3): `WT=<tree> bash …/inputs/u3/wp17run.sh test <pkg>`. The runner already passes `--test` to `build.sh`, as in
+  U7's `res/summary.txt`. Run it on the seven changed packages:
+  - `knowledge_compiler/common`;
+  - `knowledge_compiler/structure`;
+  - `knowledge_compiler` (P7);
+  - `ingestion/knowledge_compile`;
+  - `service/dataset`;
+  - `service/datasetartifact`;
+  - `internal/service` (P6 and the edited stub test).
+
+  Then `wp17run.sh test ./...`, `build --go`, `ld.lld` 20, and the help of `--api`, `--admin`, `--ingestor` and
+  `--syncer`.
 - Web: jest on `components/structure-graph`, `pages/dataset/compilation` and `locales`, then the full suite against
   the 32-line known-red list (`inputs/u3/web_known_red_tag_v110.txt`), `tsc` against base, and lint on the changed
   files.
@@ -194,21 +245,26 @@ Mutants:
   - the dataset compilation page shows a Timeline tab (browser, read-only);
   - retrieval 3-dataset smoke and a log scan.
 
-  **UNVERIFIED in the lab:** a real timeline compile (no live LLM testing, no timeline-bound dataset) and the
-  rendered X6 view (the qdrant engine has no structure graph). Both are covered by the unit pins only.
+  **UNVERIFIED in the lab:**
+  - a timeline compile: it cannot complete on qdrant (RC-644), the lab does no live LLM testing, and no dataset is
+    bound to timeline;
+  - the rendered X6 view: the qdrant engine has no structure graph.
+
+  Both are covered by the unit pins only, and the record says so.
 
 ## 7. Rebase-prompt amendment (same commit)
 
 - D7 bullet (`go_lab_rebase_prompt.md` ~5022, after DingTalk): add a "D7 Timeline compile kind (U8)" line covering:
   - both upstream commits;
-  - the lab files G1-G5 and the eight call-site swaps;
+  - the lab files G1-G5 and the 11 call-site swaps, with the one kept stub call (`additionalBuiltinTemplates`);
+  - the RC-644 gate (structure kinds cannot compile on qdrant);
   - the template filter fact (the yaml stays; the palette follows `KindToVariant`);
   - the test ruling (§3);
   - web W1-W7;
   - the pins;
   - the ee-build note.
-- Seams list (~5185): one bullet per seam in §1's table, naming the lab symbol read at each call site; "stub stays
-  byte-identical, now unread".
+- Seams list (~5185): one bullet per seam in §1's table, naming the lab symbol read at each call site. Each stub
+  stays byte-identical. Six are now unread; `additionalBuiltinTemplates` is still called and returns none.
 - L-text to give the verifier: every L-section that names by path a file U8 changes (cite grep at implementation),
   plus §1's behavioural claims.
 

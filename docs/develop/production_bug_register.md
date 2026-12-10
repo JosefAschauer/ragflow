@@ -279,7 +279,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   `sync_logs.error_msg` sink. Not counted. **Prod relay, RC-634 enumeration FINAL (`ef7655e5d8`):** RC-634 widened
   to the dataflow write side (still D; Go writes under the owner); RC-641 (D; nav subtree delete under the
   requester), RC-642 (D; PATCH reset orphans images) and RC-643 (D; task cancel without access gate) are new. Not
-  counted.
+  counted. **U8 design review (sol r1):** RC-644 (C; dataset-structure compiles fail at the write on Qdrant) is new.
+  Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11533,6 +11534,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         (`:3421`) and of a remotely active run (`:3444`; a remote lease with an empty `UserID` is not checked). It
         touches no document state, and an inactive session is a no-op.
       - The ingestion stop (`router.go:453`, `StopIngestionTasks`) was not read for this entry.
+  - **RC-644 (lab Go, pre-existing; found by the U8 design review sol r1 F1, 2026-12-10,
+    `audits/wp17_merge_plan_v110_20261207/review_u8design_sol_r1.md`; gate lead-read): on the lab's Qdrant engine
+    every dataset-structure compile (knowledge graph, mind map, and timeline once U8 restores it) fails at the
+    write.**
+    - `engineWriter.datasetStructureSupported` (`internal/ingestion/knowledge_compile/writer.go:364-376`) admits only
+      infinity, elasticsearch and opensearch. `WriteMergedStructure` (`:698-706`) returns
+      `errDatasetStructureUnsupported`. The consumer's structure merge (`consumer.go:884-891`) returns it, so the
+      batch fails and is left for retry. The structure read route answers 500 "dataset structure graph unsupported
+      on doc engine \"qdrant\"" (U8 control, `inputs/u8/res/probes_pre.txt`).
+    - Already recorded as a reach fact (RC-619/U14-F: the reader is not reached on qdrant), never as a gap of its
+      own.
+    - Reach: the palette offers `knowledge_graph` and `mind_map` today. No lab dataset is bound to a structure
+      template (`compilation_template`: 3 rows, all wiki). Prod census: structure graph, mind map and timeline tasks
+      on 0 datasets (`audits/readiness_20261107/prod_usage_census.md:38,148`). Prod parity (does the Python fork
+      compile structures on Qdrant?): not checked.
+    - Lab: **C.** No census use. Re-check trigger: a lab dataset bound to a structure template, or a go-live
+      requirement for structure compiles. Then either implement the dataset-structure writes for the Qdrant
+      connector or refuse the binding up front, so no batch fails and retries. Each needs a pin.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
