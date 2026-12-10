@@ -154,6 +154,88 @@ def g4_compare(new, m2):
     return dict(out, ok=True, allowance=used)
 
 
+def e24_rows(n_tokens):
+    """E24 (design r2 Interventions): a non-page point is re-pooled to min(32, ceil(n/24)) rows."""
+    return min(32, max(1, math.ceil(n_tokens / 24)))
+
+
+def top_ranked(row, ids, n):
+    """The top n of one question's client scores in M2's tie order (score desc, then id). row: float64 (N,);
+    ids: the point ids, index-aligned. Returns [(id, score)]."""
+    m = row.shape[0]
+    if m > n:
+        thr = np.partition(row, m - n)[m - n]  # the n-th largest score
+        idx = np.nonzero(row >= thr)[0]
+    else:
+        idx = np.arange(m)
+    return ranked([(ids[i], float(row[i])) for i in idx])[:n]
+
+
+def rank_of(row, id_arr, j):
+    """1-based rank of point j in M2's tie order (score desc, then id) over the whole row."""
+    s = row[j]
+    rank = int((row > s).sum()) + 1
+    eq = row == s
+    if eq.sum() > 1:
+        rank += int((eq & (id_arr < id_arr[j])).sum())
+    return rank
+
+
+def band_ids(top, k=K, band=BAND):
+    """Ids of a client top list whose score lies within `band` of its rank-k score (recorded, design G3)."""
+    if len(top) < k:
+        return []
+    sk = top[k - 1][1]
+    return [i for i, s in top if abs(s - sk) <= band]
+
+
+def page_key(doc_id, page):
+    return "%s\t%d" % (doc_id, page)
+
+
+def p_set(page_hits, index):
+    """P's stage-2 set: every indexed point of the pages that stage 1 kept, pages in hit order. page_hits are
+    point_record dicts; index maps page_key -> [Qdrant ids]. Returns (pages, Qdrant ids, pages missing from the
+    index)."""
+    pages, seen = [], set()
+    for h in page_hits:
+        key = page_key(h["doc_id"], h["page"])
+        if key not in seen:
+            seen.add(key)
+            pages.append(key)
+    ids, missing = [], []
+    for key in pages:
+        if key not in index:
+            missing.append(key)
+            continue
+        ids.extend(index[key])
+    return pages, ids, missing
+
+
+def survival(c_points, kept):
+    """Stage-1 survival of (c)'s top-20 points, total and by (c) scope. kept(c_point) -> bool."""
+    out = {"all": [0, 0]}
+    for p in c_points:
+        hit = bool(kept(p))
+        for scope in ("all", p["scope"]):
+            cell = out.setdefault(scope, [0, 0])
+            cell[0] += hit
+            cell[1] += 1
+    return out
+
+
+def fidelity(points, c_points):
+    """Fidelity@20 against (c) by the M2 projection (harness summarize: _vision_pages of both lists)."""
+    c_pages = set(H._vision_pages({"points": c_points}))
+    if not c_pages:
+        return None
+    return len(set(H._vision_pages({"points": points})) & c_pages) / len(c_pages)
+
+
+def region_share(scopes):
+    return None if not scopes else sum(s == "region" for s in scopes) / len(scopes)
+
+
 def server_band_fetch(fetch, k=K, band=BAND, start=256, cap=65536):
     """G3 band fetch: fetch(limit) -> (hits [(id, score)] after the re-check, raw count). The limit doubles while the
     raw page is full and its last score still lies within `band` of the rank-k score."""
@@ -281,10 +363,22 @@ def collection(kb, rows):
 
 
 def counts(client, kb, rows):
+    """points_count, exact and filtered counts, and (amendment A1) unfiltered counts by vision_scope_kwd: page,
+    region, group and empty; scope_sum_ok says whether those four sum to points_count."""
+    from qdrant_client import models
     name = collection(kb, rows)
-    return {"points_count": client.get_collection(name).points_count,
-            "exact_total": client.count(name, exact=True).count,
-            "filtered": client.count(name, count_filter=H.vision_filter(kb), exact=True).count}
+    out = {"points_count": client.get_collection(name).points_count,
+           "exact_total": client.count(name, exact=True).count,
+           "filtered": client.count(name, count_filter=H.vision_filter(kb), exact=True).count}
+    by_scope = {}
+    for scope in ("page", "region", "group"):
+        flt = models.Filter(must=[models.FieldCondition(key="vision_scope_kwd", match=models.MatchValue(value=scope))])
+        by_scope[scope] = client.count(name, count_filter=flt, exact=True).count
+    flt = models.Filter(must=[models.IsEmptyCondition(is_empty=models.PayloadField(key="vision_scope_kwd"))])
+    by_scope["empty"] = client.count(name, count_filter=flt, exact=True).count
+    out["by_scope"] = by_scope
+    out["scope_sum_ok"] = sum(by_scope.values()) == out["points_count"]
+    return out
 
 
 def m2_rows():
@@ -459,19 +553,42 @@ def d1_summary(d1_rows):
 
 # ------------------------------------------------------------------ scan
 def scan(args):
+    """S1 `scan` (music full scan, TCM pilot) and S2 `scan2` (full scan with every candidate scored and the
+    checkpoint written). S2 uses its own phase name and never writes s1cmp_preflight.json (S1 evidence stays)."""
     name = args.dataset
     kb = H.DATASETS[name]
-    full = args.limit is None
-    phase = "scan" if full else "pilot"
-    marker(name, phase, event="start", batch=args.batch, limit=args.limit)
+    s2 = args.cmd == "scan2"
+    full = s2 or args.limit is None
+    phase = "s2scan" if s2 else ("scan" if full else "pilot")
+    marker(name, phase, event="start", batch=args.batch, limit=None if s2 else args.limit)
+    if s2 and checkpoint_path(name).exists():  # a scan that does not finish must not leave an older one usable
+        checkpoint_path(name).unlink()
     try:
-        return _scan(args, name, kb, full, phase)
+        return _scan(args, name, kb, full, phase, s2)
     except Exception as error:
         marker(name, phase, event="end", outcome="error", cause=repr(error)[:500])
         raise
 
 
-def _scan(args, name, kb, full, phase):
+CANDIDATES = ("R32", "E24", "G32")
+HEAP_N = 2048  # design S2: a top 2048 per question and candidate
+D_RUNGS = (128, 256, 512, 1024, 2048)
+S2_REQUIRED_GATES = ("g1_points_count_unchanged", "g2_pooling", "g5_no_warning", "scan_complete", "g3_client_scorer",
+                     "readonly_no_refusals", "dropped_recheck_zero", "e24_identity_at_32_rows", "scope_counts_sum",
+                     "c_points_all_scanned")
+
+
+def checkpoint_path(dataset):
+    return RES / ("s1cmp_%s_scan.json" % dataset)
+
+
+def write_json_atomic(path, value):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(value, default=str, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+
+
+def _scan(args, name, kb, full, phase, s2=False):
     pool, client = setup()
     rows = H.kb_rows()
     coll = collection(kb, rows)
@@ -487,7 +604,9 @@ def _scan(args, name, kb, full, phase):
     flt = H.vision_filter(kb)
 
     pids, qdr, scopes, ntok, drows = [], [], [], [], []
+    docs, pages, e24n = [], [], []  # S2 only
     scores = []  # per batch (n_questions, B)
+    e24_scores, g32_scores, e24_bad = [], [], []  # S2 only
     g2_max, g2_bad, g5_warn, dropped, single_row, missing = 0.0, [], [], 0, 0, []
     batches = []
     offset, streamed = None, 0
@@ -497,7 +616,7 @@ def _scan(args, name, kb, full, phase):
         recs, offset = client.scroll(coll, scroll_filter=flt, limit=args.batch, offset=offset,
                                      with_payload=SCROLL_PAYLOAD, with_vectors=["vision_dense", "vision_late"])
         t_fetch = time.monotonic() - t0
-        dense_batch = []
+        dense_batch, e24_batch, g32_batch = [], [], []
         for p in recs:
             streamed += 1
             payload = p.payload or {}
@@ -512,25 +631,46 @@ def _scan(args, name, kb, full, phase):
             if d > G2_TOL:
                 g2_bad.append({"id": pid, "diff": d})
             H.take_logs()
-            pool.g32(dense)
+            g32 = pool.g32(dense)
             w = H.take_logs()
             if w:
                 g5_warn.append({"id": pid, "warnings": w})
             single_row += dense.shape[0] == 1
-            if not H.recheck(payload, kb):  # G2/G5 ran on it; it is not scored (live drops it after the limit)
+            if not H.recheck(payload, kb):  # G2/G5 ran on it; it is not scored (gated to 0 in S2)
                 dropped += 1
                 continue
+            scope = payload.get("vision_scope_kwd") or "page"  # point_record's default
+            n = int(late.shape[0])
             pids.append(pid)
             qdr.append(str(p.id))
-            scopes.append(payload.get("vision_scope_kwd") or "page")
-            ntok.append(int(late.shape[0]))
+            scopes.append(scope)
+            ntok.append(n)
             drows.append(int(dense.shape[0]))
             dense_batch.append(dense)
+            if s2:
+                docs.append(payload.get("doc_id", ""))
+                pages.append(H.page_num(payload.get("page_num_int")))
+                if scope == "page":  # E24: pages keep their stored rows
+                    e24 = dense
+                else:
+                    r = e24_rows(n)
+                    e24 = pool.rows(late, max_rows=r)
+                    if r == 32 and max_abs_diff(e24, dense) > G2_TOL:
+                        e24_bad.append(pid)
+                e24n.append(int(e24.shape[0]))
+                e24_batch.append(e24)
+                g32_batch.append(g32)
             del late
         if dense_batch:
             padded, mask = pad_rows(dense_batch)
             scores.append(maxsim_batch(qstack, starts, padded, mask))
             del padded, mask, dense_batch
+            for src, dst in ((e24_batch, e24_scores), (g32_batch, g32_scores)):
+                if src:
+                    padded, mask = pad_rows(src)
+                    dst.append(maxsim_batch(qstack, starts, padded, mask))
+                    del padded, mask
+            del e24_batch, g32_batch
         del recs
         batches.append({"n": streamed, "fetch_s": round(t_fetch, 3), "total_s": round(time.monotonic() - t0, 3),
                         "rss_kb": rss_kb(), "peak_kb": peak_kb()})
@@ -583,6 +723,16 @@ def _scan(args, name, kb, full, phase):
               "max_score_diff_common": max(v.get("max_score_diff_common", 0.0) for v in g3.values()),
               "max_limit": max(v["limit"] for v in g3.values())})
         out["g3"] = g3
+        if s2:
+            del scores
+            ckpt = s2_checkpoint(name, qids, pids, qdr, scopes, ntok, drows, docs, pages, e24n,
+                                 {"R32": allsc, "E24": np.concatenate(e24_scores, axis=1),
+                                  "G32": np.concatenate(g32_scores, axis=1)}, gate)
+            del e24_scores, g32_scores
+            gate("dropped_recheck_zero", dropped == 0, {"dropped_recheck": dropped})
+            gate("e24_identity_at_32_rows", not e24_bad, {"bad": e24_bad[:10], "n_bad": len(e24_bad)})
+            gate("scope_counts_sum", before["scope_sum_ok"] and after["scope_sum_ok"],
+                 {"before": before["by_scope"], "after": after["by_scope"]})
     else:
         filtered = before["filtered"]
         proj = out["seconds_per_point"] * filtered
@@ -601,11 +751,67 @@ def _scan(args, name, kb, full, phase):
     out["ok"] = all(v["ok"] for v in out["gates"].values())
     out["ended"] = now()
     section = "%s_%s" % (phase, name)
-    merge_preflight(section, out)
+    if s2:
+        out["peak_kb"] = peak_kb()
+        out["ok"] = out["ok"] and all(g in out["gates"] for g in S2_REQUIRED_GATES)
+        if out["ok"]:  # the checkpoint exists only when every scan gate passed (the server phase re-checks)
+            ckpt["scan"] = out
+            write_json_atomic(checkpoint_path(name), ckpt)
+        else:
+            write_json_atomic(RES / ("s1cmp_%s_scan_failed.json" % name), out)
+    else:
+        merge_preflight(section, out)
     marker(name, phase, event="end", outcome="pass" if out["ok"] else "gate_fail",
            cause=None if out["ok"] else sorted(k for k, v in out["gates"].items() if not v["ok"]))
     print(section.upper(), "PASS" if out["ok"] else "FAIL", "seconds", out["seconds"], "peak_kb", out["peak_kb"])
     return 0 if out["ok"] else 1
+
+
+def s2_checkpoint(name, qids, pids, qdr, scopes, ntok, drows, docs, pages, e24n, cand, gate):
+    """The S2 checkpoint (design S2): per question and candidate a client top HEAP_N in M2's tie order and the ids
+    inside the 1e-4 band at rank 128; per (c) top-20 point its exact rank and score under every candidate (survival
+    at any k, including P's set size, which can pass HEAP_N on TCM); metadata of every point named; and the
+    (doc_id, page) -> Qdrant ids index over every scanned point, which P enumerates."""
+    m2 = m2_rows()
+    id_arr = np.array(pids)
+    pos = {pid: j for j, pid in enumerate(pids)}
+    heaps = {c: {} for c in cand}
+    bands = {c: {} for c in cand}
+    c_ranks, need, absent = {}, set(), []
+    for i, qid in enumerate(qids):
+        for c, arr in cand.items():
+            top = top_ranked(arr[i], pids, HEAP_N)
+            heaps[c][qid] = [[pid, s] for pid, s in top]
+            bands[c][qid] = band_ids(top)
+            need.update(pid for pid, _ in top)
+        entries = []
+        for p in m2[qid]["c"]["points"]:
+            j = pos.get(p["id"])
+            entry = {"id": p["id"], "scope": p["scope"]}
+            if j is None:
+                entry["absent"] = True
+                absent.append([qid, p["id"]])
+            else:
+                need.add(p["id"])
+                for c, arr in cand.items():
+                    entry[c] = {"rank": rank_of(arr[i], id_arr, j), "score": float(arr[i][j])}
+            entries.append(entry)
+        c_ranks[qid] = entries
+    gate("c_points_all_scanned", not absent, {"absent": absent[:10], "n_absent": len(absent)})
+    meta = {}
+    for pid in need:
+        j = pos[pid]
+        meta[pid] = {"qdrant_id": qdr[j], "scope": scopes[j], "doc_id": docs[j], "page": pages[j],
+                     "n_tokens": ntok[j], "dense_rows": drows[j], "e24_rows": e24n[j]}
+    index = {}
+    for j in range(len(pids)):
+        index.setdefault(page_key(docs[j], pages[j]), []).append(qdr[j])
+    kept_by_scope = {}
+    for s in scopes:
+        kept_by_scope[s] = kept_by_scope.get(s, 0) + 1
+    return {"dataset": name, "qids": qids, "n_scanned": len(pids), "kept_by_scope": kept_by_scope,
+            "heap_n": HEAP_N, "heaps": heaps, "bands_at_128": bands, "c_ranks": c_ranks, "meta": meta,
+            "page_index": index}
 
 
 def token_summary(scopes, ntok):
@@ -622,6 +828,186 @@ def token_summary(scopes, ntok):
         out[scope] = {"n": len(ns), "p10": float(qs[0]), "median": float(qs[1]), "p90": float(qs[2]),
                       "max": max(ns), "unpooled": sum(n <= 32 for n in ns), "bins": bins}
     return out
+
+
+# ------------------------------------------------------------------ S2 server phase
+def _hits(points, kb):
+    """Re-check after the limit, then score order (variant b's handling): (top TOPK records, dropped)."""
+    hits, dropped = [], 0
+    for p in points:
+        if H.recheck(p.payload or {}, kb):
+            hits.append(H.point_record(p))
+        else:
+            dropped += 1
+    hits.sort(key=lambda h: -h["score"])
+    return hits, dropped
+
+
+def stage2(client, coll, kb, q, qdrant_ids):
+    """The live stage 2 restricted to a stage-1 set: vision_late MaxSim with HasId plus the live condition, limit 20,
+    re-check after the cutoff (G4's shape). HasId coverage is counted first."""
+    from qdrant_client import models
+    flt = H.vision_filter(kb)
+    flt.must.append(models.HasIdCondition(has_id=list(qdrant_ids)))
+    covered = client.count(coll, count_filter=flt, exact=True).count
+    if covered != len(set(qdrant_ids)):
+        raise RuntimeError("HasId covers %d of %d ids" % (covered, len(set(qdrant_ids))))
+    res = client.query_points(collection_name=coll, query=q, using="vision_late", query_filter=flt, limit=H.TOPK,
+                              with_payload=True, with_vectors=False)
+    hits, dropped = _hits(res.points, kb)
+    return hits[:H.TOPK], dropped
+
+
+def d_query(client, coll, kb, q, k):
+    """D at rung k: the live (b) shape (harness _query "b") with the prefetch limit at k."""
+    from qdrant_client import models
+    res = client.query_points(collection_name=coll, query=q, using="vision_late", limit=H.TOPK, with_payload=True,
+                              with_vectors=False,
+                              prefetch=[models.Prefetch(query=q, using="vision_dense", filter=H.vision_filter(kb),
+                                                        limit=k)])
+    hits, dropped = _hits(res.points, kb)
+    return hits[:H.TOPK], dropped
+
+
+def p_stage1(client, coll, kb, q):
+    """P's stage 1: R32 over page points only (the condition plus must_not vision_scope_kwd = region, so a point
+    without a scope counts as a page), limit 128, re-check after the limit."""
+    from qdrant_client import models
+    flt = H.vision_filter(kb)
+    flt.must_not.append(models.FieldCondition(key="vision_scope_kwd", match=models.MatchValue(value="region")))
+    res = client.query_points(collection_name=coll, query=q, using="vision_dense", query_filter=flt, limit=K,
+                              with_payload=True, with_vectors=False)
+    hits, dropped = _hits(res.points, kb)
+    if any(h["scope"] == "region" for h in hits):
+        raise RuntimeError("P stage 1 returned a region point")
+    return hits, dropped
+
+
+def server(args):
+    name = args.dataset
+    marker(name, "server", event="start")
+    try:
+        return _server(name, H.DATASETS[name])
+    except Exception as error:
+        marker(name, "server", event="end", outcome="error", cause=repr(error)[:500])
+        raise
+
+
+def _server(name, kb):
+    path = checkpoint_path(name)
+    if not path.exists():
+        raise SystemExit("no checkpoint %s: run scan2 first" % path.name)
+    ck = json.loads(path.read_text())
+    sg = ck["scan"]["gates"]
+    if not ck["scan"].get("ok") or not all(sg.get(g, {}).get("ok") for g in S2_REQUIRED_GATES):
+        raise SystemExit("checkpoint %s has a failed or missing scan gate" % path.name)
+    pool, client = setup()
+    rows = H.kb_rows()
+    coll = collection(kb, rows)
+    m2 = m2_rows()
+    out = {"started": now(), "dataset": name, "gates": {}, "failed_calls": {}}
+
+    def gate(gname, ok, detail=None):
+        out["gates"][gname] = {"ok": bool(ok), "detail": detail}
+        print("%-32s %s %s" % (gname, "OK  " if ok else "FAIL", "" if detail is None else
+                                json.dumps(detail, default=str)[:300]), flush=True)
+
+    before = counts(client, kb, rows)
+    out["counts_before"] = before
+    scanned = ck["scan"]["counts_after"]["points_count"]
+    gate("points_count_unchanged_since_scan", before["points_count"] == scanned == EXPECTED_POINTS[name],
+         {"now": before["points_count"], "scan": scanned, "expected": EXPECTED_POINTS[name]})
+    if not out["gates"]["points_count_unchanged_since_scan"]["ok"]:  # design S2: the dataset is void
+        write_json_atomic(RES / ("s1cmp_%s_server.json" % name), dict(out, ok=False, ended=now()))
+        marker(name, "server", event="end", outcome="void", cause="points_count changed after the scan")
+        return 1
+
+    meta, index, heaps = ck["meta"], ck["page_index"], ck["heaps"]
+    d128 = {}
+    tmp = RES / ("s1cmp_%s.jsonl.tmp" % name)
+    with tmp.open("w", encoding="utf-8") as f:
+        for qid in ck["qids"]:
+            c_pts = m2[qid]["c"]["points"]
+            cr = {e["id"]: e for e in ck["c_ranks"][qid]}
+            q = H.load_emb(qid).tolist()
+            row = {"qid": qid, "dataset": name, "candidates": {}, "errors": {}}
+
+            def record(cname, pts, dropped, set_size, kept, s1_top20=None, **extra):
+                row["candidates"][cname] = dict(
+                    set_size=set_size, dropped_recheck=dropped, survival=survival(c_pts, kept),
+                    fidelity20=fidelity(pts, c_pts), region_share_cascade20=region_share([p["scope"] for p in pts]),
+                    region_share_stage1_20=None if s1_top20 is None else region_share([meta[i]["scope"]
+                                                                                       for i in s1_top20]),
+                    points=pts, **extra)
+
+            def call(cname, fn):
+                t0 = time.monotonic()
+                try:
+                    fn()
+                    row["candidates"][cname]["seconds"] = round(time.monotonic() - t0, 2)
+                except Exception as error:
+                    row["errors"][cname] = repr(error)[:300]
+                    out["failed_calls"][cname] = out["failed_calls"].get(cname, 0) + 1
+
+            def rank_kept(cname, k):
+                return lambda p: not cr[p["id"]].get("absent") and cr[p["id"]][cname]["rank"] <= k
+
+            def run_p():
+                hits, drop1 = p_stage1(client, coll, kb, q)
+                pages, ids, missing = p_set(hits, index)
+                if missing:
+                    raise RuntimeError("P pages missing from the scan index: %s" % missing[:3])
+                pts, drop2 = stage2(client, coll, kb, q, ids)
+                idset = set(ids)
+                record("P", pts, drop2, len(ids),
+                       lambda p: not cr[p["id"]].get("absent") and meta[p["id"]]["qdrant_id"] in idset,
+                       stage1_hits=len(hits), stage1_dropped=drop1, pages=len(pages),
+                       stage1_top20_pages=[[h["doc_id"], h["page"]] for h in hits[:H.TOPK]])
+
+            call("P", run_p)
+            for cname in ("E24", "G32"):
+                def run_c(cname=cname):
+                    top = heaps[cname][qid]
+                    ids = [meta[i]["qdrant_id"] for i, _ in top[:K]]
+                    pts, drop = stage2(client, coll, kb, q, ids)
+                    record(cname, pts, drop, len(ids), rank_kept(cname, K), s1_top20=[i for i, _ in top[:H.TOPK]],
+                           band_at_128=ck["bands_at_128"][cname][qid])
+                call(cname, run_c)
+            rungs = [("D%d" % k, k) for k in D_RUNGS]
+            if "P" in row["candidates"]:
+                rungs.append(("D@P", row["candidates"]["P"]["set_size"]))
+            for dname, k in rungs:
+                def run_d(dname=dname, k=k):
+                    pts, drop = d_query(client, coll, kb, q, k)
+                    record(dname, pts, drop, k, rank_kept("R32", k),
+                           s1_top20=[i for i, _ in heaps["R32"][qid][:H.TOPK]])
+                call(dname, run_d)
+            if "D128" in row["candidates"]:  # D at 128 is the live (b): it must reproduce M2's (b) (G4's rule)
+                d128[qid] = g4_compare([(p["id"], p["score"]) for p in row["candidates"]["D128"]["points"]],
+                                       [(p["id"], p["score"]) for p in m2[qid]["b"]["points"]])
+                row["d128_vs_m2_b"] = d128[qid]
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+            print(qid, sorted(row["errors"]) or "ok", flush=True)
+    os.replace(tmp, RES / ("s1cmp_%s.jsonl" % name))
+
+    after = counts(client, kb, rows)
+    out["counts_after"] = after
+    gate("points_count_unchanged_after_server", after["points_count"] == before["points_count"],
+         {"before": before["points_count"], "after": after["points_count"]})
+    gate("d128_reproduces_m2_b", all(v["ok"] for v in d128.values()) and len(d128) == len(ck["qids"]) - out[
+        "failed_calls"].get("D128", 0), {"failed": {k: v for k, v in d128.items() if not v["ok"]}, "n": len(d128)})
+    out["refused_requests"] = list(H.REFUSED)
+    gate("readonly_no_refusals", not H.REFUSED)
+    out["warnings"] = H.take_logs()
+    out["ok"] = all(v["ok"] for v in out["gates"].values())
+    out["ended"] = now()
+    write_json_atomic(RES / ("s1cmp_%s_server.json" % name), out)
+    marker(name, "server", event="end", outcome="pass" if out["ok"] else "gate_fail",
+           cause=None if out["ok"] else sorted(k for k, v in out["gates"].items() if not v["ok"]),
+           failed_calls=out["failed_calls"])
+    print("SERVER_%s" % name.upper(), "PASS" if out["ok"] else "FAIL", "failed_calls", out["failed_calls"])
+    return 0 if out["ok"] else 1
 
 
 # ------------------------------------------------------------------ selftest (host)
@@ -723,6 +1109,50 @@ def selftest(args):
     check("g1: order differs fails",
           not g1_compare({"points": base["points"][::-1], "tie_at_cutoff": True}, base)["ok"])
 
+    # S2: E24 row count.
+    check("e24: rows at 1/24/25/744/745/768/5000 tokens", [e24_rows(n) for n in (1, 24, 25, 744, 745, 768, 5000)] ==
+          [1, 1, 2, 31, 32, 32, 32])
+
+    # S2: top_ranked and rank_of against a full sort, with ties across the cutoff and inside it.
+    ids = ["p%04d" % i for i in range(300)]
+    row = np.round(rng.normal(size=300), 1)  # coarse: many exact ties
+    full_order = ranked(list(zip(ids, row.tolist())))
+    check("top_ranked: equals the full sort's head", top_ranked(row, ids, 50) == full_order[:50])
+    check("top_ranked: n past the row returns all", top_ranked(row, ids, 1000) == full_order)
+    id_arr = np.array(ids)
+    pos = {i: r + 1 for r, (i, _) in enumerate(full_order)}
+    check("rank_of: equals the full sort's rank for every point",
+          all(rank_of(row, id_arr, j) == pos[ids[j]] for j in range(300)))
+    cut = full_order[49][1]
+    check("top_ranked: a tie across the cutoff is cut by id",
+          sum(s == cut for _, s in full_order) > sum(s == cut for _, s in full_order[:50]) and
+          [i for i, s in top_ranked(row, ids, 50) if s == cut] ==
+          sorted(i for i, s in full_order if s == cut)[:sum(s == cut for _, s in full_order[:50])])
+
+    # S2: band ids at k.
+    top = [("a", 1.0), ("b", 0.9), ("c", 0.89995), ("d", 0.8)]
+    check("band_ids: members within the band of rank k", band_ids(top, k=2) == ["b", "c"])
+    check("band_ids: short list has none", band_ids(top, k=5) == [])
+
+    # S2: P's set from page hits.
+    idx = {page_key("d1", 3): ["q1", "q2"], page_key("d1", 4): ["q3"], page_key("d2", 3): ["q4", "q5", "q6"]}
+    hits = [{"doc_id": "d2", "page": 3}, {"doc_id": "d1", "page": 3}, {"doc_id": "d2", "page": 3}]
+    pg, pids_p, miss = p_set(hits, idx)
+    check("p_set: pages deduped in hit order, all their points", pg == [page_key("d2", 3), page_key("d1", 3)] and
+          pids_p == ["q4", "q5", "q6", "q1", "q2"] and miss == [])
+    check("p_set: a page missing from the index is reported",
+          p_set([{"doc_id": "d9", "page": 1}], idx)[2] == [page_key("d9", 1)])
+
+    # S2: survival, fidelity, region share.
+    cpts = [{"id": "x", "scope": "page", "doc_id": "d", "page": 1, "key": "d::1"},
+            {"id": "y", "scope": "region", "doc_id": "d", "page": 1, "key": "d::region::y"},
+            {"id": "z", "scope": "region", "doc_id": "d", "page": 2, "key": "d::region::z"}]
+    sv = survival(cpts, lambda p: p["id"] in {"x", "z"})
+    check("survival: totals and by scope", sv == {"all": [2, 3], "page": [1, 1], "region": [1, 2]})
+    check("fidelity: pages of the list against (c)'s pages", fidelity(cpts[:1], cpts) == 0.5 and
+          fidelity(cpts, cpts) == 1.0 and fidelity([], cpts) == 0.0 and fidelity(cpts, []) is None)
+    check("region_share", region_share(["page", "region", "region", "page"]) == 0.5 and region_share([]) is None)
+
     print("SELFTEST", "PASS" if not fails else "FAIL %s" % fails)
     return 0 if not fails else 1
 
@@ -735,9 +1165,15 @@ def main():
     s.add_argument("--dataset", required=True, choices=sorted(H.DATASETS))
     s.add_argument("--batch", type=int, required=True)
     s.add_argument("--limit", type=int)
+    s2 = sub.add_parser("scan2")
+    s2.add_argument("--dataset", required=True, choices=sorted(H.DATASETS))
+    s2.add_argument("--batch", type=int, required=True)
+    s2.set_defaults(limit=None)
+    sv =sub.add_parser("server")
+    sv.add_argument("--dataset", required=True, choices=sorted(H.DATASETS))
     sub.add_parser("selftest")
     args = parser.parse_args()
-    return {"gates": gates, "scan": scan, "selftest": selftest}[args.cmd](args)
+    return {"gates": gates, "scan": scan, "scan2": scan, "server": server, "selftest": selftest}[args.cmd](args)
 
 
 if __name__ == "__main__":
