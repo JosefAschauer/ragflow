@@ -2,3 +2,4 @@
 {"argv": "gates", "timeout_s": "3600", "start": "2026-12-10T19:52:18Z", "end": "2026-12-10T19:58:28Z", "exit": 0}
 {"argv": "scan --dataset music --batch 100", "timeout_s": "7200", "start": "2026-12-10T19:58:33Z", "end": "2026-12-10T20:00:11Z", "exit": 0}
 {"argv": "scan --dataset TCM --batch 70 --limit 2000", "timeout_s": "3600", "start": "2026-12-10T20:00:20Z", "end": "2026-12-10T20:00:55Z", "exit": 0}
+{"argv": "scan --dataset music --batch 100", "timeout_s": "20", "start": "2026-12-10T20:04:28Z", "end": "2026-12-10T20:04:48Z", "exit": 124}

@@ -147,8 +147,9 @@ Similarity is never used as an answer.
     (16,267 + 254,206), not `points_count`. The first gates run failed on it (272,075). A read-only count by
     `vision_scope_kwd` showed page 16,267, region 254,206 and group 1,602 (all 1,602 carry `artifact_group_kind`,
     so the live filter excludes them); music and Psychology have no group points. The page and region counts equal
-    M0's table, and G1 and G4 reproduced every M2 list, so the lab is unchanged. The constant is corrected; no other
-    gate changes.
+    M0's table, and G1 and G4 reproduced every M2 list, so the filtered population is unchanged. Whether the group
+    points predate M2 is not shown; they lie outside every gate's filter. The constant is corrected; no other gate
+    changes. S2 records the scope counts beside `points_count`.
 - **G2, pooling.** For every streamed point, `pool_multivector_rows(vision_late, 32)` must equal the stored
   `vision_dense` rows within 1e-5 (maximum absolute difference).
   - It confirms that the stored rows are the row mean of the stored `vision_late`. It cannot confirm

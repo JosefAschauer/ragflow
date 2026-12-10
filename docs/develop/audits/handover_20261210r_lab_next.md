@@ -49,6 +49,15 @@ The next free register number is still **RC-638**. Nothing was registered this s
      - output to `res/s1cmp_<dataset>.jsonl`.
      - A failed call is excluded per question and counted.
    - **Selftest:** add cases for the new comparators. G4's shape is the model for stage 2.
+   - **Counts:** add counts by scope (page, region, group) to `counts()` (amendment A1 says S2 records them).
+   - **Carried from S1:**
+     - The design asks for a token recount under the live filter. Psychology has none yet, and TCM's is from the
+       pilot only; both come from the S2 scans.
+     - Psychology is 46 % pages against music's 29 %, so at batch 70 its peak may go past the 2 GB target. That is
+       neither the 6 GB cap nor a failure; record it.
+   - **Launcher:**
+     - The timeout path is verified (exit 124, the exit record written, no container left behind).
+     - Exit 137 is ambiguous under `-k`. Compare end − start with `timeout_s`.
 2. **Run S2** at batch 70, one container call per dataset with an explicit `HARNESS_TIMEOUT`:
    - TCM: about 32 min plus the server phase, so set 3 h;
    - follow the OOM rule from design S2.
