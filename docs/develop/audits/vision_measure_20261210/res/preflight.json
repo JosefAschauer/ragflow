@@ -1,0 +1,385 @@
+{
+ "started": "2026-12-10T18:30:16Z",
+ "gates": {
+  "qdrant_collections": {
+   "ok": true,
+   "detail": {
+    "present": {
+     "TCM": [
+      "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision"
+     ],
+     "Psychology": [
+      "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision"
+     ],
+     "music": [
+      "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision"
+     ]
+    },
+    "legacy_present": false
+   }
+  },
+  "relation_rows_zero": {
+   "ok": true,
+   "detail": {
+    "knowledge_graph_kwd=relation": 0,
+    "visual_graph_kwd=vg1": 0
+   }
+  },
+  "mom_id_zero": {
+   "ok": true,
+   "detail": {
+    "TCM": {
+     "text": 0,
+     "vision": 0,
+     "kb_control_text": 387035
+    },
+    "Psychology": {
+     "text": 0,
+     "vision": 0,
+     "kb_control_text": 16119
+    },
+    "music": {
+     "text": 0,
+     "vision": 0,
+     "kb_control_text": 3352
+    }
+   }
+  },
+  "encoder_answers": {
+   "ok": true,
+   "detail": {
+    "shape": [
+     12,
+     128
+    ]
+   }
+  },
+  "encoding_deterministic": {
+   "ok": true,
+   "detail": {
+    "byte_identical": true,
+    "max_abs_diff": 0.0,
+    "policy": "embedding computed once and stored either way (res/emb)"
+   }
+  },
+  "filter_equals_vendored": {
+   "ok": true,
+   "detail": null
+  },
+  "ra_match_TCM": {
+   "ok": true,
+   "detail": {
+    "qid": "cap-01",
+    "n_harness": 20,
+    "n_ra": 20,
+    "dropped": 0,
+    "first_diff": null,
+    "ra_warnings": []
+   }
+  },
+  "retrieval_nonempty_TCM": {
+   "ok": true,
+   "detail": {
+    "qid": "cap-01",
+    "chunks": 20
+   }
+  },
+  "retrieval_fields_TCM": {
+   "ok": true,
+   "detail": {
+    "keys": [
+     "artifact_boundary_json",
+     "artifact_group_id",
+     "artifact_group_region_ids",
+     "artifact_label",
+     "artifact_relation",
+     "artifact_relation_ver",
+     "content",
+     "content_ltks",
+     "dataset_id",
+     "display_image_id",
+     "display_positions",
+     "doc_type_kwd",
+     "document_id",
+     "document_keyword",
+     "group_display_highlight",
+     "group_display_image_id",
+     "group_display_kind",
+     "id",
+     "image_id",
+     "important_keywords",
+     "modality",
+     "mom_id",
+     "page_num",
+     "positions",
+     "similarity",
+     "source_branch",
+     "source_chunk_ids_kwd",
+     "source_pdf_sha256",
+     "source_region_provenance",
+     "term_similarity",
+     "vector_similarity",
+     "vision_region_chunk_id_kwd",
+     "vision_scope"
+    ]
+   }
+  },
+  "rb_TCM": {
+   "ok": true,
+   "detail": {
+    "verdict": "pass",
+    "vision_chunks": 20,
+    "missing": []
+   }
+  },
+  "fused_page_base_TCM": {
+   "ok": true,
+   "detail": {
+    "vision_chunks_page_num_not_in_positions": []
+   }
+  },
+  "ra_match_music": {
+   "ok": true,
+   "detail": {
+    "qid": "cap-02",
+    "n_harness": 20,
+    "n_ra": 20,
+    "dropped": 0,
+    "first_diff": null,
+    "ra_warnings": []
+   }
+  },
+  "retrieval_nonempty_music": {
+   "ok": true,
+   "detail": {
+    "qid": "cap-02",
+    "chunks": 20
+   }
+  },
+  "retrieval_fields_music": {
+   "ok": true,
+   "detail": {
+    "keys": [
+     "artifact_boundary_json",
+     "artifact_group_id",
+     "artifact_group_region_ids",
+     "artifact_label",
+     "artifact_relation",
+     "artifact_relation_ver",
+     "content",
+     "content_ltks",
+     "dataset_id",
+     "display_image_id",
+     "display_positions",
+     "doc_type_kwd",
+     "document_id",
+     "document_keyword",
+     "id",
+     "image_id",
+     "important_keywords",
+     "modality",
+     "mom_id",
+     "page_num",
+     "positions",
+     "similarity",
+     "source_branch",
+     "source_chunk_ids_kwd",
+     "source_pdf_sha256",
+     "source_region_provenance",
+     "term_similarity",
+     "vector_similarity",
+     "vision_region_chunk_id_kwd",
+     "vision_scope"
+    ]
+   }
+  },
+  "rb_music": {
+   "ok": true,
+   "detail": {
+    "verdict": "pass",
+    "vision_chunks": 20,
+    "missing": []
+   }
+  },
+  "fused_page_base_music": {
+   "ok": true,
+   "detail": {
+    "vision_chunks_page_num_not_in_positions": []
+   }
+  },
+  "ra_match_Psychology": {
+   "ok": true,
+   "detail": {
+    "qid": "lead-psy-01",
+    "n_harness": 20,
+    "n_ra": 20,
+    "dropped": 0,
+    "first_diff": null,
+    "ra_warnings": []
+   }
+  },
+  "retrieval_nonempty_Psychology": {
+   "ok": true,
+   "detail": {
+    "qid": "lead-psy-01",
+    "chunks": 20
+   }
+  },
+  "retrieval_fields_Psychology": {
+   "ok": true,
+   "detail": {
+    "keys": [
+     "artifact_boundary_json",
+     "artifact_group_id",
+     "artifact_group_region_ids",
+     "artifact_label",
+     "artifact_relation",
+     "artifact_relation_ver",
+     "cited_content_with_weight",
+     "content",
+     "content_ltks",
+     "dataset_id",
+     "display_image_id",
+     "display_positions",
+     "doc_type_kwd",
+     "document_id",
+     "document_keyword",
+     "grounded_bbox",
+     "grounded_image_id",
+     "id",
+     "image_id",
+     "important_keywords",
+     "modality",
+     "mom_id",
+     "page_num",
+     "positions",
+     "similarity",
+     "source_branch",
+     "source_chunk_ids_kwd",
+     "source_pdf_sha256",
+     "source_region_provenance",
+     "term_similarity",
+     "vector_similarity",
+     "vision_crop_v",
+     "vision_hit",
+     "vision_region_chunk_id_kwd",
+     "vision_scope"
+    ]
+   }
+  },
+  "rb_Psychology": {
+   "ok": true,
+   "detail": {
+    "verdict": "pass",
+    "vision_chunks": 20,
+    "missing": []
+   }
+  },
+  "fused_page_base_Psychology": {
+   "ok": true,
+   "detail": {
+    "vision_chunks_page_num_not_in_positions": []
+   }
+  },
+  "page_control": {
+   "ok": true,
+   "detail": {
+    "label_page": 1110,
+    "pages": {
+     "1109": {
+      "points": 19,
+      "phrase": false,
+      "position_base_mismatch": []
+     },
+     "1110": {
+      "points": 45,
+      "phrase": true,
+      "position_base_mismatch": []
+     },
+     "1111": {
+      "points": 21,
+      "phrase": false,
+      "position_base_mismatch": []
+     }
+    },
+    "ok": true
+   }
+  },
+  "exhaustive_tcm_within_bound": {
+   "ok": true,
+   "detail": {
+    "seconds": 5.4,
+    "bound": 300
+   }
+  }
+ },
+ "records": {
+  "qdrant_ip": "172.20.0.2",
+  "encode_seconds": 0.165,
+  "ra_inputs": {
+   "TCM": {
+    "collections": [
+     "ragflow_18ae692a25c011f0b40b0242ac140007_415b04a62bad11f1b4cf95d41b044d0b_vision",
+     "ragflow_18ae692a25c011f0b40b0242ac140007_vision"
+    ],
+    "topk": 20,
+    "candidate_k": 128,
+    "generation": 0,
+    "stages": 2,
+    "score_threshold": 0.0,
+    "quantization": "none",
+    "visual_graph_enabled": true,
+    "visual_graph_neighbor_k": 2
+   },
+   "Psychology": {
+    "collections": [
+     "ragflow_18ae692a25c011f0b40b0242ac140007_119fa2d4b2a511f181271de208d4ec14_vision",
+     "ragflow_18ae692a25c011f0b40b0242ac140007_vision"
+    ],
+    "topk": 20,
+    "candidate_k": 128,
+    "generation": 0,
+    "stages": 2,
+    "score_threshold": 0.0,
+    "quantization": "none",
+    "visual_graph_enabled": false,
+    "visual_graph_neighbor_k": null
+   },
+   "music": {
+    "collections": [
+     "ragflow_18ae692a25c011f0b40b0242ac140007_fb3d6b9e7c4811f1b87fb7e4956d8186_vision",
+     "ragflow_18ae692a25c011f0b40b0242ac140007_vision"
+    ],
+    "topk": 20,
+    "candidate_k": 128,
+    "generation": 0,
+    "stages": 2,
+    "score_threshold": 0.0,
+    "quantization": "none",
+    "visual_graph_enabled": false,
+    "visual_graph_neighbor_k": null
+   }
+  },
+  "fused_branches": {
+   "TCM": {
+    "vision": 20
+   },
+   "music": {
+    "vision": 20
+   },
+   "Psychology": {
+    "vision+text": 1,
+    "vision": 19
+   }
+  },
+  "page_sparse_seen": {
+   "TCM": 0,
+   "music": 0,
+   "Psychology": 0
+  },
+  "exhaustive_tcm_seconds": 5.4,
+  "refused_requests": [],
+  "warnings_outside_ra": []
+ },
+ "ok": true
+}
