@@ -11050,6 +11050,18 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - R-ingest's stamp cannot come before R3's wipe or the counter release;
       - the R-dsparse CAS must sit outside the invariant 320 span;
       - the stop's CAS must come before `cancel_all_task_of`.
+    - **Store-delete facet** (prod relay 2026-12-10, astra r1 F3 on RC-578 U2+U3, combine `9de2c2f37`, record
+      `diff_rc578_u2u3_strong_r1.md`; MAJOR, pre-existing, INFERRED, unchanged against main):
+      1. A delayed re-parse route passes its guard (`document_api.py:1655-1664`).
+      2. A successor start swaps its rows and indexes.
+      3. The route then runs `_delete_document_indexes_for_reparse` (`:1718`) before W2 (`:1719`). That delete is
+         doc_id-wide for text and vision (`:94-101`), so it removes the successor's chunks. A purge lease held at
+         that moment does not stop it.
+      4. W2's refusal cannot undo the delete.
+
+      The fix is coordination before the route's first store call; the prod owner is the RC-598 unit. Lab class
+      unchanged: **D**. The route is vendored and Go-owned, and Go has one task row per document and no swap. The Go
+      re-parse clear's own purge-before-fallible-step order is RC-620.
   - **RC-599: the enrichment enqueue-failure rollback deletes by id, with no retry.** `document_service.py:2453`
     `TaskService.filter_delete([Task.id == …])` runs in autocommit (callers: the settle `:2171`, the resweep
     `:2650`). A 1213 against a gap holder lands in the non-fatal except and leaves a 0.0 enrichment row with no
@@ -11442,6 +11454,30 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C** (trigger: any fatal error after the purge and before the row delete; records review F4). A fix would reorder the fallible
     engine reads before the purge, or make them non-fatal after it. That reaches the L24 lease contract, so it needs
     its own design.
+- **RC-625 (lab deployment topology, pre-existing since at least 2026-11-19; found by WP17 U13 F7, 2026-12-10): the
+  ingestor's heartbeat never reaches the admin server, so the admin Service Status page has no ingestor row.**
+  - Where: lab conf `admin.host: 0.0.0.0`, port 9381. The admin shares the api's network namespace
+    (`docker/compose.go-app.yml`, admin `network_mode: "service:api"`). The ingestor has its own namespace (network
+    `ragflow-go-lab_chat-stub`), so its sender (`internal/server/bootstrap/admin_heartbeat.go`) dials its own
+    `0.0.0.0:9381`.
+  - Evidence:
+    - The real admin `GET /api/v1/admin/services` on `607ad247`, 12:2xZ, lists mysql, qdrant, minio, kvrocks, nats
+      and `api` (alive), and has no ingestor row.
+    - The ingestor log has a single "Admin server is unavailable … dial tcp 0.0.0.0:9381: connection refused" and
+      no later "available". `SetAdminStatus` logs only transitions.
+    - `curl 0.0.0.0:9381/api/v1/admin/ping` from inside the ingestor: exit 7.
+    - The admin receives one report stream from 127.0.0.1, every 12 s, which is one sender.
+    - The same ingestor line is in the deploy logs of 2026-11-19, 11-25 and 12-01 (`rc211_vendor_20261119`,
+      `rc251_rc258_vendor_20261125`, `p_xlang_20261201`). The main and wp17 compose files have the same network
+      lines.
+  - Effect: the admin page and CLI list no ingestor, so operators cannot see whether it is up. Nothing else reads
+    the heartbeat: `local.IsAdminAvailable()` is a stub returning true (`wp17s2_capabilities.md` row 4).
+  - Why D7 missed it: WP17 D7 expected api and ingestor rows from the code alone (`wp17s2_capabilities.md` :78-79);
+    nobody observed them at runtime.
+  - Lab: **C** (the prod census shows no admin use). Trigger: the go-live deployment topology, or the U13 gate-row
+    6b ruling, whichever comes first.
+  - A fix is a compose and conf change (the ingestor reaches the admin by a shared network and a routable host), so
+    it needs a plan and a review. Nothing changes in the U13 window: the wp17 tree is frozen.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
