@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: first `vision_rag_goal.md` measurement, design r1 (no code yet)
+
+- **Design** `audits/vision_measure_20261210/design.md` r1 (`e76b93a99`). Sol r1 returned REVISE with F1-F9
+  (`review_design_sol_r1.md`); all nine are folded, and the lead checked F1, F2, F5 and F8 at the code.
+- **Census** (qdrant-go and `fork_dataset_profile`):
+  - TCM, Psychology and music run 2 stages: `vision_dense` prefetch 128 → `vision_late` top 20.
+  - None has `vision_global`, quantization or token pooling. The goal's "detail loss at storage" question therefore
+    does not apply to these three datasets.
+  - TCM holds 16,267 page points and 254,206 region points.
+- **Labels:** prod's citation-feedback journal (read-only) gives 118 `correct` page labels on 17 lab questions. All
+  their doc ids exist in the lab. tcm-007's 0.5 is an answer-stage metric, which the lab cannot reproduce.
+- **Next:**
+  1. M0, the enumeration, gets its own review.
+  2. Then the harness (M1) and the runs (M2), then the report (M3).
+  3. The corner gold set is an operator item.
+  4. U7-U9 follow the report.
+
 ## 2026-12-10: RC-579 agent-template seed unit done and deployed (binary `68370bfe…`)
 
 - **Plan** `audits/rc579_agent_seed_20261210/plan.md` (r1; sol plan review: 7 findings, all folded). **Fix**
