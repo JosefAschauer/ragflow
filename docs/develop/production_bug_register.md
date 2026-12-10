@@ -258,6 +258,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   new. **RC-619 (A-candidate, merge-introduced) is new and gates U13a.** RC-68 is re-scoped to connector-internal
   skips (B stays, P-SYNC). RC-494 is narrowed (C). The seven U6 rows carry "defect at the merged tree" lines: RC-129,
   RC-397, RC-418, RC-458, RC-501 and RC-503 yes; RC-499 no. None of these existing rows changed class. Not counted.
+  **WP17 U14-F (2026-12-10):** RC-619 is settled as **A, FIXED in wp17** (`a8eb53e02`, `3dcf0785a`), not deployed.
+  RC-620 (C, pre-existing: fork purge before the last fallible engine reads on delete) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11342,6 +11344,44 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     path, and the failure leaves a purged document behind. Fix unit before U13a: design first. The candidates are the
     bounded `Search` accepting the scoped `kb_id` key that equals `KbIDs[0]`, or the router or caller dropping it.
     Then pins through the router for delete, re-parse and the reader, each with a killed mutant, and a sol review.
+  - **Lab A, FIXED 2026-12-10 in wp17 (U14-F), not deployed.** Commits `a8eb53e02` and `3dcf0785a` on
+    `wp17/merge-v110`; rebase prompt L17 and L108 "RC-619".
+    - The fix: `searchFilter` (`internal/engine/qdrant/docengine.go`) accepts `{doc_id}` plus a `kb_id` that repeats
+      the one dataset (a string or a one-element list, which is the oracle's merged condition, `qdrant_conn.py:1760,
+      1777`). It drops that `kb_id` and sends the plain `{doc_id}` scroll. Every other `kb_id` is refused before HTTP
+      with the fork-route hint. `parseChunkCondition` is unchanged.
+    - Red first on the unfixed tree: router, delete, keep-file and re-parse (`audits/wp17_merge_plan_v110_20261207/
+      inputs/u14/u14f_red_pins.md`).
+    - Pins: `TestRouterForkDatasetServesChunkGroupFallback`, `TestSearchAcceptsTheScopeKbID`,
+      `TestSearchRefusesOtherKbIDsNamingTheForkRoute`, `TestDeleteDocumentFullOnTheBoundedEngine`,
+      `TestRemoveDocumentKeepFileOnTheBoundedEngine` and `TestClearParseResultsOnTheBoundedEngine`. Seven mutants
+      were killed (`u14f_design.md`; M7 is the clear skipping the read).
+    - Effect, corrected by the diff review:
+      - delete and keep-file failed;
+      - the re-parse clear failed only when the collection exists;
+      - the status toggle skipped its compile publish with a warning.
+    - Reach: the enumeration (`u14f_enumeration.md`) found this read the only merge-introduced regression on the
+      bounded surface. The knowledge-compile reader (`reader.go:249`) is not reached on qdrant: the rebuild stops at
+      the `datasetStructureSupported` gate (`writer.go:364-376`, `:1898-1900`), at BASE and at TIP.
+    - Reviews: enumeration, design and diff, sol r1 each (`review_u14f_{enum,design,diff}_sol_r1.md`). The diff
+      review approved, and its three Low findings were applied or accepted.
+    - Still open: the U13 deploy smoke (fork document delete and re-parse on the lab).
+    - Related: RC-620.
+- **RC-620 (lab Go, pre-existing at lab HEAD and at BASE `72032afa8`; found in U14-F, 2026-12-10): a fork-profile
+  document delete purges the fork output before its last fallible engine reads, so an engine error there leaves
+  the row behind with its fork output gone.**
+  - Where:
+    - `deleteDocumentFull` runs `forkGuard.Purge` (wp17 `internal/service/document/document_crud.go:385`; BASE
+      `:297`) before `documentKnowledgeCompileTypes` (`:402`; BASE `:314`) and `deleteDocEngineData` (`:406`).
+    - The re-parse clear has the same order (`document_parse.go:484` purge, `:510` read).
+  - Effect: any error on those reads or deletes after the purge (a Qdrant outage or timeout) fails the request. The
+    document row survives, and its fork objects, ledger and metadata are already purged.
+  - RC-619 made this certain on every fork document. Since its fix, only a transient engine error triggers it.
+  - Recovery: a retried delete runs the whole path again (guard, purge, read, delete). Whether the purge of
+    already-purged output is a clean no-op was not checked.
+  - Lab: **C** (trigger: an engine error between the purge and the row delete). A fix would reorder the fallible
+    engine reads before the purge, or make them non-fatal after it. That reaches the L24 lease contract, so it needs
+    its own design.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`

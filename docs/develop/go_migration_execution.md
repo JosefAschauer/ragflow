@@ -1,5 +1,36 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U14-F done (RC-619 fixed in wp17, tip `3dcf0785a`); next is U14-V
+
+- **Fix:** wp17 `a8eb53e02` and `3dcf0785a`. The bounded qdrant `Search` accepts `{doc_id}` plus a `kb_id` that
+  repeats the one dataset. It drops that `kb_id` and sends the plain `{doc_id}` scroll (`searchFilter`; the
+  oracle's merged condition). `parseChunkCondition` is unchanged. Rebase prompt: L17 clause and L108 "RC-619".
+- **Order followed:**
+  1. Red pins on the unfixed tree: router, delete, keep-file, re-parse (`inputs/u14/u14f_red_pins.md`).
+  2. The enumeration of every changed request shape on the bounded surface (`u14f_enumeration.md`, sol r1 REVISE,
+     text only), committed `51b097ede` before any code.
+  3. The design (`u14f_design.md`, sol r1 REVISE on pins; the `kb_id` check moved into the `Search` gate).
+  4. Code, pins, and mutants M1-M7 each killed.
+  5. The sol r1 diff review: APPROVE, 3 Low. Two were applied in `3dcf0785a`; finding 1 is recorded as an accepted gap
+     in L108.
+- **Checks on `3dcf0785a`:**
+  - `wp17run.sh test ./internal/engine/... ./internal/service/document/`: all ok; the re-run after the review fix
+    was `./internal/service/document/` ok;
+  - `build --go`: ok on `a8eb53e02`. The later commit changed only a test file and the rebase prompt, so the build
+    was not re-run;
+  - `--api`/`--ingestor` help prints; LLD 20.1.8.
+- **Register:** RC-619 settled as **A, FIXED in wp17**, not deployed; U13's smoke still has to show fork delete and
+  re-parse on the lab. **RC-620** (C, pre-existing at BASE) is new: delete purges the fork output before its last
+  fallible engine reads.
+- **The knowledge-compile reader (`reader.go:249`) needed no pin.** It is not reached on qdrant, because the rebuild
+  stops at the `datasetStructureSupported` gate. The enumeration review corrected the earlier "delete refused"
+  reason to that gate.
+- **Process slip:** one import line in a wp17 test file was added with a shell script instead of Edit, before the
+  first commit. The content was reviewed in the diff review.
+- **Next:**
+  - **U14-V** (read-only) on `3dcf0785a`. The cite-check baseline moves to the new tip.
+  - Then the U13a gate (the operator's U10 answer).
+
 ## 2026-12-10: WP17 U14 records done (U14-T, U14-C, U14-D, U14-R); RC-619 found; next is U14-F, then U14-V
 
 - **RC-619 (A-candidate, merge-introduced, gates U13a):** the U14-R sol r1 review (finding 1, lead-verified at the
