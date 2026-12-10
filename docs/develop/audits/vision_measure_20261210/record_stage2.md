@@ -22,14 +22,17 @@ holds the run facts and raw means only.
   - **F3:** the D128 gate covers every question, and a new gate fails when a candidate fails on every question.
   - **F4:** D@P runs even when P's stage 2 fails.
   - **F5:** the server phase requires the S1 preflight gates to have passed.
-- **Selftest:** 40 checks on the host. Each of six mutants of the new helpers fails at least one check (killed):
+- **Not reviewed:** the fix commit `1bc0c1ab6d` had no second review round. The failing branches of the F3 gates
+  were never exercised. The results do not depend on them: every server run shows n equal to the question count and
+  `failed_calls {}`.
+- **Selftest:** 41 checks on the host. Each of six mutants of the new helpers fails at least one check (killed):
   `top_ranked`, `rank_of`, `e24_rows`, `p_set`, `band_ids` and `region_share`.
 - **Smoke:** a pre-review Psychology scan2 and server run passed. Its output was replaced by the counted run below.
 
 ## Design points settled in code (advisor, before writing)
 
 - **Exact (c) ranks, not just the heap.** For every (c) top-20 point, the checkpoint stores its exact rank and score
-  under R32, E24 and G32. TCM's P set (median 1,749 points, maximum above 2048) can pass the top-2048 heap, so
+  under R32, E24 and G32. TCM's P set (555 to 2,885 points, median 1,749) can pass the top-2048 heap, so
   survival at any k reads these ranks. The heap serves the stage-1 id sets, the band at 128, the region share and
   tokens per row.
 - **Client scoring only of points that pass the re-check** matches live only if the re-check drops nothing. The
@@ -71,10 +74,17 @@ holds the run facts and raw means only.
 | Refused requests | 0 | 0 | 0 |
 
 - G3 on Psychology and TCM is new in S2, as the design requires.
-- **Cross-check:** D128 survival equals M2's `s1_ids` survival on every question, which is U0's table:
-  - TCM 0.225 = 135/600;
-  - music 0.248 = 164/660;
-  - Psychology 0.762 = 305/400.
+- **Cross-checks** (re-run on the counted output after F1):
+  - **Survival:** D128 survival equals M2's `s1_ids` survival on every question of every dataset (0 mismatches),
+    which is U0's table:
+    - TCM 0.225 = 135/600;
+    - music 0.248 = 164/660;
+    - Psychology 0.762 = 305/400.
+  - **Fidelity (known answer):** mean D128 `fidelity20` equals M2's `fidelity20_b_vs_c` (`res/summary.json`) to 4
+    places: TCM 0.3289, music 0.3068, Psychology 0.8076.
+  - **F1:** survival on the server stage-1 set equals `survival_client_rank` on every question at every D rung and
+    D@P (0 differences on all three datasets).
+- **G5:** no point has a single stored row (`g5_single_row_points` 0 on all three datasets).
 
 ## Token recount under the live filter (carried from S1)
 
@@ -106,7 +116,13 @@ These are mean per-question total survival of (c)'s top-20 and mean Fidelity@20.
 - No verdict is drawn here.
 - The per-scope survival (the cost to regions under E24), the paired improved/worse counts, the depth equivalents
   and the D1 normalisation are S3's.
-- The D rows use the server-set survival (F1).
+- **Survival sources:**
+  - the D rows use the server's stage-1 set (F1);
+  - E24 and G32 use the client rank ≤ 128;
+  - P uses membership in its Qdrant id set.
+- **R32 is the `D128` key:** the jsonl has no `R32` key.
+- **Unavailable:** tokens per row of P's stage-1 points. The checkpoint `meta` covers only heap and (c) ids. This is
+  not worth a rescan.
 
 ## Outputs
 
