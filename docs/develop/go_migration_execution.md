@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U8, Timeline compile kind kept (code merged; deploy open)
+
+- **U8** (PLAN D7; decision B): code `8bd929e686` on `lab/u8-timeline` (worktree `/home/jo/rf/ragflow_go-u8`),
+  merged into `spike/go-qdrant-rc1` as `337f6cf768`. Record: `audits/wp17_merge_plan_v110_20261207/inputs/u8/design_u8.md`
+  r2; evidence: `inputs/u8/res/summary.txt`.
+  - Go: five untagged lab files, read at 11 call sites in place of the `!ee` seam vars; the stubs are byte-identical.
+    Restored from `18a0b0b4f^`.
+  - Web: the X6 timeline view, adapter, renderer case, constants and locale keys, restored from `998096ce38^`. The
+    PLAN row is amended to name that commit.
+  - Checks:
+    - Unit tier 189 ok / 0 FAIL.
+    - M01-M16 and WM1-WM7 red. WM2 is red under tsc too.
+    - Full web suite: the red set equals the 32 known, re-run on the committed tree.
+    - tsc 69 = base set.
+    - Build LLD 20.1.8; help rc=0 for `--api`, `--admin`, `--ingestor` and `--syncer`.
+- **Reviews:** sol design r1, diff r1 and the verifier, one round each, with no code change.
+  - Diff r1: `review_u8diff_sol_r1.md` and its dispositions.
+  - Verifier: `inputs/u8/verify_u8_sol_r1.md`. L108 fixed in `6c6446f1ef`.
+- **Register:** RC-645 (C): the timeline view keeps a stale graph on empty data. Inherited from upstream and prod;
+  prod has queued the fix behind RC-634.
+- **Open:** the deploy (rebuild from the merged tip, binary + web bundle, no `--migrate`), `res/u8_probe.sh post-u8`,
+  the browser Timeline tab, retrieval smoke and log scan. A runtime timeline compile stays **UNVERIFIED** (RC-644).
+
 ## 2026-12-10: WP17 U7 DONE (verifier, deploy, probes)
 
 - **Verifier** (sol r1, `audits/wp17_merge_plan_v110_20261207/inputs/u7/verify_u7_sol_r1.md`; design §8): one round,
