@@ -1,5 +1,39 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U14 records done (U14-T, U14-C, U14-D, U14-R); RC-619 found; next is U14-F, then U14-V
+
+- **RC-619 (A-candidate, merge-introduced, gates U13a):** the U14-R sol r1 review (finding 1, lead-verified at the
+  code) found that upstream `a18c60ba1`'s `VisitChunkGroups` adds a `kb_id` key that the bounded engine refuses.
+  Deleting or re-parsing a fork-profile document therefore fails after the fork purge. New unit **U14-F** (PLAN §7)
+  comes before U14-V and U13a. The "no class changed" statement below covers only the existing rows.
+
+- **wp17 tip `0e2a67c02`** (branch `wp17/merge-v110`). U14-T `71a56c403`, `c2aabebc2`; U14-C `b69712df5`,
+  `3bc93af1a`; U14-D through `0e2a67c02`. Records: `audits/wp17_merge_plan_v110_20261207/inputs/u14/`
+  (`report_docs.md`, `report_tests.md`, `report_comments.md`), sol r1 reviews and dispositions in the PLAN dir.
+- **U14-R (register, main checkout):**
+  - RC-617 is new, class C, from a read-only lab MySQL probe: the database has no `database_version` table, so U13's
+    first `--migrate` runs the baseline. The U13 row now has the preflight that re-probes it.
+  - RC-618 is new, class C (test-only).
+  - RC-68 is re-scoped: the Go residual is connector-internal skips (WebDAV, sitemap, Slack and others; table
+    `inputs/u14/rc68_connectors.md`). It stays B in P-SYNC.
+  - RC-494 is narrowed (the fork STOPPING sweep under the lease).
+  - RC-614 gains the non-DeepDOC cite.
+  - The seven U6 rows have answers, `inputs/u14/u14r_facts.md`: RC-499 is no, the other six are yes. No class
+    changed, so U13a gains no gate.
+  - PLAN: the U14 row's DONE line and the §8 F1 nil-engine branches (W12/C4).
+- **Named for the next re-vendor:** the vendored-file cites in `go_lab_rebase_prompt.md` that moved with the U0
+  re-vendor (L9, L18, L19, L25, L26, L31-L34, L37, L99; `review_u14d_sol_r1_dispositions.md` "All sections") get
+  their cite pass in the next re-vendor, not in WP17.
+- **Process slip:** one two-cite fix in the register was made with `sed -i`, against the shared-file rule. The
+  change was exactly those two cites, and every other edit went through Edit.
+- **Review:** `review_u14r_sol_r1.md` (sol, REVISE). Finding 1 became RC-619. Findings 2-12 (wording and cites) were
+  applied in the same commit; see `review_u14r_sol_r1_dispositions.md`.
+- **Open:**
+  - U14-F, the RC-619 fix;
+  - U14-V, read-only on the final tip, including a re-read of the post-review hunks;
+  - the operator's U10 answer (merge with F1, F3, F4 as gaps, or continue), which gates U13a;
+  - then U13 and U15.
+
 ## 2026-12-08: WP17 step 2, U3 layer 7 C46 web (D1 wiki history) staged and reviewed; next is the rest of U3
 
 - **C46** re-adds the wiki page version history in the lab. Upstream `753c8f94e` moved it to enterprise; C46 ports

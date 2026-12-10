@@ -254,7 +254,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   M3 diff review):** RC-609 (C), plus RC-160 item 4 (the M3 leaver keeps the dataset-linked File grant). Not counted. **Prod relay
   (session 26, RC-575/577/578 plan r0):** RC-610 (D), plus prod facts appended to RC-577 and RC-578. Not counted.
   **Later (lab, WP17 U14):** RC-603 settled as D; RC-614 (C) and RC-615 (C) are new. **Prod relay (RC-578 U2+U3
-  diff review):** RC-616 (D). Not counted.
+  diff review):** RC-616 (D). Not counted. **WP17 U14-R (2026-12-10):** RC-617 (C, live probe) and RC-618 (C) are
+  new. **RC-619 (A-candidate, merge-introduced) is new and gates U13a.** RC-68 is re-scoped to connector-internal
+  skips (B stays, P-SYNC). RC-494 is narrowed (C). The seven U6 rows carry "defect at the merged tree" lines: RC-129,
+  RC-397, RC-418, RC-458, RC-501 and RC-503 yes; RC-499 no. None of these existing rows changed class. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -2624,6 +2627,34 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     fork path for fork documents. B stands because the lab compose deploys no syncer (`docker/compose.go-app.yml`), so
     nothing reaches it today; P-SYNC deploys it, and the fix rides with P-SYNC. It is free of upstream exposure and can
     start before the merge; its enumeration starts from `sync_document.go:156-190` and `CompleteSyncTask`.
+  - **Lab re-triage, WP17 U14-R (2026-12-10; wp17 `0e2a67c02`; connector table
+    `audits/wp17_merge_plan_v110_20261207/inputs/u14/rc68_connectors.md`):** the 12-01 line's Go mechanism is wrong.
+    - A per-file sink error fails the run before `CompleteSync` (`internal/syncer/sync_runner.go:144-165`, `:269-271`,
+      `:363-389`; `CompleteSync` at `:184`), so the window does not advance. The run error goes to
+      `HandleTransientFailure` (`task_worker.go:197`), which retries and then sets FAIL itself. The next window starts
+      from the last DONE row. `stats.ErrorCount` has no writer on the sync path. One `NextBatch` error does not fail:
+      `ErrSyncResumeInvalid` restarts the session (`sync_runner.go:151-163`).
+    - The 12-01 sentence above ("free of upstream exposure", "starts from `CompleteSyncTask`") is superseded: the skips
+      sit in upstream connector code (the WebDAV skip is in v1.1.0, `webdav.go:213`). The enumeration starts from the
+      connectors.
+    - **The Go residual is connector-internal:** a connector that swallows its own fetch, list or parse error lets the
+      run complete, and `CompleteSyncTask` then advances the window past the skipped item. Sites (the lead re-read
+      webdav and slack; the rest are the explorer's reads):
+      - per item: `connector/webdav.go:212-215` (download error or empty blob, window-filtered), `sitemap.go:322-323`,
+        `:489-493`, `:509`, `zotero.go:644-649`, `:662-690` (after 3 tries), `gmail.go:381-386`, `imap.go:206-209`,
+        `mysql.go:613-617`, `postgresql.go:624-627`, `rest_api.go:1992-1996` (and `xquik.go:151-157` through it);
+      - per listing: `sitemap.go:267-274` (a child sitemap), `slack.go:485-489` (private channels dropped on a list
+        error), `discord.go:389-392`, `:412-416`, `:425-429` (HTTP 403 listings), `gmail.go:367-372` (one user's
+        listing).
+      - WebDAV files with no modified time take the window end (`webdav.go:203-205`). MySQL and PostgreSQL apply time
+        bounds only in time-window mode.
+    - The merge narrowed one swallow: `github.go:250-272` falls back to the user endpoint only on a page-1 404 (BASE
+      swallowed any org-listing error). It added one in the new Mayday connector: `localeHasContent` reads HTTP 400 as
+      "no content" (`mayday.go:693-694`). Mayday's lister and batch errors otherwise propagate (`:1257-1262`).
+    - Not read line by line: about 25 connectors were swept by pattern only (listed in the table).
+    - Class: **B stays, P-SYNC**, re-scoped to these connector-internal skips. The census connectors (WebDAV, Google
+      Drive) come first: the WebDAV skip is read; Google Drive was swept by pattern only and needs a line read in P-SYNC.
+      Fix shape: a skipped item makes the run fail or keeps the window, per connector.
 - **RC-69 (code-read 2026-11-02, RC-59 code review r2; production; accepted residual, RC-60 class):** on the
   connector path (no step B) and between step B and `task_service.queue_tasks` (~749) on the route paths, a run that
   takes the enrichment lease after step A is not flagged again before `queue_tasks` deletes the rows. The DONE check
@@ -3309,6 +3340,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Production status (2026-11-28): the measured-gap join rule is **BLOCKED by data** (fork `f40b69876`, prod record
     `rc129_measured_gap_20261128.md`; the work is kept in a stash on the prod side), so RC-129 itself stays open. The
     root candidate found on the way was fixed instead as RC-285 (`11db0f569`, invariant 286, deployed 2026-11-28).
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: yes, narrowed.** Go `TextMerge`
+    (`internal/deepdoc/parser/pdf/layout/layout.go:421`; changed neither by the merge nor by upstream
+    `db1cd5929..v1.1.0`) restores a space the text layer encodes (`restoresTextLayerSpace` `:488`, RC-329). The
+    vendored `_text_merge` does the same through `_boundary_space` (`pdf_parser.py:1189`, `:1203`). Boxes with no text
+    layer (OCR-recognised) still join by plain concatenation. The tag's own join rule is plain concatenation
+    (v1.1.0 `layout.go:447`). Class unchanged.
 - **RC-130 (lab RC-128 design review R1-14, 2026-11-09; upstream code in the fork; pre-existing):** the zero-box
   retry at the end of `RAGFlowPdfParser.__images__` (`if len(self.boxes) == 0 and zoomin < 9`) never fires, because
   every page contributes a (possibly empty) box list; for bytes input it would also reopen a temp file that
@@ -7355,6 +7392,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       go-live use (upstream-kind datasets or the upstream chunker ids on PDF).
     - Fix shape for the design: give a zero-area glyph to the box holding its centre, or to its base glyph's box (the
       RC-128 rule), and pin it per script cell.
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: yes.** PLAN §8's RC-418 line ("not
+    located yet; this needs a runtime probe") is stale: the mechanism was located on 2026-12-04 (above), so a code read suffices. Upstream
+    folded `charsOutsideDetectBoxes` into `matchCharsToBoxes` (`parser_ocr.go:449`, threshold `1e-6` at `:461`). An
+    unassigned glyph is kept only if `usableNativeChar` passes (`:489-493`), and that still needs `X0 < X1` (`:363`,
+    `:368`). A zero-width mark still lands in neither path. Class unchanged.
 - **RC-419 (lab vendored, pre-existing, Low, candidate: a paragraph's final punctuation glyph becomes its own box in
   the fork DeepDOC parse; found 2026-12-04 by the RC-417 control parse; observed offline, mechanism not located):**
   - Observed: on the RC-408 fixture, with RC-417's sideways decision bypassed (`rc408_lab/rc417_control/`,
@@ -9042,6 +9084,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C, provisional.** Trigger: a task observed stuck after a broker or DB outage, or a NATS outage drill before go-live. Fix
     shape: a terminal write on the last delivery (`NumDelivered >= MaxDeliver`), or a stale-row reconciler.
   - Source: `twin_c3_family.md`, items 3(c) and 9.
+  - **Narrowed by the WP17 merge (U14-R, 2026-12-10; read at wp17 `0e2a67c02`):**
+    - SCHEDULED and RUNNING: unchanged. `MaxDeliver: 16` is now `internal/engine/nats/nats.go:354`, still with no
+      terminal write on the last delivery.
+    - STOPPING:
+      - upstream `17046f665` adds a one-shot startup pass (`internal/ingestion/service/ingestion_service.go:333`,
+        `recoverStoppingTasks` `:1773-1788`);
+      - the lab runs it per task under the fork run lease (`finalizeStoppingTask` `:1797-1811`, PLAN DZ, L24);
+      - the fork sweep finalises fork-profile STOPPING tasks every 30 s under the same lease
+        (`fork_document.go:389-417`, `forkSweepInterval` `:322-324`);
+      - a redelivery still finalises through `FinalizeStoppingTask` (`internal/service/ingestion_task_service.go:424`).
+    - Result: in fork mode, the sweep retries a fork-profile STOPPING task on every pass once its lease lapses. A
+      failed query or finalisation leaves it to a later pass (`fork_document.go:403-415`). A live worker also settles
+      STOPPING itself (`settleToTerminal`, `ingestion_service.go:1261`). An upstream-profile task closes only at the
+      next ingestor start or on a redelivery.
+    - Class unchanged (C, provisional).
 - **RC-495 (lab Go, pre-existing, Low (orphaned objects), confirmed in source: storage-probe swallows and log-only
   removes on Go deletion paths; the Go twins of RC-488 B2):**
   - Where:
@@ -9155,6 +9212,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       for C rather than D.
     - Related, separate: `recordWikiPageCommits` (`writer.go:401-425`) only warns when `RecordPageEdit` fails. That
       is a missed revision, not an orphan.
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: no (the prod form).** CE has no
+    page-history delete to fail. `file_commit.go` is unchanged by the merge. `DeleteMergedWikiPages`
+    (`knowledge_compile/writer.go:168-188`, callers `consumer.go:1180`, `:1462`) records removals only through the
+    edition's recorder, and that is nil in CE (`knowledge_compile/stub.go:25-31`). History is always kept, which is the
+    parity question. D1 keeps the commit delete path, but that path does not touch page history. Class unchanged (C).
 - **RC-500 (fork Python, pre-existing, Low (inactive orphan rows), confirmed in source by prod (sol r2), not
   reproduced: a partial marker delete in the wiki reset drops the map-state meta while some map-state rows survive;
   relayed by prod from its C3-F5 U4 work on 2026-12-06):**
@@ -9201,6 +9263,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - No Go reference-set GC consumes it; the one deleting consumer found, `replaceDirtyWikiProducts`, then deletes
       nothing. Infinity is not the lab store.
     - The Go guard is C, due if Infinity goes live.
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: yes.** Infinity `Search`
+    (`infinity/chunk.go:925`) still skips every non-transport `GetTable` error (`:1167-1180`). It fails only when it
+    found no rows and no hits and recorded an error (`:1518-1519`). The new upstream `SearchByRegexp` records every open
+    error except a missing table, then continues (`:1652-1665`). Class unchanged.
 - **RC-502 (fork/upstream Python store layer, pre-existing, Medium, SUSPECTED by prod's sol F3: ES and OpenSearch
   `search` check `timed_out` but never `_shards.failed`, so a partial response reads as complete; relayed by prod on
   2026-12-06):**
@@ -9252,6 +9318,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - The upstream `ChunkStore.list` (`chunkstore_search.go:333-369`) scrolls `offset+limit` from the start per
         call and windows the rows. **Open:** its live callers with `Offset > 0` have not been listed. If one pages and
         acts on the rows, this becomes A. That is why the class is provisional.
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: yes; class C holds.**
+    - The tag carries no Python store layer, and the vendored `qdrant_conn.py` is unchanged by the merge.
+    - `ChunkStore.list` keeps its shape (`chunkstore_search.go:334-367`): the unordered branch scrolls up to
+      `offset+limit` per call (`:349-367`); the ordered branch scrolls every row (`:337-348`).
+    - New in the merge: upstream `a18c60ba1` adds `engine.VisitChunkGroups` (`internal/engine/group.go:23-88`). On an
+      engine without `GroupChunks` it pages `Search` by offset (1000 per page), and Qdrant has no `GroupChunks` (only
+      ES and Infinity do).
+    - Its callers replace the pre-merge offset loops of the same consumers: `knowledge_compile/reader.go:249`,
+      `document/knowledge_compile_status.go:66`, `datasetartifact/service.go:1005`, `:1139`, `:1451`, `:1807`, and
+      `datasetartifact/structure_graph.go:104`.
+    - The visitors collect into maps, with no engine write inside the callback. This was read at the call sites, not
+      traced through the helpers they call.
+    - A concurrent delete can still skip a row. Nothing pages and deletes in the same loop. The closest case is
+      collect-then-act: `SkillSourceDocGroups` decides the write-permission check before `DeleteSkills`
+      (`handler/dataset_artifact.go:658-670`, `:715-727`), so a skipped row skips one source's check. That is the 12-06
+      settlement's shape, so C holds.
+    - Separate, and merge-introduced: on a fork-profile dataset this helper's added `kb_id` key is refused by the
+      bounded engine (RC-619).
 - **RC-504 (upstream Python storage, pre-existing, prod-unreached (prod storage is plain MinIO), confirmed by prod's
   probe: Azure SPN `obj_exist` always returns False; relayed by prod from its C3-F5 U5s storage survey on
   2026-12-06, `plan_c3f5_input_storage_survey.md`):**
@@ -11173,7 +11257,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (`72032afa8:internal/ingestion/component/chunker/general.go:259-261`), on units from any PDF backend.
     - At the tip it runs in every DeepDOC `Parser.assembleDocument` (`parser.go:635`), on every chunk method and
       delimiter.
-    - Non-DeepDOC backends no longer get it.
+    - Non-DeepDOC backends no longer get it: they return before the DeepDOC branch
+      (`internal/parser/parser/pdf_parser_common.go:477-497`), as L96 states (wp17 `0e2a67c02`).
     - The join predicate differs slightly: BASE checked `removeTag`/`PreserveOrder`; the tip checks
       `TableItem`/`Image`.
     - This is upstream's own change, taken with the tag.
@@ -11202,6 +11287,60 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       as for RC-604..RC-608).
     - Go twin: `grep -rni "compensat.*reparse|reparse.*compensat"` over wp17 `internal/` (non-test) finds none. Go's
       re-parse runs under the run lease (L24), with no Redis purge-lease read.
+- **RC-617 (lab Go, merge-introduced behaviour; found by the WP17 U14-D sol r1 review, #3, 2026-12-09; class set in
+  U14-R with a live lab probe): on a versioned database, `--migrate` no longer adds a new fork column.**
+  - Where (wp17 `0e2a67c02`): since v1.1.0, `migration.Migrate` runs the baseline AutoMigrate only when `readVersion`
+    finds no `database_version` row (`internal/migration/runner.go:93-117`, `:131-145`). On a versioned database only
+    the numbered steps and the lab hook run. `MigrateForkSteps` (`internal/dao/fork_steps.go:19-31`) adds only the
+    columns its own steps name, for example `knowledgebase.vision_generation`
+    (`internal/dao/vision_generation_migration.go:25-31`, `:127-128`). Before the merge, `--migrate` ran AutoMigrate
+    every time.
+  - Effect: a fork model column added after the database is versioned is never created unless it gets its own step in
+    the lab hook, with a `ForkStepsReady` check (`internal/migration/README.md`). L30 now says so (wp17 `0e2a67c02`).
+  - Discriminator, probed read-only on 2026-12-09 21:58 (lab MySQL, `ragflow-go-stack-mysql-go-1`):
+    - (a) the lab database is not versioned: it has no `database_version` table (the pre-merge code has none:
+      `git grep database_version 72032afa8 -- internal` finds nothing). So U13's first `--migrate` runs the baseline;
+    - (b) `knowledgebase.structure_published` already exists (as does `vision_generation`). (b) is moot once (a) is no.
+  - Lab: **C.** Not a U13a gate. Triggers:
+    - the U13 preflight (PLAN §7 U13 row) re-probes (a) and (b) before `--migrate`. A `database_version` row (an empty
+      table reads as unversioned, `runner.go:131-145`) together with a merged-model fork column the database lacks
+      makes this B, gating U13a;
+    - the first fork column added to a model after U13, which must ship as a lab-hook step.
+- **RC-618 (lab Go test, pre-existing; found by the WP17 U14-D sol r1 review, #9, 2026-12-09): a test drives
+  `DeleteTx` inside an outer transaction, which the contract disowns.**
+  - Where: `TestDeleteUserTxDefersExternalCleanupUntilCommit` (`internal/service/user_delete_postcommit_test.go:53-60`)
+    calls `DeleteTx` inside an outer transaction and pins the rolled-back snapshot. The comment at
+    `internal/service/user_delete.go:149-152` (corrected in U14-C, `b69712df5`) says an outer transaction handle is not
+    supported; the comment is true for the code.
+  - Effect: the test protects a usage the contract disowns. Test-only, no production effect. The CE caller passes
+    `dao.DB` (`internal/admin/service.go:328`).
+  - Lab: **C.** Fix shape: narrow the test to `dao.DB`, or delete it. Trigger: the next unit that touches
+    `user_delete_postcommit_test.go` or the `DeleteTx` contract.
+- **RC-619 (lab Go, merge-introduced by upstream `a18c60ba1` in the WP17 v1.1.0 merge; found by the U14-R sol r1
+  review, finding 1, 2026-12-10; lead-verified by code read, not yet probed at runtime): on a fork-profile dataset,
+  deleting or re-parsing a document fails after the fork purge has already run.**
+  - Where (wp17 `0e2a67c02`):
+    - `documentKnowledgeCompileTypes` (`internal/service/document/knowledge_compile_status.go:59-98`) now calls
+      `engine.VisitChunkGroups`. That helper adds `kb_id` to the caller's `{doc_id}` filter (`internal/engine/group.go:44`)
+      and pages `Search`, because Qdrant has no `GroupChunks`.
+    - The fork router sends a fork-profile scope to the bounded engine (`internal/engine/fork_qdrant_router.go:257-270`).
+      Its `Search` refuses any filter other than exactly `{doc_id}` (`internal/engine/qdrant/docengine.go:367-369`).
+    - Before the merge the loop sent `{doc_id}` only (`72032afa8:internal/service/document/knowledge_compile_status.go:73`).
+  - Effect:
+    - `deleteDocumentFull` runs `forkGuard.Purge` (`document_crud.go:385`) and the task cleanup (`:391`), then fails at
+      `:402-405`. The purged document's row survives.
+    - `RemoveDocumentKeepFile` fails the same way (`:454`).
+    - The re-parse clear fails at `document_parse.go:510-512`, after the purge and the counter reset, whenever the
+      bounded collection exists (`ChunkStoreExists`, router `:208-214`).
+    - `publishKnowledgeCompileStatusChange` (`knowledge_compile_status.go:38`) cannot resolve the variants either.
+  - Same shape, reach not traced: the knowledge-compile reader (`internal/ingestion/knowledge_compile/reader.go:249`;
+    before the merge `{doc_id}` at `72032afa8:…/reader.go:170`). Whether the Go compile reads fork-profile datasets is
+    open. The dataset-artifact and structure-graph callers already sent `kb_id` before the merge, so they are not new.
+  - No pin covers it: no test sends a two-key filter through the router.
+  - Lab: **A-candidate, merge-introduced; it gates U13a.** Document delete and re-parse are in prod use on the fork
+    path, and the failure leaves a purged document behind. Fix unit before U13a: design first. The candidates are the
+    bounded `Search` accepting the scoped `kb_id` key that equals `KbIDs[0]`, or the router or caller dropping it.
+    Then pins through the router for delete, re-parse and the reader, each with a killed mutant, and a sol review.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
@@ -11331,6 +11470,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - `index_exist` half: stays open by contract. The S27 skip in `get_flatted_meta_by_kbs`
       (`doc_metadata_service.py:941-942`) is unchanged at `de13f98db`.
     - The vendored half stays C, provisional, and the Go skill-indexer residual is untouched.
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: yes; the Go residual is narrowed.**
+    - The tag carries no Python store layer (`git ls-tree v1.1.0` has no `rag/utils`). The vendored
+      `qdrant_conn.py` and `doc_metadata_service.py` are unchanged by the merge.
+    - Go: `recreateSkillIndex` (`skill_indexer.go:923-937`, reached from `ReindexAll` `:481`) still drops the probe
+      error (`exists, _ :=` at `:925`). A failed drop now fails instead of warning (`:928-932`, upstream).
+      `deleteSkillByName`'s callers still log only at Debug (`:200-201`, `:309-310`). `:188` is Infinity-gated.
+    - Class unchanged.
 - **RC-455 (fork Python, pre-existing, severity open, candidate: the tree-template build swallows every exception,
   including RAPTOR's `max_errors` abort; a lead from the prod session's RC-443 plan r2, prod `4e4bdce99`, relayed;
   lines read in prod):**
@@ -11480,6 +11626,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Related: the stored record comes back as `float64`/`int64` (`normalizeNumbers`, Qdrant `docengine.go:494-504`).
   - Production status: n/a (Go only). Lab: class C, next to RC-395. Trigger: as RC-395, or a big integer in a
     metadata list is observed.
+  - **WP17 U14-R (2026-12-10, wp17 `0e2a67c02`): defect at the merged tree: yes.** `PythonStr` still renders a
+    `json.Number` beyond int64 as a float (`python_str.go:40-46`), and the dedupe keys on it (`dedupePythonStr`,
+    `metadata_utils.go:660-672`, called at `:634`). The merge changed `metadata_utils.go` in
+    `ParseAndConvert`, a new `splitSetValue` helper and the `combinedValueDelim` comment. The dedupe path is unchanged.
+    Class unchanged.
 - **RC-398 (lab Go, pre-existing, Low, candidate: stored metadata floats lose their Python spelling in the dedupe
   key; found 2026-12-03 by the P-PARSERS T2 design r2, X7):**
   - Where: the Qdrant store read returns `float64` for every small number (`normalizeNumbers`, `docengine.go:494-504`),
