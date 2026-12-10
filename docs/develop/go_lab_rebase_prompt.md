@@ -5250,9 +5250,10 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   `removeChunkImage` lock comment (R09 above); the removed-flag clauses of `internal/server/config/ingestor_config.go`
   and `internal/common/environments.go`; the duplicated paragraph in `ingestion_service.go`; the `DeleteTx`
   outer-transaction sentence in `user_delete.go` (its CE caller `admin/service.go:328` passes `dao.DB`).
-- Q-TT: the tag tests that the merge put under `forkmodetest.Off` are the three of R21; the earlier count of two
-  predates the bootstrap test (U3 layer 5 r3a). Other tag-file tests already ran under it before the merge, through
-  lab helpers and cells from `20f3a335b` (`internal/service/dataset/create_test.go:38`,
+- Q-TT: the merge inserted `forkmodetest.Off` into the three tag tests of R21; the earlier count of two predates
+  the bootstrap test (U3 layer 5 r3a). One tag test the merge added, `TestCreateDataset_EnrichmentBuiltins`
+  (`internal/service/dataset/create_test.go:79`), runs under it through the lab helper `testDatasetCreateService`.
+  Lab helpers and cells from `20f3a335b` put other tag-file tests under it before the merge (`internal/service/dataset/create_test.go:38`,
   `internal/handler/dataset_list_test.go:34`, `internal/service/document/document_applykb_chain_test.go:301`,
   `internal/service/dataset/list_test.go:430`).
 - S2-F3 (not restored): `internal/service/user_delete_keep_test.go` (package `service`) reads D2's storage address
@@ -5270,8 +5271,11 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
 - Checked in U14-V (2026-12-10), no gap: six new engine-delete sites outside L23's document paths (from nine new
   sink lines in verify_a's sink diff): `internal/ingestion/knowledge_compile/writer.go:1150,1967,1979,2006`,
   `internal/ingestion/task/knowledge_compiler_wiring.go:635`, `internal/ingestion/task/pipeline_executor.go:967`.
-  On a fork-profile dataset the first five are refused by the bounded engine before any HTTP (their filters carry
-  `scope_kwd`, `type_kwd` or `compile_kwd`, `internal/engine/qdrant/docengine.go:230-231`; the `writer.go` sites at
-  lines 1150 and 1967 also stop at the engine-type gate `datasetStructureSupported`, `writer.go:364-376`). The sixth sends an accepted
-  `{id, kb_id}` shape, but a fork-profile document never reaches the pipeline executor
-  (`internal/ingestion/service/ingestion_service.go:1520-1526`). Each returns its delete error.
+  On a fork-profile dataset none of the first five deletes anything. The `writer.go` sites at lines 1150 and 1967
+  return first at the engine-type gate `datasetStructureSupported` (`writer.go:364-376`, checked at `:1041`,
+  `:1949`). The wiring site's caller returns first, because the bounded engine refuses its earlier three-key
+  `Search` (`knowledge_compiler_wiring.go:469-485`). The `writer.go` sites at lines 1979 and 2006 reach the bounded
+  engine, which refuses their `type_kwd` and `compile_kwd` filters before any HTTP
+  (`internal/engine/qdrant/docengine.go:230-231`). The sixth sends an accepted `{id, kb_id}` shape, but a
+  fork-profile document never reaches the pipeline executor (`internal/ingestion/service/ingestion_service.go:1520-1526`).
+  Each returns its delete error.
