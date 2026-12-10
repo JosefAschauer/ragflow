@@ -1,0 +1,12 @@
+Log re-scan after all three retrieval smokes (16:43:15Z), since the 16:32:30Z recreate:
+api: hits=0 restarts=0
+  warn/error:
+      1    warn	Admin server is available
+     36    warn	HTTP request
+     36    warn	The requested URL was not found
+ingestor: hits=0 restarts=0
+  warn/error:
+      1    warn	Admin server is available
+      1    warn	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored
+admin: hits=0 restarts=0
+  warn/error:

@@ -96,7 +96,8 @@ partial is closed by F11b.
   - **RC-579, compile half:** a read-only bind of the wp17 compile-template directory on the api.
   - **Render diff:** exactly those two entries.
   - **Recreated:** api, ingestor and admin, 0 restarts.
-- **Re-checks:** **F7 PASS**, **F22 PASS** (compile half), and the log scan and retrieval smoke are clean. Records
+- **Re-checks:** **F7 PASS**, **F22 PASS** (compile half), and the log scan is clean. The retrieval smoke on music, Psychology and TCM returns 30 chunks each, and the log
+  re-scan after it is clean. Records
   are in `rc625_rc579/res/`.
 - **Operator ruling on the agent half of RC-579, 2026-12-10: recorded gap.**
   - No code path seeds `canvas_template` on a versioned DB. A baseline re-run would replay marker-gated data

@@ -1,2 +1,4 @@
-code 0 chunks 30 docs 7
-200 6.506649
+Retrieval smoke after the 6b recreate (16:32:30Z), one per test dataset, tcm-copy API token, POST /api/v1/retrieval:
+music (fb3d6b9e7c4811f1b87fb7e4956d8186, "Welche Wirkung hat Akupunktur?"): http 200 6.506649; code 0 chunks 30 docs 7
+Psychology (119fa2d4b2a511f181271de208d4ec14, "What is cognitive dissonance?"): http 200 4.792406; code 0 chunks 30 docs 7
+TCM (415b04a62bad11f1b4cf95d41b044d0b, "Welche Wirkung hat Akupunktur?"): http 200 8.041191; code 0 chunks 30 docs 10

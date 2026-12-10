@@ -343,6 +343,12 @@ unchanged (`Dockerfile.go-lab-app` is not in the merge).
 - U15 adds: after the merge-back, check with `diff -r` of the two `conf/` directories that main's equals wp17's, recreate on the main compose file
   without the override, then re-check the mounts and run one retrieval smoke and the log scan. Remove the wp17 worktree
   only after that.
+  - **Gate row 6b carry (2026-12-10, `inputs/u13/rc625_rc579/plan.md` §2.5).** Before that recreate, one commit on
+    the merged branch adds two entries to `docker/compose.go-app.yml`, with sources in the main checkout:
+    - the ingestor's `environment: {RAGFLOW_ADMIN_HOST: ragflow-api}` (RC-625);
+    - the api's read-only bind of `internal/ingestion/knowledge_compile/templates` (RC-579).
+  - The same commit amends the admin header comment.
+  - After the recreate, re-run F7 and F22 with `inputs/u13/rc625_rc579/verify.sh`.
 - Dry run (step 4) done 2026-12-10: the merged binary's `--migrate` on a copy of the dump in a throwaway MySQL 8.4.5
   on an internal-only network, with wp17 `conf/`. Exit 0; baseline `000000` then `000001`; a second run applies nothing.
   See `inputs/u13/checklist.md` D for the before and after.

@@ -11334,8 +11334,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D.** The routes are vendored REST routes that Go owns (as for RC-628).
       - Go's document re-parse clears under the owner: `clearParseResults(ctx, doc, kb.TenantID, …)` (wp17
         `internal/service/document/document_parse.go:181`).
-      - Go's canvas and agent rerun twins (E5, E6) and its stop route: not read. They are to be checked when a
-        census-used go-live route list names them.
+      - The stop route's twin, `StopParseDocuments` (wp17 `document_parse.go:713-817`), wipes no store at all.
+      - The other caller of `clearDocumentParseResults` (`document_ingest.go:303`) also passes `kb.TenantID`.
+      - Go's canvas and agent rerun twins (E5, E6) were not read: they are not census-used go-live routes, so the
+        light treatment applies.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
