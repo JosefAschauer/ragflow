@@ -1,14 +1,15 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-10: vision measurement, M2 done and M3 report drafted (review pending)
+## 2026-12-10: vision measurement, M2 and M3 done (report reviewed, sol ACCEPT WITH FIXES, folded)
 
-- **M2** (`7c72f52fa4`): 83 of 83 questions, no failed call, no re-check drop, 6 ties at rank 20 broken by id.
+- **M2** (`7c72f52fa4`): 83 of 83 questions, no failed call, no re-check drop, 6 ties at rank 20 among the 166
+  (a)/(c) lists, broken by id.
   Preflight PASS at 18:43Z; the run started at 18:45Z on an unchanged lab. TCM (c) takes 10.9 s median and 13.0 s
   max (the bound is 300 s).
 - **Result** (`audits/vision_measure_20261210/report.md`):
   - Fidelity@20 (b) against (c): 0.33 on TCM, 0.31 on music, 0.81 on Psychology.
-  - Stage-1 survival: 0.23, 0.25, 0.76. Stage 2 loses nothing that stage 1 kept (asserted on all rows), so the loss
-    is stage 1.
+  - Stage-1 survival (by point): 0.23, 0.25, 0.76. With exact scans, a (c) point inside stage 1 stays in (b)
+    (asserted on all rows), so the point loss is stage 1. `candidate_k` was not varied.
   - (a) is below (b) everywhere.
   - C3 on music (n=11): (c) 0.43, (b) 0.13, fused 0.13 or 0.15 depending on the projection. Fused equals (b) by
     `page_num` on all 83 questions.
@@ -16,8 +17,10 @@
 - **Post-hoc supplement** (`supplement.py`, `f7c118480a`, offline):
   - Lead source-page hit@20: (c) against (b) is 0.90/0.65 on TCM and 0.85/0.50 on music.
   - Region-share hypothesis: the row-mean stage 1 favours region crops. This is to test, not a finding.
-- **Next:** the M3 review (codex-code-reviewer, TIER regular). Then a one-page design for an offline stage-1
-  comparison on stored vectors. The operator's corner gold set is still open. Then U7-U9 per decision B.
+- **Review** (`review_m3_report_sol.md`): ACCEPT WITH FIXES. Fixes #1-#5 and NITs #6-#9 are folded: the by-point
+  wording, the tie denominator, two rounding cells, no cause claimed for `candidate_k`, and the R-a substitutions.
+  Numbers #2 and #3 were checked against `runs.jsonl`.
+- **Next:** a one-page design for an offline stage-1 comparison on stored vectors. The operator's corner gold set is still open. Then U7-U9 per decision B.
 
 ## 2026-12-10: vision measurement, M1 done (harness, freeze, preflight PASS, reviewed)
 

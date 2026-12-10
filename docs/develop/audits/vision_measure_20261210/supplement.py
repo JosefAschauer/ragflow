@@ -6,13 +6,16 @@ Not a design r2 claim. It adds, per dataset:
 - S2 per-question spread of Fidelity@20 (b vs c) and stage-1 survival: min, median, max.
 - S3 list composition: the share of region points among each variant's 20 points.
 - S4 on the captured gold (Q-C), post hoc: gold pages that (c) finds and (b) misses. Design r2 F4b says captured
-  labels prove nothing about stage 1; S4 only counts pages, it does not attribute them.
+  labels prove nothing about stage 1. S4 counts pages; by the stage-1 invariant below, the (c) point behind each
+  one lies outside stage 1, which does not show that stage 1 kept the page out of prod's answer.
 - S5 fused recall on Q-C under the `page_num` projection (one page per chunk) beside the harness's `positions`
   projection, to separate a projection effect from a fused gain.
 Checks (assert, the script fails if one breaks):
 - the copied projection reproduces res/summary.json's Fidelity@20 (b vs c) and stage-1 survival means;
-- stage-1 invariant on every row: (b) ⊆ stage-1 ids, and every (c) id inside stage 1 is in (b). Given it, a page
-  (c) finds and (b) misses always has its (c) points outside stage 1, by construction;
+- stage-1 invariant on every row: (b) ⊆ stage-1 ids, and every (c) id inside stage 1 is in (b). With exact scans
+  and the same stage-2 MaxSim this holds by construction (barring a rank-20 tie), so it confirms the stage-1 replay
+  equals the live prefetch. Given it, the (c) points behind a page (c) finds and (b) misses lie outside stage 1
+  (by point; another point of that page may sit in stage 1 below (b)'s 20);
 - fused (`page_num` projection) equals (b)'s page set on every row.
 Page projection and dedup are the harness's own rules (harness.py dedup, _vision_pages, _fused_pages), copied here so
 the script needs no vendored import. Run: python3 -B supplement.py  (writes res/supplement.json)

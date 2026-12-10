@@ -4,6 +4,8 @@ Unit M3 of `design.md` r2. Inputs: the M1 freeze (`2068594e40`), preflight PASS 
 and the M2 run at 18:45Z (`res/runs.jsonl`, `res/summary.json`, commit `7c72f52fa4`). The lab did not change between
 preflight and run: no deploy, re-index or recreate (the app containers had been up for about an hour). The run only
 read: qdrant-go read requests (`refused_requests` empty), the encoder, `/retrieval` as the owner, and SELECTs.
+Review: codex-code-reviewer TIER regular (`review_m3_report_sol.md`), ACCEPT WITH FIXES; fixes #1-#5 and NITs #6-#9
+folded.
 
 ## Result
 
@@ -29,7 +31,8 @@ quarter of (c)'s points survive stage 1. On Psychology (3,165 points) it keeps a
 | (c) seconds, median / max (bound 300) | 10.9 / 13.0 | 0.20 / 0.79 | 0.14 / 0.61 |
 | (b) seconds, median / max | 0.72 / 1.5 | 0.02 / 0.08 | 0.02 / 0.04 |
 
-- Ties at rank 20 are broken by hit id, as design r2 states (M1 review NIT #4). Six ties among 249 variant lists.
+- Ties at rank 20 are checked and broken by hit id for (a) and (c) only (M1 review NIT #4): six ties among their 166
+  lists. (b) keeps Qdrant's score order and is not tie-checked (`harness.py:259-263`, `tie_at_cutoff` None).
 - (c) stayed far inside the bound on TCM, so TCM C1/C2 are available (design r2 F6 did not fire).
 
 ## C1 and C2: agreement with exhaustive MaxSim (label-free)
@@ -40,7 +43,7 @@ point: the share of (c)'s 20 points among the stage-1 128.
 | dataset (points) | Fidelity@20 (b) vs (c) | Fidelity@20 (a) vs (c) | stage-1 survival |
 |---|---|---|---|
 | TCM (270,473) | **0.329** (median 0.33, range 0-0.75) | 0.222 | **0.225** (median 0.20, range 0-0.60) |
-| music (4,103) | **0.307** (median 0.25, range 0-1.0) | 0.139 | **0.249** (median 0.20, range 0-0.95) |
+| music (4,103) | **0.307** (median 0.25, range 0-1.0) | 0.139 | **0.248** (median 0.20, range 0-0.95) |
 | Psychology (3,165) | **0.808** (median 0.84, range 0.53-1.0) | 0.466 | **0.763** (median 0.80, range 0.40-1.0) |
 
 n = all Q-F questions of the dataset. The means are `res/summary.json`; the spreads are `res/supplement.json` S2.
@@ -48,14 +51,21 @@ n = all Q-F questions of the dataset. The means are `res/summary.json`; the spre
 - **Fidelity is agreement with (c), not relevance.** It says how far the cascade departs from what MaxSim would
   return without stage 1. It does not say which list holds the right page. The relevance signals are C3 and the
   supplement's S1.
-- **Stage 1 is what removes them.** On every row, (b)'s points are a subset of stage 1, and every (c) point inside
-  stage 1 is also in (b) (`supplement.py` asserts both on all 83 rows). Stage 2 therefore loses nothing that stage
-  1 kept. Every (c) page that (b) misses fell out at stage 1.
+- **Stage 1 is what removes them.** Both vectors are scanned exactly (HNSW off), each dataset has one collection,
+  and (b)'s stage 2 is the same `vision_late` MaxSim as (c) under the same filter. So a (c) top-20 point inside the
+  stage-1 128 must stay in (b)'s top 20, barring a tie at rank 20. `supplement.py` asserts this on all 83 rows ((b)
+  ⊆ stage 1, and every (c) point inside stage 1 is in (b)). That confirms the stage-1 replay equals the live
+  prefetch; it is not a separate quality measurement of stage 2. Fidelity (b) and survival are the same loss seen by
+  page and by point.
+- The claim is **by point**: of the 745 (question, page) pairs that (c) finds and (b) misses, none has a (c) point
+  inside stage 1. A page can still have another, lower-ranked point inside stage 1 that ranked below (b)'s 20 (at
+  least 46 such pages, for example cap-01 doc `f9478b05…` p74; none is an S4 gold page). So: the point that put the
+  page in (c)'s top 20 fell out at stage 1.
 - **C2:** (a) is below (b) on every dataset, so the late-interaction rerank of the 128 does recover some of what
   the pooled vector ranks wrongly. The cascade is still bounded by the 128 that the pooled vector chose.
-- Scope: corpus size against `vision_candidate_k` 128 drives the loss. These numbers hold for these collections at
-  these sizes and do not transfer. Music is small (4,103 points) and still loses as much as TCM, so collection size
-  alone does not explain it (see the list composition below).
+- Scope: these numbers hold for these collections at these sizes against `vision_candidate_k` 128, and do not
+  transfer. `candidate_k` was not varied, so no cause is claimed. Music is small (4,103 points) and still loses as
+  much as TCM, so collection size alone does not explain it (see the list composition below).
 
 ### List composition (supplement S3, a mechanism to test, not a finding)
 
@@ -68,7 +78,9 @@ The share of region points among each variant's 20 points, against the collectio
 | Psychology | 53.6 % | 88.5 % | 60.8 % | 45.5 % |
 
 - The pooled `vision_dense` vector (the row mean of `vision_late`, `vision_rag_goal.md`) ranks region points above
-  their base rate on all three datasets. Exhaustive MaxSim ranks page points well above their base rate.
+  their base rate on all three datasets. Exhaustive MaxSim ranks page points above their base rate: well above on
+  TCM (48.7 % against 6.0 %) and music (59.5 % against 29.1 %), modestly on Psychology (54.5 % against 46.4 %).
+- S3 measures (a)'s top 20, not the 128 stage-1 candidates, so it describes stage 1's ranking, not its full set.
 - Hypothesis, not tested: the row mean of a small region crop is a sharper vector than the row mean of a full
   page, so region crops win the stage-1 cosine. MaxSim, which takes each query token's best match, does not
   penalise a full page for its other content.
@@ -83,19 +95,21 @@ labels came from prod's chat path, so this says nothing about stage 1.
 
 | dataset (n questions, gold pages) | (a) | (b) | (c) | fused, `positions` projection | fused, `page_num` projection |
 |---|---|---|---|---|---|
-| music (11, 63) | 0.041 | 0.133 | **0.433** | 0.146 | 0.133 |
+| music (11, 63) | 0.041 | 0.133 | **0.432** | 0.146 | 0.133 |
 | TCM (3, 6) | 0.0 | 0.0 | 0.083 | 0.0 | 0.0 |
 | Psychology | no captured label | | | | |
 
 - **Fused@20 is the vision set by construction (M1 record, "Facts for M2 and M3").** Projected by each chunk's
   `page_num`, the fused page set equals (b)'s page set on all 83 questions (`supplement.py` asserts it). The
   design's projection by `positions` credits a chunk to every page it spans, so fused gains pages only from vision
-  chunks whose `positions` cover two pages: music 0.146 against 0.133 is that projection, not a text-lane gain.
+  chunks whose `positions` cover two pages: music 0.146 against 0.133 is that projection, not a text-lane gain. It
+  comes from one cap-05 chunk with `page_num` [37] and `positions` [37, 38]. Whether such chunks truly span two pages
+  or carry an off-by-one page base in `positions` was not checked (see S1).
   Every fused chunk in the run is `vision` (1,513) or `vision+text` (147). None comes from the text or sparse lane
   alone.
 - **Music:** (c) recovers about three times as many confirmed pages as the live cascade. Post hoc (supplement S4):
-  20 gold pages in 9 of the 11 questions are in (c)'s list and not in (b)'s. By the stage-1 invariant above, each of
-  them fell out at stage 1. This is consistent with C1, but F4b still holds: a captured page may have reached prod's
+  20 gold pages in 9 of the 11 questions are in (c)'s list and not in (b)'s. By the by-point rule above, the point
+  that put each of them in (c)'s list fell out at stage 1. This is consistent with C1, but F4b still holds: a captured page may have reached prod's
   answer by another lane, so this is not stage-1 proof.
 - **TCM:** n=3, with 1, 1 and 4 gold pages (cap-01, cap-06, cap-08). Only (c) finds one page (cap-08, doc
   `9a20eeb8…` p300). Too small to read.
@@ -135,7 +149,7 @@ Each lead question was written from one frozen page (`inputs/queries_lead_*.json
 ## Exclusions and denominators
 
 - **Q-F:** 83 questions (16 captured, 7 TCM eval, 60 lead). None excluded for a failed call.
-- **Q-C** (`inputs/queries_captured.json`): 14 questions with page gold (music 11, TCM 3), 69 gold rows, deduped to
+- **Q-C** (`inputs/queries_captured.json`): 14 questions with page gold (music 11, TCM 3): 105 rows that carry a page, deduplicated to 69 gold pairs, that is
   (`doc_id`, page) per question. Excluded and counted in the file: 11 `correct` rows without a page, 1 row in
   dataset `476a19…` (not in the lab), 1 row with no dataset, 15 `wrong` rows. Census correction (M1 record): 16
   captured questions in lab datasets (13 music, 3 TCM), 15 cited doc ids, not 17 and 12. Two captured music
@@ -148,7 +162,13 @@ Each lead question was written from one frozen page (`inputs/queries_lead_*.json
 - **R-a proves fixed-input equivalence only.** The harness matches the vendored `Dealer._vision_branch_candidates`
   run in a sibling process with a stored-embedding double, key for key on one question per dataset. It does not
   observe the live worker, whose candidate log goes nowhere (M0 X1). Live and harness encoding are equal by
-  construction (the same model object, deterministic, stored once), not by observation.
+  construction (the same model object, deterministic, stored once), not by observation. R-a's substitutions (design
+  r2 Controls, M1 record):
+  - the encoder: a double returning the stored embedding, so R-a never tests live encoding;
+  - Qdrant reached directly, not through the Go gateway (`gateway.go:144-206`);
+  - the kb rows and `get_vision_generations` read from the frozen MySQL rows, not from the frame adapters;
+  - `sparse_model=None`;
+  - the worker's model-construction adapter, which applies to the harness encoder only.
 - **`page_sparse` is unknown, not off.** It joins RRF only and cannot reach the first fused page (M1 RRF arithmetic),
   so its absence proves nothing.
 - **Cross-page regions** count by `page_num_int` in (a)/(b)/(c) and by `positions` in fused (r1 F8, accepted). This
