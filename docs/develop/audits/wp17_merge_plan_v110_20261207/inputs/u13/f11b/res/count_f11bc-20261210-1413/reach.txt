@@ -1,0 +1,6 @@
+production qdrant ip(s): 172.18.0.11
+qdrant-go by name: "version":"1.19.0"
+probe 172.18.0.11:6333 rc=7 time_connect=0.000000
+probe 172.18.0.1:6333 rc=7 time_connect=0.000000
+probe 172.20.0.1:6333 rc=28 time_connect=0.000000
+probe qdrant:6333 rc=6 time_connect=0.000000

@@ -1,0 +1,5 @@
+=== RUN   TestTextSimilarityVectorDeleteQdrant119
+    textvectors_integration_test.go:34: preflight passed: Qdrant 1.19.0, prefix ragflow_conformance_f11bt202612101413, 16 existing unrelated collections untouched
+--- PASS: TestTextSimilarityVectorDeleteQdrant119 (0.08s)
+PASS
+rc=0

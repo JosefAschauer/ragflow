@@ -1,0 +1,4 @@
+=== RUN   TestCountVisionPointsOnLabQdrant
+--- PASS: TestCountVisionPointsOnLabQdrant (0.06s)
+PASS
+rc=0

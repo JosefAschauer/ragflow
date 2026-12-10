@@ -1,9 +1,6 @@
 # U13 F11b plan: the carried live qdrant tests on the lab qdrant-go (2026-12-10)
 
-Status: **PLAN r2.**
-- Sol r1 (`review_r1.md`, copied here from the scratchpad) answered SHIP WITH FIXES. F1-F12 are folded in.
-- Dry preflight, mutants and skipcheck were run with no Qdrant contact.
-- Awaiting sol r2, the final round. No live unit has run yet.
+Status: **DONE 2026-12-10, F11b PASS.** All four units passed between 14:12 and 14:13Z after sol r1 and r2; see checklist row F11b.
 Runner script: `f11b_unit.sh` (this directory). Evidence: `res/` (`.txt` only).
 
 ## Hard facts (observed this session)

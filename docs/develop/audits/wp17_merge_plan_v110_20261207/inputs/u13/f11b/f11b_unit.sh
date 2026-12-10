@@ -116,7 +116,7 @@ case "$unit" in
   *) die "unit $unit" ;;
 esac
 ID=${P#ragflow_conformance_}
-OUT="$HERE/res/${unit}_${ID}"
+OUT="$HERE/res/${unit}_$(sed -E "s/([0-9]{8})([0-9]+)$/-\1-\2/" <<<"$ID")"  # split the digit run: .gitignore:64 drops 10+ hex runs
 [ ! -e "$OUT" ] || die "$OUT exists: prefix already used"
 TMPPF=$(mktemp -t f11b_pf.XXXXXX)
 preflight "$TMPPF"

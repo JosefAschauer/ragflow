@@ -1,0 +1,1 @@
+unit=vision test=TestVisionStoreQdrant119 prefix=ragflow_conformance_f11bv202612101412 expect=[ragflow_conformance_f11bv202612101412_vision] at 2026-12-10T14:12:48Z; binary b7923432b8d55a07c3969a45848d37a881d9a23dc3312863381c5dda7078a618; runner curlimages/curl@sha256:d9b4541e214bcd85196d6e92e2753ac6d0ea699f0af5741f8c6cccbfcf00ef4b

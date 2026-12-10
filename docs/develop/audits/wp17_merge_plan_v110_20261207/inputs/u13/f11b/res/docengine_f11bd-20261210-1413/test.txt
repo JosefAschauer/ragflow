@@ -1,0 +1,4 @@
+=== RUN   TestDocEngineQdrantLive
+--- PASS: TestDocEngineQdrantLive (0.10s)
+PASS
+rc=0
