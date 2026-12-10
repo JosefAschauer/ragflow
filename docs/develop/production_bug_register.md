@@ -11604,6 +11604,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       hook line (`ragflow_p1/web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:69`).
     - Prod reach: SUSPECTED. Prod's renderer and its no-match response were not traced. Prod census: timeline tasks
       on 0 datasets (`audits/readiness_20261107/prod_usage_census.md:38,148`).
+    - Prod owner update (relay 2026-12-10): line confirmed in prod (`:69`; the unguarded `.then()` is at `:85`).
+      Prod's fix is queued behind RC-634: enumeration first (the renderer's mount condition and the no-match
+      response shape), then the fix with both jest pins. Prod reach is still not traced; latent at census 0.
     - Fix shape: clear the graph when `data.nodes` is empty, and guard the async layout `.then()` against a stale
       result, so that an earlier layout cannot repaint after a later empty result. Add a jest pin for both.
     - Lab: **C.** Nothing renders today: RC-644 stops every structure graph on Qdrant, and no lab dataset is bound to
