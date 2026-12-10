@@ -130,6 +130,28 @@ the worker, and by Go's stderr grammar outside it. The API container log (62 lin
 Go lines. This log is not evidence on its own, because nothing shows that a probe retrieval ran since then; the
 source reading is the evidence.
 
+## Addendum after the r2 review (`../review_m0_r2_sol.md`, checked by the lead)
+
+- **X1 is stronger than stated (F8):** both canonical workers point fds 1 and 2 at /dev/null before running fork code
+  (`canonical_query.py:847-855`; `canonical_probe.py:249-258` per the reviewer). No fork log line leaves the process,
+  whatever the level.
+- **X3 and §4 depth (F5):**
+  - `top_k` is the knn depth, 10 on the eval job and 1024 on `/retrieval`.
+  - The text window is `max(30, ceil(64/page_size)*page_size)` (`search.py:2742-2743`): 70 for both the eval job
+    (page_size 10) and E-a (page_size 20).
+  - The eval job also expands the question with symbols in the probe, which changes the vision encoding too, and it
+    runs on its own pool.
+- **§1 condition placement (F6):** the filter goes on the stage-1 prefetch; the final `vision_late` query carries none
+  (`qdrant_conn.py:791-822`). For (b) this is equivalent. "One dict for the prefetch and the final stage" is wrong.
+- **`retrieval_by_children` (F7):** 0 `mom_id` points in the text and vision collections of all three datasets
+  (reviewer's count; positive `kb_id` controls 16,119, 387,035, 3,352). It is inert today.
+- **Not enumerated (Q4), for M1:**
+  - the gateway's admitted collections and shape checks (`gateway.go:144-206`);
+  - the frame-bound sources of `parser_config` and the vision generation;
+  - the RRF merge of one candidate_key across lanes;
+  - a hydrated vision chunk's id is its source text chunk id;
+  - the query pool's config (template `:110-117`).
+
 ## Options for the amendment (for the design r2 decision, not decided here)
 
 - **Reference for F5:** neither `vision_sidecar/` (a live bind mount) nor the Go stderr grammar (a deliberate

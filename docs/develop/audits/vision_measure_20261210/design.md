@@ -1,7 +1,23 @@
-# First measurement against `vision_rag_goal.md`: design r1 (2026-12-10)
+# First measurement against `vision_rag_goal.md`: design r2 (2026-12-10)
 
 r1 folds the sol r1 review (`review_design_sol_r1.md`, REVISE, F1-F9; the lead checked F1, F2, F5 and F8 at
 `search.py:596-612`, `696-716`, `1208-1232`, `348-371`).
+
+r2 folds M0 (`inputs/m0_enum.md`, verdict "shape differs"):
+- X1: the worker's INFO candidate lines are neither emitted nor collectable, so the F5 reference becomes R-a.
+- X2: the eval job returns no page list and the lab eval store is empty, so the fused entry point becomes E-a,
+  `/retrieval`.
+- X3: `EvalTopK` is a template value. The eval job is no longer used.
+
+The r2 text also folds the round-2 sol review (`review_m0_r2_sol.md`: Codex REVISE, Claude reviewer ACCEPT WITH FIXES,
+F1-F8; the lead checked F1, F5, F6 and F8 in source). That review used the cap: there is no third round, and the
+remaining risks below bind M1.
+
+- **Remaining risks:**
+  - Live-lane equivalence cannot be observed (worker output goes to /dev/null), so R-a proves fixed-input
+    equivalence only.
+  - Live and harness encoding are equal by construction, not by observation.
+  - A region spanning pages counts by `page_num_int` in (b) and by `positions` in the fused path (r1 F8, accepted).
 
 This design comes before any code (CLAUDE.md "Measurements start with a one-page design"). Decision B (handover 08w,
 PLAN §8 "U3 lead rulings") puts this measurement after U15 and before U7-U9. The scope is the **current** lab system
@@ -20,7 +36,7 @@ only. Encoder candidates, compression candidates and the answer stage are out of
   - Each collection has `vision_dense` and `vision_late` as 128-d MAX_SIM multivectors with HNSW off (`m=0`).
   - None has `vision_global` and none quantizes. Only the small `b6d5…` test collections quantize, and two of them
     carry a global vector.
-- **Settings** (`fork_dataset_profile.vision_settings`, all three datasets):
+- **Settings** (`fork_dataset_profile.parser_config`, the route's only config source, M0 §2; all three datasets):
   - `vision_search_stages` 2, `vision_candidate_k` 128, `vision_topk` 20;
   - `vision_token_pool` none, `vision_quantization` none, `vision_pool_strategy` auto (row mean for jina-v4,
     `vision_rag_goal.md`), `vision_pool_max_rows` 32;
@@ -39,8 +55,19 @@ only. Encoder candidates, compression candidates and the answer stage are out of
   It is the share of 2 anchors (doc `77c108b5…` p242, doc `a55fc4cc…` p264) among the **answer's cited** chunks.
   - It is an answer-stage number. The lab chat model is a stub, so the lab cannot reproduce it.
   - This design uses the two anchors only as retrieval labels and does not claim to compare with 0.5.
-- **Runner:** the lab has a fork evaluation job (`internal/forkeval/jobs/runner.go`), which retrieves through
-  `route.Shell.RetrieveLegs` (the probe pool) and scores against the dataset's gold set.
+- **Runner (M0 X2, X3):** the lab's fork evaluation job (`internal/forkeval/jobs/runner.go`) retrieves through
+  `route.Shell.RetrieveLegs`, but this measurement does not use it:
+  - it runs only gold cases with citations, and the lab eval store holds none;
+  - it returns scores and five `top_docs` labels, not pages;
+  - its knn depth is `top_k` = `EvalTopK` = 10, with a backend text window of 70; changing `EvalTopK` is a template
+    change plus a recreate.
+- **Optional lanes (M0 §2):**
+  - `page_sparse` (SPLADE, top 24) is configured on all three datasets and joins RRF only. Whether it loads in the
+    worker is UNVERIFIED.
+  - TCM has `visual_graph_enabled` true with `neighbor_k` 2, but is inert: 0 relation rows in
+    `ragflow_{tenant}`.
+  - The chat-only vision rerank is off on `/retrieval`.
+  - Grounding is on and does not reorder.
 - **Precedent:** audit-local Python scripts exist under `docs/develop/audits/*/` (for example `go_applier_20261003/`).
 
 ## Claims, and the number that proves each
@@ -71,35 +98,83 @@ reads: **recovery of previously confirmed pages under fused retrieval**, nothing
 
 - **(a) pooled only:** MaxSim on `vision_dense` alone, limit 20.
 - **(b) live cascade:** the live query shape, `vision_dense` prefetch at 128 → `vision_late` MaxSim, limit 20. It is
-  reported twice: the vision lane alone, and fused with the text lanes through the real runtime path (`RetrieveLegs`
-  or `/retrieval`).
+  reported twice: the vision lane alone, and fused with the text lanes through the real runtime path, `/retrieval`
+  (E-a below).
 - **(c) exhaustive:** MaxSim on `vision_late` over all points, with no prefetch. This is a full scan, so time one TCM
   query first and put every call under `timeout`. If a TCM call exceeds the bound, TCM C1/C2 are reported as
   **unavailable** (F6). A pages-only comparison, if run at all, runs every variant on pages only and is reported apart.
-- Optional lanes M0 must record per dataset, and the run states as on or off (F3): `vision_score_threshold` (0.0 here),
-  the `page_sparse` lane (`vision_sparse_mode` is set here, so it joins RRF in the fused path), the visual-graph
-  neighbour append (`visual_graph_enabled`, `neighbor_k`), and the chat-only vision rerank (0.85 relative gate; not on
-  `/retrieval` or eval).
+- Optional lanes, as M0 recorded them (F3). The run states each one as on or off:
+  - `vision_score_threshold` is 0.0, so no threshold is set.
+  - `page_sparse` joins RRF in the fused path only. Preflight needs positive evidence that it loaded; without that it
+    is recorded as "unknown", not "off". A missing `page_sparse` label proves nothing, because merged keys carry the
+    `vision` or `vision+text` label (r2 review F3, `search.py:2652-2684`).
+  - The visual-graph neighbour append is enabled on TCM but inert; preflight re-counts the relation rows. If any
+    exist, the run stops and the design is amended, because R-a's list would then carry appended neighbours.
+  - The chat-only vision rerank is off on `/retrieval`.
 
 ## Controls
 
-- One query encoding per question, shared by all variants: the lab's `vision_bundle.encode_visual_query`, not a
-  re-implementation. M1 checks that two encodings of one question are identical; if not, the embedding is computed once
-  and stored.
-- **Cross-check reference (F5):** the live worker logs every vision candidate after dedup and before the neighbour
-  append (`search.py:701-705`, "Vision vision candidate: key=… page=…"). On one query per dataset, (b) direct must
-  match that logged list key for key and in order before any number counts. A mismatch stops the run. If the lines
-  cannot be collected from the probe process, the run stops before M2 and goes back to the design.
-- **The fused entry point is one:** `RetrieveLegs` through the forkeval evaluation job, with its parameters pinned
-  (`EvalTopK`, default 10 at `fork_sidecar_config.go:167`, raised to 20 for this run if the config allows it, else
-  reported at 10; threshold 0.0; weight 0.3).
+- **One query encoding per question, shared by all variants.**
+  - It comes from the lab's own model object, `HuggingFaceVisionRetrieval.encode_visual_query`, which goes through the
+    remote runtime at `http://model-egress:18080` (M0 §3). It is not a re-implementation.
+  - It is never called through `LLMBundle`, which writes token usage to MySQL.
+  - M1 checks that two encodings of one question are identical. If they are not, the embedding is computed once and
+    stored.
+- **Cross-check reference (F5, M0 X1), R-a:**
+  - The live worker's candidate log reaches no one. The reference is therefore the vendored
+    `Dealer._vision_branch_candidates` itself, run in a sibling process: a throwaway lab-app-image container with
+    the same mounts and networks as M1.
+  - It gets the real Qdrant, the dataset's stored `parser_config`, the owner's scope (`doc_ids` None) and an encoder
+    double that returns the stored embedding.
+  - **Substitutions (r2 review F2), each listed in the report:**
+    - the encoder: a double returning the stored embedding, so R-a never tests live encoding;
+    - the Qdrant path: direct, not through the Go gateway (`gateway.go:144-206`);
+    - the kb rows and `get_vision_generations`: read from MySQL, not from the frame adapters
+      (`canonical_query.py:531-559`);
+    - `sparse_model=None` (F4): the sparse path can call `update_collection` (`qdrant_conn.py:887-896`), and
+      `page_sparse` does not enter the vision list.
+  - R-a records its effective inputs (collections, condition, `topk` and `candidate_k`, generation) beside the
+    harness's. The claim is "**fixed-input** equivalence of the harness to the vendored lane code", not equivalence
+    to the live worker.
+  - Its returned list is post-dedup. With neighbours inert, it is also the pre-neighbour list.
+  - On one query per dataset, (b) direct must match it key for key and in order before any number counts. A mismatch
+    stops the run.
+  - The report states that the reference is the same code in a sibling process, not the live worker.
+  - If M1 cannot construct the vendored Dealer outside a worker without editing `vision_sidecar/`, the run stops
+    before M2 and goes back to the design. No change to `vision_sidecar/` or to the Go stderr grammar is allowed for
+    this measurement.
+- **Live-consistency check (R-b, necessary, not sufficient):** in one `/retrieval` answer per dataset, the chunks
+  with a vision payload must each map to a (`doc_id`, page) or `source_chunk_ids` entry in (b)'s list. A missing one
+  stops the run.
+  - **No order clause (r2 review F1):** RRF lets a vision rank-2 candidate that also has a text hit outrank vision
+    rank 1 (`search.py:1429-1444`).
+  - Zero vision chunks is **inconclusive**, not a pass.
+  - Whether Go's result decode keeps `source_branch` and `positions` is a preflight item. If it does not, R-b is
+    recorded as unavailable and R-a alone gates.
+- **The fused entry point is one, E-a:** `POST /api/v1/retrieval` (the query pool) as the dataset owner, with these
+  parameters pinned:
+  - `dataset_ids [kb]`, `page 1`, `page_size 20`;
+  - `top_k` absent (the route default, 1024);
+  - `similarity_threshold 0.0`, `vector_similarity_weight 0.3`;
+  - no `rerank_id`, no `doc_ids`.
+
+  It applies `retrieval_by_children` (inert today: 0 `mom_id` points in all three datasets, r2 review F7; re-counted
+  in preflight) and no symbol legs. The text window is `max(30, ceil(64/20)*20)` = 70 (`search.py:2742-2743`), and the
+  knn depth is 1024. The report names it as the interactive path, not the eval job (M0 §4 and its addendum).
+- **Filter placement (r2 review F6):** live (b) attaches the condition to the prefetch only
+  (`qdrant_conn.py:791-822`). The single-stage (a) and (c) attach it to their only query.
 - Results are scored by page identity and rank only, never by similarity. Vision similarity is rank-derived
   (`reference_vision_kb_retrieval_similarity_degenerate`). Vision payloads give the page by `page_num_int`; fused
   chunks give it by `positions[*][0]` (F8), and a chunk spanning pages counts for each page it spans.
-- **Same condition as live (F2):** `available_int` ≥ 1; `must_not` on `vision_context_only_b`, on an existing
-  `artifact_group_kind` and on an existing `navigation_kind_kwd` (`search.py:596-601`, `1208-1232`); no doc filter
-  (the eval route sets none; M0 confirms `implicitScope`, `route.go:701-708`). The collections are the ones the live
-  lane resolves (`search.py:283-306`); today there is no legacy tenant-wide vision collection in qdrant-go.
+- **Same condition as live (F2), as built (M0 §1):**
+  - `available_int` is `must_not range(lt 1)`, which also admits points without the field;
+  - `must_not vision_context_only_b == true`;
+  - `IsEmpty` on `artifact_group_kind` and on `navigation_kind_kwd`;
+  - `kb_id MatchAny [kb]`;
+  - no `doc_id`: the owner's scope is nil, because every document is valid and readable (`route.go:761-786`).
+  - The harness also applies the post-limit re-check (`qdrant_conn.py:1683-1699`) and counts anything it drops.
+  - The collections are the ones the live lane resolves (`search.py:283-306`): the per-KB generation-0 name, then the
+    legacy `ragflow_{tenant}_vision`, which does not exist in qdrant-go today. Preflight re-lists them.
 - Results are scoped to the lab corpus. Stage-1 loss depends on corpus size against `candidate_k`, so a TCM number does
   not transfer to other sizes. Nothing runs against prod Qdrant.
 
@@ -120,7 +195,7 @@ reads: **recovery of previously confirmed pages under fused retrieval**, nothing
 | Unit | Job | Output | Failure state | Depends on |
 |---|---|---|---|---|
 | M0 | Enumerate the live vision lane for the eval route: the effective collections, doc scope, condition and threshold; the optional lanes of §Variants with their values per dataset; the encoder entry point; the forkeval evaluation job's parameters and how to start it; where the worker's INFO candidate lines land | `inputs/m0_enum.md` with file:line | The shape differs from §Variants: the design is amended first | — |
-| M1 | Harness: audit-local script run in the lab app image (`--volumes-from api` for mounts, **plus** the api's networks `qdrant-go-private` and the encoder's egress, `compose.go-app.yml:46-51`, `80-82`; `python3 -B`), only reads. Preflight: qdrant-go reachable, encoder answers, encoding deterministic, the log reference collectable | `harness.py`, frozen `inputs/queries_*.json` | A preflight or the cross-check fails: stop before M2 | M0, design review |
+| M1 | Harness: audit-local script run in a throwaway lab-app-image container (`--volumes-from api` for mounts, **plus** the api's networks `qdrant-go-private` and the encoder's egress, `compose.go-app.yml:46-51`, `80-82`; `python3 -B`), only reads: no `LLMBundle`, no lab-state write. Preflight: <ul><li>qdrant-go is reachable and the collections are re-listed;</li><li>the encoder answers through the model object;</li><li>encoding is deterministic;</li><li>the relation rows are still 0;</li><li>`page_sparse` loads or is recorded off;</li><li>R-a constructs;</li><li>one `/retrieval` per dataset as the owner is non-empty;</li><li>the `mom_id` count is still 0;</li><li>the `/retrieval` result keeps `source_branch` and `positions`;</li><li>R-a and R-b pass on one query per dataset.</li></ul> | `harness.py`, frozen `inputs/queries_*.json` | A preflight or the cross-check fails: stop before M2 | M0, design review |
 | M2 | Runs: Q-F and Q-C on all three datasets | `res/*.jsonl` plus a summary table | A failed call (encoder, Qdrant, fused) is recorded per question and **left out of every denominator**, with its count reported. (c) over the bound: TCM C1/C2 unavailable (F6) | M1 |
 | M3 | Report: the C1-C3 numbers with denominators and exclusions, confounders (open vision-path RC items), and the goal doc's "where the lab stands" update; ledger checkpoint | `report.md` | Partial M2: report only the datasets and claims with a complete run, name the rest as not measured | M2 |
 

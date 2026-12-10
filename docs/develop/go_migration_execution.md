@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: vision measurement, M0 done, design r2 (still no harness code)
+
+- **M0** `audits/vision_measure_20261210/inputs/m0_enum.md` (`3a1c28a84`, plus an addendum) found that the shape
+  differs from r1:
+  - X1: the probe and query workers send fork output to /dev/null, and Go keeps only its grammar lines from stderr.
+    The INFO candidate log cannot be collected.
+  - X2: the eval job returns no page list, and the lab eval store is empty.
+  - X3: `EvalTopK` is a template value.
+  - Optional lanes: TCM has the visual-graph append enabled but inert (0 relation rows). `page_sparse` is configured
+    on all three datasets, but whether it loads is unverified. `retrieval_by_children` is inert (0 `mom_id`).
+- **Design r2:**
+  - The F5 reference is R-a: the vendored `_vision_branch_candidates` in a sibling container, with its substitutions
+    listed. It proves fixed-input equivalence only.
+  - The live check R-b is set membership by (doc, page), without order.
+  - The fused entry point is E-a: `/retrieval` as the owner, `page_size` 20, `top_k` at the default, threshold 0,
+    weight 0.3, no rerank.
+- **Review:** the sol round-2 review (`review_m0_r2_sol.md`) came back Codex REVISE, Claude ACCEPT WITH FIXES. F1-F8
+  are folded, and the cap is used. The remaining risks recorded in design r2 bind M1.
+- **Next:** M1 harness plus preflight, per the design. The operator's corner gold set is still open.
+
 ## 2026-12-10: first `vision_rag_goal.md` measurement, design r1 (no code yet)
 
 - **Design** `audits/vision_measure_20261210/design.md` r1 (`e76b93a99`). Sol r1 returned REVISE with F1-F9
