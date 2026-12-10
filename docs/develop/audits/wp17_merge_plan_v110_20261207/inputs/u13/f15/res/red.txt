@@ -1,0 +1,32 @@
+src/components/document-preview/doc-preview.test.tsx › DocPreviewer › disables internal DOCX page virtualization to avoid update loops
+src/components/layout-recognize-form-field.test.tsx › backend-contributed parser options › appends the extra options after the static parser list
+src/components/layout-recognize-form-field.test.tsx › backend-contributed parser options › keeps the static parser list when the extension is empty
+src/components/ui/__tests__/multi-select.test.tsx › MultiSelect locked options › locked options cannot be removed via badge remove icon
+src/hooks/use-unavailable-value-validation.test.tsx › useUnavailableCompilationTemplateGroupFormSchema › flags a template group the current user cannot resolve
+src/hooks/use-unavailable-value-validation.test.tsx › useUnavailableModelFormSchema › flags a persisted model missing from the current user models
+src/layouts/components/app-sidebar/help-menu.test.tsx › HelpMenu › loads and formats GitHub stars only after the menu opens
+src/pages/agent/canvas/node/card.test.tsx › CompilationTemplateLabelCard › flags a group the current user cannot resolve
+src/pages/agent/canvas/node/card.test.tsx › LLMLabelCard › flags a model missing from the current user list, keeping the owner-resolved name
+src/pages/agent/form/categorize-form/index.test.tsx › offers chat and decision models and saves the selected decision model ID
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › auto-selects the first model for external and restores the last pick after a DeepDoc detour
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › defaults to DeepDoc and fetches the canvas owner models
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › distinguishes a successful empty list from a failed request
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › keeps DeepDoc selected and external disabled when the first model request fails
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › keeps a deleted model visible instead of silently choosing DeepDoc
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › offers only supported enrolled OCR models and saves their IDs
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › preserves cached models and the selected ID when refetch fails
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › preserves the selected model while OCR is off and restores it on re-enable
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR engine selection › shows a request failure and a missing saved model after loading ends
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR switch guard › allows turning OCR off while vision enhancement is on
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR switch guard › always allows turning OCR on
+src/pages/agent/form/parser-form/image-form-fields.test.tsx › image OCR switch guard › blocks turning OCR off while vision enhancement is off
+src/pages/dataset/dataset/dataset-table.test.tsx › DatasetTable › renders dataset creation time, total size and shared status counts
+src/pages/dataset/testing/testing-form.test.tsx › shows localized inline errors instead of native validation for decimals
+src/pages/next-search/search-setting-hooks.test.ts › buildSearchSettingFormSchema › uses Chinese required-field messages
+src/pages/next-search/search-setting-hooks.test.ts › buildSearchSettingFormSchema › uses English required-field messages
+src/pages/user-setting/preferences/hooks/use-preferences.test.tsx › usePreferences › falls back to the browser time zone when none is saved
+src/pages/user-setting/setting-model/instance-card/gpustack-instance-card.test.tsx › GPUStackInstanceCard saved › changes a saved type through the PATCH endpoint, keeping settings
+src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx › API-key-gated model listing (SystemOne / RAGcon) › auto-fetches a saved Nace instance using server-stored credentials
+src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx › API-key-gated model listing (SystemOne / RAGcon) › auto-fetches a saved RAGcon instance using server-stored credentials
+src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx › API-key-gated model listing (SystemOne / RAGcon) › does not send endpoint overrides with saved credentials for a non-owner
+src/services/knowledge-parser-config.test.ts › applies saved dataset parser settings with a bodyless POST

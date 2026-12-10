@@ -1,0 +1,5 @@
+jest suites failed 15 of 359 tests failed 32 passed 2552 total 2584
+red lines 32; known 32
+red_extra=0 known_now_green=0
+Test Suites: 15 failed, 344 passed, 359 total
+Tests:       32 failed, 2552 passed, 2584 total

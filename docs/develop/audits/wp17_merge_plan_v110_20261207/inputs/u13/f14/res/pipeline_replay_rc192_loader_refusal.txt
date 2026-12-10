@@ -1,0 +1,11 @@
+file:///home/jo/rf/ragflow_go/docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs:23
+    if (spec.startsWith('.') || spec.startsWith('@/')) throw new Error(`unmapped import ${spec} in ${rel}`);
+                                                             ^
+
+Error: unmapped import ./remark-display-math in constants/markdown-remark-plugins.ts
+    at file:///home/jo/rf/ragflow_go/docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs:23:62
+    at String.replace (<anonymous>)
+    at loadTs (file:///home/jo/rf/ragflow_go/docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs:22:15)
+    at file:///home/jo/rf/ragflow_go/docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs:35:41
+
+Node.js v24.22.1
