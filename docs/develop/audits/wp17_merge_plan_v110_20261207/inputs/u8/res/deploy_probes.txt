@@ -1,0 +1,29 @@
+U8 deploy probes, 2026-12-10 (deploy 23:09:09Z, no --migrate: the U8 diff a21c3efdb0..HEAD has no internal/agent/templates change).
+Source: merged tip 02c6047b6d (internal and web byte-equal to 8bd929e686).
+Preflight: ingestion_task COMPLETED 208 / FAILED 18 / STOPPED 4 (0 active); task progress<1 = 31 artifact_enrichment + 3 visual_graph_due (by design).
+Binary: wp17run.sh build --go rc=0 -> build-wp17/bin-u8/ragflow_server sha256 3f0e187c11f5b17ae5fa7523ba262a5c5ac0f0c689b9043e9219e0c39e56d161 (= the U8 build evidence; reproducible). Linker: Ubuntu LLD 20.1.8. Help --api/--ingestor/--admin/--migrate/--syncer: usage line.
+Install: stop api ingestor admin; backup backups/ragflow_server.pre-u8-20261210T230909Z (ac3469b5, U7); .new + mv -f; up -d --no-deps --pull never --force-recreate. api/ingestor/admin sha256 3f0e187c11f5, 0 restarts, running.
+Web: vite build (rc=0, 1m18s) of the 02c6047b6d archive on deps-e0aeecf4 -> web/dist-02c6047b6; top-level listing and conf.json equal dist-a21c3efdb; current dist-a21c3efdb -> dist-02c6047b6; web recreated; served index.html md5 8f21cc2f = bundle.
+
+API probes (u8_probe.sh, Psychology 119fa2d4...):
+  pre-deploy control on ac3469b5 (23:08:53Z) = probes_pre.txt: builtins without timeline; status?kind=timeline 102 "unsupported compilation kind"; structure?kind=timeline 101 invalid kind; mindmap status 0, structure 500.
+  post-u8 on 3f0e187c (23:09:52Z):
+    builtins code 0 kinds ['knowledge_graph', 'mind_map', 'page_index', 'session_essence', 'session_graph', 'timeline', 'tree', 'wiki']
+    status?kind=timeline {"code": 0} {"kind": "timeline", "state": "idle", ...}
+    status?kind=mindmap  {"code": 0} {"kind": "mindmap", "state": "idle", ...}
+    structure?kind=timeline {"code": 500, "message": "dataset structure graph unsupported on doc engine \"qdrant\""} (= mindmap; RC-644)
+    structure?kind=mindmap  {"code": 500, same message}
+Browser (read-only, inputs/u8/browser_timeline.py on :13000, dataset Psychology; browser/*.png|txt):
+  PASS Timeline tab on /dataset/compilation/<id> (1 match); after the click the empty state "No timeline yet" shows.
+  PASS template editor (/compilation-templates/edit-next) select options: Graph, Mindmap, PageIndex, Timeline, Tree, Wiki (opened, nothing picked or saved).
+  console/page errors: 0.
+Retrieval smoke, POST /api/v1/retrieval:
+music: http 200 6.578257 ; code 0 chunks 30 docs 10
+Psychology: http 200 4.600689 ; code 0 chunks 30 docs 10
+TCM: http 200 7.756181 ; code 0 chunks 30 docs 25
+Log scan (byte drift|traceback|panic) since the recreate 23:09Z:
+api: lines=98 hits=0 restarts=0 (1 warn: Admin server is available)
+ingestor: lines=57 hits=0 restarts=0 (2 warn: embedding tokenizers unavailable; Admin server is available; same as U7)
+admin: lines=58 hits=0 restarts=0
+UNVERIFIED: a runtime timeline compile (cannot complete on qdrant, RC-644; no live LLM testing; no dataset bound) and the rendered X6 view (no structure graph on qdrant).
+Rollback: install backups/ragflow_server.pre-u8-20261210T230909Z (ac3469b5) by .new + mv -f, recreate api ingestor admin; re-point web/current to dist-a21c3efdb and recreate web.

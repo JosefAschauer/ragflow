@@ -1,0 +1,18 @@
+J
+Psychology
+Files
+Retrieval
+Logs
+Configuration
+Artifacts
+Corpus gaps
+Artifacts
+Wiki
+Tree/PageIndex
+Graph
+Mind map
+Timeline
+
+No timeline yet
+
+Compiled automatically when documents are parsed.

@@ -1,0 +1,24 @@
+J
+Name
+Configuration
+JSON
+Name
+Description
+Template
+Select value
+Global rules
+Back
+Save
+Graph
+Mindmap
+PageIndex
+Timeline
+Tree
+Wiki
+--- options ---
+Graph
+Mindmap
+PageIndex
+Timeline
+Tree
+Wiki

@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U8 DONE (deploy, probes)
+
+- **Deploy 23:09Z** (no `--migrate`: the U8 diff does not touch `internal/agent/templates`):
+  - Binary: rebuilt from the merged tip `02c6047b6d`. sha256 `3f0e187c…` equals the U8 build evidence. LLD 20.1.8;
+    help works for all five modes. Installed in api, ingestor and admin, 0 restarts. Backup:
+    `ragflow-go-lab/backups/ragflow_server.pre-u8-20261210T230909Z` (`ac3469b5`).
+  - Web: `current` moved from `dist-a21c3efdb` to `dist-02c6047b6` (a vite build of the tip archive on
+    `deps-e0aeecf4`). The served `index.html` equals the bundle's.
+  - Preflight: 0 active `ingestion_task`.
+- **Probes** (`audits/wp17_merge_plan_v110_20261207/inputs/u8/res/deploy_probes.txt`):
+  - `u8_probe.sh post-u8`: builtins list `timeline`; `status?kind=timeline` answers `0` idle (control `102`);
+    `structure?kind=timeline` answers the qdrant-unsupported 500, the same as mindmap (control `101`; RC-644).
+  - Browser (`inputs/u8/browser_timeline.py`, read-only): the Timeline tab shows with its "No timeline yet" empty
+    state, and the template select lists Timeline. 0 console errors.
+  - Retrieval: music, Psychology and TCM each return 30 chunks. Log scan: 0 `byte drift|traceback|panic`.
+- A runtime timeline compile and the rendered X6 view stay **UNVERIFIED** (RC-644: there is no structure graph on
+  qdrant).
+
 ## 2026-12-10: WP17 U8, Timeline compile kind kept (code merged; deploy open)
 
 - **U8** (PLAN D7; decision B): code `8bd929e686` on `lab/u8-timeline` (worktree `/home/jo/rf/ragflow_go-u8`),
