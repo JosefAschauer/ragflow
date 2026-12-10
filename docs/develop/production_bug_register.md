@@ -11487,6 +11487,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     6b ruling, whichever comes first.
   - A fix is a compose and conf change (the ingestor reaches the admin by a shared network and a routable host), so
     it needs a plan and a review. Nothing changes in the U13 window: the wp17 tree is frozen.
+- **RC-626 (upstream Go and upstream Python, pre-existing in lab HEAD, v1.1.0 and prod; found by WP17 U13 F8,
+  2026-12-10): deleting an agent leaves its sessions behind.**
+  - Where:
+    - Go `AgentService.DeleteAgent` deletes the canvas versions and the canvas row in one transaction, and nothing
+      else (lab HEAD `internal/service/agent.go:1435-1450`; v1.1.0 and wp17 `:1492-1510`).
+    - Prod Python `canvas_app.rm` calls `UserCanvasService.delete_by_id` only (`/home/jo/rf/ragflow_p1/api/apps/canvas_app.py:66-73`).
+  - Observed on `607ad247`: after `DELETE /api/v1/agents/<id>` of the F8 throwaway, its `api_4_conversation` row (the
+    run's session) stayed, with `dialog_id` = the deleted canvas. It was removed by id afterwards.
+  - Effect: orphan session rows, carrying the run's messages, with no reachable owner. Readers by canvas id were not
+    traced (NOT READ). Severity (lab): Low.
+  - Lab: **C.** The prod census was not read for agent deletion. Trigger: the first lab or prod agent-delete use, or
+    a later upstream tag that changes `DeleteAgent`. Check upstream first. The fix would delete the canvas's
+    sessions in the same transaction.
 - **RC-582 (upstream Go, pre-existing at lab HEAD and in the v1.1.0 merge tree; found by the lab's U3 smoke cleanup,
   2026-12-08): deleting a dataset leaves its wiki history rows and its compile scheduling row behind.**
   - Where: the `deleteDataset` row transaction (`internal/service/dataset/crud.go`, from `:540` at HEAD and `:574`
@@ -11511,7 +11524,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         `knowledge_compile_docs` row.
       - No `.wiki_commits` object was found under the MinIO data dir (depth 6).
       - The rows are left in place, as the 12-08 ones were.
-      - The compilation template group delete is a soft delete (`status` 0), as designed.
+      - The compilation template group delete is a soft delete (`status` 0), as designed: `DeleteGroup` "soft-deletes
+        a group and its valid child templates. Mirrors Python delete_group()" (wp17
+        `internal/service/compilation_template_group_service.go:224-225`).
   - Effect: orphan rows only; no reader was found that reaches them once the dataset is gone (NOT READ in full).
     Production status: NOT READ (prod's Python delete path). Severity (lab): Low.
   - Lab: **C.** No census use of wiki or compilation.
