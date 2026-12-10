@@ -561,8 +561,10 @@ def scan(args):
     full = s2 or args.limit is None
     phase = "s2scan" if s2 else ("scan" if full else "pilot")
     marker(name, phase, event="start", batch=args.batch, limit=None if s2 else args.limit)
-    if s2 and checkpoint_path(name).exists():  # a scan that does not finish must not leave an older one usable
-        checkpoint_path(name).unlink()
+    if s2:  # a scan that does not finish must not leave an older checkpoint or failure record (S2 review F2)
+        for stale in (checkpoint_path(name), RES / ("s1cmp_%s_scan_failed.json" % name)):
+            if stale.exists():
+                stale.unlink()
     try:
         return _scan(args, name, kb, full, phase, s2)
     except Exception as error:
@@ -901,6 +903,12 @@ def _server(name, kb):
     sg = ck["scan"]["gates"]
     if not ck["scan"].get("ok") or not all(sg.get(g, {}).get("ok") for g in S2_REQUIRED_GATES):
         raise SystemExit("checkpoint %s has a failed or missing scan gate" % path.name)
+    pre = json.loads(PREFLIGHT.read_text()).get("gates", {}) if PREFLIGHT.exists() else {}
+    if not pre.get("ok"):  # S2 review F5: S1's G1, G4, G5 and D1 gates must have passed
+        raise SystemExit("s1cmp_preflight.json gates did not pass")
+    for stale in (RES / ("s1cmp_%s.jsonl" % name), RES / ("s1cmp_%s_server.json" % name)):
+        if stale.exists():  # S2 review F2: no earlier server output survives this run
+            stale.unlink()
     pool, client = setup()
     rows = H.kb_rows()
     coll = collection(kb, rows)
@@ -923,6 +931,18 @@ def _server(name, kb):
         return 1
 
     meta, index, heaps = ck["meta"], ck["page_index"], ck["heaps"]
+    scope_seen = {}  # scopes of server stage-1 hits that the checkpoint meta does not name
+
+    def s1_scope(pid):
+        return meta[pid]["scope"] if pid in meta else scope_seen[pid]
+
+    def d_stage1(client, coll, kb, q, k):
+        hits, dropped = H._query(client, kb, rows, np.asarray(q), "s1", k)
+        hits.sort(key=lambda h: -h["score"])
+        for h in hits:
+            scope_seen[h["id"]] = h["scope"]
+        return hits[:k], dropped
+
     d128 = {}
     tmp = RES / ("s1cmp_%s.jsonl.tmp" % name)
     with tmp.open("w", encoding="utf-8") as f:
@@ -936,7 +956,7 @@ def _server(name, kb):
                 row["candidates"][cname] = dict(
                     set_size=set_size, dropped_recheck=dropped, survival=survival(c_pts, kept),
                     fidelity20=fidelity(pts, c_pts), region_share_cascade20=region_share([p["scope"] for p in pts]),
-                    region_share_stage1_20=None if s1_top20 is None else region_share([meta[i]["scope"]
+                    region_share_stage1_20=None if s1_top20 is None else region_share([s1_scope(i)
                                                                                        for i in s1_top20]),
                     points=pts, **extra)
 
@@ -952,11 +972,14 @@ def _server(name, kb):
             def rank_kept(cname, k):
                 return lambda p: not cr[p["id"]].get("absent") and cr[p["id"]][cname]["rank"] <= k
 
+            p_size = []
+
             def run_p():
                 hits, drop1 = p_stage1(client, coll, kb, q)
                 pages, ids, missing = p_set(hits, index)
                 if missing:
                     raise RuntimeError("P pages missing from the scan index: %s" % missing[:3])
+                p_size.append(len(ids))  # D@P runs even if P's stage 2 fails (S2 review F4)
                 pts, drop2 = stage2(client, coll, kb, q, ids)
                 idset = set(ids)
                 record("P", pts, drop2, len(ids),
@@ -974,13 +997,22 @@ def _server(name, kb):
                            band_at_128=ck["bands_at_128"][cname][qid])
                 call(cname, run_c)
             rungs = [("D%d" % k, k) for k in D_RUNGS]
-            if "P" in row["candidates"]:
-                rungs.append(("D@P", row["candidates"]["P"]["set_size"]))
+            if p_size:
+                rungs.append(("D@P", p_size[0]))
+            else:
+                row["errors"]["D@P"] = "skipped: P's stage 1 failed, set size unknown"
+                out["failed_calls"]["D@P"] = out["failed_calls"].get("D@P", 0) + 1
             for dname, k in rungs:
                 def run_d(dname=dname, k=k):
+                    # Survival is read on the server's own stage-1 set at k (S2 review F1): G3 bounds client vs
+                    # server only at 128. The client rank survival is kept beside it.
+                    s1hits, s1drop = d_stage1(client, coll, kb, q, k)
+                    s1ids = {h["id"] for h in s1hits}
                     pts, drop = d_query(client, coll, kb, q, k)
-                    record(dname, pts, drop, k, rank_kept("R32", k),
-                           s1_top20=[i for i, _ in heaps["R32"][qid][:H.TOPK]])
+                    record(dname, pts, drop, k, lambda p: p["id"] in s1ids,
+                           s1_top20=[h["id"] for h in s1hits[:H.TOPK]], stage1_n=len(s1hits),
+                           stage1_dropped=s1drop,
+                           survival_client_rank=survival(c_pts, rank_kept("R32", k)))
                 call(dname, run_d)
             if "D128" in row["candidates"]:  # D at 128 is the live (b): it must reproduce M2's (b) (G4's rule)
                 d128[qid] = g4_compare([(p["id"], p["score"]) for p in row["candidates"]["D128"]["points"]],
@@ -995,8 +1027,11 @@ def _server(name, kb):
     out["counts_after"] = after
     gate("points_count_unchanged_after_server", after["points_count"] == before["points_count"],
          {"before": before["points_count"], "after": after["points_count"]})
-    gate("d128_reproduces_m2_b", all(v["ok"] for v in d128.values()) and len(d128) == len(ck["qids"]) - out[
-        "failed_calls"].get("D128", 0), {"failed": {k: v for k, v in d128.items() if not v["ok"]}, "n": len(d128)})
+    # G4 asks for every question (S2 review F3): a failed D128 call fails the gate.
+    gate("d128_reproduces_m2_b", all(v["ok"] for v in d128.values()) and len(d128) == len(ck["qids"]),
+         {"failed": {k: v for k, v in d128.items() if not v["ok"]}, "n": len(d128), "of": len(ck["qids"])})
+    every = sorted(c for c, n in out["failed_calls"].items() if n >= len(ck["qids"]))
+    gate("no_candidate_failed_on_every_question", not every, {"failed_everywhere": every})
     out["refused_requests"] = list(H.REFUSED)
     gate("readonly_no_refusals", not H.REFUSED)
     out["warnings"] = H.take_logs()
