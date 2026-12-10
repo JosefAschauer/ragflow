@@ -264,6 +264,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   compile half is fixed; its agent half stays C as a recorded gap (operator ruling). **Prod relay the same day
   (W2-X4):** RC-633 (D; RR-8, an accepted build regression) and RC-634 (D; re-parse routes wipe the requester's
   tenant on team-shared datasets) are new. Not counted.
+  **WP17 U15 (2026-12-10 17:03Z):** the 6b carry landed in `docker/compose.go-app.yml` (`7e750daf8`). F7 and F22
+  pass on the main compose file. **Prod relay, session 36:** RC-633 widened to the RR-9 family (S1-S4; still D), and
+  RC-635 (D; a prod code-exec contract test fails) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11312,6 +11315,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D.** The purge lease and the X4 exit are prod Python state machines (combine-branch code, not in the
       vendored tree, as for RC-630). The delete, stop and chunk-add routes are REST routes that Go owns, and Go
       applies the document counters. Go's delete-versus-manual-add path: not read.
+    - **Widened to a family (prod relay 2026-12-10, session 36; RR-8 → RR-9; operator decision "accept family, fix
+      r1").**
+      - Prod's sol strong pass on W2-X4 A3+A5 returned UNSAFE. Lead validation found no new outcome class: every
+        finding is a new schedule into the existing orphan or counter class.
+      - Record: `docs/develop/audits/aftermath_cleanup_20261204/diff_rc578_residual_b_strong_r1.md` on prod
+        `combine/rc575-578`, commit `dd6afd2f2`.
+      - **S1:** the in-lease re-claim cannot tell a W2 delete from an X4 delete. It can purge after X4 deleted a `-1`
+        row whose writer is still in flight.
+      - **S2/S3:** `chunk_api.add_chunk` checks no purge lease, so a manual add can land between the re-claim and the
+        store delete, or before the re-commit.
+      - **S4:** W2's counter reset can drop a manual credit that landed after the route's wipe (as in RC-630).
+      - Prod owner: a follow-up unit that guards the manual add against a held purge lease, enumeration first.
+      - Lab: **D, unchanged**, on the same reach as above. The purge lease, the re-claim and the X4 exit are
+        combine-branch Python, and Go owns the chunk-add, delete and stop routes.
   - **RC-634 (prod, pre-existing; relayed 2026-12-10, found by prod's sol diff review r1 on W2-X4, lead-verified): on
     a team-shared dataset, three re-parse routes and the stop route wipe the requester's tenant stores instead of
     the dataset owner's.**
@@ -11340,6 +11357,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - The other caller of `clearDocumentParseResults` (`document_ingest.go:303`) also passes `kb.TenantID`.
       - Go's canvas and agent rerun twins (E5, E6) were not read: they are not census-used go-live routes, so the
         light treatment applies.
+  - **RC-635 (prod, pre-existing; relayed 2026-12-10, session 36, not investigated): a code-exec contract unit test
+    fails on prod main and on `combine/rc575-578` alike.**
+    - The test: `test/testcases/test_web_api/test_canvas_app/test_code_exec_contract_unit.py::
+      test_process_execution_result_appends_artifact_content_to_canonical_content` (1 failed, 36 passed).
+    - The assertion shows the canonical content missing the trailing "parsed artifact" text after the attachment line.
+    - The code under test is `CodeExec._process_execution_result` (prod `agent/tools/code_exec.py:444`).
+    - Not in prod's gate. Whether the code or the test is wrong is not known yet.
+    - Prod owner: diagnose (code or stale test), then fix with a pin.
+    - Lab: **D.**
+      - Go owns the agent runtime's code execution (`internal/agent/tool/code_exec.go`, which has its own artifact
+        handling).
+      - No non-vendored `vision_sidecar` module imports the vendored `agent` package, so no canonical mode reaches
+        `vendor/agent/tools/code_exec.py`.
+      - The test file is not in this tree.
+      - Go's canonical-content twin was not read: agent code-exec is not a census-used go-live route.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
