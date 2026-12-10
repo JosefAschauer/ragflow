@@ -11435,7 +11435,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         `internal/dao/compilation_template.go:107-115`, `tenant_id = ?`) and the group IDs
         (`ResolveGroupTemplateIDs`, `:47`) under that owner tenant. No requester tenant reaches the lookup.
       - Not checked: whether a dataset can be bound to a template group that a member, not the owner, owns. Such a
-        binding would fail the same owner-exact lookup.
+        binding would fail the same owner-exact lookup. Prod reach of that case is 0, from a read-only count in prod's
+        RC-634 plan r0 (`c337b1097a`, `plan_rc634_store_tenant.md` H6/H7). Prod has 1 template group, and no
+        `pipeline_operation_log` DSL (4,998 rows) and no `user_canvas` DSL (6 rows) names it or the
+        `compilation_template_group` key. The positive control matched.
       - Class unchanged (D for the lab).
   - **RC-635 (prod, pre-existing; relayed 2026-12-10, session 36, not investigated): a code-exec contract unit test
     fails on prod main and on `combine/rc575-578` alike.**
