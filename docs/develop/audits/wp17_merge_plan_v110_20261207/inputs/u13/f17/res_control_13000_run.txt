@@ -1,0 +1,22 @@
+datasets response keys=['code', 'data', 'message', 'total'] total=3 total_datasets=None len(data)=3
+footer='Total 0\n50 / Page' shown=0
+FAIL F18 datasets total shows the API total shown=0 api_total=3
+Traceback (most recent call last):
+  File "/home/jo/rf/ragflow_go/docs/develop/audits/wp17_merge_plan_v110_20261207/inputs/u13/f17/browser_f17_f18.py", line 95, in <module>
+    page.get_by_text("Configuration", exact=True).first.click()
+  File "/home/jo/.local/lib/python3.10/site-packages/playwright/sync_api/_generated.py", line 17876, in click
+    self._sync(
+  File "/home/jo/.local/lib/python3.10/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+  File "/home/jo/.local/lib/python3.10/site-packages/playwright/_impl/_locator.py", line 165, in click
+    return await self._frame._click(self._selector, strict=True, **params)
+  File "/home/jo/.local/lib/python3.10/site-packages/playwright/_impl/_frame.py", line 593, in _click
+    await self._channel.send("click", self._timeout, locals_to_params(locals()))
+  File "/home/jo/.local/lib/python3.10/site-packages/playwright/_impl/_connection.py", line 76, in send
+    return await self._connection.wrap_api_call(
+  File "/home/jo/.local/lib/python3.10/site-packages/playwright/_impl/_connection.py", line 632, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for get_by_text("Configuration", exact=True).first
+

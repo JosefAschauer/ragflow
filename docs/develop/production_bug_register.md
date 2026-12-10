@@ -11218,8 +11218,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (that unit records RR-4 as pre-existing and unchanged).
     - Lab: **D**. The routes are vendored REST routes that Go owns. Go's re-parse cleanup deletes the chunk images
       before it deletes the source chunks (wp17 `internal/service/document/document_parse.go:517-520`,
-      `deleteDocumentChunkImages` `:996`); F12 ran that path on the lab (`document_parse.go:524`). Images that only
-      vision-collection points reference: not read.
+      `deleteDocumentChunkImages` `:996`); the F12 smoke ran this cleanup on the lab (`document_parse.go:524`), but
+      whether its chunk carried an image was not checked. Images that only vision-collection points reference: not
+      read. A leak there would be a Low storage leak (C, not A). Trigger: the next unit that touches
+      `deleteDocumentChunkImages` or the vision re-parse cleanup reads it.
   - **RC-629 (prod, pre-existing; relayed 2026-12-10 as RR-5, W2-X4 plan sol r2, `combine/rc575-578` `11f03eab8`): a
     dataflow task row reaches progress 1 before its index writes.** `rag/flow/pipeline.py:85-102` writes the sum of
     the component completions, which is 1 once the last component finishes; `run_dataflow` then still writes
@@ -11229,14 +11231,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     test and X4's `0 <= p < 1` test (prod has not checked them). Static. Prod: not owned (W2-X4 excludes dataflow).
     - Lab: **D**, by call path. Index mode admits only a naive/general PDF or EPUB
       (`vision_sidecar/canonical_plan.py:395-403`) and runs the task-handler path; no canonical mode runs
-      `run_dataflow`. The named readers are combine-branch code that is not vendored. Go owns the lab's task rows.
+      `run_dataflow`. The named readers are combine-branch code; only `_stop_unreceived_txn` was grepped in the vendored tree (absent).
+      Go owns the lab's task rows. Go's dataflow twin (pipeline executor progress against its index writes): not read.
   - **RC-630 (prod, pre-existing, Low; relayed 2026-12-10 as RR-6, same plan r2): a stop of an unreceived task zeroes
     `chunk_num` under a manual chunk.** `_stop_unreceived_txn` X4 (`document_service.py:2042-2048`) calls
     `_reset_chunk_counts_in_transaction(doc, 0, 0)`. A manual chunk added after the stop route's wipe
     (`chunk_api.py:1310-1323` credits `chunk_num`) stays indexed while `chunk_num` reads 0. Counter drift. Static.
     Prod: the RC-596 counter unit.
     - Lab: **D**. `_stop_unreceived_txn` is not in the vendored tree (combine-branch code); the stop and chunk-add
-      routes are REST routes that Go owns, and Go applies the document counters.
+      routes are REST routes that Go owns, and Go applies the document counters. Go's stop-versus-manual-add counter
+      path: not read.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

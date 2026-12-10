@@ -1,0 +1,37 @@
+[login] 200 GET http://127.0.0.1:13000/api/v1/system/config
+[login] 200 POST http://127.0.0.1:13000/api/v1/auth/login
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/system/version
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/users/me
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/users/me/models
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/datasets?type=filter
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/datasets?page_size=50&page=1&keywords=
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/tenants
+[datasets] 200 GET http://127.0.0.1:13000/api/v1/users/me
+datasets response keys=['code', 'data', 'message', 'total'] total=3 total_datasets=None len(data)=3
+footer='Total 3\n1\n50 / Page' shown=3
+PASS F18 datasets total shows the API total shown=3 api_total=3
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/system/version
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/users/me
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/users/me/models
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/chats/966f337eca2d4e2f89ae273e8808daea/sessions?page=1&page_size=30&include_history=false
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/chats/966f337eca2d4e2f89ae273e8808daea
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/chats?keywords=&page_size=50&page=1
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/tenants
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/users/me
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/users/me/models
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/datasets?ids=415b04a62bad11f1b4cf95d41b044d0b&page_size=1&access_user_id=18ae692a25c011f0b40b0242ac140007
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/datasets?page=1&page_size=10&access_user_id=18ae692a25c011f0b40b0242ac140007
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/chats/966f337eca2d4e2f89ae273e8808daea/agentic-rag
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/chats/966f337eca2d4e2f89ae273e8808daea
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/datasets?ids=415b04a62bad11f1b4cf95d41b044d0b&page_size=1&access_user_id=18ae692a25c011f0b40b0242ac140007
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/models?access_user_id=18ae692a25c011f0b40b0242ac140007
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/models?access_user_id=18ae692a25c011f0b40b0242ac140007
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/users/me
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/users/me/models
+[vlm-picker] 200 GET http://127.0.0.1:13000/api/v1/models?access_user_id=18ae692a25c011f0b40b0242ac140007
+vision grounding label count: 1
+picker trigger text before: 'lab-chat-stub\nchat-stub'
+picker popup text: 'OpenAI-API-Compatible\nLLM\nOR-XaiVision\ndeepseek-V4-Pro\ngemini-2.5-pro\nqwen3.5-397b-a17b\nLLM-graphrag\ndeepseek-V4-Pro\ngemini-2.5-pro\nqwen3.5-397b-a17b\napi-x-ai\ngrok-2-vision-1212\ngrok-2-vision-1212\nchat-stub\nlab-chat-stub\ndef\nqwen/qwen3-vl-235b-a22b-instruct\ndefault-e7ce1b2f\nqwen-plus\nrouter-huggingface-co\nQwen/Qwen2.5-VL-72B-Instruct:ovhcloud\nQwen/Qwen2.5-VL-72B-Instruct:ovhcloud'; models responses: 7
+PASS F17 VLM picker lists the stub model 'OpenAI-API-Compatible\nLLM\nOR-XaiVision\ndeepseek-V4-Pro\ngemini-2.5-pro\nqwen3.5-397b-a17b\nLLM-graphrag\ndeepseek-V4-Pro\ngemini-2.5-pro\nqwen3.5-397b-a17b\napi-x-ai\ngrok-2-vision-1212\ngrok-2-vision-1212\ncha'
+nothing saved or submitted
+FAILS 0
