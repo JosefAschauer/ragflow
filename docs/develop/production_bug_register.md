@@ -283,7 +283,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   Not counted. **Prod relay, RC-634 design r2 FINAL:** RC-634 gains the fix shape and a Go template-tenant check (no
   twin). RC-633 gains a reach note (team-member re-runs once RC-634 lands). RC-641 gains the silent `_store_get`.
   No class changes; not counted. **U8 diff review (sol r1):** RC-645 (C; the timeline view keeps a stale graph on
-  empty data, inherited from upstream and prod) is new. Not counted.
+  empty data, inherited from upstream and prod) is new. Not counted. **U9 design review (sol r1):** RC-646 (C; a
+  non-empty shared-agent log read fails to decode, lab and prod Go) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11613,6 +11614,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       a timeline template. Re-check trigger: RC-644's, or a timeline template bound to a lab dataset.
     - Same review, F2 (no entry; record only): `ja.ts` lacks `structureTimeline` and `noStructureTimeline`, both in
       the source and in prod. i18next falls back to `en` (`web/.env:3`), so raw keys show only in a ja-default build.
+  - **RC-646 (lab Go and prod Go, pre-existing; found by the U9 design review sol r1 F9, 2026-12-10,
+    `audits/wp17_merge_plan_v110_20261207/review_u9design_sol_r1.md`; lead-read): a non-empty shared-agent log
+    read answers `CodeServerError`.**
+    - `BotService.AgentbotLogs` (`internal/service/bot.go:204-209`) decodes the Redis log into a
+      `map[string]any`. Every writer stores a JSON array: `persistAgentToolInvocations` writes the
+      `[{component_id, trace}]` shape (`internal/handler/agent.go:1472-1514`), and U9's restored preview sink writes
+      the same shape. So `GET /agentbots/:agent_id/logs/:message_id` answers "failed to decode agent logs" for every
+      non-empty log; an absent log answers `{}`. `GetAgentLogs` decodes the same payload through `parseAgentLogs`,
+      which accepts the array.
+    - Source: the decoder is the same at `fc356f03d^` and in prod Go (`ragflow_p1/internal/service/bot.go:181-193`).
+      The web caller is `api.ts:378` (shared agent trace). Prod reach: SUSPECTED. Which backend serves prod's
+      `agentbots` logs route was not traced, and the Python twin was not read.
+    - Fix shape: decode through the same parser as `GetAgentLogs` (array as-is, empty or corrupt becomes `{}`). Pin
+      it with an array payload written by `persistAgentToolInvocations`.
+    - Lab: **C.** No census evidence that shared-agent traces are used. Re-check trigger: a go-live requirement for
+      shared or embedded agents, or a prod census showing the route in use. U9's pin P-S1 covers only the gate.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
