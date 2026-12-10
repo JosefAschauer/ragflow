@@ -270,7 +270,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   **RC-579 seed unit (2026-12-10 17:36Z):** RC-579's agent half is FIXED in the lab (`c69630d21`, deployed); only
   the go-live image COPY stays open. RC-636 (C → DONE in the lab, upstream Go: empty-id template row) is new, fixed and deployed.
   Not counted. **Prod relay, session 36 end:** RC-637 (D; a prod document SDK route unit test fails on its own stale
-  stubs) is new. Not counted.
+  stubs) is new. Not counted. **Prod relay, session 37 (2026-12-10 20:53Z):** RC-575, RC-577 and RC-578 are
+  FIXED and LIVE in prod (main `b867e881b0`). RC-633 is live as an accepted gap; RC-633, RC-634, RC-635 and RC-637
+  stay open with prod. No new entries. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10638,6 +10640,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `audits/aftermath_cleanup_20261204/enumeration_rc575_sync_kb_lookup.md`, `c86aac473`, not yet reviewed): the
     sync worker is LIVE in prod, and `get_by_id` also swallows DB errors.
   - Production status: open, pre-existing; prod is writing the plan.
+    - **FIXED in prod, LIVE** (prod relay 2026-12-10, session 37): RC-575/577 U1 cut over in `ragflow_test` at
+      20:52-20:53Z, main `b867e881b0`; records in prod commit `6492f8963c`.
   - Lab: **D.** Vendored: D. The sync worker is reached only from its own worker entry (`sync_data_source.py:284` ←
     `:232`), and no canonical mode reaches it (RC-569 entry). Go twin, **handled:** the syncer worker checks the
     error from `GetTaskContext` (`internal/syncer/task_worker.go:118-127`): it reschedules on shutdown and otherwise
@@ -10667,6 +10671,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     fingerprints, `:392-518`).
   - Production status: open, pre-existing; the sync worker is live in prod (RC-575 enumeration). Severity (prod, lab
     judgment): Medium. It silently loses documents with no error trace, but source edits and rebuilds recover them.
+    - **FIXED in prod, LIVE** (prod relay 2026-12-10, session 37): RC-575/577 U1 cut over at 20:52-20:53Z, main
+      `b867e881b0`, records `6492f8963c`.
   - Lab: **D.** Vendored: D. The sync worker is reached only from its own worker entry, and no canonical mode reaches
     it (RC-569, RC-575). Go twin, **guarded:**
     - A per-document failure continues the batch but returns the first error (`internal/syncer/sync_runner.go:340-362`).
@@ -10712,6 +10718,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Production status: open. Today `_fail_after_swap` heals it by luck when it runs in the window. U3 r1 keeps that
     heal (`_stamp_fail_if_rowless`) but does not fix the unlocked purge. Severity (prod): Medium. Records:
     `aftermath_cleanup_20261204/design_rc573_u3.md` (W6/W7 rows) and `design_rc573_u3_neon_r1.md`.
+    - **FIXED in prod, LIVE** (prod relay 2026-12-10, session 37): RC-578 U2+U3 and residual B (W2-X4) cut over at
+      20:52-20:53Z, main `b867e881b0`, records `6492f8963c`. These operator-accepted gaps stay open with prod:
+      residuals A and F2, RR-1 to RR-9, and S1 (under RR-9, RC-633). The gate gap G3-e5-w2-mid is bound to RC-634.
   - Lab: **D (light check, no new trace).**
     - Vendored: INFERRED D. The settle and `remove_document` are prod service paths; vendored reach was not traced.
     - Go twin, **guarded by state:** Go's cleanup decides on the task's status, not on an unlocked snapshot.
@@ -11314,7 +11323,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D**. `_stop_unreceived_txn` is not in the vendored tree (combine-branch code); the stop and chunk-add
       routes are REST routes that Go owns, and Go applies the document counters. Go's stop-versus-manual-add counter
       path: not read.
-  - **RC-633 (prod, introduced by the W2-X4 build, not live; relayed 2026-12-10 as RR-8 from RC-578 residual B "W2
+  - **RC-633 (prod, introduced by the W2-X4 build, LIVE since 2026-12-10 20:53Z as an accepted gap; relayed 2026-12-10 as RR-8 from RC-578 residual B "W2
     applies X4"; an operator-accepted regression in one schedule): a delete can leave a late manual chunk indexed
     as an orphan.**
     - The schedule:
