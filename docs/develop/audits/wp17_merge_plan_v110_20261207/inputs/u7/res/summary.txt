@@ -1,0 +1,50 @@
+# U7 evidence summaries (2026-12-10), worktree /home/jo/rf/ragflow_go-u7 at a21c3efdb0 sources
+## Go connector DingTalk/RegisterBuiltIns (wp17run.sh test ./internal/syncer/connector/... -run 'DingTalk|RegisterBuiltIns' -v)
+--- PASS: TestRegisterBuiltInsOpensBitbucket (0.00s)
+--- PASS: TestRegisterBuiltInsOpensBox (0.00s)
+--- PASS: TestRegisterBuiltInsOpensDingTalkAITable (0.00s)
+--- PASS: TestDingTalkAITableAPIBaseURLRequiresTheDingTalkHost (0.00s)
+--- PASS: TestDingTalkAITableValidateConnectorSettingReadsTheRequest (0.00s)
+--- PASS: TestDingTalkAITableConnectorOpenSync (0.00s)
+--- PASS: TestDingTalkAITableConnectorOpenPrune (0.00s)
+--- PASS: TestDingTalkAITableConnectorOpenSyncFiltersByRecordLastModifiedTime (0.00s)
+--- PASS: TestDingTalkAITableConnectorOpenSyncResumeRejectsMissingCheckpoint (0.00s)
+--- PASS: TestDingTalkAITableConnectorValidateConnectorSetting (0.00s)
+--- PASS: TestDingTalkAITableConnectorRejectsUnapprovedAPIBaseURL (0.00s)
+--- PASS: TestRegisterBuiltInsDecryptsStoredCredentials (0.00s)
+--- PASS: TestRegisterBuiltInsOpensSalesforce (0.00s)
+--- PASS: TestRegisterBuiltInsOpensTeams (0.00s)
+ok  	ragflow/internal/syncer/connector	0.022s
+## Go mutants (-run DingTalk)
+M1_noreg: 1 FAIL: TestRegisterBuiltInsOpensDingTalkAITable 
+M2_nohost: 1 FAIL: TestDingTalkAITableAPIBaseURLRequiresTheDingTalkHost 
+M3_receiver: 1 FAIL: TestDingTalkAITableValidateConnectorSettingReadsTheRequest 
+M4_invert: 5 FAIL: TestDingTalkAITableAPIBaseURLRequiresTheDingTalkHost TestDingTalkAITableConnectorOpenSync TestDingTalkAITableConnectorOpenPrune TestDingTalkAITableConnectorOpenSyncFiltersByRecordLastModifiedTime TestDingTalkAITableConnectorOpenSyncResumeRejectsMissingCheckpoint 
+## Go unit tier (wp17run.sh test ./...)
+UNIT EXIT=0
+BUILD EXIT=0
+ok packages: 189; FAIL lines: 0
+## Build
+[0;32m✓ Go server cli built successfully: /src/bin/ragflow-cli[0m
+[0;32m✓ Go server server built successfully: /src/bin/ragflow_server[0m
+sha256 ac3469b51f997fe97c93a44351232b794c5ddbb9ec9e4194329872fb064e375c
+  [    9e]  Linker: Ubuntu LLD 20.1.8
+help --api: Usage: /b/ragflow_server [OPTIONS]
+help --ingestor: Usage: /b/ragflow_server [OPTIONS]
+help --admin: Usage: /b/ragflow_server [OPTIONS]
+help --migrate: Usage: /b/ragflow_server [OPTIONS]
+## Web data-source jest
+Test Suites: 4 passed, 4 total
+Tests:       26 passed, 26 total
+## Web mutants
+W_cat: Tests:       2 failed, 24 passed, 26 total
+W_vis: Tests:       1 failed, 25 passed, 26 total
+W_field: Tests:       1 failed, 25 passed, 26 total
+W_enum: Tests:       3 failed, 23 passed, 26 total
+## Web full jest
+Test Suites: 15 failed, 345 passed, 360 total
+Tests:       32 failed, 2554 passed, 2586 total
+red set (file › test, incl. top-level names) == inputs/u3/web_known_red_tag_v110.txt (32 lines): no new, none missing
+## tsc
+base 6df536d038: 69 errors; U7: 69 errors; sorted sets identical
+## oxfmt/oxlint on changed web files: exit 0 / exit 0 (one pre-existing warning constant/index.tsx:555)

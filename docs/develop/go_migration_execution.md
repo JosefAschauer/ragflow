@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U7, DingTalk AI Table kept (code merged; verifier and deploy open)
+
+- **U7** (PLAN D7; decision B): `a21c3efdb0`, fast-forwarded onto `spike/go-qdrant-rc1` from `lab/u7-dingtalk`
+  (worktree `/home/jo/rf/ragflow_go-u7`). Record `audits/wp17_merge_plan_v110_20261207/inputs/u7/design_u7.md` r2,
+  evidence `inputs/u7/res/summary.txt`.
+  - Go: the connector restored from `8d301ed26^` (byte-identical to prod's) minus `truncateRunes`; one registration
+    line in `builtin.go` above the `!ee` seam; stubs byte-identical. Web: the data-source entries (Business
+    applications category, a lab choice) and 17 locale keys.
+  - Checks: unit tier 189 ok / 0 FAIL; web full suite red set = the 32 known; tsc 69 = base set; 4 Go and 4 web
+    mutants killed; build LLD 20.1.8, help OK (`build-wp17/bin-u7`, sha256 `ac3469b5…`).
+  - Reviews: sol design r1 and diff r1, both APPROVE WITH CHANGES, applied. Rebase prompt: D7 DingTalk bullet and
+    a seam line.
+- **Register:** RC-638 (C, Low; redirect token header and uncapped error body, pre-existing in prod's copy).
+- **Open:** the verifier scoped to U7's diff (only a cite check so far); the deploy (binary + web bundle, no
+  `--migrate`); the runtime probes (design §4). The sync path stays UNVERIFIED (no syncer in the lab).
+
 ## 2026-12-10: vision stage-1 comparison, S3 report (sol ACCEPT WITH FIXES, folded)
 
 - **S3** (`audits/vision_measure_20261210/report_stage1.md`, `s3_analysis.py` → `res/s3_summary.json`): offline,

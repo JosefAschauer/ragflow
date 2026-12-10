@@ -110,5 +110,8 @@ Nothing in the sidecar changes.
 - F1: this record and both U7 reviews are committed with the unit.
 - F2: the rebase prompt's ee note now says an `ee` build duplicates the key only in the flat available-key list
   (role-integration items), not in the category cards.
-- Verifier re-run: no L-section cites a file U7 changes, except L77's locale guard (`locale-keys.test.ts`), which
-  passed in the full web suite; the new D7 DingTalk bullet's cites were checked by the diff review (Q4).
+- Verifier: **not re-run.** Only a cite check so far: no L-section names by path a file U7 changes, except L77's
+  locale guard (`locale-keys.test.ts`), which passed in the full web suite; the new D7 DingTalk bullet's cites were
+  checked by the diff review (Q4). A path grep misses invariants named by symbol or behaviour, so the U14-V-style
+  check (`inputs/u14/brief_u14v_diffcheck.md`) scoped to U7's diff gates the deploy.
+- tsc: 69 errors on base `6df536d038` and on U7, identical sorted sets (`res/summary.txt`).
