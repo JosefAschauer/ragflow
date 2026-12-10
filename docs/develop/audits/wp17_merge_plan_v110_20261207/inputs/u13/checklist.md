@@ -82,6 +82,14 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 | F18 | Browser: the datasets list total shows (pre-merge the binary sent `total_datasets` and the web read `total`) | same | **PASS 2026-12-10** (same script and runs): `GET /v1/datasets` answers `total: 3` (no `total_datasets`), footer "Total 3" on `:13001` and on the deployed `:13000`. Control: the pre-merge bundle showed "Total 0" against the same response (`f17/res_control_13000/`) |
 | F19 | PDF smoke on the merged binary covering the merged `deepdoc/native` code (`dla.go` session cache, `ModelInput`): one PDF, upstream kind (DeepDOC path), parse COMPLETED with chunks > 0 | wp17 `go_lab_rebase_prompt.md:5221` (L108 E-f: "covered by U13's post-deploy PDF smoke"); added 2026-12-10 | **PASS 13:37Z.** `f19/f19_pdf_smoke.sh`:<br>- throwaway upstream dataset `0c37225b…` (pdf `parse_method` DeepDOC); `Doc1.pdf` (1 page) ran COMPLETED, progress 1, 1 chunk ("PDF 1: Purpose of RAGFlow…");<br>- `res/ingestor_window.txt`: `parse_method: DeepDOC`, then render, ocr and `dla_tsr done` on page 0; 0 `byte drift\|traceback\|panic`.<br>- Preflight: 0 RUNNING `ingestion_task`.<br>- Cleanup: the dataset was deleted (code 0); 0 qdrant-go points left for it (`res/after_delete.txt`).<br>- Side finding: a warn "pipeline log … is gone or already terminal; 3 entry dropped" on this plain run. Two DONE writers exist, and the row keeps progress 0.2. Pre-existing at lab HEAD, so not from the merge: **RC-631 (C)**. F24 should expect this warn once per successful run.<br>- Coverage limit: one page, one parse, so only the cold DLA path ran. The `dla.go` session-cache reuse was not exercised. |
 
+**U13 status, 2026-12-10, about 14:25Z.** Every row is done except gate row 6b: F7/RC-625 and F22/RC-579. F11's
+partial is closed by F11b.
+- **Operator decision on 6b, 14:2xZ:** option **(b)**, fix before U15. One compose and conf plan covers RC-625 (an
+  ingestor-to-admin route for the heartbeat) and RC-579 (read-only binds of the wp17 compile-template and
+  agent-template directories, plus a seed run).
+- The plan gets a sol review, and is applied in its own window after the U13 window.
+- U13 is DONE once that fix's F7 and F22 re-checks pass. U15 follows.
+
 Rollback (§6.8 + amendment): `DROP DATABASE`, `CREATE DATABASE`, load the dump, re-run A1, then the pre-merge binary on the main compose file; never run the old binary on the migrated DB.
 
 Review of the amendment: `../../review_u13conf_sol_r1.md`, sol r1 APPROVE WITH CHANGES; F1 (compose calls only through wp17 + override until U15), F2 (rollback drops the DB) and F3 (this table) applied. No round 2.
