@@ -10745,6 +10745,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C.** The census shows no compilation in prod (0 wiki datasets, `readiness_20261107/prod_usage_census.md:38`).
   - Trigger: the WP17 U13 deploy, or the lab image/compose work that prepares go-live, or the first lab use of the
     template palette. The fix is two read-only binds (or image copies) of the two directories.
+  - **Trigger fired, still open (WP17 U13 F22, 2026-12-10, merged binary `607ad247`):**
+    - `GET /compilation-templates/builtins` and `/compilation-templates/wiki-presets` answer code 0 with `[]`.
+    - `GET /pipelines?type=builtin` answers code 0 (2 entries).
+    - Neither directory exists in `ragflow-go-app-api-1` (`wp17_merge_plan_v110_20261207/inputs/u13/f22/res/`).
+    - In v1.1.0 the agent templates live at `internal/agent/templates` (upstream `Dockerfile:315` copies them to
+      `agent/templates`; `internal/dao/canvas_template_seed.go:194-195` reads either path). Knowledge-compile
+      templates: upstream `Dockerfile:320`.
+    - The seeder runs only in the baseline migration, so a bind alone does not seed agent templates on the versioned
+      lab DB.
+    - The fix is a compose change. The U13 window forbids compose changes, so it goes into the same compose and conf
+      plan as gate row 6b (RC-625), for the operator decision before U15.
 - **RC-580 (upstream Go, pre-existing at lab HEAD; found by the lab while building the U3 smoke wiki fixture,
   2026-12-08): the Compiler ignores the dataset's embedding model, so a wiki compile fails when neither the template
   nor the tenant names one.**

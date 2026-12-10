@@ -1,0 +1,4 @@
+== /ragflow-go/internal/ingestion/knowledge_compile/templates
+ls: cannot access '/ragflow-go/internal/ingestion/knowledge_compile/templates': No such file or directory
+== /ragflow-go/agent/templates
+ls: cannot access '/ragflow-go/agent/templates': No such file or directory
