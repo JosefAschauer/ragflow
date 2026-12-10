@@ -1,0 +1,1 @@
+{"code":0,"message":"success","data":{"api_key_config":{},"api_key_configured":true,"base_url":"http://chat-stub:18090/v1","credential_masks":{"api_key":"lab-*****stub"},"credential_status":{"api_key":true},"id":"3cd033fed1f347579683db3fc1e0371e","instance_name":"chat-stub","is_owner":true,"provider_id":"290ba289604311f18295e1f56dd3f4e6","region":"","status":"active"}}

@@ -1,0 +1,1 @@
+{"code":0,"message":"success","data":[{"base_url":null,"has_instance":true,"name":"OpenAI-API-Compatible","total_models":0},{"base_url":{"default":"https://router.huggingface.co/v1"},"has_instance":true,"name":"HuggingFace","total_models":1},{"base_url":null,"has_instance":true,"name":"VLLM","total_models":0}]}

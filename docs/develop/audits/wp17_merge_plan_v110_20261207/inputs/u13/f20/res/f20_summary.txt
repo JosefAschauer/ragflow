@@ -1,0 +1,15 @@
+providers /providers code 0  list[3] of dict['base_url', 'has_instance', 'name', 'total_models']
+instances_by_name /providers/OpenAI-API-Compatible/instances code 0  list[8] of dict['id', 'instance_name', 'is_owner', 'nickname', 'operator_permission', 'provider_id', 'region', 'status', 'user_id']
+provider name=OpenAI-API-Compatible id=290ba289604311f18295e1f56dd3f4e6; instance id=3cd033fed1f347579683db3fc1e0371e name=chat-stub
+provider_by_name /providers/OpenAI-API-Compatible code 0  dict['base_url', 'name', 'total_models']
+provider_by_id /providers/290ba289604311f18295e1f56dd3f4e6 code 404 provider '290ba289604311f18295e1f56dd3f4e6' not found NoneType
+instances_by_id /providers/290ba289604311f18295e1f56dd3f4e6/instances code 0  list[8] of dict['id', 'instance_name', 'is_owner', 'nickname', 'operator_permission', 'provider_id', 'region', 'status', 'user_id']
+instance_by_ids /providers/290ba289604311f18295e1f56dd3f4e6/instances/3cd033fed1f347579683db3fc1e0371e code 0  dict['api_key_config', 'api_key_configured', 'base_url', 'credential_masks', 'credential_status', 'id', 'instance_name', 'is_owner', 'provider_id', 'region', 'status']
+instance_by_names /providers/OpenAI-API-Compatible/instances/chat-stub code 0  dict['api_key_config', 'api_key_configured', 'base_url', 'credential_masks', 'credential_status', 'id', 'instance_name', 'is_owner', 'provider_id', 'region', 'status']
+instance_models_by_ids /providers/290ba289604311f18295e1f56dd3f4e6/instances/3cd033fed1f347579683db3fc1e0371e/models code 0  list[1] of dict['extra', 'features', 'id', 'max_tokens', 'model_type', 'name', 'status', 'verify']
+recent_apps /recent-apps code 0  list[7] of dict['avatar', 'description', 'id', 'name', 'type', 'update_time']
+ingestion_progress /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/ingestions/584f865a54024d51906187d19a0070a0/progress code 0  dict['chunk_num', 'current', 'duration_s', 'fallback', 'percent', 'started_at', 'status', 'total']
+admin_users /admin/users code 0  list[4] of dict['create_date', 'email', 'is_active', 'is_superuser', 'nickname']
+admin_users_rolequery /admin/users?role=admin code 0  list[4] of dict['create_date', 'email', 'is_active', 'is_superuser', 'nickname']
+admin_user_detail /admin/users/tcm-copy@lab.invalid code 0  list[1] of dict['avatar', 'create_date', 'email', 'is_active', 'is_anonymous', 'is_superuser', 'language', 'last_login_time', 'login_channel', 'status', 'update_date']
+role_id present in any user: False ; count 4

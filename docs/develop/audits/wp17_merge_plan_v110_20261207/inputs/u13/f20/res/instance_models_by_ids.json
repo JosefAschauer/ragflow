@@ -1,0 +1,1 @@
+{"code":0,"message":"success","data":[{"extra":{"max_tokens":32768},"features":[],"id":"1cf6ecad1ad44b63bcb27cc5ff033f37","max_tokens":32768,"model_type":["chat","vlm"],"name":"lab-chat-stub","status":"active","verify":"unknown"}]}
