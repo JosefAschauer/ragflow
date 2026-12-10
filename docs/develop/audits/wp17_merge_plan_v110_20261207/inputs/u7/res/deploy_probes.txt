@@ -1,0 +1,16 @@
+U7 deploy probes, 2026-12-10T21:59:20+00:00. Binary ac3469b5 (api/ingestor/admin, 0 restarts), web current -> dist-a21c3efdb (served index.html md5 694f0970 = bundle).
+test-connection control on 68370bfe (pre-deploy): {"code":501,"message":"connector source is not implemented: dingtalk_ai_table"}
+test-connection after deploy: {"code":102,"message":"DingTalk access_token is required"}
+Retrieval smoke, POST /api/v1/retrieval:
+music: http 200 6.630075 ; code 0 chunks 30 docs 10
+Psychology: http 200 4.590904 ; code 0 chunks 30 docs 10
+TCM: http 200 7.708076 ; code 0 chunks 30 docs 25
+Log scan (byte drift|traceback|panic) since the recreate 21:58Z:
+api: lines=61 hits=0 restarts=0
+      1 warn	Admin server is available
+ingestor: lines=57 hits=0 restarts=0
+      1 warn	Admin server is available
+      1 warn	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored
+admin: lines=44 hits=0 restarts=0
+Browser (read-only, browser_card.py on :13000): PASS card under Business applications; section text 'Business applications / Salesforce / Zendesk / Airtable / Dingtalk AI Table / Mayday / Databases & APIs'; 0 console/page errors (browser/data_source.{png,txt}).
+Rollback: install backups/ragflow_server.pre-u7-20261210T215815Z (68370bfe) by .new + mv -f, recreate api ingestor admin; re-point web/current to dist-ffdf1d59b and recreate web.

@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U7 DONE (verifier, deploy, probes)
+
+- **Verifier** (sol r1, `audits/wp17_merge_plan_v110_20261207/inputs/u7/verify_u7_sol_r1.md`; design §8): one round,
+  read-only, with `--syncer` counted as reach. HOLDS 20, FALSE 3, HISTORY 1, UNVERIFIABLE 2, and no U7 code defect.
+  The FALSE rows are pre-existing shared-code facts and are now recorded:
+  - **RC-639** (C): a sync re-parse purges and publishes before the enqueue's refusals.
+  - **RC-640** (C): the fingerprint skip drops renames.
+  - **RC-638** gains the `sync_logs.error_msg` sink.
+
+  L32 and the D7 bullet were corrected in `78a676dcf9`.
+- **Deploy 21:58Z** (no `--migrate`):
+  - Binary: `ac3469b5…` in api, ingestor and admin, 0 restarts. Backup:
+    `ragflow-go-lab/backups/ragflow_server.pre-u7-20261210T215815Z` (`68370bfe`).
+  - Web: `current` moved from `dist-ffdf1d59b` to `dist-a21c3efdb`, a vite build of the `a21c3efdb0` archive on
+    `deps-e0aeecf4`. The served `index.html` equals the bundle's. Preflight: 0 active `ingestion_task`.
+- **Probes** (`inputs/u7/res/deploy_probes.txt`):
+  - Test-connection for `dingtalk_ai_table` with an empty token answers `102` "DingTalk access_token is required"
+    (the control on `68370bfe` answered `501` "not implemented").
+  - Browser: the card shows under Business applications, after Airtable, with 0 console errors.
+  - Retrieval: music, Psychology and TCM each return 30 chunks.
+  - Log scan: 0 `byte drift|traceback|panic`.
+- The sync path stays **UNVERIFIED**: the lab has no syncer process and no DingTalk account.
+
 ## 2026-12-10: WP17 U7, DingTalk AI Table kept (code merged; verifier and deploy open)
 
 - **U7** (PLAN D7; decision B): `a21c3efdb0`, fast-forwarded onto `spike/go-qdrant-rc1` from `lab/u7-dingtalk`

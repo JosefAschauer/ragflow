@@ -1,0 +1,66 @@
+Home
+Context
+Application
+Studio
+Library
+Integrations
+Models
+Data sources
+Chat channels
+MCP
+Team
+J
+Joe
+Data sources
+
+Manage your data source and connections
+
+No data sources added yet. Select one below to connect.
+Knowledge & learning
+Notion
+Confluence
+SharePoint
+Moodle
+Zotero
+File storage
+Google Drive
+OneDrive
+Dropbox
+Box
+SeaFile
+WebDAV
+Object storage
+S3
+R2
+Google Cloud Storage
+Azure Blob Storage
+Oracle Storage
+Messaging & email
+Slack
+Microsoft Teams
+Discord
+Gmail
+Outlook
+IMAP
+Development & project management
+GitHub
+GitLab
+Bitbucket
+Azure DevOps
+Jira
+Asana
+Business applications
+Salesforce
+Zendesk
+Airtable
+Dingtalk AI Table
+Mayday
+Databases & APIs
+MySQL
+PostgreSQL
+BigQuery
+REST API
+Web & social
+Sitemap
+RSS
+Xquik
