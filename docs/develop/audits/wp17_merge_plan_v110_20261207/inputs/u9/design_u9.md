@@ -13,6 +13,23 @@ re-checked F1, F4, F6, F8 and F9 against the code:
 - F8: R1 records the Run-button divergence.
 - F9: P-S1 states the pre-existing decode defect (**RC-646**).
 
+§9 dispositions:
+- Q1 (R6), Q2 (R7) and Q3 (R3): the review found each "verified clean", and each ruling stands.
+- Q4 (R10): the review did not answer. Lead: the split stands. Go follows the PLAN §1 rule; web deletions go back at
+  their old paths, as U8 W6 did.
+- Q5 (P-T6): the review did not answer. Lead: the pin stays in U9. The preview depends on the loader, and F4's facts
+  rest on it.
+
+Lead additions after r2 (advisor):
+- P-H1 built-in and P-H5 now have assertions that their mutants can break (see §4).
+- G9's import has no cycle: `go list -deps ./internal/ingestion/pipeline` has no `internal/service`.
+- The F4 unpublish is ruled "by design, same as `fc356f03d^` and production, not registered". The release flag is
+  read by `GetLatestReleased`. Its callers are `GetLastPublishTime` and `runReleasedAgent` (`service/agent.go:1212`,
+  `:2219`), and pipeline parse resolution reads `GetLatest`, not the release flag. Probe step 5 reads the flag before
+  and after.
+- The cites behind F3, F5 and F7 were accepted without a lead read. The implementer checks each one before relying
+  on it, starting with `task/pipeline_executor.go:1441-1443`, the premise of P-T2's fixture.
+
 Base: `spike/go-qdrant-rc1` at `3943bb65f5` (Go and web unchanged since U8 `3f0e187c`). Inputs: `enum_facts.md`
 (§0a-§0c supersede the rows they name), `c6_reach.md`, `../../review_u9enum_sol_r1.md`, the U8 precedent
 (`../u8/design_u8.md`). Ruling: PLAN §1 D7 ("Keep" pipeline preview) and "How kept capabilities are carried": lab
@@ -164,7 +181,7 @@ Route × canvas kind (agent = `agent_canvas` without ingestion components; dataf
 
 | Pin | Route | agent | dataflow | mixed | built-in | Mutant → red |
 |---|---|---|---|---|---|---|
-| P-H1 | `POST /agents/chat/completions` | reaches the agent run path (no preview call) | `{message_id, chunks}` from a fake executor | HTTP 403 `CodeForbidden` (R3); the fake executor is not invoked | HTTP 403 (stub); neither the fake executor nor the fake loader is invoked. Both answers are 403, so the pin checks which path ran (r2, F3) | revert S12 → dataflow red; drop the R3 category check → mixed red (executor invoked); route built-in to the lab → built-in red (loader or executor invoked) |
+| P-H1 | `POST /agents/chat/completions` | reaches the agent run path (no preview call) | `{message_id, chunks}` from a fake executor | HTTP 403 `CodeForbidden` (R3); the fake executor is not invoked | HTTP 403 (stub). Neither the fake executor nor the fake loader is invoked (r2, F3). Routing the built-in id to the lab would pass a nil canvas into the R3 check, which also answers 403 without calling either fake. So the R3 refusal wraps `license.ErrFeatureDisabled` with its own message (`respondFeatureDisabled` writes `err.Error()`, `handler/error.go:34-40`). The pin asserts the body text equals the stub's bare `license.ErrFeatureDisabled` text | revert S12 → dataflow red; drop the R3 category check → mixed red (executor invoked); route built-in to the lab → built-in red (the body carries the R3 message) |
 | P-H2 | `GET /agents/:id/logs/:mid` | log array (no merge) | log array with the `-result` payload merged into END | log array (gate open) | HTTP 403 | revert S13 → dataflow and mixed red; make `LabPipelinePreviewEnabled` always true → built-in red; revert S14 → merge red |
 | P-H3 | `POST /agents/:id/components/:cid/debug` | unchanged | not 403 (passes the gate to the next step) | not 403 | n/a | revert S15 → red |
 | P-S1 | `GET /agentbots/:id/logs/:mid` (`AgentbotLogs`) | code 0 | not `CodeForbidden` (HTTP 200 shape, C12); pins gate parity only (F9 note below) | code 0 | n/a | revert S16 → red |
@@ -173,7 +190,7 @@ Route × canvas kind (agent = `agent_canvas` without ingestion components; dataf
 | Pin | Asserts | Mutant → red |
 |---|---|---|
 | P-H4 (R5) | error run: body `{code: CodeServerError, data: {message_id: <non-empty>}}`; a wrapped `license.ErrFeatureDisabled` still answers 403 | drop `data` → red; move the feature-disabled arm below → red |
-| P-H5 | the default factory (no `WithNewExecutor`) passes all four deps through. It reads them through lab-local getters, which the test replaces with four distinct sentinel values; the pin asserts that each sentinel arrives in the executor's `deps`. This is needed because `NewPipelineExecutor` rejects only a nil bundle, so a dropped field would otherwise go unnoticed (r2, F3) | drop or swap a field → red |
+| P-H5 | The default factory builds its bundle through a lab function `labPreviewDeps() *ingestion.Deps`, which reads four lab-local getters (r2, F3). A handler test cannot read the executor's unexported `deps`, so the pin targets that function's return value. The test replaces the getters with four distinct sentinel values and asserts each field of the result. A source assertion checks that the factory passes `labPreviewDeps()` | drop or swap a field → red |
 | P-H6 (r2, F1) | `extractChatDebugFile`: both the 2D `files: [[{...}]]` shape and the flat shape yield the first file's id and name, and the downloader gets that id with the user in the context. A request with no file, or with an empty download, answers `CodeDataError` and never invokes the executor | drop the empty check → red; pass a context without the user → red |
 | P-T1 | `isPreviewRun`: `KB.ID == ""` true; a `LoadFromIngestionTask`-shaped context false | invert → red |
 | P-T2 | a preview `Execute` returns chunks and writes no pipeline log and no index insert. For S3, the fixture gives the preview context an `IngestionTask` with a `PipelineLogID`, so that `persistResolvedPipeline` would write (without one it returns at once, `task/pipeline_executor.go:1441-1443`); the pin asserts no write. The OSS `PrepareDocumentPreview` is a no-op, so only the persist half can be observed (r2, F3) | revert S2 or S4 → red; revert S3 → red through the seeded `IngestionTask` |
@@ -255,7 +272,8 @@ Mutants (each red): W3 back to the ee import; drop the Tokenizer check; `saveGra
   4. control: a built-in pipeline id on `chat/completions` still answers 403;
   5. no pipeline log row, and no chunk in any qdrant-go collection, for the preview doc id. For the version rows, a
      raw `chat/completions` call never saves, so count the canvas's version rows before and after a **browser** Run
-     (step 6); the count rises by one (§1; r2, F7);
+     (step 6); the count rises by one (§1; r2, F7). Read the canvas's release flag before and after on a published
+     pipeline: it turns false (F4, ruled by design);
   6. browser (read-only): the pipeline canvas shows Run; the run sheet uploads; the log sheet shows the timeline; "View
      result" opens the result view;
   7. retrieval 3-dataset smoke and a log scan for `byte drift|traceback|panic`.

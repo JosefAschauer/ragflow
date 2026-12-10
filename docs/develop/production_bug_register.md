@@ -11615,7 +11615,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Same review, F2 (no entry; record only): `ja.ts` lacks `structureTimeline` and `noStructureTimeline`, both in
       the source and in prod. i18next falls back to `en` (`web/.env:3`), so raw keys show only in a ja-default build.
   - **RC-646 (lab Go and prod Go, pre-existing; found by the U9 design review sol r1 F9, 2026-12-10,
-    `audits/wp17_merge_plan_v110_20261207/review_u9design_sol_r1.md`; lead-read): a non-empty shared-agent log
+    `audits/wp17_merge_plan_v110_20261207/review_u9design_sol_r1.md`; the lead read `bot.go:202-212`,
+    `handler/agent.go:1447-1514` and prod `bot.go:181-193`): a non-empty shared-agent log
     read answers `CodeServerError`.**
     - `BotService.AgentbotLogs` (`internal/service/bot.go:204-209`) decodes the Redis log into a
       `map[string]any`. Every writer stores a JSON array: `persistAgentToolInvocations` writes the
