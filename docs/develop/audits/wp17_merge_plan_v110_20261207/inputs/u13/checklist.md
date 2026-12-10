@@ -70,6 +70,9 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 | F14 | L68: `node docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs <repo> <web/node_modules>` → `XSS_SURVIVORS=0 CODE_TEXT_LOST=0` on the deploy tree | rebase prompt L68; `worklist_u14.md` | |
 | F15 | R32: full web jest on the deploy tree; red set equals `inputs/u3/web_known_red_tag_v110.txt` | `worklist_u14.md`; `inputs/u3/report_layer7_r1.md` | |
 | F16 | Update memory `feedback_rc3_server_start_does_not_migrate.md` (L30) | handover 10c | |
+| F17 | Browser: the VLM picker list fills on the chat settings page (the pre-merge chat detail had no `user_id`, so the models request never fired) | `handover_20261208y_lab_next.md:27-29` (deferred to the U13 post-deploy smoke, part of U3's DONE); added 2026-12-10 | |
+| F18 | Browser: the datasets list total shows (pre-merge the binary sent `total_datasets` and the web read `total`) | same | |
+| F19 | PDF smoke on the merged binary covering the merged `deepdoc/native` code (`dla.go` session cache, `ModelInput`): one PDF, upstream kind (DeepDOC path), parse COMPLETED with chunks > 0 | wp17 `go_lab_rebase_prompt.md:5221` (L108 E-f: "covered by U13's post-deploy PDF smoke"); added 2026-12-10 | |
 
 Rollback (§6.8 + amendment): `DROP DATABASE`, `CREATE DATABASE`, load the dump, re-run A1, then the pre-merge binary on the main compose file; never run the old binary on the migrated DB.
 
