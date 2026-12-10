@@ -43,6 +43,8 @@ What this does **not** show: whether E24 or P finds more answers. Survival and F
   as 0.762, P 0.9225 as 0.922). The 4-place values are in `res/s3_summary.json`.
 - U0's per-scope counts are reproduced from D128 (TCM 2/292 pages and 133/308 regions, and the other datasets
   likewise). Mean D128 Fidelity@20 equals M2's `fidelity20_b_vs_c`.
+- **Survival sources** (`record_stage2.md`): the D rows use the server's stage-1 set, E24 and G32 the client rank
+  ≤ 128, and P its Qdrant id set.
 - The secondary label measures reproduce M2 for (b) and (c): S1 lead source-page hit@20 matches
   `supplement.json`, C3 matches `summary.json`, and D128's S1 equals (b)'s.
 
@@ -120,8 +122,9 @@ scope; they are left out of the split.
 | Psychology | region (1 left out) | 169/182 (0.929) | 150/182 (0.824) | 166/182 (0.912) | 152/182 (0.835) | 178/182 (0.978) | 2-11=6 |
 
 - **E24's clear region cost is on Psychology,** the dataset where R32 already kept 93 % of (c)'s regions.
-- **On TCM, E24's region survival is even** (11-10=9; pooled 0.432 → 0.471, per-question mean 0.518 → 0.507). E24 frees the stage-1 slots that very
-  coarse region crops held: under R32 the stage-1 points have a median of 1.28 tokens per row.
+- **On TCM, E24's region survival is even** (11-10=9; pooled 0.432 → 0.471, per-question mean 0.518 → 0.507).
+  Under R32 the stage-1 set is almost all small, nearly unpooled region crops (median 1.28 tokens per row, region
+  share 0.999). Under E24 its region share falls to 0.750.
 - **On music, E24's region survival rises sharply** (28-1, one question worse). Music's (c) regions are large: their R32 rows hold a
   median of 23.0 tokens, about a page's ratio. They were crowded out with the pages.
 - **P and depth keep more regions than E24 on TCM.** On music, E24 keeps more regions than P or D@P.
@@ -198,7 +201,9 @@ reading and the predictions are fixed in the `s3_analysis.py` docstring:
 | (iv) t > 12: pages minus regions | 2-1 of 3 (unread) | 14-7 of 21 (median 0.005) | 5-2 of 7 |
 
 - (i), (ii) and (iii) are positive in most questions on every dataset. H0's prediction fails on these reads.
-- (i) uses only region bins readable on that dataset (at least 5 points) and never the t ≤ 1 control (review F2).
+- (i) uses only region bins readable on that dataset (at least 5 points) and never the t ≤ 1 control. This
+  amends the pre-run definition after the first read (review F2). The first definition, which used adjacent
+  contrasts over all bins, gave 26-1, 16-0 and 10-2. The conclusion is the same either way.
 - **(iii) does not separate t from scope:** all pages but one (music lead-mus-01, t 6.5) have t > 12. (iv) does, on
   music, where the t > 12 regions have the same median t as the pages (23.3).
   - There the normalised gap is 0.172 for regions against 0.174 for pages.

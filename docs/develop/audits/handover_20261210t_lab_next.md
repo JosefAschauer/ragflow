@@ -44,7 +44,10 @@ The next free register number is still **RC-638**.
    TCM regions) and any lost corner detail.
 2. **A decision on E24** needs C4 plus a reviewed design for its write path: a re-pool migration of region
    `vision_dense`, or an ingest change. No code has been proposed.
-3. U7-U9 per decision B.
+3. **U7-U9 per decision B** (PLAN `audits/wp17_merge_plan_v110_20261207`, U14 row and §8; the 10l handover,
+   "Next" item 1). Decision B put the first measurement before U7-U9; that measurement (M2-M3, S1-S3) is now
+   complete. So U7-U9 are lab work that can start without the operator, in plan order, beginning with U7. Each unit
+   amends its own L-sections in its commit and re-runs the verifier.
 
 ## Open caveats (carried)
 

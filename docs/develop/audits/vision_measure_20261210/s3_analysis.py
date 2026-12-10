@@ -16,7 +16,8 @@ D1 reading, fixed before the numbers were read (S1 caveat: the gap is a MaxSim s
   the gap is divided by the question's query rows (res/emb/<qid>.npy rows). Per-bin means of the normalised gap are
   descriptive. The read is per question, as sign counts across questions:
   (i) regions, highest against lowest t bin present in a question, once per question; only bins readable on that
-      dataset (>= 5 region points) and never the t <= 1 control (review F2);
+      dataset (>= 5 region points) and never the t <= 1 control (amended after the first read, review F2; the
+      first definition, adjacent contrasts over all bins, gave 26-1 / 16-0 / 10-2);
   (ii) pages against regions, within a question;
   (iii) Spearman rank correlation of gap against t over all of a question's (c) points (>= 5 points);
   (iv) music, t > 12: regions against pages at the same bin (separates t from scope), pooled normalised means and
