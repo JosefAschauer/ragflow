@@ -1,0 +1,2 @@
+owner	role	embd_id	tenant_embd_id
+1	owner	''	NULL

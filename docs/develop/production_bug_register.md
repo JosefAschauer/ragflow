@@ -10762,6 +10762,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     There is no lab compile use outside this fixture.
   - Lab: **D, upstream replaces the code** at the WP17 merge (U13 deploy). Trigger: after U13, a wiki compile on a
     dataset whose template carries no `embedding_model` must pass (re-check in the post-deploy smoke).
+  - **Re-checked and closed (WP17 U13 F21, 2026-12-10, merged binary `607ad247`):** the F9 fixture ran with no
+    `embedding_model` in the template, for tcm-copy with no tenant default (`user_tenant.embd_id ''`). The compile
+    passed: `embed_ready: true`, MAP, REDUCE and PLAN done, 3 pages, 0 "embedding_model is required"
+    (`wp17_merge_plan_v110_20261207/inputs/u13/f21/res/`).
 - **RC-581 (fork web, upstream code, pre-existing; found by the lab's U3 browser smoke, 2026-12-08): after Back to a
   cached wiki page, one painted frame shows the new page's title over the previous page's text.**
   - Where: `web/src/pages/dataset/compilation/hooks/use-wiki-editor.ts` copies `content` into `editedContent` in a
