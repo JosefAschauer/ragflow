@@ -1,0 +1,65 @@
+# F26: does a canonical sidecar mode reach vendor/api/db/services/canvas_service.py:357 (completion; reads API4Conversation.dsl)? wp17 ffdf1d59b, read-only, 2026-12-10
+
+## Lab table api_4_conversation columns (lab MySQL, information_schema, read-only)
+id name dialog_id user_id exp_user_id tokens source duration round thumb_up errors create_time create_date update_time update_date agent_version_id runtime_state 
+
+## Every caller of canvas_service.completion (vendor, non-test)
+vendor/api/apps/restful_apis/bot_api.py:28:from api.db.services.canvas_service import completion as agent_completion
+vendor/api/apps/restful_apis/bot_api.py:194:                async for answer in agent_completion(tenant_id, agent_id, **req):
+vendor/api/apps/restful_apis/bot_api.py:224:        async for answer in agent_completion(tenant_id, agent_id, **req):
+vendor/api/apps/restful_apis/bot_api.py:225:            # agent_completion yields SSE-formatted strings. A single yielded
+vendor/api/channels/bootstrap.py:146:    from api.db.services.canvas_service import completion as agent_completion
+vendor/api/channels/bootstrap.py:181:                async for raw in agent_completion(
+vendor/api/apps/canvas_app.py:53:from api.db.services.canvas_service import completion as agent_completion
+vendor/api/apps/canvas_app.py:273:async def exp_agent_completion(canvas_id):
+vendor/api/apps/canvas_app.py:279:        async for answer in agent_completion(tenant_id=tenant_id, agent_id=canvas_id, **req):
+vendor/api/apps/backward_compat.py:665:async def deprecated_agent_completions(agent_id, tenant_id=None):
+vendor/api/apps/restful_apis/agent_api.py:45:    completion as agent_completion,
+vendor/api/apps/restful_apis/agent_api.py:601:    async for answer in agent_completion(tenant_id=tenant_id, agent_id=agent_id, **req):
+
+## Who loads those modules: api.apps route modules, and api.channels.bootstrap via the Python server
+vendor/api/ragflow_server.py:150:            from api.channels.bootstrap import start_channel_server
+vendor/api/apps/backward_compat.py:53:from api.apps.restful_apis import agent_api, chat_api, chunk_api, dataset_api, document_api, file2document_api, file_api, openai_api
+
+## The other API4ConversationService readers
+vendor/api/apps/canvas_app.py:733:    API4ConversationService.save(**conv)
+vendor/api/apps/canvas_app.py:745:    _, conv = API4ConversationService.get_by_id(session_id)
+vendor/api/db/services/canvas_service.py:367:        e, conv = await thread_pool_exec(API4ConversationService.get_by_id, session_id)
+vendor/api/db/services/canvas_service.py:384:        await thread_pool_exec(API4ConversationService.save, **conv)
+vendor/api/db/services/canvas_service.py:426:    await thread_pool_exec(API4ConversationService.append_message, conv["id"], conv)
+vendor/api/db/services/conversation_service.py:336:        API4ConversationService.save(**conv)
+vendor/api/db/services/conversation_service.py:345:        e, conv = API4ConversationService.get_by_id(session_id)
+vendor/api/db/services/conversation_service.py:379:            API4ConversationService.append_message(conv.id, conv.to_dict())
+vendor/api/db/services/conversation_service.py:388:            API4ConversationService.append_message(conv.id, conv.to_dict())
+vendor/api/apps/restful_apis/agent_api.py:305:        await thread_pool_exec(API4ConversationService.append_message, session_id, workflow_conv)
+vendor/api/apps/restful_apis/agent_api.py:506:    API4ConversationService.save(**conv)
+vendor/api/apps/restful_apis/agent_api.py:515:    exists, conv = API4ConversationService.get_by_id(session_id)
+vendor/api/apps/restful_apis/agent_api.py:526:    exists, conv = API4ConversationService.get_by_id(session_id)
+vendor/api/apps/restful_apis/agent_api.py:1506:        exists, conv = API4ConversationService.get_by_id(session_id)
+vendor/api/apps/restful_apis/agent_api.py:1695:            await thread_pool_exec(API4ConversationService.save, **workflow_conv)
+vendor/api/apps/restful_apis/agent_api.py:1749:        await thread_pool_exec(API4ConversationService.save, **workflow_conv)
+vendor/api/apps/restful_apis/bot_api.py:98:            exists, conv = API4ConversationService.get_by_id(req.get("session_id"))
+vendor/api/db/services/document_service.py:2756:        e, conv = API4ConversationService.get_by_id(conversation_id)
+doc_upload_and_parse callers (vendor + canonical, non-test, excluding its def):
+  none
+conversation_service API4 users are async_completion/async_iframe_completion (lines 237-390); answer mode takes only structure_answer:
+47:                  ("conversation_service", "api.db.services.conversation_service"),
+572:    structure_answer = modules["conversation_service"].structure_answer
+
+## Vendored modules the canonical modes load (canonical*.py, lab_imports.py, fork_*.py): no api.apps.*, api.channels, api.ragflow_server, canvas_service
+api.apps api.apps. api.db.db_models api.db.joint_services api.db.joint_services.tenant_model_service api.db.services.abstain_eval_service api.db.services.artifact_gold_service api.db.services.citation_attribution api.db.services.conversation_service api.db.services.dialog_service api.db.services.document_service api.db.services.knowledgebase_service api.db.services.llm_service api.db.services.reference_payload api.db.services.task_service api.db.services.tenant_llm_service api.db.services.tenant_model_service api.db.services.user_service api.db.services.vision_pipeline api.utils.api_utils api.utils.chat_request_refusals api.utils.validation_utils common.constants common.exceptions common.file_utils common.liveness common.metadata_utils common.misc_utils common.settings deepdoc.parser rag.app rag.graphrag rag.llm.chat_model rag.llm.cv_model rag.nlp rag.nlp.rag_tokenizer rag.nlp.search rag.svr.task_executor rag.svr.task_executor_refactor rag.svr.task_executor_refactor.artifact_enrichment rag.svr.task_executor_refactor.chunk_post_processor rag.svr.task_executor_refactor.chunk_service rag.svr.task_executor_refactor.embedding_service rag.svr.task_executor_refactor.post_processor rag.svr.task_executor_refactor.recording_context rag.svr.task_executor_refactor.task_context rag.svr.task_executor_refactor.task_handler rag.utils rag.utils.corpus_coverage rag.utils.element_grouping rag.utils.ocr_config rag.utils.qdrant_conn rag.utils.redis_conn rag.utils.symbol_lexicon rag.utils.table_es_metadata rag.utils.text_lexical_migration rag.utils.vision_rag rag.utils.vision_sparse rag.visual_graph_harvest 
+run_dataflow / rag.flow / canvas in canonical*.py:
+  none
+
+## Answer mode guards
+297:    masked = narrow_models(fork_models(db_models), lab_schema(db, database["name"]))
+309:        raise BoundaryError("api_apps_imported")
+
+## Callers of conversation_service.async_completion / async_iframe_completion (non-test)
+vendor/api/apps/restful_apis/bot_api.py:29:from api.db.services.conversation_service import async_iframe_completion as iframe_completion
+vendor/api/apps/restful_apis/bot_api.py:120:        resp = Response(iframe_completion(dialog_id, tenant_id=tenant_id, **req), mimetype="text/event-stream")
+vendor/api/apps/restful_apis/bot_api.py:129:        async for answer in iframe_completion(dialog_id, tenant_id=tenant_id, **req):
+
+## Notes
+- 'api.apps' / 'api.apps.' in the loaded-module list come from the guard string at canonical_answer.py:308, not an import.
+- Static enumeration: answer mode also enforces it at runtime (BoundaryError api_apps_imported) and masks every model column absent from the lab schema (narrow_models, F13). The parse/index/enrich/vg modes have no such runtime guard; their reach to canvas_service is only run_dataflow's UserCanvasService (task_executor.py:2582, user_canvas table, not api_4_conversation), and no canonical*.py dispatches run_dataflow.
