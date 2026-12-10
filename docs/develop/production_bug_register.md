@@ -11234,9 +11234,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D**. The routes are vendored REST routes that Go owns. Go's re-parse cleanup deletes the chunk images
       before it deletes the source chunks (wp17 `internal/service/document/document_parse.go:517-520`,
       `deleteDocumentChunkImages` `:996`); the F12 smoke ran this cleanup on the lab (`document_parse.go:524`), but
-      whether its chunk carried an image was not checked. Images that only vision-collection points reference: not
-      read. A leak there would be a Low storage leak (C, not A). Trigger: the next unit that touches
-      `deleteDocumentChunkImages` or the vision re-parse cleanup reads it.
+      whether its chunk carried an image was not checked.
+    - Twin check, 2026-12-10, U13, wp17 `ffdf1d59b`: Go does not leak images that only vision points reference.
+      **D stands.**
+      - On a fork-profile dataset, `clearParseResults` takes `forkrun.GuardForkDocuments`
+        (`document_parse.go:461`) and calls `Guard.Purge` (`:484`) before the text cleanup.
+      - The purge runs through `EnginePurger.purgeDocumentAt` (`forkrun/purge.go:139-200`).
+      - Before any point is deleted, it gathers the `fork_object_inventory` rows, the text rows'
+        `img_id`/`display_img_id` (`imageRefs`, `:322`), and `VisionDocumentImageIDs`
+        (`qdrant/vision_lifecycle.go:162`). That function reads `img_id`/`display_img_id` from the per-dataset
+        collection at the current generation and at every stamped one, and from the legacy collection.
+      - It removes those objects, then deletes the text rows and the vision points.
+      - A dataset without a fork profile gets a no-op guard. INFERRED, not traced to every writer: only the fork index
+        path writes vision points.
+      - The F12 smoke ran this cleanup; this check is static.
   - **RC-629 (prod, pre-existing; relayed 2026-12-10 as RR-5, W2-X4 plan sol r2, `combine/rc575-578` `11f03eab8`): a
     dataflow task row reaches progress 1 before its index writes.** `rag/flow/pipeline.py:85-102` writes the sum of
     the component completions, which is 1 once the last component finishes; `run_dataflow` then still writes
