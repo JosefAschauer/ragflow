@@ -268,7 +268,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   pass on the main compose file. **Prod relay, session 36:** RC-633 widened to the RR-9 family (S1-S4; still D), and
   RC-635 (D; a prod code-exec contract test fails) is new. Not counted.
   **RC-579 seed unit (2026-12-10 17:36Z):** RC-579's agent half is FIXED in the lab (`c69630d21`, deployed); only
-  the go-live image COPY stays open. RC-636 (D, upstream Go: empty-id template row) is new and fixed in the lab.
+  the go-live image COPY stays open. RC-636 (C → DONE in the lab, upstream Go: empty-id template row) is new, fixed and deployed.
   Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
@@ -11401,7 +11401,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       API client.
     - Python and prod skip it: `is_canvas_template_payload` (`dsl` must be a dict; prod
       `api/db/init_data.py:129`). Production status: not affected.
-    - Lab: **D, FIXED in the lab** by the RC-579 unit (`c69630d21`): the seeder skips a file whose `dsl` is not a
+    - Lab: **C → DONE in the lab** (Low; the Go seeder reaches the lab on every `--migrate`, so not D), fixed and
+      deployed by the RC-579 unit (`c69630d21`): the seeder skips a file whose `dsl` is not a
       JSON object. Pin `TestSeedCanvasTemplatesSkipsNonCatalogueFiles` (mutants: filter removed, empty-id filter
       instead). The lab DB never held the row: its baseline ran without the template directory. Upstream PR
       candidate; the rebase prompt's L18 amendment names the removal condition.

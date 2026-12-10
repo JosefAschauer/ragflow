@@ -21,7 +21,8 @@ Supersedes 10k. This file stands alone.
   - `canvas_template` 15 rows, gallery 15, F7/F22 PASS, retrieval 30/30/30, log scan 0.
 - Register:
   - RC-579's agent half is FIXED; only the go-live image COPY stays open.
-  - RC-636 is new (D, upstream Go: `compiler.json` empty-id row), fixed in the lab.
+  - RC-636 is new (C → DONE in the lab; upstream Go: `compiler.json` empty-id row), fixed and deployed.
+    The plan's "proposed D" was wrong: the seeder reaches the lab.
   - Summary paragraph line added.
 - Rebase prompt: L18 amendment (RC-579), with its removal condition.
 - Memory: `reference_go_lab_test_from_worktree.md` now says post-v1.1.0 trees build and test only through

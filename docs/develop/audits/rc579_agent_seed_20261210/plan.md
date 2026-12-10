@@ -190,7 +190,7 @@ Standing rule from this unit on: every lab deploy whose merge or change touches 
 
 - Register: RC-579's agent half → FIXED in the lab (commit ids, gate output). New RC-636: the upstream Go seeder
   inserts an empty-id row for `compiler.json`; the API returns it, the web gallery hides it (lab: fixed by the §3
-  filter). Proposed class D: upstream code, fixed
+  filter). Proposed class D (corrected at registration to C → DONE in the lab: the seeder reaches the lab): upstream code, fixed
   here, an upstream PR candidate; prod is not affected (Python filters it). Also record upstream's gap that a
   versioned DB never re-seeds, as an observation on RC-579.
 - Rebase prompt (`docs/develop/go_lab_rebase_prompt.md`): one L-section for the fork step and the filter. Removal

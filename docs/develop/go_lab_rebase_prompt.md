@@ -1041,7 +1041,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   (`lock.go:41`): on an unversioned database the baseline (`dao.MigrateLegacy`, `internal/dao/database.go:719`,
   including AutoMigrate, on SQLite `migrateSQLiteStore`, the conversation-list indexes, `migrateIngestionTaskPipelineLogID` and the canvas template
   seeding; `runner.go:104-116`), then each numbered step above the recorded version, then the lab's hook
-  `migrateForkSteps` (`fork_steps.go:21`) on every call, every step on the context the lock hands out.
+  `migrateForkSteps` (`fork_steps.go:25`) on every call, every step on the context the lock hands out.
   - MySQL: the named lock `CONCAT('ragflow:migrate:', MD5(DATABASE()))` (`lock.go:36`), taken with `GET_LOCK` on
     one pinned session while the migrate runs on the pool (the MySQL migrator opens pooled connections for DDL such as `DropTable`); 30 minutes, then `errMigrateLockTimeout` (`:19`, `:27`).
     The lock session checks every 2 s that it still holds the lock (`IS_USED_LOCK(...) = CONNECTION_ID()`) and
@@ -1062,9 +1062,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
     guard).
 - Migrate first: every mode other than standalone and `--migrate` refuses to start while `migration.NeedsMigration`
   is true (`cmd/ragflow_server.go:551-566`, "database migration required"). It is true for an unversioned or older
-  database and while a lab step is pending (`forkStepsReady`, `internal/migration/fork_steps.go:38`: the two
+  database and while a lab step is pending (`forkStepsReady`, `internal/migration/fork_steps.go:45`: the two
   checks of `dao.ForkStepsReady`, `requireForkSettingsBackfill` and `requireVisionGeneration`, then its own call of
-  `forkrun.RequireEnrichmentVerdictsMigrated`, `:42`; operator option A, review_f_d_fix finding 2), with or without fork
+  `forkrun.RequireEnrichmentVerdictsMigrated`, `:49`; operator option A, review_f_d_fix finding 2), with or without fork
   profiles, so no snapshot copies a profile the backfill has not completed. `--migrate` runs `Migrate` on every
   call and writes the backfill row on a database without profiles too. Standalone migrates itself and is refused
   under fork mode (`cmd/ragflow_server.go:544-546`). `scripts/restart_ingestor.sh:34` runs `--migrate` before its in-flight check and
@@ -1090,7 +1090,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   written by the fork PATCH (F-e) and by apply-parser-config through the fork row (L38).
 
 - Amended by RC-579 (agent-template seed, 2026-12-10; plan `audits/rc579_agent_seed_20261210/plan.md`, sol r1
-  plan and diff reviews): `migrateForkSteps` (`internal/migration/fork_steps.go:21`) calls
+  plan and diff reviews): `migrateForkSteps` (`internal/migration/fork_steps.go:25`) calls
   `dao.SeedCanvasTemplates` last, after the verdict conversion, so every `--migrate` re-seeds `canvas_template`
   from `internal/agent/templates` on a versioned database too (upstream seeds only in the baseline
   `MigrateLegacy`, at v1.1.0 and at `origin/main` 2026-12-10). The seed is not part of `forkStepsReady`: a missing
@@ -4153,9 +4153,9 @@ Design `audits/rc154_155_lab_20261117/design.md` v2 with review r2's fold-ins R2
   digest is re-recorded); `resource_rejected_*`, `lane_rejected`, `child_too_large` never. `--migrate` converts
   `retryable`, `exhausted` and lane `error` verdicts to `failed`/`legacy` and fails while any remains
   (`forkrun.MigrateLegacyEnrichmentVerdicts`, `internal/ingestion/forkrun/enrichment_migration.go:45`, run by the lab
-  migrate hook, `internal/migration/fork_steps.go:21-34`). Since v1.1.0 (WP17 U3) every mode other than standalone
+  migrate hook, `internal/migration/fork_steps.go:25-41`). Since v1.1.0 (WP17 U3) every mode other than standalone
   and `--migrate` refuses to start while any remains: `RequireEnrichmentVerdictsMigrated` (`enrichment_migration.go:76`) is one of the lab
-  readiness checks behind `migration.NeedsMigration` (`internal/migration/fork_steps.go:38-48`, `cmd/ragflow_server.go:551-566`); a
+  readiness checks behind `migration.NeedsMigration` (`internal/migration/fork_steps.go:45-55`, `cmd/ragflow_server.go:551-566`); a
   pending conversion makes standalone and `--migrate` run it, and standalone is refused under fork mode (`:544-546`).
 - Code review r1 (astra) fixes: (F1) a resource call raises `ResourceCallFailed`, an `Exception`, so the fork's
   `@timeout(60)` thread wrapper in `common/connection_utils.py` forwards it (a `BaseException` hung the caller until Go
