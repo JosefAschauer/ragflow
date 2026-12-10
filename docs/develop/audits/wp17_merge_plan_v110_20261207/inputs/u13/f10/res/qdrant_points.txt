@@ -1,0 +1,1 @@
+chunks_ragflow_18ae692a25c011f0b40b0242ac140007_0374cd1ed0474c3686ae7c4aa92cb11a points 1 doc_ids ['100eb40cefb64ffa8dd609ea89fa327d'] lexical_spec_kwd {'u7-lexical-2-fnv1a32': 1}
