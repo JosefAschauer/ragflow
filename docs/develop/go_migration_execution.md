@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U13 and U15 done; v1.1.0 is merged into `spike/go-qdrant-rc1` and deployed
+
+- **U13 (deploy of the merged binary) DONE.** Record: `audits/wp17_merge_plan_v110_20261207/inputs/u13/checklist.md`.
+  Gate row 6b fixed RC-625. It also fixed the compile half of RC-579; the agent half is a recorded gap (operator).
+- **U15 merge-back DONE.**
+  - Merge `fef4c4e5d`: no conflict, and the two branches touched no common file.
+  - Gate row 6b carry `7e750daf8` in `docker/compose.go-app.yml` (sol r1 APPROVE).
+  - Recreate on the main compose file only. F7 and F22 PASS, retrieval 30/30/30, log scan 0.
+  - wp17 worktree removed; branch kept. Record: `audits/wp17_merge_plan_v110_20261207/inputs/u15/record.md`.
+- **The code freeze is over.** The lab runs binary `607ad247…` and web `dist-ffdf1d59b`, both builds of the merged
+  code. Rollback now needs a revert of the merge (record §"Rollback after U15").
+- **Next:** the RC-579 agent-half seed unit (plan first), then U7-U9 per decision B.
+
 ## 2026-12-10: WP17 U14-V done; final SHA for U13a is wp17 `ffdf1d59b` (docs-only after `fde54cfcd`)
 
 - **Six engine-delete sites** (L108 "SUSPECTED"): no gap.

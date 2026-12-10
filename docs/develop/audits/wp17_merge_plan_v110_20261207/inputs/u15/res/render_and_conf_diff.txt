@@ -1,0 +1,23 @@
+# U15 render diff, 2026-12-10T17:01:02Z: wp17 compose + u13 override (<) vs main compose after the carry commit (>), both --no-env-resolution
+51c51
+<         source: /home/jo/rf/ragflow_go-wp17/conf
+---
+>         source: /home/jo/rf/ragflow_go/conf
+182c182
+<         source: /home/jo/rf/ragflow_go-wp17/conf
+---
+>         source: /home/jo/rf/ragflow_go/conf
+277c277
+<         source: /home/jo/rf/ragflow_go-wp17/internal/ingestion/knowledge_compile/templates
+---
+>         source: /home/jo/rf/ragflow_go/internal/ingestion/knowledge_compile/templates
+333c333
+<         source: /home/jo/rf/ragflow_go-wp17/conf
+---
+>         source: /home/jo/rf/ragflow_go/conf
+# conf diff -r main vs wp17:
+identical
+# templates diff -r:
+identical
+# merge: HEAD^{tree} 2d28ac023b7e949cdbf322df79b0fe35725018ff = trial merge-tree 2d28ac023b7e949cdbf322df79b0fe35725018ff; non-doc delta merged vs wp17:
+vision_sidecar/test_canonical_answer.py

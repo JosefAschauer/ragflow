@@ -1,0 +1,55 @@
+/ragflow-go-app-api-1 restarts=0 started=2026-12-10T17:03:47.750645887Z
+  /home/jo/rf/ragflow_go/.runtime/vision/rag-res -> /lab-assets/rag/res ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts -> /lab-assets/rag/prompts ro=true
+  /home/jo/rf/ragflow_go/conf -> /ragflow-go/conf ro=true
+  /home/jo/rf/ragflow-go-lab/eval-store -> /ragflow-go/eval-store ro=false
+  /home/jo/rf/ragflow_go/.runtime/vision/python -> /lab-python ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/assets -> /lab-assets ro=true
+  /home/jo/rf/config_go/secrets/answer-db-password -> /run/secrets/answer-db-password ro=true
+  /home/jo/rf/config_go/symbol_maps -> /config/symbol_maps ro=true
+  /home/jo/rf/ragflow_go/internal/rag/res/synonym.json -> /ragflow-go/internal/rag/res/synonym.json ro=true
+  /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server -> /ragflow-go/bin/ragflow_server ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/nltk-data -> /lab-assets/ragflow_deps/nltk_data ro=true
+  /home/jo/rf/config_go/secrets/rerank-model-api-key -> /run/secrets/rerank-model-api-key ro=true
+  /home/jo/rf/ragflow_go/internal/ingestion/knowledge_compile/templates -> /ragflow-go/internal/ingestion/knowledge_compile/templates ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf -> /lab-assets/conf ro=true
+  /home/jo/rf/ragflow_go/internal/rag/res/ner.json -> /ragflow-go/internal/rag/res/ner.json ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/hf-cache -> /lab-hf ro=true
+  /home/jo/rf/config_go/service_conf.go-lab.yaml -> /ragflow-go/lab-conf/service_conf.yaml ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar -> /sidecar ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/site-packages -> /lab-python/lib/python3.13/site-packages ro=true
+
+/ragflow-go-app-ingestor-1 restarts=0 started=2026-12-10T17:03:47.750133469Z
+  /home/jo/rf/config_go/service_conf.go-lab.yaml -> /ragflow-go/lab-conf/service_conf.yaml ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/python -> /lab-python ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/rag-res -> /lab-assets/rag/res ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf -> /lab-assets/conf ro=true
+  /home/jo/rf/ragflow-go-lab/eval-store -> /ragflow-go/eval-store ro=false
+  /home/jo/rf/ragflow_go/.runtime/vision/assets -> /lab-assets ro=true
+  /home/jo/rf/config_go/secrets/image-model-api-key -> /run/secrets/image-model-api-key ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/site-packages -> /lab-python/lib/python3.13/site-packages ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/nltk-data -> /lab-assets/ragflow_deps/nltk_data ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts -> /lab-assets/rag/prompts ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/hf-cache -> /lab-hf ro=true
+  /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server -> /ragflow-go/bin/ragflow_server ro=true
+  /home/jo/rf/ragflow_go/internal/rag/res/synonym.json -> /ragflow-go/internal/rag/res/synonym.json ro=true
+  /home/jo/rf/ragflow_go/conf -> /ragflow-go/conf ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar -> /sidecar ro=true
+  /home/jo/rf/ragflow_go/internal/rag/res/ner.json -> /ragflow-go/internal/rag/res/ner.json ro=true
+
+/ragflow-go-app-admin-1 restarts=0 started=2026-12-10T17:03:48.34301967Z
+  /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf -> /lab-assets/conf ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts -> /lab-assets/rag/prompts ro=true
+  /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server -> /ragflow-go/bin/ragflow_server ro=true
+  /home/jo/rf/ragflow_go/conf -> /ragflow-go/conf ro=true
+  /home/jo/rf/ragflow_go/internal/rag/res/ner.json -> /ragflow-go/internal/rag/res/ner.json ro=true
+  /home/jo/rf/ragflow_go/vision_sidecar -> /sidecar ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/python -> /lab-python ro=true
+  /home/jo/rf/ragflow_go/internal/rag/res/synonym.json -> /ragflow-go/internal/rag/res/synonym.json ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/hf-cache -> /lab-hf ro=true
+  /home/jo/rf/config_go/service_conf.go-lab.yaml -> /ragflow-go/lab-conf/service_conf.yaml ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/site-packages -> /lab-python/lib/python3.13/site-packages ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/rag-res -> /lab-assets/rag/res ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/assets -> /lab-assets ro=true
+  /home/jo/rf/ragflow_go/.runtime/vision/nltk-data -> /lab-assets/ragflow_deps/nltk_data ro=true
+

@@ -1,0 +1,11 @@
+Retrieval smoke after the U15 recreate, tcm-copy API token, POST /api/v1/retrieval, 2026-12-10T17:04:19Z:
+music (fb3d6b9e7c4811f1b87fb7e4956d8186, "Welche Wirkung hat Akupunktur?"): http 200 5.670211 ; code 0 chunks 30 docs 7
+Psychology (119fa2d4b2a511f181271de208d4ec14, "What is cognitive dissonance?"): http 200 0.928303 ; code 0 chunks 30 docs 7
+TCM (415b04a62bad11f1b4cf95d41b044d0b, "Welche Wirkung hat Akupunktur?"): http 200 2.650551 ; code 0 chunks 30 docs 10
+Log scan (byte drift|traceback|panic) since the recreate, 2026-12-10T17:04:29Z:
+api: lines=63 hits=0 restarts=0
+          1 warn	Admin server is available
+ingestor: lines=57 hits=0 restarts=0
+          1 warn	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored
+          1 warn	Admin server is available
+admin: lines=44 hits=0 restarts=0
