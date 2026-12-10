@@ -55,7 +55,14 @@ fi
 mode=${1:?mode}
 qcurl() { timeout 30 docker run --rm --network "$NET" --read-only --cap-drop ALL "$RUNNER" -sS -m 20 "$@"; }
 names() { qcurl "http://$QIP:6333/collections" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ok"; print("\n".join(sorted(c["name"] for c in d["result"]["collections"])))'; }
-prod_snap() { for c in $PROD; do timeout 10 docker inspect -f '{{.Name}} {{.Id}} {{.Image}} {{.State.StartedAt}} {{.State.Status}}' "$c"; done; }
+prod_snap() {  # all six lines or failure (sol r2 R2-1)
+  local c line
+  for c in $PROD; do
+    line=$(timeout 10 docker inspect -f '{{.Name}} {{.Id}} {{.Image}} {{.State.StartedAt}} {{.State.Status}}' "$c") || return 1
+    [ -n "$line" ] || return 1
+    echo "$line"
+  done
+}
 running_tasks() { timeout 30 docker exec -i ragflow-go-stack-mysql-go-1 sh -c 'MYSQL_PWD=$(cat /run/secrets/mysql-password) mysql -ugolab ragflow_go -N -e "select count(*) from ingestion_task where status in (\"RUNNING\",\"STOPPING\")"'; }
 
 # --- preflight: daemon, df and lab MySQL only (substitutes for the stale gomigration runtime stage)
@@ -66,7 +73,8 @@ preflight() {  # $1 = output file
     timeout 10 docker inspect -f 'name={{.Name}} image={{.Image}} cfgimage={{.Config.Image}} project={{index .Config.Labels "com.docker.compose.project"}} service={{index .Config.Labels "com.docker.compose.service"}} status={{.State.Status}} started={{.State.StartedAt}} restarts={{.RestartCount}} mem={{.HostConfig.Memory}} memswap={{.HostConfig.MemorySwap}} nanocpus={{.HostConfig.NanoCpus}} pids={{.HostConfig.PidsLimit}} log={{.HostConfig.LogConfig.Type}}:{{json .HostConfig.LogConfig.Config}} portbindings={{json .HostConfig.PortBindings}} ports={{json .NetworkSettings.Ports}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}}:{{$v.IPAddress}} {{end}}' qdrant-go
     timeout 10 docker inspect -f '{{range .Mounts}}{{.Type}}|{{.Source}}|{{.Destination}}|{{.RW}}{{println}}{{end}}' qdrant-go | sed '/^$/d' | sort | sed 's/^/mount /'
     timeout 10 docker network inspect -f 'internal={{.Internal}} members={{range .Containers}}{{.Name}} {{end}}' "$NET"
-    echo "running_ingestion_tasks=$(running_tasks)"
+    n=$(running_tasks) || die "ingestion task query failed"
+    echo "running_ingestion_tasks=$n"
     stat -c 'dev %n %d' "$DATA" /
     df -B1 --output=target,avail "$DATA" /
   } > "$out" || die "preflight read failed"
@@ -155,7 +163,7 @@ timeout 200 docker run --rm --cidfile "$CID" --name "f11b_${unit}_${ID}" --netwo
 rc=$?
 set -e
 echo "rc=$rc" >> "$OUT/test.txt"
-if [ -s "$CID" ]; then docker rm -f "$(cat "$CID")" > /dev/null 2>&1 || true; fi
+rm -f "$CID"; CID=""  # --rm already removed the runner (sol r2 R2-2)
 
 # --- post: full collection-list diff, production unchanged; nothing is deleted here
 names > "$OUT/collections_after.txt" || die "collection list unreadable AFTER the run: check $EXPECT by hand"

@@ -1,0 +1,10 @@
+name=/qdrant-go image=sha256:92c4050629efe895f87dafd2830f1cd4d0532bc9967b777cab979ebda71612b3 cfgimage=qdrant/qdrant@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc project=ragflow-go-lab service=qdrant-go status=running started=2026-10-11T10:24:39.568533464Z restarts=0 mem=12884901888 memswap=12884901888 nanocpus=2000000000 pids=256 log=json-file:{"max-file":"3","max-size":"10m"} portbindings={} ports={"6333/tcp":null,"6334/tcp":null} nets=ragflow-go-lab_qdrant-go-private:172.20.0.2 
+mount bind|/home/jo/rf/config_go/qdrant-go.yaml|/qdrant/config/production.yaml|false
+mount bind|/home/jo/rf/ragflow-go-lab/qdrant|/qdrant/storage|true
+internal=true members=ragflow-go-stack-kvrocks-go-1 ragflow-go-stack-minio-go-1 ragflow-go-app-ingestor-1 ragflow-go-stack-nats-go-1 ragflow-go-stack-mysql-go-1 ragflow-go-web-web-1 ragflow-go-app-api-1 qdrant-go 
+running_ingestion_tasks=0
+dev /home/jo/rf/ragflow-go-lab/qdrant 64768
+dev / 64768
+Mounted on        Avail
+/          211277185024
+/          211277185024

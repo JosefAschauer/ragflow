@@ -1,0 +1,52 @@
+# F11b r2 review (final round; scope: r1 fixes in c09583bd3f)
+Reviewer: codex gpt-6.2-sol (profile: default). Codex exit 0, raw: /tmp/claude-1000/s/698927811738/scratchpad/f11b/codex_review_r2.out. Every finding re-checked; Codex said REWORK, two of its BLOCKERs downgraded/killed below. Trees untouched (git status + md5s unchanged; wp17 clean).
+
+## Impact checked
+Bash-only change. Go dependencies: the four wp17 tests (names/guards confirmed by Codex via codegraph and in r1); Go test output format confirmed by res/skipcheck.txt; ingestion_task.status values RUNNING/STOPPING = common.RUNNING/STOPPING (internal/common/constants.go:35,39; ingestion_service.go:1264), so line 59's query targets real values.
+
+## Offline repros (stubs, no docker/Qdrant)
+- probe() truth table (verbatim copy, stubbed docker/timeout): (7,0.000000) ACCEPT; (28,0.000000) ACCEPT; (28,0.004213) REJECT; (0,..) REJECT; 124/125 empty REJECT; (28,empty) REJECT; rc 6 REJECT with "7 28", ACCEPT with "6 7 28". errexit is back on after a probe failure handled by `||` (flags "ehuBc", next `false` exits).
+- EXIT trap: die inside a function -> "F11B STOP: ..." rc 1, no "unexpected" line; plain set -e failure -> "unexpected exit rc=1"; FINISHED=ok -> rc 0 silent.
+- prod_snap under `|| die`: a failing middle iteration is masked, function returns the last status -> "masked: middle failure passed".
+
+## F1-F12 disposition
+| # | Status | Evidence |
+|---|---|---|
+| F1 | FIXED | :85 exact -xF token match; mutant stopped |
+| F2 | FIXED | :86-92 bytes, no `read` |
+| F3 | FIXED (negative gate) | :121-140; truth table above; empty prodip dies :122 |
+| F4 | PARTIAL (plan wording) | :74-82 gate image/cfgimage/labels/limits/memswap/log/ports/1 net/exact mounts. plan.md:112-115 lists as dropped only labLink/separate-device and blkio; still neither gated nor listed: preflight.go:189-196 restart policy, privileged, cap_add, devices, env, user, command/entrypoint; :212 bridge driver; :283 data dir writable |
+| F5 | FIXED | no DELETE in the script; :168 -xF; plan.md:141,155-158 |
+| F6 | PARTIAL | runner + skipcheck removed by cidfile ID (:40-42,147-158, trap :27-34). qcurl/probe containers still untracked (bounded by -m 20 / -m 8; pre-existing NIT) |
+| F7 | FIXED | :161,164 explicit stops; trap "no verdict" message |
+| F8 | FIXED | preflight mode :95-98; 2 PASS runs + 6 mutants |
+| F9 | FIXED | :59,69,76 |
+| F10 | FIXED | :50-51 |
+| F11 | FIXED | plan.md:21 |
+| F12 | FIXED, one regression | dir after preflight :112-115; baseline first with image ID :58,64; diff rc :162-163. Regression: R2-1 |
+
+## Findings
+| # | UNIT | VERDICT | REASON | EVIDENCE | SCOPE |
+|---|---|---|---|---|---|
+| R2-1 | f11b_unit.sh:58,64,164 | FIX (regression; Codex BLOCKER, downgraded) | prod_snap now runs left of `\|\|`, so errexit is off inside it and only the LAST inspect's status counts. A production container whose inspect fails at both snapshots is silently absent from both, and cmp :171 passes. A container that vanishes or changes mid-run is still caught (line differs). It weakens the production gate; it cannot itself touch production. r1 had no `\|\|`, so set -e covered every iteration | trap_harness repro "masked: middle failure passed"; current baselines have all 6 lines | prod_snap: `... "$c" \|\| return 1` per iteration, and/or require `wc -l` = 6 |
+| R2-2 | f11b_unit.sh:158 + :29 | NIT, SUSPECTED | after a normal run `--rm` has removed the runner; :158 and the trap both `docker rm -f` the same ID. If the CLI errors on a missing container, every run prints "F11B: rm of runner ... failed" (stderr only; rc and verdict unaffected) | :29,:158 | after :158 `rm -f "$CID"; CID=""` |
+| R2-3 | f11b_unit.sh:65-72 | NIT (Codex FIX) | `{...} > out \|\| die` checks only df's status; `$(running_tasks)` status is dropped by echo. A failed query prints nothing -> `running_ingestion_tasks=` -> grep :76 dies. Only a query that prints "0" and then fails slips, which mysql -N does not do in practice | :69,:76 | optional: `n=$(running_tasks) \|\| die`; `[ "$n" = 0 ]` |
+| R2-4 | f11b_unit.sh:40,147 | NIT (Codex BLOCKER, killed as speculative) | `mktemp -u` reserves no path; a foreign non-empty file planted at that random name in the session-private TMPDIR before docker writes the cidfile would make the trap rm its content. Needs a hostile local writer in the scratchpad within milliseconds; docker also refuses an existing cidfile | :40,:147 | optional: `mktemp -d` and cidfile inside it |
+| R2-5 | f11b_unit.sh:136-138 | NIT (Codex FIX, pre-existing) | the positive version probe hides the curl status inside `echo "$(...)"`. The matched `"version":"1.19.` bytes can only come from qdrant-go's own reply, so a partial transfer still proves the version | :136 | optional: capture rc |
+| R2-6 | f11b_unit.sh:110-115, plan Snapshot | NIT (pre-existing) | single use of a prefix is enforced per unit dir only; reusing a prefix for another unit is not refused by the script (any surviving collection with the id is still refused at :143). Units 3/4's own pre-delete/adopt behaviour after the snapshot stays as in r1 (fresh-prefix names; no other writer knows them) | :112,:143 | optional: refuse if `res/*_$ID` exists |
+| R2-7 | plan.md:112-115 | FIX (plan wording, non-blocking) | see F4 row: list the remaining dropped runtime checks as accepted, or gate the inspect-visible ones (HostConfig.Privileged, CapAdd, Devices, RestartPolicy) | preflight.go:189-196,212,283 | plan.md / preflight() |
+
+## Answers
+(a) F1, F2, F3, F5, F7-F11 fixed; F4 and F6 partial; F12 fixed with one regression (R2-1). The probe rc/time_connect logic is correct (truth table). The EXIT trap behaves correctly with die in functions, and errexit is restored after `||`-context functions. `die` is never called in a subshell: all calls run in the parent shell, including inside preflight(). The `ports=` regex matches the real output (dry-run PASS; Codex: a published binding is rejected).
+(b) False PASS: none found. PASS needs runner rc 0, which means the test binary exited. It also needs exactly one RUN line plus `--- PASS` and `PASS`, an empty diff, and a matching prod snapshot. R2-1 weakens only the production-unchanged evidence for a container missing at both snapshots. Unowned delete: the script issues no collection DELETE. `docker rm -f` targets only the cidfile ID (R2-4 is speculative). What remains is the frozen tests' own deletes of their fresh-prefix names (pre-existing, CONFORMANCE scope).
+
+## Remaining risk
+- R2-1 production snapshot can be incomplete at both ends — REGRESSION (one-line fix).
+- Lines 100-178 (reach, run, post) have never executed against real output; dry runs and mutants cover only preflight(). Untested shapes fail closed — pre-existing.
+- Gateways 172.18.0.1 / 172.20.0.1 are hardcoded while the prod IP is resolved live — pre-existing.
+- qcurl/probe containers untracked (bounded by curl -m) — pre-existing.
+- R2-7 plan omits some dropped runtime checks — pre-existing (r1 F4 residue).
+- Tests' own pre-delete/adopt of fresh-prefix names between snapshot and run — pre-existing.
+
+## Verdict
+SHIP WITH FIXES: fix R2-1 (per-iteration `|| return 1` in prod_snap) before U1. R2-2 and R2-7 are cheap and recommended. The rest are NITs that can go on the record as gaps.

@@ -187,3 +187,24 @@ unit 4's version check.
 | F10 | Fixed: SKIP count = 4. |
 | F11 | Fixed: table wording. |
 | F12 | Fixed: the directory is created after the preflight, the baseline is taken first and includes image IDs, and diff rc is checked. |
+
+## Sol r2 disposition (final round; `res/review_r2.txt`)
+
+Verdict SHIP WITH FIXES, with no false-PASS or unowned-delete path.
+
+| # | Disposition |
+| --- | --- |
+| R2-1 (a regression) | Fixed. `prod_snap` fails unless all 6 production lines are read. A mutant with a missing container stops with "production baseline unreadable". |
+| R2-2 | Fixed. The cidfile is cleared after the `--rm` run, so there is no spurious second `rm`. |
+| R2-3 | Fixed. A failed task query dies with its own message; a mutant pointed at a wrong database stopped. |
+| R2-4 | Accepted. TMPDIR is the session-private scratchpad. |
+| R2-5, R2-6 | Accepted, pre-existing NITs. The version bytes can only come from qdrant-go, and line 143 refuses a surviving id. |
+| R2-7 | These runtime-stage checks are also neither gated nor run, and are accepted: restart policy, privileged, cap_add, devices, env, user, command (`preflight.go:189-196`), the bridge driver (`:212`), and the data directory being writable (`:283`). None of them changes what the runner can reach or what the tests can write. |
+
+Remaining risk, all pre-existing:
+- the reach, run and post code first meets real output in U1, and an untested shape stops the run;
+- the gateway IPs are hardcoded;
+- the probe containers are not tracked; curl `-m` bounds them;
+- between the snapshot and the run, a test's own pre-delete could act on a fresh-prefix name.
+
+Review is capped; the units run next.
