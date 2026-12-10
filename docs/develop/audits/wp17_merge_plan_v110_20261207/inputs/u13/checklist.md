@@ -24,7 +24,7 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 | # | Item | Source | Result |
 |---|---|---|---|
 | B1 | wp17 worktree clean at `ffdf1d59b`; `git var GIT_AUTHOR_IDENT` = Josh66; `core.worktree` unset | handover 10c | **Done:** clean (only `.codegraph/`, `.serena/` untracked), HEAD `ffdf1d59bb86`, author Josh66, `core.worktree` unset |
-| B2 | Offline build through `inputs/u3/wp17run.sh build` into `build-u2adm/bin-<topic>` | PLAN U13a; `reference_lab_go_binary_deploy` | Correction: the wrapper writes to `build-wp17/bin` (wp17 native pins). Build fresh, record sha256, copy to its own `build-wp17/bin-u13` | **Done:** EXIT 0; sha256 `607ad24738d6…0416` (identical to the earlier `fde54cfcd` build, same code); copied to `build-wp17/bin-u13` |
+| B2 | Offline build through `inputs/u3/wp17run.sh build` into `build-u2adm/bin-<topic>` | PLAN U13a; `reference_lab_go_binary_deploy` | **Done** (correction: the wrapper writes to `build-wp17/bin`, wp17 native pins): EXIT 0; sha256 `607ad24738d6…0416` (identical to the earlier `fde54cfcd` build, same code); copied to `build-wp17/bin-u13` |
 | B3 | Help for each mode via `--entrypoint`; `readelf -p .comment` = LLD 20 | same; CLAUDE.md | **Done:** Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin`, `--migrate` help OK |
 | B4 | Pre-merge (rollback) binary path and sha256 recorded | advisor | **Done:** `ragflow-go-lab/build/bin/ragflow_server` sha256 `52c0f4529fdf…26a6`, the same inside api, ingestor and admin. Copy it to `backups/` in F1 |
 
@@ -71,4 +71,6 @@ throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate
 | F15 | R32: full web jest on the deploy tree; red set equals `inputs/u3/web_known_red_tag_v110.txt` | `worklist_u14.md`; `inputs/u3/report_layer7_r1.md` | |
 | F16 | Update memory `feedback_rc3_server_start_does_not_migrate.md` (L30) | handover 10c | |
 
-Rollback (§6.8): restore the dump **and** the pre-merge binary; never run the old binary on the migrated DB.
+Rollback (§6.8 + amendment): `DROP DATABASE`, `CREATE DATABASE`, load the dump, re-run A1, then the pre-merge binary on the main compose file; never run the old binary on the migrated DB.
+
+Review of the amendment: `../../review_u13conf_sol_r1.md`, sol r1 APPROVE WITH CHANGES; F1 (compose calls only through wp17 + override until U15), F2 (rollback drops the DB) and F3 (this table) applied. No round 2.

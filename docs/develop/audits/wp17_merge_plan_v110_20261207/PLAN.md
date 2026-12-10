@@ -329,9 +329,18 @@ unchanged (`Dockerfile.go-lab-app` is not in the merge).
   name is the same. After the recreate, check the mounts with `docker inspect --format '{{json .Mounts}}'`.
 - The binary is `build-wp17/bin-u13/ragflow_server` (sha256 `607ad247…`), installed with `.new` and a rename over
   `ragflow-go-lab/build/bin/ragflow_server`. The pre-merge binary (sha256 `52c0f452…`) is copied to `backups/` first.
-  Rollback = the dump plus that binary, recreated on the main checkout's compose file.
+  Rollback = the dump plus that binary, recreated on the main checkout's compose file. The dump has no `DROP DATABASE`
+  and drops only its own 59 tables, so loading it in place would leave `database_version` (rows 0 and 1) and
+  `codex_thread_map`. A later retry would then read the DB as versioned and skip the baseline (review
+  `review_u13conf_sol_r1.md` F2). Restore order: `DROP DATABASE ragflow_go`, `CREATE DATABASE` (as in the dump), load the
+  dump, then re-run A1 (`database_version` absent, legacy marker `v1.0.0.1` present) before starting the pre-merge
+  binary.
+- From F3 (recreate) until U15 or rollback, every `ragflow-go-app` compose call uses the wp17 file plus the override.
+  No `q1e_lab_window` window (`vision_sidecar/harness/q1e_lab_window.py`, which recreates from the main file) and no
+  image-cloud overlay runs in that span. A recreate from the main file would start api on the pre-merge
+  `conf/models` against the migrated DB, and admin with `--init-superuser`, which the merged parser rejects (review F1).
 - The wp17 worktree is frozen (no commit, checkout or reset) while it is mounted.
-- U15 adds: after the merge-back, check that main's `conf/` equals `ffdf1d59b`'s, recreate on the main compose file
+- U15 adds: after the merge-back, check with `diff -r` of the two `conf/` directories that main's equals wp17's, recreate on the main compose file
   without the override, then re-check the mounts and run one retrieval smoke and the log scan. Remove the wp17 worktree
   only after that.
 - Dry run (step 4) done 2026-12-10: the merged binary's `--migrate` on a copy of the dump in a throwaway MySQL 8.4.5
