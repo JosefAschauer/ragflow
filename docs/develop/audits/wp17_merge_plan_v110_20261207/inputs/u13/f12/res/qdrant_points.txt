@@ -1,0 +1,6 @@
+before_a collections with this dataset: [('ragflow_18ae692a25c011f0b40b0242ac140007', 1, ['243b216333454348bb54d13578a22652'], ['1'])] | collections named for kb: []
+after_a collections with this dataset: [('ragflow_18ae692a25c011f0b40b0242ac140007', 1, ['243b216333454348bb54d13578a22652'], ['1'])] | collections named for kb: []
+after_b_0 collections with this dataset: [('ragflow_18ae692a25c011f0b40b0242ac140007', 1, ['243b216333454348bb54d13578a22652'], ['0'])] | collections named for kb: []
+after_b_1 collections with this dataset: [('ragflow_18ae692a25c011f0b40b0242ac140007', 1, ['243b216333454348bb54d13578a22652'], ['1'])] | collections named for kb: []
+after_c collections with this dataset: none | collections named for kb: []
+after_dataset_delete collections with this dataset: none | collections named for kb: []

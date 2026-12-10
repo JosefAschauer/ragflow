@@ -11453,7 +11453,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - The service pins inject the bounded engine on a dataset with no fork profile, so the fork purge does not run in
       them. The router plus service composition is first observed in the U13 RC-619 smoke (PLAN U13 row: re-parse,
       status toggle and delete in a fork-profile dataset whose collection exists).
-    - Still open: that U13 smoke.
+    - U13 F12 smoke, 2026-12-10, PASS on the deployed merged binary, in a fork-profile dataset whose collection existed (`audits/wp17_merge_plan_v110_20261207/inputs/u13/f12/`):
+      - re-parse with `delete` true succeeded and ran to COMPLETED, and logged the `:524` line that follows the read;
+      - the status toggle both ways raised no resolve-variants WARN;
+      - delete removed the row and the point.
     - Related: RC-620.
 - **RC-620 (lab Go, pre-existing at lab HEAD and at BASE `72032afa8`; found in U14-F, 2026-12-10): a fork-profile
   document delete purges the fork output before its last fallible engine reads, so an engine error there leaves

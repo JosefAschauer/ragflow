@@ -1,0 +1,19 @@
+dataset 11d13b1768114d4ead26859db58553b7 fork_parser_config present: True
+90cb2cdfe4188cce605852c32663cc51  /home/jo/rf/ragflow_go/test/benchmark/test_docs/Doc1.pdf
+doc 243b216333454348bb54d13578a22652
+first parse: {"code":0,"message":"success"}
+parse1 90 [(None, 1, 1, '1')]
+first parse not done; stopping (dataset 11d13b1768114d4ead26859db58553b7 left for inspection)
+resume KB=11d13b1768114d4ead26859db58553b7 DOC=243b216333454348bb54d13578a22652
+parse1 final: [('COMPLETED', 1, 1, '1')]
+(a) ingest run=1 delete=true: {"code":0,"message":"success"}
+(a) status right after: [('SCHEDULED', 1, 0, '1')]
+(a) task rows for doc: 0	NULL
+a 21 [('COMPLETED', 1, 1, '1')]
+(b) status -> 0: {"code":0,"message":"success","data":{"243b216333454348bb54d13578a22652":{"status":"0"}}} | row: [('COMPLETED', 1, 1, '0')]
+(b) status -> 1: {"code":0,"message":"success","data":{"243b216333454348bb54d13578a22652":{"status":"1"}}} | row: [('COMPLETED', 1, 1, '1')]
+(b) WARN resolve-variants lines for doc: 0; any resolve-variants line: 0
+(c) delete: {"code":0,"message":"success","data":{"deleted":1}}
+(c) document rows left: 0
+api window error|panic|traceback|byte drift lines: 0
+dataset delete: {"code":0,"message":"success","data":{"errors":[],"success_count":1}}
