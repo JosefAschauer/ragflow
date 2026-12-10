@@ -1,0 +1,17 @@
+SELECT 'marker', name, value FROM system_settings WHERE name IN ('mysql_migration.database.version','model_type.layout');
+SELECT 'cols_api4conv', GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='ragflow_go' AND TABLE_NAME='api_4_conversation';
+SELECT 'acw_table', COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='ragflow_go' AND TABLE_NAME='agent_checkpoint_workflow';
+SELECT 'api_4_conversation', COUNT(*) FROM api_4_conversation;
+SELECT 'user_canvas_version', COUNT(*) FROM user_canvas_version;
+SELECT 'kb', COUNT(*), SUM(created_by<>tenant_id) FROM knowledgebase;
+SELECT 'dialog', COUNT(*), SUM(user_id<>tenant_id) FROM dialog;
+SELECT 'search', COUNT(*) FROM search;
+SELECT 'connector', COUNT(*) FROM connector;
+SELECT 'api_token', COUNT(*), SUM(user_id IS NULL OR user_id=''), SUM(user_id<>tenant_id) FROM api_token;
+SELECT 'user_tenant', COUNT(*), SUM(user_id<>tenant_id), SUM(role<>'owner') FROM user_tenant;
+SELECT 'owning_tenants_no_self', COUNT(DISTINCT k.tenant_id) FROM knowledgebase k LEFT JOIN user_tenant ut ON ut.tenant_id=k.tenant_id AND ut.user_id=k.tenant_id AND ut.status='1' WHERE ut.id IS NULL;
+SELECT 'doc', COUNT(*), SUM(d.created_by=''), SUM(d.created_by<>k.created_by) FROM document d JOIN knowledgebase k ON k.id=d.kb_id;
+SELECT 'doc_blank_owner', COUNT(*) FROM document WHERE (user_id IS NULL OR user_id='') AND (created_by IS NULL OR created_by='');
+SELECT 'max_docs_per_kb', MAX(c) FROM (SELECT kb_id, COUNT(*) c FROM document GROUP BY kb_id) t;
+SELECT 'private_doc_foreign_owner', COUNT(*) FROM document d JOIN knowledgebase k ON k.id=d.kb_id WHERE k.permission='me' AND COALESCE(NULLIF(d.user_id,''),d.created_by)<>k.created_by;
+SELECT 'doc_id_badpattern', COUNT(*) FROM document WHERE id NOT REGEXP '^[A-Za-z0-9-]{1,64}$';

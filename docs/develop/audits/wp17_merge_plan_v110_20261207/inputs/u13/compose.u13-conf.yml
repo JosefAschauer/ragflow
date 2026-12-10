@@ -1,0 +1,15 @@
+# U13 window only (wp17 PLAN §6 amendment, 2026-12-10): run the merged binary on the merged tree's conf/.
+# Use with the wp17 worktree's docker/compose.go-app.yml (no --init-superuser), from /home/jo/rf/ragflow_go-wp17:
+#   docker compose -f docker/compose.go-app.yml -f <this file> ...
+# Compose merges volumes by target, so each entry replaces the main-checkout conf source. Removed at U15, which
+# recreates on the main checkout's compose file without this override.
+services:
+  api:
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go-wp17/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
+  ingestor:
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go-wp17/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}
+  admin:
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow_go-wp17/conf, target: /ragflow-go/conf, read_only: true, bind: {create_host_path: false}}

@@ -1,0 +1,74 @@
+# U13a + U13 checklist (deploy of wp17 `ffdf1d59b` to the lab)
+
+Lead, 2026-12-10. The gate is open: the operator chose "merge with the gaps" for U10 (amendment §11; commit
+`42b6552da5`). Each row names its source. Tick a row only with an observed result and the evidence path.
+
+Order (advisor, 2026-12-10): (A) read-only checks → (B) build only → (C) dump, stop, U12 listing → (D) dry run in a
+throwaway MySQL → (E) **OP** for the real `--migrate` → (F) install, migrate, recreate, smoke, scans.
+
+## A. Read-only preflight (before any build or write)
+
+| # | Item | Source | Result |
+|---|---|---|---|
+| A1 | RC-617: `information_schema` first. Does `database_version` exist (absent/empty = unversioned)? If it exists, SELECT its row. Then the merged-model fork columns from `information_schema.COLUMNS`, starting with `knowledgebase.structure_published`. A version row plus a missing column = RC-617 B: stop before U13a | PLAN U13 row | **Done 2026-12-10.** `database_version` table absent (unversioned; the baseline runs); `structure_published` present. RC-617 stays C, not a gate. `a1.sql` |
+| A2 | §6.1: no RUNNING ingestion tasks; count the running `artifact_enrichment` `task` rows (by design: enrichment + `visual_graph_due` rows with progress < 1) | PLAN §6.1; memory `feedback_deploy_preflight_task_rows` | **Done** (re-run right before C2): 0 active `ingestion_task`; open `task` rows = 3 `visual_graph_due` (idle markers), 0 `artifact_enrichment`. `a1.sql` |
+| A3 | §6.2: one SELECT each for the legacy marker and `user_canvas_version.session_snapshot` | PLAN §6.2 | **Done.** `mysql_migration.database.version = v1.0.0.1`, `model_type.layout = vision128-decision512`; `session_snapshot` column absent (as at U1). `a2.sql` |
+| A4 | §6.2: counts of `api_4_conversation`, drafts with `session_snapshot=true`, `agent_checkpoint_workflow` | PLAN §6.2 | **Done.** `api_4_conversation` 0 rows (columns `dsl`, `version_title` present); `user_canvas_version` 0 rows (so 0 snapshot drafts); `agent_checkpoint_workflow` table absent. Same as U1 |
+| A5 | §6.2 D8 counts: datasets, chats, search apps and connectors whose creator is not the tenant owner; `api_token` with `user_id <> tenant_id`; dataset-owning tenants without a valid self membership; documents whose `created_by` differs from the dataset creator (all 0 at U1; non-zero = list rows before apply) | PLAN §6.2 | **Done, all 0:** kb 27/0, dialog 29/0, search 0, connector 0, api_token 2 (`user_id<>tenant_id` 0), owning tenants without self membership 0, documents 116 (`created_by` differs 0) |
+| A6 | U4 precheck 1-4: blank-owner documents; max documents per dataset; `api_token` with NULL/blank `user_id`; documents in private datasets owned by someone else | `inputs/u4/review_callers_dispositions_r1.md`; handover 09o | **Done:** blank owner 0; max per dataset 55; token blank/NULL user 0 of 2; private foreign-owner 0 |
+| A7 | U4 precheck 5: `document.id NOT REGEXP '^[A-Za-z0-9-]{1,64}$'` (0 of 116 at U4) | same | **Done:** 0 of 116 |
+| A8 | U4 dataset-product check: chunks with `doc_id == kb_id` in fork-profile collections (qdrant-go by container IP, never `localhost:6333`). Any → L29 edge or fix before deploy | same | **Done:** qdrant-go 172.20.0.2; 4 fork text collections, 407,127 points, `doc_id == kb_id` 0. No L29 edge needed. `a8.py` |
+
+## B. U13a build (no install)
+
+| # | Item | Source | Result |
+|---|---|---|---|
+| B1 | wp17 worktree clean at `ffdf1d59b`; `git var GIT_AUTHOR_IDENT` = Josh66; `core.worktree` unset | handover 10c | **Done:** clean (only `.codegraph/`, `.serena/` untracked), HEAD `ffdf1d59bb86`, author Josh66, `core.worktree` unset |
+| B2 | Offline build through `inputs/u3/wp17run.sh build` into `build-u2adm/bin-<topic>` | PLAN U13a; `reference_lab_go_binary_deploy` | Correction: the wrapper writes to `build-wp17/bin` (wp17 native pins). Build fresh, record sha256, copy to its own `build-wp17/bin-u13` |
+| B3 | Help for each mode via `--entrypoint`; `readelf -p .comment` = LLD 20 | same; CLAUDE.md | |
+| B4 | Pre-merge (rollback) binary path and sha256 recorded | advisor | |
+
+## C. Dump, stop, U12 listing
+
+| # | Item | Source | Result |
+|---|---|---|---|
+| C1 | §6.3: dump the lab DB; record path and size | PLAN §6.3 | |
+| C2 | Stop `api`, `ingestor`, `admin` | PLAN §6.3 | |
+| C3 | U12: list `chunks_*` points off `u7-lexical-2-fnv1a32` (id, `kb_id`, `doc_id`), qdrant-go by IP | PLAN U13 row | |
+
+## D. Dry run
+
+| # | Item | Source | Result |
+|---|---|---|---|
+| D1 | Throwaway MySQL from the dump; separate conf; print resolved host/db before running | PLAN §6.4; advisor | |
+| D2 | Check what `--migrate` and the G1-a hook reach besides MySQL; isolate it | advisor | |
+| D3 | Merged binary `--migrate` on the copy; compare A3-A5 counts | PLAN §6.4 | |
+
+## E. Operator
+
+| # | Item | Source | Result |
+|---|---|---|---|
+| E1 | **OP:** OK for the real `--migrate`, asked with the dump path, the count comparison and the RC-617 result | PLAN §6.5 | |
+
+## F. Install, migrate, smoke
+
+| # | Item | Source | Result |
+|---|---|---|---|
+| F1 | Install: `.new` + `mv -f`; sha256 inside each container after the recreate | `reference_lab_go_binary_deploy` | |
+| F2 | §6.6 `--migrate` (baseline, then the G1-a lab hook) | PLAN §6.6 | |
+| F3 | §6.7 recreate `api`, `ingestor`, `admin` without `--init-superuser` | PLAN §6.7 | |
+| F4 | U12 reindex: re-parse every C3 document; each DONE with chunks > 0; recount 0 off-stamp points | PLAN U13 row | |
+| F5 | Retrieval smoke, one per test dataset | PLAN §6.7 | |
+| F6 | Log scan `byte drift|traceback|panic` on API and ingestor (`rtk proxy docker logs`) | PLAN §6.7 | |
+| F7 | Admin Service Status page shows `api` and `ingestor` (D7; gate row 6b) | PLAN §6.7, §8 | |
+| F8 | Gate row 6a: `f1-c` agent-tool smoke through the deployed API | PLAN §8 | |
+| F9 | R43: runtime proof of the Save path | PLAN §8 | |
+| F10 | U12 smoke: throwaway `?dataset_kind=upstream` dataset, one document, points carry `u7-lexical-2-fnv1a32`, one text retrieval with hits | PLAN U13 row | |
+| F11 | Live qdrant integration run (`docker/go-lab-qdrant-it.sh`; read its target first) | PLAN U13 row; CONFORMANCE.md | |
+| F12 | RC-619 smoke (a) re-parse with `delete` true succeeds and starts a run; (b) opposite-status toggle, no WARN "failed to resolve knowledge compile variants" for that doc; (c) delete succeeds, no row left | PLAN U13 row | |
+| F13 | C47: `vision_sidecar/test_canonical_answer.py:395` `LAB_GAPS["api_4_conversation"]` gains `dsl`, `version_title` (bind-mount preflight first: no RUNNING ingestion) | PLAN §4 C47, §6.7 | |
+| F14 | L68: `node docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs <repo> <web/node_modules>` → `XSS_SURVIVORS=0 CODE_TEXT_LOST=0` on the deploy tree | rebase prompt L68; `worklist_u14.md` | |
+| F15 | R32: full web jest on the deploy tree; red set equals `inputs/u3/web_known_red_tag_v110.txt` | `worklist_u14.md`; `inputs/u3/report_layer7_r1.md` | |
+| F16 | Update memory `feedback_rc3_server_start_does_not_migrate.md` (L30) | handover 10c | |
+
+Rollback (§6.8): restore the dump **and** the pre-merge binary; never run the old binary on the migrated DB.
