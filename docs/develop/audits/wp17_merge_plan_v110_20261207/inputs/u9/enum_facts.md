@@ -12,6 +12,67 @@ Read-only fact sweep at HEAD `ae93721420` (branch `spike/go-qdrant-rc1`), 2026-1
 - **C6. The vendored Python sidecar mentions the same keys.** `git grep -l 'CANVAS_DEBUG|debug_chunk_cap|...' HEAD -- vision_sidecar` lists `vision_sidecar/vendor/{agent/canvas.py, api/apps/canvas_app.py, api/apps/restful_apis/{agent_api,bot_api,task_api}.py, api/db/services/task_service.py, rag/flow/pipeline.py, rag/svr/task_executor.py, rag/svr/task_executor_refactor/{constants,dataflow_service}.py}`. Whether any of them is on a canvas-mode call path was not checked (OPEN).
 - **C7. Dead web endpoints.** `web/src/utils/api.ts` had `${webAPI}/dataflow/{get,set,rm,list,run}` before the commit; no Go route serves `/v1/dataflow/*` at `fc356f03d^` or HEAD (`git grep -n 'dataflow/(get|set|rm|list|run)'` over `internal` is empty at both). `web/src/utils/llm-util.ts:228` still carries the literal `'/v1/dataflow/set'`.
 
+## 0a. Lead amendment before review (2026-12-10, HEAD `52126587ed`)
+
+The advisor ruled on the handover's U9 choice: **keep** (PLAN D7 default; no operator exclusion exists). The restore
+follows PLAN §1 "How kept capabilities are carried": upstream `stub.go` files (Go and `web/src/ee-stub/`) stay
+byte-identical, the `fc356f03d^` bodies go into lab-named untagged files, and each seam call site in §1.1/§1.3 calls the
+lab function instead (one-line divergence). The "restore needs" column's "remove … once real code exists" wording
+in §2 is superseded by that rule. U8 used the same pattern on the web (`inputs/u8/design_u8.md` §5, "ee-stub files
+untouched").
+
+- **C8. Staleness.** `ae93721420` is an ancestor of HEAD (16 commits). `/usr/bin/git diff --stat ae93721420 HEAD --
+  <the 93 paths>` touches 6 files, all U8 (`8bd929e686`): `web/src/locales/{az,en,ja,tr,uz,zh}.ts`, +16 lines, all
+  timeline keys (`timeline`, `structureTimeline`, `noStructureTimeline`), away from the `flow.*` keys a restore re-adds.
+  No Go path of the 93 changed. Line drift: the `RunAgent` gates are now `service/agent.go:1802` and `:2068` (§1.1 and §4
+  say `:1801`, `:2067`); the other §1.1 lines are unchanged at HEAD.
+- **C9. Web alias read (closes the §1.3 INFERRED and the OPEN item).** `web/vite.config.ts:101`
+  `'@/ee': path.resolve(__dirname, './src/ee-stub')` and `web/tsconfig.json:24` `"@/ee/*": ["src/ee-stub/*"]`.
+- **C10. `RunAgent` at `fc356f03d^` had no category or component gate.** Both rejections are added by `fc356f03d`
+  (`git show fc356f03d -- internal/service/agent.go`). Before it, a `dataflow_canvas` on `POST /agents/:id/run`, or
+  an agent canvas holding `CategoryIngestion` components (registered in `runtime.DefaultRegistry` at `fc356f03d^`,
+  e.g. `chunker/register.go:56`), went into the agent orchestrator unchecked. The old web never ran a pipeline that way:
+  `use-run-dataflow.ts` posted to `chat/completions`, whose DataFlow branch answered before `RunAgent`. OPEN for the
+  design: whether that orchestrator run produced a usable result (if not, the gates only turn a broken path into a
+  clean 403 and stay).
+- **C11. Built-in pipeline preview was not in CE.** At `fc356f03d^`, `AgentChatCompletions` reached the debug path
+  only through `h.loader.LoadCanvasByID(req.AgentID)` with category `dataflow_canvas`. A built-in pipeline id from
+  `pipeline.DefaultRegistry()` (`fc356f03d^:internal/ingestion/pipeline/builtin_registry.go:89`) is not a canvas row,
+  so it fell through to the agent path (INFERRED: no loader hit for a registry id; not run). The
+  `isBuiltinPipelineCanvas` branches (`handler/agent.go:1166`, `:1530`, `:1553`) and the
+  `web/src/pages/builtin-pipeline/index.tsx:56` slot are upstream's new design. Proposed: they stay on the stub and get
+  a deferred-refusal row, since no CE capability is dropped.
+- **C12. The three preview gates, by response shape** (each a call-site divergence for the lab function):
+  `handler/agent.go:1548` (`GetAgentLogs`) and `handler/agent_component.go:166` (`DebugComponent`) answer HTTP 403
+  through `respondFeatureDisabled`; `service/bot.go:197` (`AgentbotLogs`) returns `common.CodeForbidden`, which
+  `handler/bot.go:272-275` writes as HTTP 200 with that application code. They need separate pins.
+- **C6 (sidecar reach):** traced by call path in §0b.
+
+## 0b. C6 closed: no vendored preview code is reachable from a canonical mode
+
+Full trace: `inputs/u9/c6_reach.md`. Method: a static AST import closure from every `canonical*.py` and
+`lab_imports.py`, then a call-level sweep of `vendor/`. Lead spot checks: no `canonical*.py` line mentions
+`queue_dataflow`, `canvas`, `dataflow` or `Pipeline(`. The non-test callers of `queue_dataflow` are only
+`canvas_app.py:366`, `agent_api.py:1326` and `document_service.py:2530`. Plan mode calls `queue_tasks`
+(`canonical_plan.py`).
+
+- Outside the import closure: `api/apps/canvas_app.py`, `restful_apis/bot_api.py`, `restful_apis/task_api.py`.
+- Imported, but the debug or preview code is never called:
+  - `agent/canvas.py`;
+  - `restful_apis/agent_api.py` (an import side effect; route handlers only);
+  - `db/services/task_service.py` (`queue_dataflow` 1020-1055 not called);
+  - `rag/flow/pipeline.py` (`Pipeline(` is built only from the executor loop, routes or `harness/oracle_run.py`);
+  - `rag/svr/task_executor.py` (`run_dataflow`, `do_handle_task`, `collect` not called; canonical modes only read
+    attributes);
+  - `task_executor_refactor/dataflow_service.py` (`run_dataflow` not called);
+  - `task_executor_refactor/constants.py` (a constant only).
+- `debug_chunk_cap` has no match in the sidecar.
+- Caveats, from the trace: reflective dispatch was not checked, and two points are INFERRED (all callers of
+  `canvas_service.completion`; the canonical reach of `_maybe_run_raptor`, which affects only the `agent_api`
+  import-side-effect verdict).
+
+U9 therefore touches only Go and web. The sidecar is out of its scope.
+
 ## 1. Seam reads at HEAD
 
 Method: `git grep -n -E '<names>' -- '*.go'` at HEAD for non-test and (separately) `-- '*_test.go'`, cross-checked with `codegraph callers` for 19 of the symbols (`IngestionPipelinePreviewEnabled`, `previewOutput`, `filterLicensedPipelines`, `IsDebug`, `previewTaskID`, `preparePreviewInputs`, `publishPreviewResult`, `configurePreview`, `publishPreviewFile`, `previewFileInputs`, `embeddingEnabledForRun`, `previewChunks`, `skipPreviewMedia`, `versionedMapEnabledForRun`, `runPipelinePreview`, `mergePipelinePreviewResult`, `initPipelinePreview`, `IsIngestionCanvas`, `isBuiltinPipelineCanvas`); every caller list equals the grep list (codegraph's `IsDebug` also lists the unrelated `internal/harness/graph` type). The two embedded types `pipelinePreviewHandler` and `pipelinePreviewResult` have no callers by nature and were found by grep only. A missed site would be a call through an interface value or a reflection name, which none of these use.
@@ -683,7 +744,8 @@ Source: `git diff -U0 fc356f03d HEAD -- <path>` (drift) and `git diff -U0 fc356f
 9. Surprises: C1 (285 commits, not 50), C2 (6 more seam symbols), C3 (the commit adds new gates and a new built-in pipeline preview slot, so `fc356f03d^` is the old design), C4, C5, C6, C7.
 
 OPEN (could not settle):
-- Whether any vendored sidecar Python on a canvas-mode call path serves preview (C6): not traced.
+- Whether any vendored sidecar Python on a canvas-mode call path serves preview (C6): CLOSED in §0b (none reachable).
+- The web alias: CLOSED in §0a C9. The built-in pipeline scope: proposed in §0a C11 (stub plus a deferred-refusal row).
 - Whether a restore of `debug_result_dsl.go`/`detectFormat` still fits the chunk payload shape after `551ef9272a`: no build or test was run (read-only).
 - Whether the restored tree compiles with `bash build.sh --go` and passes the tests: not attempted (no worktree, no build).
 - The web alias `@/ee/` to `web/src/ee-stub/` was inferred, not read from the config.
