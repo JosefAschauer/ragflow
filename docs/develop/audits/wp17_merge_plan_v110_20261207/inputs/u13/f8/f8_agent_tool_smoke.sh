@@ -3,7 +3,7 @@
 # Path exercised: NewAgentServices -> RetrievalAdapter -> wireForkRetrievalEntries. Throwaway canvas, deleted at the end.
 # Token from the identity file, passed on stdin, never printed. Lab only (api container, 127.0.0.1:9380).
 set -uo pipefail
-O=$(cd "$(dirname "$0")" && pwd)/out; mkdir -p "$O"
+O=$(cd "$(dirname "$0")" && pwd)/res; mkdir -p "$O"
 KB=415b04a62bad11f1b4cf95d41b044d0b   # TCM (fork profile)
 Q='Which acupoints treat insomnia?'
 TMPL=/home/jo/rf/ragflow_go/docs/develop/audits/readiness_20261107/wp3_acceptance/setup/canvas_create.json

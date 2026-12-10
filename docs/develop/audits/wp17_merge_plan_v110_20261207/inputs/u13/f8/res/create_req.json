@@ -1,0 +1,88 @@
+{
+ "title": "u13-f8-agent-tool-throwaway",
+ "dsl": {
+  "components": {
+   "begin": {
+    "obj": {
+     "component_name": "Begin",
+     "params": {
+      "mode": "conversational",
+      "prologue": "",
+      "inputs": {},
+      "outputs": {}
+     }
+    },
+    "downstream": [
+     "Retrieval:Varn"
+    ],
+    "upstream": []
+   },
+   "Retrieval:Varn": {
+    "obj": {
+     "component_name": "Retrieval",
+     "params": {
+      "kb_ids": [
+       "415b04a62bad11f1b4cf95d41b044d0b"
+      ],
+      "query": "{sys.query}",
+      "top_n": 4,
+      "top_k": 1024,
+      "similarity_threshold": 0.2,
+      "keywords_similarity_weight": 0.7,
+      "rerank_id": "",
+      "cross_languages": [],
+      "use_kg": false,
+      "meta_data_filter": {},
+      "empty_response": "U13F8-EMPTY-RETRIEVAL",
+      "retrieval_from": "dataset",
+      "outputs": {
+       "formalized_content": {
+        "type": "string",
+        "value": ""
+       },
+       "json": {
+        "type": "Array<Object>",
+        "value": []
+       }
+      }
+     }
+    },
+    "downstream": [
+     "Message:Out"
+    ],
+    "upstream": [
+     "begin"
+    ]
+   },
+   "Message:Out": {
+    "obj": {
+     "component_name": "Message",
+     "params": {
+      "content": [
+       "{Retrieval:Varn@formalized_content}"
+      ]
+     }
+    },
+    "downstream": [],
+    "upstream": [
+     "Retrieval:Varn"
+    ]
+   }
+  },
+  "globals": {
+   "sys.query": "",
+   "sys.user_id": "",
+   "sys.conversation_turns": 0,
+   "sys.files": [],
+   "sys.history": []
+  },
+  "history": [],
+  "path": [],
+  "retrieval": [],
+  "memory": [],
+  "variables": {},
+  "messages": []
+ },
+ "canvas_category": "agent_canvas",
+ "permission": "me"
+}
