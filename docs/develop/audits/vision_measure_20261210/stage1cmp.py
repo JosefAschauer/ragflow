@@ -40,7 +40,6 @@ K = H.CANDIDATE_K  # 128
 BAND = 1e-4  # G3 score band at rank 128
 G2_TOL = 1e-5
 G1_SCORE_TOL = 1e-6
-G4_SCORE_TOL = 1e-6
 D1_ZERO_TOL = 1e-5
 D1_BINS = ("t<=1", "1<t<=4", "4<t<=12", "t>12")
 D1_MIN_BIN = 5
@@ -117,22 +116,24 @@ def g1_compare(new, m2, tol=G1_SCORE_TOL):
             "tie_new": bool(new.get("tie_at_cutoff")), "tie_m2": bool(m2.get("tie_at_cutoff"))}
 
 
-def g4_compare(new, m2, tol=G4_SCORE_TOL):
-    """G4: stage 2 over M2's s1_ids reproduces M2's (b) in order. Allowed: order free inside a block of equal scores;
-    in the block that holds rank 20 a different member is allowed if its score equals M2's rank-20 score (it does
-    when the scores agree position by position). new and m2 are [(id, score)] in rank order."""
+def g4_compare(new, m2):
+    """G4: stage 2 over M2's s1_ids reproduces M2's (b) in order. new and m2 are [(id, score)] in rank order, scores
+    as the server returned them (compared exactly). Allowed (design r2 G4, review R2-6, S1 review F1):
+    - order free inside a block of exactly equal scores;
+    - in the block that holds rank 20, one member different from M2's; positional score equality makes its score
+      equal M2's rank-20 score.
+    Nothing else."""
     out = {"n_new": len(new), "n_m2": len(m2), "identical": [i for i, _ in new] == [i for i, _ in m2]}
-    if out["identical"]:
-        return dict(out, ok=max((abs(a[1] - b[1]) for a, b in zip(new, m2)), default=0.0) <= tol, allowance=None)
     if len(new) != len(m2):
         return dict(out, ok=False, reason="length")
-    bad = [i for i, (a, b) in enumerate(zip(new, m2)) if abs(a[1] - b[1]) > tol]
+    bad = [i for i, (a, b) in enumerate(zip(new, m2)) if a[1] != b[1]]
     if bad:
         return dict(out, ok=False, reason="score at rank %d" % (bad[0] + 1))
-    # Equal-score blocks by M2's scores.
+    if out["identical"]:
+        return dict(out, ok=True, allowance=None)
     blocks, start = [], 0
     for i in range(1, len(m2) + 1):
-        if i == len(m2) or abs(m2[i][1] - m2[start][1]) > tol:
+        if i == len(m2) or m2[i][1] != m2[start][1]:
             blocks.append((start, i))
             start = i
     last = len(m2) - 1
@@ -144,7 +145,7 @@ def g4_compare(new, m2, tol=G4_SCORE_TOL):
             if [x[0] for x in new[s:e]] != [x[0] for x in m2[s:e]]:
                 used.append({"block": [s + 1, e], "kind": "order"})
             continue
-        if s <= last < e:
+        if s <= last < e and len(a - b) == 1:
             used.append({"block": [s + 1, e], "kind": "rank20_member", "new_only": sorted(a - b),
                          "m2_only": sorted(b - a)})
             continue
@@ -159,10 +160,9 @@ def server_band_fetch(fetch, k=K, band=BAND, start=256, cap=65536):
     while True:
         hits, raw = fetch(limit)
         hits = ranked(hits)
-        if len(hits) < k:
-            return {"hits": hits, "limit": limit, "complete": raw < limit, "short": True}
-        sk = hits[k - 1][1]
-        if raw < limit or hits[-1][1] < sk - band:
+        if raw < limit:
+            return {"hits": hits, "limit": limit, "complete": True, "short": len(hits) < k}
+        if len(hits) >= k and hits[-1][1] < hits[k - 1][1] - band:
             return {"hits": hits, "limit": limit, "complete": True, "short": False}
         if limit >= cap:
             return {"hits": hits, "limit": limit, "complete": False, "short": False}
@@ -252,7 +252,9 @@ class Pooling:
 def setup():
     """Capture is attached before the vendored import: is_toolkit_available caches and warns once."""
     import logging
-    logging.getLogger().addHandler(H.Capture())
+    capture = H.Capture()
+    logging.getLogger().addHandler(capture)
+    logging.getLogger("visual_rag").addHandler(capture)  # visual_rag sets propagate=False (S1 review F5)
     H.load_vendored()
     pool = Pooling()
     pool.toolkit_available()  # the first call checks and logs; later calls return the cached answer
@@ -295,6 +297,8 @@ def gates(args):
     m2 = m2_rows()
     qs = {q["qid"]: q for q in H.questions()}
     out = {"started": now(), "gates": {}, "records": {}}
+    if set(m2) != set(qs) or any(r["errors"] for r in m2.values()):
+        raise SystemExit("runs.jsonl does not cover the frozen questions without errors")
     g, rec = out["gates"], out["records"]
 
     def gate(name, ok, detail=None):
@@ -337,6 +341,9 @@ def gates(args):
         try:
             flt = H.vision_filter(kb)
             flt.must.append(models.HasIdCondition(has_id=[pool.to_qdrant_id(i) for i in r["s1_ids"]]))
+            covered = client.count(collection(kb, rows), count_filter=flt, exact=True).count
+            if covered != len(r["s1_ids"]):
+                raise RuntimeError("HasId covers %d of %d s1_ids" % (covered, len(r["s1_ids"])))
             q = H.load_emb(qid).tolist()
             res = client.query_points(collection_name=collection(kb, rows), query=q, using="vision_late",
                                       query_filter=flt, limit=H.TOPK, with_payload=True, with_vectors=False)
@@ -350,8 +357,17 @@ def gates(args):
           "allowance_used": {k: v["allowance"] for k, v in g4.items() if v.get("allowance")},
           "m2_ties_at_19_20": sorted(ties19)})
 
-    # D1: every (c) top-20 point, vectors retrieved by id.
-    d1_rows, retrieve_bad, g2_bad, g5_warn, single_row = [], [], [], [], 0
+    merge_preflight("gates", dict(out, ok=False, partial="after G4"))
+    try:
+        d1(pool, client, rows, m2, gate, rec)
+    except Exception as error:
+        gate("d1_completed", False, {"error": repr(error)[:500]})
+    return finish_gates(out, gate, rec, g)
+
+
+def d1(pool, client, rows, m2, gate, rec):
+    """D1: every (c) top-20 point, vectors retrieved by id."""
+    d1_rows, retrieve_bad, g2_bad, g5_warn, single_row, scope_mismatch = [], [], [], [], 0, []
     late_score_diff = {}
     for name, kb in H.DATASETS.items():
         refs = {}
@@ -387,7 +403,10 @@ def gates(args):
                     g5_warn.append({"id": pid, "warnings": w})
                 single_row += dense.shape[0] == 1
                 n = int(late.shape[0])
-                for qid, m2_score, scope in refs[pid]:
+                scope = (p.payload or {}).get("vision_scope_kwd") or "page"
+                for qid, m2_score, m2_scope in refs[pid]:
+                    if m2_scope != scope:
+                        scope_mismatch.append({"id": pid, "m2": m2_scope, "retrieved": scope})
                     s_late = maxsim(embs[qid], late)
                     s_dense = maxsim(embs[qid], dense)
                     late_score_diff[name] = max(late_score_diff[name], abs(s_late - m2_score))
@@ -402,11 +421,14 @@ def gates(args):
     gate("g3_d1_unpooled_zero_gap", not zero, zero[:10])
     rec["d1_late_score_vs_m2_max_diff"] = late_score_diff
     rec["g5_single_row_points_d1"] = single_row
+    rec["d1_scope_mismatch_vs_m2"] = scope_mismatch[:20]
     rec["d1"] = d1_summary(d1_rows)
     with D1_OUT.open("w", encoding="utf-8") as f:
         for r in d1_rows:
             f.write(json.dumps(r) + "\n")
 
+
+def finish_gates(out, gate, rec, g):
     rec["refused_requests"] = list(H.REFUSED)
     gate("readonly_no_refusals", not H.REFUSED)
     rec["warnings"] = H.take_logs()
@@ -426,10 +448,11 @@ def d1_summary(d1_rows):
             cell.append(r["gap"])
     for ds in out.values():
         for scope, bins in ds.items():
-            for b, gaps in list(bins.items()):
-                bins[b] = {"n": len(gaps), "readable": len(gaps) >= D1_MIN_BIN,
-                           "mean": statistics.fmean(gaps), "median": statistics.median(gaps), "max": max(gaps),
-                           "min": min(gaps)}
+            for b in D1_BINS:
+                gaps = bins.get(b, [])
+                bins[b] = {"n": len(gaps), "readable": len(gaps) >= D1_MIN_BIN} if not gaps else {
+                    "n": len(gaps), "readable": len(gaps) >= D1_MIN_BIN, "mean": statistics.fmean(gaps),
+                    "median": statistics.median(gaps), "max": max(gaps), "min": min(gaps)}
     return out
 
 
@@ -477,9 +500,6 @@ def _scan(args, name, kb, full, phase):
         for p in recs:
             streamed += 1
             payload = p.payload or {}
-            if not H.recheck(payload, kb):
-                dropped += 1
-                continue
             late, dense = vec(p, "vision_late"), vec(p, "vision_dense")
             p.vector = None
             pid = str(payload["id"]) if payload.get("id") is not None else str(p.id)
@@ -496,6 +516,9 @@ def _scan(args, name, kb, full, phase):
             if w:
                 g5_warn.append({"id": pid, "warnings": w})
             single_row += dense.shape[0] == 1
+            if not H.recheck(payload, kb):  # G2/G5 ran on it; it is not scored (live drops it after the limit)
+                dropped += 1
+                continue
             pids.append(pid)
             qdr.append(str(p.id))
             scopes.append(payload.get("vision_scope_kwd") or "page")
@@ -567,7 +590,10 @@ def _scan(args, name, kb, full, phase):
     grow = out["peak_kb"] - base_rss
     out["batch_recommendation"] = {
         "target_kb": RSS_TARGET_KB, "growth_kb": grow,
-        "batch": max(50, min(1000, int(args.batch * (RSS_TARGET_KB - base_rss) / max(grow, 1)) // 50 * 50))}
+        "linear": int(args.batch * (RSS_TARGET_KB - base_rss) / max(grow, 1))}
+    lin = out["batch_recommendation"]["linear"]
+    out["batch_recommendation"].update(batch=max(1, min(1000, lin // 10 * 10 if lin >= 10 else lin)),
+                                       below_10=lin < 10)
     out["refused_requests"] = list(H.REFUSED)
     gate("readonly_no_refusals", not H.REFUSED)
     out["warnings"] = H.take_logs()
@@ -662,6 +688,10 @@ def selftest(args):
     check("band fetch: doubles past a wide band", bf["limit"] == 512 and bf["complete"])
     bf2 = server_band_fetch(lambda limit: (full[:limit], min(limit, len(full))), start=256, cap=256)
     check("band fetch: cap reached is incomplete", not bf2["complete"])
+    # A full raw page that the re-check thins below k keeps doubling (S1 review F8).
+    thin = [("t%05d" % i, 1.0 - i * 1e-3) for i in range(2000)]
+    bf3 = server_band_fetch(lambda limit: (thin[:limit // 4], limit))
+    check("band fetch: thinned full page keeps doubling", bf3["limit"] >= 1024 and bf3["complete"])
 
     # G4 comparator.
     m2 = [("b%02d" % i, 1.0 - i * 0.01) for i in range(18)] + [("b18", 0.5), ("b19", 0.5)]
@@ -677,6 +707,13 @@ def selftest(args):
     mid = m2[:5] + [("other", m2[5][1])] + m2[6:]
     check("g4: non-rank-20 member change fails", not g4_compare(mid, m2)["ok"])
     check("g4: short list fails", not g4_compare(m2[:19], m2)["ok"])
+    near = m2[:18] + [("b18", 0.5000001), ("b19", 0.5)]
+    check("g4: near-tie rank-19 member change fails", not g4_compare([near[0:18][i] for i in range(18)]
+                                                                     + [("other", 0.5000001), ("b19", 0.5)], near)["ok"])
+    check("g4: both tied members replaced fails",
+          not g4_compare(m2[:18] + [("x", 0.5), ("y", 0.5)], m2)["ok"])
+    check("g4: tied partner moved to rank 19, new member at 20 passes",
+          g4_compare(m2[:18] + [("b19", 0.5), ("z", 0.5)], m2)["ok"])
 
     # G1 comparator.
     base = {"points": [{"id": "a", "score": 1.0}, {"id": "b", "score": 0.9}], "tie_at_cutoff": True}

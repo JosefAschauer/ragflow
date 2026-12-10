@@ -12,7 +12,10 @@ AUDIT=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$AUDIT/res"
 START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 set +e
-timeout "$HARNESS_TIMEOUT" docker run --rm --name "vision-stage1-$$" \
+NAME="vision-stage1-$$"
+# --init: python is not PID 1, so TERM from timeout ends it; -k: the client is killed 30 s later, and the
+# container with it below (S1 review F2).
+timeout -k 30 "$HARNESS_TIMEOUT" docker run --rm --init --name "$NAME" \
   --volumes-from ragflow-go-app-api-1:ro \
   --network ragflow-go-lab_qdrant-go-private \
   --user 0:1000 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
@@ -22,8 +25,9 @@ timeout "$HARNESS_TIMEOUT" docker run --rm --name "vision-stage1-$$" \
   --mount "type=bind,src=$AUDIT/res,dst=/audit/res" \
   --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B /audit/stage1cmp.py "$@"
 RC=$?
+if [ "$RC" -eq 124 ] || [ "$RC" -eq 137 ]; then docker kill "$NAME" >/dev/null 2>&1 || true; fi
 set -e
 END=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-printf '{"argv": "%s", "timeout_s": %s, "start": "%s", "end": "%s", "exit": %d}\n' \
+printf '{"argv": "%s", "timeout_s": "%s", "start": "%s", "end": "%s", "exit": %d}\n' \
   "$*" "$HARNESS_TIMEOUT" "$START" "$END" "$RC" >> "$AUDIT/res/s1cmp_exit.jsonl"
 exit "$RC"
