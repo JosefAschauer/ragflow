@@ -269,7 +269,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-635 (D; a prod code-exec contract test fails) is new. Not counted.
   **RC-579 seed unit (2026-12-10 17:36Z):** RC-579's agent half is FIXED in the lab (`c69630d21`, deployed); only
   the go-live image COPY stays open. RC-636 (C → DONE in the lab, upstream Go: empty-id template row) is new, fixed and deployed.
-  Not counted.
+  Not counted. **Prod relay, session 36 end:** RC-637 (D; a prod document SDK route unit test fails on its own stale
+  stubs) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11406,6 +11407,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       JSON object. Pin `TestSeedCanvasTemplatesSkipsNonCatalogueFiles` (mutants: filter removed, empty-id filter
       instead). The lab DB never held the row: its baseline ran without the template directory. Upstream PR
       candidate; the rebase prompt's L18 amendment names the removal condition.
+  - **RC-637 (prod, pre-existing; relayed 2026-12-10, session 36 end, not investigated): a document SDK route unit
+    test fails on its own stubs.**
+    - The test: `test/testcases/test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py`,
+      run with `--noconftest` (without it, conftest exits on `ZHIPU_AI_API_KEY`). 10 failed, 5 passed on prod main
+      and on `combine/rc575-578` alike.
+    - Cause, as relayed: `ModuleNotFoundError` / `ImportError` from the test's own stubbed `api.apps.services`
+      package (for example `api.apps.services.document_api_…`, `reparse_blocked`). The stub no longer matches the
+      code.
+    - Not in prod's gate. Prod owner: fix the stale stub (or the code, if diagnosis says so) with a pin.
+    - Lab: **D.** The test file is not in this tree. The vendored `api/apps/services/document_api_service.py` is
+      imported only by the vendored REST apps `restful_apis/document_api.py` and `chunk_api.py` (routes Go owns)
+      and is named by path in the offline golden generator `vision_sidecar/harness/gen_fork_settings_golden.py`
+      (`:570`), so no canonical
+      mode reaches it. Go twins not read: a test-stub defect with no runtime path.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
