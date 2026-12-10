@@ -10766,6 +10766,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       read-only on the api, the only reader (`internal/server/api/server.go:222`). After the recreate, `builtins`
       returns 7 entries (the `timeline` kind is dropped by the kind filter) and `wiki-presets` returns 6
       (`rc625_rc579/res/verify_window.txt`). U15 moves the bind into `docker/compose.go-app.yml` (plan §2.5).
+      **Done 2026-12-10 17:03Z:** carry commit `7e750daf8`. On the main compose file, F22 PASS (7 builtins, 6 wiki
+      presets; `inputs/u15/res/verify_u15.txt`).
     - **Still open, C (operator ruling 2026-12-10: recorded gap):** `canvas_template` has 0 rows, so the lab agent
       gallery is empty.
       - No code path seeds a versioned DB. `SeedCanvasTemplates` runs only in `MigrateLegacy`, the baseline.
@@ -11647,7 +11649,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - the ingestor logs `admin_host: ragflow-api` and then `Admin server is available`;
       - the admin services list shows the `ingestor` row `alive` on two reads 21 s apart, and its heartbeat advanced
         (`rc625_rc579/res/verify_window.txt`).
-    - U15 moves the env key into `docker/compose.go-app.yml` (plan §2.5) and re-runs F7.
+    - U15 moves the env key into `docker/compose.go-app.yml` (plan §2.5) and re-runs F7. **Done 2026-12-10
+      17:03Z:** carry commit `7e750daf8`. On the main compose file, with no override, F7 PASS
+      (`wp17_merge_plan_v110_20261207/inputs/u15/res/verify_u15.txt`).
 - **RC-626 (upstream Go and upstream Python, pre-existing in lab HEAD, v1.1.0 and prod; found by WP17 U13 F8,
   2026-12-10): deleting an agent leaves its sessions behind.**
   - Where:

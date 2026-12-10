@@ -48,12 +48,14 @@ Supersedes 10j. This file stands alone.
 
 ## Carried (binding)
 
-- **Rollback** (record §"Rollback after U15"):
-  - revert the merge on the main checkout, which restores the pre-merge `conf/` and compose file;
-  - DROP and CREATE the DB, load `ragflow-go-lab/backups/ragflow_go-pre-u13-20261210T121432Z.sql`, and re-run A1;
-  - install `backups/ragflow_server.pre-u13-20261210T121439Z`;
-  - point web `current` to `dist-6e07737a9`;
-  - recreate.
+- **Rollback** (record §"Rollback after U15" has the full recipe):
+  - `git revert 7e750daf8`, then `git revert -m 1 fef4c4e5d`. Gate: `git diff a0a037e27e HEAD -- conf
+    docker/compose.go-app.yml` is empty.
+  - DROP and CREATE the DB, load `ragflow-go-lab/backups/ragflow_go-pre-u13-20261210T121432Z.sql`, and re-run A1.
+  - Install `backups/ragflow_server.pre-u13-20261210T121439Z`.
+  - Re-point web `current` to `dist-6e07737a9`, then run
+    `docker compose -f docker/compose.go-web.yml up -d --force-recreate web`.
+  - Recreate api, ingestor and admin on `docker/compose.go-app.yml`.
   - `inputs/u13/compose.u13-conf.yml` names the removed worktree. Never use it again.
 - **Next free register number: RC-635.**
 - **Lab leftovers, on purpose:** the RC-582 orphans and the soft-deleted F9 and F21 groups.

@@ -26,13 +26,23 @@ Evidence is in `res/`.
 ## Rollback after U15
 
 The U13 rollback text no longer holds as written. Main's compose file and `conf/` are now the merged ones, so the
-pre-merge binary cannot simply start on them. A full rollback reverts the merge on the main checkout (which restores
-the pre-merge `conf/` and compose file, including `--init-superuser`), then:
+pre-merge binary cannot simply start on them. A full rollback runs these steps on the main checkout:
 
-1. DROP and CREATE the DB, and load `ragflow-go-lab/backups/ragflow_go-pre-u13-20261210T121432Z.sql`.
-2. Re-run A1.
-3. Install `ragflow-go-lab/backups/ragflow_server.pre-u13-20261210T121439Z`.
-4. Point web `current` at `dist-6e07737a9`.
-5. Recreate.
+1. `git revert 7e750daf8`, then `git revert -m 1 fef4c4e5d`. Reverting the merge alone keeps the 6b entries, which
+   sit on top of it.
+2. Gate: `git diff a0a037e27e HEAD -- conf docker/compose.go-app.yml` is empty. That restores the pre-merge `conf/` and
+   the compose file with `--init-superuser`.
+3. DROP and CREATE the DB, load `ragflow-go-lab/backups/ragflow_go-pre-u13-20261210T121432Z.sql`, and re-run A1.
+4. Install `ragflow-go-lab/backups/ragflow_server.pre-u13-20261210T121439Z` (`.new` and rename).
+5. Re-point `/home/jo/rf/ragflow-go-lab/web/current` to `dist-6e07737a9`, then run
+   `docker compose -f docker/compose.go-web.yml up -d --force-recreate web`.
+6. Run `docker compose -f docker/compose.go-app.yml up -d --force-recreate api ingestor admin`.
+
+The template directory also exists at `a0a037e27e`, so a leftover template bind would not block start-up.
+
+Compose-file readers: the harness windows (`vision_sidecar/harness/q1e_lab_window.py`, and the
+`compose.go-app.q1e.yml` and `compose.go-app.image-cloud.yml` overlays) use this file as their base. Overlays merge by
+key, so the new env key and bind carry into them unchanged. No test parses the file or asserts on its mounts or env
+(grep `compose.go-app` over `*_test.go` and `test_*.py`: none).
 
 `inputs/u13/compose.u13-conf.yml` names the removed worktree and is a U13 record only; never use it again.
