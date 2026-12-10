@@ -16,7 +16,12 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
+
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 )
 
 var (
@@ -36,16 +41,84 @@ const (
 	VisionGlobalVector = "vision_global"
 )
 
-// StatusError is a non-2xx Qdrant answer.
+// StatusError is a non-2xx Qdrant answer. Path is the operation path, without
+// the endpoint's base path. The client logs the reply body; the error does not
+// carry it.
 type StatusError struct {
 	Method string
 	Path   string
 	Status int
-	Body   []byte
 }
 
+// Error appends the standard status text of the code (not the reply's) when
+// the code has one.
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("qdrant %s %s: HTTP %d: %s", e.Method, e.Path, e.Status, e.Body)
+	if text := http.StatusText(e.Status); text != "" {
+		return fmt.Sprintf("qdrant %s %s: HTTP %d %s", e.Method, e.Path, e.Status, text)
+	}
+	return fmt.Sprintf("qdrant %s %s: HTTP %d", e.Method, e.Path, e.Status)
+}
+
+// connectionClass appends a fixed token to a transport or read class when
+// the cause is a refused or reset connection, decided by errno, never by the
+// cause's text.
+func connectionClass(class string, cause error) string {
+	switch {
+	case errors.Is(cause, syscall.ECONNREFUSED):
+		return class + ": connection refused"
+	case errors.Is(cause, syscall.ECONNRESET):
+		return class + ": connection reset"
+	}
+	return class
+}
+
+// RequestError is any other failure of a sent Qdrant request. Its text holds
+// the fixed Class only; Err is the cause for errors.Is and errors.As, and the
+// client logs its text.
+type RequestError struct {
+	Method string
+	Path   string
+	Class  string
+	Err    error
+}
+
+func (e *RequestError) Error() string {
+	return fmt.Sprintf("qdrant %s %s: %s", e.Method, e.Path, e.Class)
+}
+
+func (e *RequestError) Unwrap() error { return e.Err }
+
+// logBodyBytes bounds the reply body and the cause text in one client log line.
+const logBodyBytes = 4096
+
+func logText(s string) string {
+	if len(s) > logBodyBytes {
+		return s[:logBodyBytes]
+	}
+	return s
+}
+
+// logFailure logs one failed request: Debug for a 404 or 409 answer, which
+// callers handle as outcomes, Warn for every other failure.
+func logFailure(method, path string, status int, class string, cause error, body []byte) {
+	fields := []zap.Field{zap.String("method", method), zap.String("path", path)}
+	if status != 0 {
+		fields = append(fields, zap.Int("status", status))
+	}
+	if class != "" {
+		fields = append(fields, zap.String("class", class))
+	}
+	if cause != nil {
+		fields = append(fields, zap.String("cause", logText(cause.Error())))
+	}
+	if body != nil {
+		fields = append(fields, zap.String("body", logText(string(body))))
+	}
+	if status == http.StatusNotFound || status == http.StatusConflict {
+		common.Debug("qdrant request failed", fields...)
+		return
+	}
+	common.Warn("qdrant request failed", fields...)
 }
 
 // Client only sends Qdrant HTTP requests to the caller-supplied endpoint.
@@ -101,9 +174,18 @@ func (c *Client) send(ctx context.Context, method, target string, body any, out 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// fail returns a RequestError and logs the cause and, once read, the body.
+	fail := func(class string, cause error, data []byte) error {
+		logFailure(method, path, 0, class, cause, data)
+		return &RequestError{Method: method, Path: path, Class: class, Err: cause}
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr.Timeout() {
+			return fail("timeout", err, nil)
+		}
+		return fail(connectionClass("transport", err), err, nil)
 	}
 	defer resp.Body.Close()
 	maxBytes := c.MaxResponseBytes
@@ -112,35 +194,39 @@ func (c *Client) send(ctx context.Context, method, target string, body any, out 
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return err
+		return fail(connectionClass("response read", err), err, nil)
 	}
 	if int64(len(data)) > maxBytes {
 		return fmt.Errorf("Qdrant response exceeds %d bytes", maxBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &StatusError{Method: method, Path: u.Path, Status: resp.StatusCode, Body: data}
+		logFailure(method, path, resp.StatusCode, "", nil, data)
+		return &StatusError{Method: method, Path: path, Status: resp.StatusCode}
 	}
 	var envelope struct {
 		Status string          `json:"status"`
 		Result json.RawMessage `json:"result"`
 	}
 	if err := json.Unmarshal(data, &envelope); err != nil {
-		return fmt.Errorf("invalid Qdrant response: %w", err)
+		return fail("invalid response", err, data)
 	}
 	if envelope.Status != "ok" {
-		return fmt.Errorf("Qdrant status %q", envelope.Status)
+		return fail("status not ok", nil, data)
 	}
 	if out != nil {
 		decoder := json.NewDecoder(bytes.NewReader(envelope.Result))
 		decoder.UseNumber()
-		return decoder.Decode(out)
+		if err := decoder.Decode(out); err != nil {
+			return fail("invalid response", err, data)
+		}
+		return nil
 	}
 	var ok bool
 	if json.Unmarshal(envelope.Result, &ok) == nil {
 		if ok {
 			return nil
 		}
-		return fmt.Errorf("Qdrant returned false result")
+		return fail("operation not completed", nil, data)
 	}
 	var operation struct {
 		Status string `json:"status"`
@@ -148,7 +234,7 @@ func (c *Client) send(ctx context.Context, method, target string, body any, out 
 	if json.Unmarshal(envelope.Result, &operation) == nil && operation.Status == "completed" {
 		return nil
 	}
-	return fmt.Errorf("Qdrant operation did not complete: %s", envelope.Result)
+	return fail("operation not completed", nil, data)
 }
 
 // StorageID matches QdrantConnection._to_qdrant_point_id for strings and

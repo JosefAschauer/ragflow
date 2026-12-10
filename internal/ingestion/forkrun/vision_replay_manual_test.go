@@ -312,7 +312,7 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 	if err := server.Init(confPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := dao.InitDB(ctx, false); err != nil {
+	if err := dao.InitDB(); err != nil {
 		t.Fatal(err)
 	}
 	if err := engine.InitDocEngine(ctx); err != nil {

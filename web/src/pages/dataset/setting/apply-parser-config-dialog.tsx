@@ -5,6 +5,11 @@ import { useTranslation } from 'react-i18next';
 
 type ApplyParserConfigDialogProps = {
   datasetId: string;
+  // What the operator tabs started from, in the shape the configuration is
+  // stored in. The applied diff is computed on write, so the values have to
+  // travel with the request: without them a switch the form filled in as "off"
+  // reads as one the user turned off.
+  parserConfigDefaults?: Record<string, any>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   // fork: a fork-profile dataset, whose apply keeps table-column and vision
@@ -14,6 +19,7 @@ type ApplyParserConfigDialogProps = {
 
 export function ApplyParserConfigDialog({
   datasetId,
+  parserConfigDefaults,
   open,
   onOpenChange,
   variant = 'upstream',
@@ -39,7 +45,7 @@ export function ApplyParserConfigDialog({
       return;
     }
     try {
-      const result = await mutateAsync();
+      const result = await mutateAsync(parserConfigDefaults);
       const skipped = result?.reparse_required_documents ?? 0;
       message.success(
         fork && skipped > 0

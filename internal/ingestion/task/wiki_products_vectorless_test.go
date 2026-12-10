@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/engine/qdrant"
 	enginetypes "ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	kc "ragflow/internal/ingestion/component/knowledge_compiler/common"
 	"ragflow/internal/ingestion/knowledge_compile"
 
 	"github.com/glebarez/sqlite"
@@ -76,8 +77,11 @@ func TestDirtyWikiProductsVectorlessRefusalReachesTheTask(t *testing.T) {
 
 	rows := []map[string]any{{"id": "w1", "doc_id": "d1", "kb_id": "kb1", "type_kwd": "wiki_page", "slug_kwd": "entity/alpha",
 		"content_with_weight": "# Alpha", "available_int": 0}}
+	// An incremental compile carries the complete active plan for its scope.
+	states := []kc.WikiMapActiveState{{Key: "wiki-map-active", TenantID: "t1", DatasetID: "kb1", DocumentID: "d1",
+		Payload: []byte(`{"plan":[{"slug":"alpha","page_type":"entity"}]}`)}}
 	err = replaceDirtyWikiProducts(t.Context(), knowledge_compile.WikiDirtyRequest{TenantID: "t1", DatasetID: "kb1", DocumentID: "d1", Revision: 3},
-		rows, []string{"entity/alpha"}, nil, nil, false)
+		rows, []string{"entity/alpha"}, nil, states, false)
 	if !errors.Is(err, qdrant.ErrStoreMissing) {
 		t.Fatalf("err = %v; want ErrStoreMissing", err)
 	}

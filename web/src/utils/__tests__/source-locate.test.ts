@@ -44,8 +44,9 @@ describe('openCitedDocument (RC-203 review F3)', () => {
 });
 
 describe('supportsSourceLocate', () => {
-  it('accepts pdf and excel extensions case-insensitively', () => {
+  it('accepts supported document extensions case-insensitively', () => {
     expect(supportsSourceLocate('pdf')).toBe(true);
+    expect(supportsSourceLocate('docx')).toBe(true);
     expect(supportsSourceLocate('XLSX')).toBe(true);
     expect(supportsSourceLocate('xls')).toBe(true);
   });

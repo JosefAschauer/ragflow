@@ -33,7 +33,7 @@ func mustSearch(t *testing.T, s *ChunkStore, req *types.SearchRequest) *types.Se
 }
 
 func textExpr(query string, extra map[string]any) *types.MatchTextExpr {
-	return &types.MatchTextExpr{Fields: []string{"title_tks^10", "title_sm_tks^5", "important_kwd^30", "important_tks^20", "question_tks^20", "content_ltks^2", "content_sm_ltks"}, MatchingText: query, TopN: 100, ExtraOptions: extra}
+	return &types.MatchTextExpr{Fields: []string{"title_tks^2", "title_sm_tks^2", "important_kwd^30", "important_tks^20", "question_tks^20", "content_ltks^2", "content_sm_ltks"}, MatchingText: query, TopN: 100, ExtraOptions: extra}
 }
 
 func denseExpr(v []float64, similarity float64) *types.MatchDenseExpr {

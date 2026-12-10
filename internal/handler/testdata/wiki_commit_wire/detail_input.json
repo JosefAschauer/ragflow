@@ -1,0 +1,5 @@
+{
+  "content_before": "# Harbor lights\n\nThe harbor opens at dawn.\nThe ferry leaves from pier four.\nThe market closes at noon.\nNets are mended in the shed.\n",
+  "content_after": "# Harbor lights\n\nThe harbor opens at dawn.\nThe ferry leaves from pier nine.\nThe market closes at noon.\nNets are mended in the shed.\nLanterns are lit at dusk.\n",
+  "diff": "--- a\n+++ b\n@@ -1,7 +1,8 @@\n # Harbor lights\n \n The harbor opens at dawn.\n-The ferry leaves from pier four.\n+The ferry leaves from pier nine.\n The market closes at noon.\n Nets are mended in the shed.\n+Lanterns are lit at dusk.\n \n"
+}

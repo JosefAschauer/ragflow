@@ -93,19 +93,6 @@ func (dao *UserTenantDAO) IsJoinedTenant(ctx context.Context, db *gorm.DB, userI
 	return count > 0, err
 }
 
-// GetJoinedTenantIDsByUserID returns the tenants the user has joined under the same
-// rule as IsJoinedTenant (valid "normal" membership of a valid tenant). Listings that
-// show tenant members another tenant's resources use it, adding the user's own id.
-func (dao *UserTenantDAO) GetJoinedTenantIDsByUserID(ctx context.Context, db *gorm.DB, userID string) ([]string, error) {
-	var tenantIDs []string
-	err := db.WithContext(ctx).Table("user_tenant").
-		Joins("INNER JOIN tenant ON tenant.id = user_tenant.tenant_id").
-		Where("user_tenant.user_id = ? AND user_tenant.status = ? AND user_tenant.role = ? AND tenant.status = ?",
-			userID, string(entity.StatusValid), "normal", string(entity.StatusValid)).
-		Pluck("user_tenant.tenant_id", &tenantIDs).Error
-	return tenantIDs, err
-}
-
 // FilterByUserIDAndTenantID filter user tenant relationship by user ID and tenant ID
 func (dao *UserTenantDAO) FilterByUserIDAndTenantID(ctx context.Context, db *gorm.DB, userID, tenantID string) (*entity.UserTenant, error) {
 	var userTenant entity.UserTenant
@@ -212,11 +199,18 @@ type TenantMemberItem struct {
 // update_date is formatted as "2006-01-02T15:04:05" (no timezone) to match the Python API.
 func (dao *UserTenantDAO) GetMembersByTenantID(ctx context.Context, db *gorm.DB, tenantID string) ([]*TenantMemberItem, error) {
 	var results []*TenantMemberItem
+	// The desktop build's SQLite store has no DATE_FORMAT; strftime produces
+	// the same shape. It renders in the process's timezone because the stored
+	// value carries an offset, which strftime would otherwise fold to UTC.
+	updateDateExpr := "DATE_FORMAT(user.update_date, '%Y-%m-%dT%H:%i:%s')"
+	if db.Dialector.Name() == "sqlite" {
+		updateDateExpr = "strftime('%Y-%m-%dT%H:%M:%S', user.update_date, 'localtime')"
+	}
 	err := db.WithContext(ctx).Table("user_tenant").
 		Select("user_tenant.id, user_tenant.user_id, user_tenant.role, user_tenant.status, "+
 			"user.nickname, user.email, user.avatar, user.is_authenticated, "+
 			"user.status AS is_active, user.is_anonymous, user.is_superuser, "+
-			"DATE_FORMAT(user.update_date, '%Y-%m-%dT%H:%i:%s') AS update_date").
+			updateDateExpr+" AS update_date").
 		Joins("JOIN user ON user_tenant.user_id = user.id").
 		Where("user_tenant.tenant_id = ? AND user_tenant.status IN ? AND user_tenant.role != ?",
 			tenantID, []string{

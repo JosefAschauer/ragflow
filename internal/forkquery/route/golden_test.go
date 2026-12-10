@@ -148,7 +148,7 @@ var answeredByShell = []string{
 	"invalid JSON", "JSON empty object", "dataset_ids missing", "dataset_ids empty list", "dataset_ids null",
 	"dataset_ids a string", "dataset_ids an object", "dataset unknown", "dataset second of two unknown",
 	"dataset disabled (status 0)", "dataset private in a joined tenant", "team dataset, not a member",
-	"team dataset, membership role invite", "team dataset, tenant disabled",
+	"team dataset, membership role invite",
 	"team dataset, membership disabled (status 0)", "dataset_ids unknown, question missing",
 	"mixed embedding models", "mixed embedding models, request order reversed",
 	"mixed embedding models, a dataset id twice", "some datasets without embedding model", "question missing",
@@ -227,6 +227,51 @@ var throughWorker = []string{
 	"VG1 visual-graph neighbours (visual_graph_enabled, neighbor_k 2)",
 	"VG0 visual_graph_neighbor_k 2, visual_graph_enabled false (master gate)",
 	"VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)",
+}
+
+// checkerAnswer is the lab's answer to a golden request where the route's
+// dataset check, the tag's checker (forkquery.DatasetReadable), decides
+// differently from the fork's: the fork's answer (the golden), the lab's, and
+// the recorded deviation.
+type checkerAnswer struct {
+	fork, lab string // response bodies; fork with the golden's <NAME> placeholders
+	status    int
+	deviation string
+}
+
+// checkerAnswers (d): the cases the tag's checker answers (L29, WP17 U4),
+// keyed by case name. The shell answers them without a worker call.
+var checkerAnswers = map[string]checkerAnswer{
+	// M4: a member of a disabled tenant keeps its team datasets, so the request
+	// passes the dataset check and is answered by the embedding model lookup
+	// (the disabled tenant has no provider in the golden world).
+	"team dataset, tenant disabled": {
+		fork:   `{"code":102,"message":"You don't own the dataset <KBD>."}`,
+		status: 200,
+		lab: `{"code":100,"data":null,"message":"LookupError('Provider HuggingFace not found for model ` +
+			`jina-embeddings-v4@default@HuggingFace.')"}`,
+		deviation: "L29 M4: the tag's checker never reads tenant.status",
+	},
+}
+
+func runCheckerAnswer(t *testing.T, g *goldenFileT, c *goldenCase, want checkerAnswer) {
+	t.Helper()
+	if want.deviation == "" {
+		t.Errorf("checker answer without a recorded deviation")
+	}
+	if got, fork := decodeNumbers(t, string(c.Response.JSON)), decodeNumbers(t, want.fork); !reflect.DeepEqual(got, fork) {
+		t.Errorf("the golden is %s; the checker row records the fork as %s", c.Response.JSON, want.fork)
+	}
+	db := seed(t, g, c)
+	worker := &fakeWorker{}
+	shell, _ := newShell(t, g, c, db, worker)
+	resp := shell.Serve(context.Background(), request(t, g, c))
+	if resp.Status != want.status || string(resp.Body) != want.lab+"\n" {
+		t.Errorf("lab answer %d %s, want %d %s", resp.Status, resp.Body, want.status, want.lab)
+	}
+	if len(worker.frames) != 0 {
+		t.Errorf("worker called %d times", len(worker.frames))
+	}
 }
 
 // frameWant is what the worker frame must carry beyond the defaults (the route's
@@ -881,8 +926,8 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 }
 
 // TestGoldenClassification: every golden case is answered by the shell (a),
-// through the worker (b) or listed in the deviation table (c); no case twice,
-// none missing, none unknown.
+// through the worker (b), listed in the deviation table (c) or answered by the
+// tag's checker (d); no case twice, none missing, none unknown.
 func TestGoldenClassification(t *testing.T) {
 	g := loadGoldens(t)
 	deviations := loadDeviations(t)
@@ -902,6 +947,11 @@ func TestGoldenClassification(t *testing.T) {
 		devNames = append(devNames, name)
 	}
 	add(devNames, "c")
+	var checkerNames []string
+	for name := range checkerAnswers {
+		checkerNames = append(checkerNames, name)
+	}
+	add(checkerNames, "d")
 	counts := map[string]int{}
 	golden := map[string]bool{}
 	for _, c := range g.Cases {
@@ -921,7 +971,7 @@ func TestGoldenClassification(t *testing.T) {
 			t.Errorf("frame expectation for %q, which is not a worker case", name)
 		}
 	}
-	t.Logf("golden cases %d: a=%d b=%d c=%d", len(g.Cases), counts["a"], counts["b"], counts["c"])
+	t.Logf("golden cases %d: a=%d b=%d c=%d d=%d", len(g.Cases), counts["a"], counts["b"], counts["c"], counts["d"])
 }
 
 func TestGoldens(t *testing.T) { runGoldens(t) }
@@ -943,6 +993,10 @@ func runGoldens(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			if row, ok := deviations[c.Name]; ok {
 				runDeviation(t, g, c, row)
+				return
+			}
+			if want, ok := checkerAnswers[c.Name]; ok {
+				runCheckerAnswer(t, g, c, want)
 				return
 			}
 			if c.Request.Path != routePath {

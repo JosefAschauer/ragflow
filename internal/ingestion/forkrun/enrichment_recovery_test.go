@@ -97,7 +97,10 @@ var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkin
 // for P-RC267 U9 S4 (enrich.go's Record passes the verdict's settings
 // generation): it only adds a refusal for a stale record, so no row failed
 // under 5 could pass now and none needs the re-run a raise grants.
-const enrichmentRulesDigest = "f9f6df5f197f32ad2fa7e7f442cd959490ded0fea8878042df85f334945b4f59"
+// Re-recorded at 5 for the v1.1.0 merge: forkindex/enrichment.go's header
+// comment names the task executor's file without its Python path, a comment
+// edit that cannot change a Go code's outcome.
+const enrichmentRulesDigest = "a93202fcd244bc01ccf43a076a22f9b8292f8b4b6113cf2f6d73c145fe828016"
 
 // TestEnrichmentRulesDigest pins pin 37.
 func TestEnrichmentRulesDigest(t *testing.T) {

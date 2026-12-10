@@ -25,7 +25,7 @@ func TestForkParseStampsTheEnrichmentRowWithTheRunsVisionGeneration(t *testing.T
 		t.Fatal(err)
 	}
 	f.ingestor.enrichmentPublisher = &recordingTaskPublisher{}
-	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+	f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 	rows := enrichmentRowsOf(t, f.db, f.docID)
 	if len(rows) != 1 {
 		t.Fatalf("enrichment rows = %d, want 1", len(rows))

@@ -272,12 +272,21 @@ var mergeDuplicateFoldersSeam func()
 // duplicate rows deleted. It writes parent_id of folders, so it takes the
 // tenant root row FOR UPDATE first, in its own statement, as a folder move
 // does; then it locks the kept and duplicate rows by primary key and re-reads
-// their placement on the locked rows. A duplicate no longer named and placed
-// like keepID is left alone; when none is left, or keepID itself moved, the
-// merge returns ErrDedupSkipped with nothing changed. Re-parenting the
+// their placement on the locked rows. A duplicate that is not a folder, or no
+// longer named and placed like keepID, is left alone; when none is left, or
+// keepID itself moved or is not a folder, the merge returns ErrDedupSkipped
+// with nothing changed. Re-parenting the
 // children of a sibling to a sibling cannot close a cycle, and no folder move
 // can change either placement while the root row is held.
 func MergeDuplicateFolders(ctx context.Context, db *gorm.DB, tenantID, parentID, keepID string, dupIDs []string) error {
+	return mergeDuplicateFolders(ctx, db, tenantID, parentID, keepID, dupIDs, nil)
+}
+
+// mergeDuplicateFolders is MergeDuplicateFolders with an optional ownership
+// predicate: when owned is set, the kept folder and each duplicate must still
+// satisfy it on the locked rows, as they did in the caller's listing, so a
+// folder whose owner changed in between is never merged into or from.
+func mergeDuplicateFolders(ctx context.Context, db *gorm.DB, tenantID, parentID, keepID string, dupIDs []string, owned func(entity.File) bool) error {
 	if len(dupIDs) == 0 {
 		return nil
 	}
@@ -294,13 +303,13 @@ func MergeDuplicateFolders(ctx context.Context, db *gorm.DB, tenantID, parentID,
 		mergeDuplicateFoldersSeam()
 	}
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return mergeDuplicateFoldersTx(tx, roots[0], parentID, keepID, dupIDs)
+		return mergeDuplicateFoldersTx(tx, roots[0], parentID, keepID, dupIDs, owned)
 	})
 }
 
-// mergeDuplicateFoldersTx is the body of MergeDuplicateFolders on its
+// mergeDuplicateFoldersTx is the body of mergeDuplicateFolders on its
 // transaction.
-func mergeDuplicateFoldersTx(tx *gorm.DB, rootID, parentID, keepID string, dupIDs []string) error {
+func mergeDuplicateFoldersTx(tx *gorm.DB, rootID, parentID, keepID string, dupIDs []string, owned func(entity.File) bool) error {
 	var locked []entity.File
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", rootID).Find(&locked).Error; err != nil {
 		return fmt.Errorf("lock tenant root: %w", err)
@@ -315,13 +324,13 @@ func mergeDuplicateFoldersTx(tx *gorm.DB, rootID, parentID, keepID string, dupID
 		byID[row.ID] = row
 	}
 	keep, ok := byID[keepID]
-	if !ok || keep.ParentID != parentID {
+	if !ok || keep.Type != "folder" || keep.ParentID != parentID || (owned != nil && !owned(keep)) {
 		return ErrDedupSkipped
 	}
 	merged := 0
 	for _, dupID := range dupIDs {
 		dup, ok := byID[dupID]
-		if !ok || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID {
+		if !ok || dup.Type != "folder" || dup.ParentID != parentID || dup.Name != keep.Name || dup.TenantID != keep.TenantID || (owned != nil && !owned(dup)) {
 			continue
 		}
 		if err := tx.Model(&entity.File{}).Where("parent_id = ? AND id <> ?", dupID, dupID).Update("parent_id", keepID).Error; err != nil {

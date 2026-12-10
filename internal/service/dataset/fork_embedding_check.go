@@ -158,7 +158,7 @@ func (d *DatasetService) CheckForkEmbedding(ctx context.Context, datasetID, user
 	}
 }
 
-// forkEmbeddingCheck is check_embedding(dataset_id, tenant_id, req) with
+// forkEmbeddingCheck is check_embedding(dataset_id, requester (user id), req) with
 // req = {embd_id, check_num?}, under the query budget.
 func (d *DatasetService) forkEmbeddingCheck(ctx context.Context, datasetID, requester, embdID string, checkNum any, present bool) forkCheckOutcome {
 	if d.forkModels == nil {

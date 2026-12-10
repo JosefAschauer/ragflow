@@ -295,10 +295,9 @@ func TestUpdateForkDatasetMergesUnderTheDatasetLock(t *testing.T) {
 	if len(v.calls) != 1 || v.calls[0].Kind != validate.DatasetUpdate || v.calls[0].DatasetID != "kb-f" || string(v.calls[0].Body) != string(body) {
 		t.Fatalf("validator calls = %+v", v.calls)
 	}
-	// Upstream's locking permission checker re-reads the dataset row and locks
-	// its tenant's owner row (internal/permission, knowledgebase before
-	// user_tenant) between the two.
-	if !reflect.DeepEqual(locked, []string{"knowledgebase", "knowledgebase", "user_tenant", "fork_dataset_profile"}) {
+	// Upstream's permission checker takes no row lock (D4: the dataset-row
+	// lock is the only one before the profile row).
+	if !reflect.DeepEqual(locked, []string{"knowledgebase", "fork_dataset_profile"}) {
 		t.Fatalf("locked tables in order = %v; want the knowledgebase row first, the profile row last", locked)
 	}
 	got := forkProfileText(t, "kb-f")

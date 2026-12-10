@@ -18,7 +18,9 @@ import { MemoryRouter } from 'react-router';
  * that kind's form, and the dialog's Save button submits the form's values
  * unchanged with the chosen kind. Every body is a golden the Go route tests
  * run (internal/service/dataset/testdata): the fork create, and upstream's
- * built-in and pipeline creates as upstream's form (db1cd5929) sends them.
+ * built-in and pipeline creates as upstream's form sends them in this build
+ * (goldens taken at db1cd5929; v1.1.0's form sends the same bodies, as its
+ * only addition, an `@/ee` parser_config, is absent under the ee-stub).
  */
 
 jest.mock('@/routes', () => ({ Routes: {} }));
@@ -78,17 +80,17 @@ const UpstreamDialog = path.join(
   Root,
   'web/src/pages/datasets/dataset-creating-dialog.tsx',
 );
-// sha256 of web/src/pages/datasets/dataset-creating-dialog.tsx at db1cd5929
-// (`git show db1cd5929:<path> | sha256sum`).
+// sha256 of web/src/pages/datasets/dataset-creating-dialog.tsx at v1.1.0
+// (`git show v1.1.0:<path> | sha256sum`).
 const UpstreamDialogSha256 =
-  'f9b955b4a1ec0327ba9da0c8a1c84eff46677d7ed9725fc67f3af8e1f0110b61';
+  'd3ec4bc327db38a77822f9b7701d48bceaaa5305155a9c635b6bbb19b853637f';
 
-function renderDialog(onOk: jest.Mock) {
+function renderDialog(onOk: jest.Mock, loading = false) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <TooltipProvider>
-          <DatasetKindCreatingDialog onOk={onOk} />
+          <DatasetKindCreatingDialog onOk={onOk} loading={loading} />
         </TooltipProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -217,8 +219,32 @@ describe('dataset kind creating dialog', () => {
     expect(nameValue()).toBe('Draft two');
   });
 
+  // The dialog's loading (the create request in flight) reaches the Save
+  // button of either kind's form, and there is one Save button.
+  it.each(['fork', 'upstream'])(
+    'shows the %s Save as loading while the create is submitting',
+    (kind) => {
+      renderDialog(jest.fn(), true);
+      if (kind === 'upstream') chooseUpstream();
+
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    },
+  );
+
+  it.each(['fork', 'upstream'])(
+    'keeps the %s Save enabled while no create is submitting',
+    async (kind) => {
+      renderDialog(jest.fn(), false);
+      if (kind === 'upstream') chooseUpstream();
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled(),
+      );
+    },
+  );
+
   // W1d: upstream's create dialog stays as upstream ships it.
-  it('keeps the upstream create dialog byte-identical to db1cd5929', () => {
+  it('keeps the v1.1.0 upstream create dialog byte-identical', () => {
     const digest = createHash('sha256')
       .update(fs.readFileSync(UpstreamDialog))
       .digest('hex');

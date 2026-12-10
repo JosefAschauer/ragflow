@@ -23,7 +23,10 @@ import { remarkDisplayMath } from './remark-display-math';
  * GFM + line breaks only (no TeX). For surfaces that do not wire rehype-katex
  * (e.g. uploaded document preview).
  */
-export const MarkdownRemarkPluginsLite = [remarkGfm, remarkBreaks];
+export const MarkdownRemarkPluginsLite = [
+  [remarkGfm, { singleTilde: false }],
+  remarkBreaks,
+];
 
 /**
  * Shared Markdown pipeline for assistant-style content:
@@ -33,7 +36,7 @@ export const MarkdownRemarkPluginsLite = [remarkGfm, remarkBreaks];
  * - remark-breaks: treat single newlines as hard breaks (common in LLM chat).
  */
 export const MarkdownRemarkPlugins = [
-  remarkGfm,
+  [remarkGfm, { singleTilde: false }],
   remarkMath,
   remarkDisplayMath,
   remarkBreaks,

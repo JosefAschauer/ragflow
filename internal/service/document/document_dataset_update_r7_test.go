@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 )
 
 // updateDatasetDocumentBody runs a PATCH body through the request decoding
@@ -19,28 +20,24 @@ func updateDatasetDocumentBody(t *testing.T, body string) error {
 
 // The texts are production's (ragflow_test, UpdateDocumentReq(**json.loads(body))
 // and format_validation_error_message, 2026-10-10): pydantic reports every
-// failing field in the model's field order, joined by "\n"; chunk_method is
-// checked as sent (no strip, `audio` valid); the empty string is refused only
-// afterwards by validate_chunk_method; null passes.
+// failing field in the model's field order, joined by "\n". An unknown
+// chunk_method is not one of these lines: upstream's builtin registry answers
+// it on its own (L34). The empty string is refused by validate_chunk_method;
+// null passes.
 func TestUpdateDatasetDocumentFieldErrorsAreTheForks(t *testing.T) {
 	ge := "Input should be greater than or equal to 0"
 	for body, want := range map[string]string{
-		`{"meta_fields": {"a": [null]}, "progress": -0.5, "token_count": -2, "chunk_count": -1, "enabled": -1, "chunk_method": " qa"}`: "Field: <chunk_method> - Message: <`chunk_method`  qa doesn't exist> - Value: < qa>\n" +
-			"Field: <enabled> - Message: <" + ge + "> - Value: <-1>\n" +
+		`{"meta_fields": {"a": [null]}, "progress": -0.5, "token_count": -2, "chunk_count": -1, "enabled": -1}`: "Field: <enabled> - Message: <" + ge + "> - Value: <-1>\n" +
 			"Field: <chunk_count> - Message: <" + ge + "> - Value: <-1>\n" +
 			"Field: <token_count> - Message: <" + ge + "> - Value: <-2>\n" +
 			"Field: <progress> - Message: <" + ge + "> - Value: <-0.5>\n" +
 			"Field: <meta_fields> - Message: <The type is not supported in list: [None]> - Value: <{'a': [None]}>",
-		`{"progress": 2, "chunk_method": "bogus", "meta_fields": {"a": null}, "enabled": 3}`: "Field: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>\n" +
-			"Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <3>\n" +
+		`{"progress": 2, "meta_fields": {"a": null}, "enabled": 3}`: "Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <3>\n" +
 			"Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <2>\n" +
 			"Field: <meta_fields> - Message: <The type is not supported: None> - Value: <{'a': None}>",
-		`{"enabled": 2}`:             "Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>",
-		`{"chunk_count": -1}`:        "Field: <chunk_count> - Message: <" + ge + "> - Value: <-1>",
-		`{"chunk_method": " naive"}`: "Field: <chunk_method> - Message: <`chunk_method`  naive doesn't exist> - Value: < naive>",
-		`{"chunk_method": "naive "}`: "Field: <chunk_method> - Message: <`chunk_method` naive  doesn't exist> - Value: <naive >",
-		`{"chunk_method": "   "}`:    "Field: <chunk_method> - Message: <`chunk_method`     doesn't exist> - Value: <   >",
-		`{"chunk_method": ""}`:       "`chunk_method` (empty string) is not valid",
+		`{"enabled": 2}`:       "Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>",
+		`{"chunk_count": -1}`:  "Field: <chunk_count> - Message: <" + ge + "> - Value: <-1>",
+		`{"chunk_method": ""}`: "`chunk_method` (empty string) is not valid",
 		// R1: json.loads keeps the last meta_fields; it is validated.
 		`{"meta_fields":{"ok":"y"},"meta_fields":{"bad":{"n":1}}}`: "Field: <meta_fields> - Message: <The type is not supported: {'n': 1}> - Value: <{'bad': {'n': 1}}>",
 	} {
@@ -94,7 +91,6 @@ func TestUpdateDatasetDocumentRequestMetaFieldsIsTheLastExactKey(t *testing.T) {
 func TestUpdateDatasetDocumentTypeAndParserConfigErrorsJoinTheFieldErrors(t *testing.T) {
 	for body, want := range map[string]string{
 		"{\"enabled\": \"x\", \"progress\": 2}":                                           "Field: <enabled> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <2>",
-		"{\"name\": 5, \"chunk_method\": \"bogus\"}":                                      "Field: <name> - Message: <Input should be a valid string> - Value: <5>\nField: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>",
 		"{\"chunk_count\": \"abc\", \"token_count\": -1, \"meta_fields\": {\"a\": null}}": "Field: <chunk_count> - Message: <Input should be a valid integer> - Value: <abc>\nField: <token_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <meta_fields> - Message: <The type is not supported: None> - Value: <{'a': None}>",
 		"{\"parser_config\": \"x\", \"progress\": 5}":                                     "Field: <progress> - Message: <Input should be less than or equal to 1> - Value: <5>\nField: <parser_config> - Message: <Input should be a valid dictionary or instance of ParserConfig> - Value: <x>",
 		"{\"progress\": \"x\", \"chunk_method\": 5}":                                      "Field: <chunk_method> - Message: <Input should be a valid string> - Value: <5>\nField: <progress> - Message: <Input should be a valid number> - Value: <x>",
@@ -106,7 +102,7 @@ func TestUpdateDatasetDocumentTypeAndParserConfigErrorsJoinTheFieldErrors(t *tes
 		"{\"name\": 5}":                                                                   "Field: <name> - Message: <Input should be a valid string> - Value: <5>",
 		"{\"pipeline_id\": 5, \"enabled\": 2}":                                            "Field: <pipeline_id> - Message: <Input should be a valid string> - Value: <5>\nField: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>",
 		"{\"parser_config\": [1], \"chunk_count\": -1}":                                   "Field: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <parser_config> - Message: <Input should be a valid dictionary or instance of ParserConfig> - Value: <[1]>",
-		"{\"meta_fields\": [1], \"token_count\": \"x\", \"name\": [1], \"chunk_method\": \"bogus\", \"pipeline_id\": 1, \"enabled\": \"y\", \"chunk_count\": -1, \"progress\": 9, \"parser_config\": {\"chunk_token_num\": \"z\"}}": "Field: <name> - Message: <Input should be a valid string> - Value: <[1]>\nField: <chunk_method> - Message: <`chunk_method` bogus doesn't exist> - Value: <bogus>\nField: <pipeline_id> - Message: <Input should be a valid string> - Value: <1>\nField: <enabled> - Message: <Input should be a valid integer> - Value: <y>\nField: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <token_count> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <9>\nField: <meta_fields> - Message: <Input should be a valid dictionary> - Value: <[1]>",
+		"{\"meta_fields\": [1], \"token_count\": \"x\", \"name\": [1], \"pipeline_id\": 1, \"enabled\": \"y\", \"chunk_count\": -1, \"progress\": 9, \"parser_config\": {\"chunk_token_num\": \"z\"}}": "Field: <name> - Message: <Input should be a valid string> - Value: <[1]>\nField: <pipeline_id> - Message: <Input should be a valid string> - Value: <1>\nField: <enabled> - Message: <Input should be a valid integer> - Value: <y>\nField: <chunk_count> - Message: <Input should be greater than or equal to 0> - Value: <-1>\nField: <token_count> - Message: <Input should be a valid integer> - Value: <x>\nField: <progress> - Message: <Input should be less than or equal to 1> - Value: <9>\nField: <meta_fields> - Message: <Input should be a valid dictionary> - Value: <[1]>",
 		"{\"enabled\": 2.0}":     "Field: <enabled> - Message: <Input should be a valid integer> - Value: <2.0>",
 		"{\"chunk_count\": 1.0}": "Field: <chunk_count> - Message: <Input should be a valid integer> - Value: <1.0>",
 		"{\"progress\": true}":   "Field: <progress> - Message: <Input should be a valid number> - Value: <True>",
@@ -150,8 +146,6 @@ func TestUpdateDatasetDocumentMaxLengthIsTheForks(t *testing.T) {
 		{"pipeline_id", body("pipeline_id", str("a", 65536)), line("pipeline_id", "a")},
 		{"two-byte characters", body("name", str("é", 65536)), line("name", "é")},
 		{"four-byte characters", body("name", str("😀", 65536)), line("name", "😀")},
-		{"chunk_method at the bound reaches its validator", body("chunk_method", str("a", 65535)),
-			"Field: <chunk_method> - Message: <`chunk_method` " + strings.Repeat("a", 65535) + " doesn't exist> - Value: <" + strings.Repeat("a", 125) + "...>"},
 		{"model order", body("progress", "5", "pipeline_id", str("p", 70000), "enabled", "2", "chunk_method", str("c", 70000), "name", str("n", 70000)),
 			line("name", "n") + "\n" + line("chunk_method", "c") + "\n" + line("pipeline_id", "p") + "\n" +
 				"Field: <enabled> - Message: <Input should be less than or equal to 1> - Value: <2>\n" +
@@ -197,4 +191,24 @@ func updateDatasetDocumentBodyCode(t *testing.T, body string) (common.ErrorCode,
 	}
 	_, code, err := testDocumentService(t).UpdateDatasetDocument(documentTestContextFor(t.Context(), "tenant-1"), "kb-1", "doc-1", &req, present)
 	return code, err
+}
+
+// L34: upstream's builtin registry trims chunk_method before its check, so a
+// padded known name is accepted, and the document stores the trimmed name.
+func TestUpdateDatasetDocumentPaddedChunkMethod(t *testing.T) {
+	for _, body := range []string{`{"chunk_method": " book"}`, `{"chunk_method": "book "}`} {
+		if err := updateDatasetDocumentBody(t, body); err != nil {
+			t.Fatalf("%s: err = %v, want accepted", body, err)
+		}
+		doc, err := dao.NewDocumentDAO().GetByID(t.Context(), dao.DB, "doc-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.ParserID != "book" {
+			t.Fatalf("%s: parser_id = %q, want the trimmed book", body, doc.ParserID)
+		}
+	}
+	if err := updateDatasetDocumentBody(t, `{"chunk_method": "   "}`); err == nil || err.Error() != "unknown builtin parser_id: " {
+		t.Fatalf("blank chunk_method: err = %v, want the registry's refusal", err)
+	}
 }

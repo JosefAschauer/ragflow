@@ -21,6 +21,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/handler"
+	"ragflow/internal/mcp"
 
 	"github.com/gin-gonic/gin"
 )
@@ -167,8 +168,18 @@ func (r *Router) Setup(engine *gin.Engine) {
 	// Log all HTTP requests.
 	engine.Use(common.GinLogger())
 
+	// Read-only monitoring namespace. Mounted on the engine so it inherits the
+	// global middleware but can use its own authentication.
+	RegisterEEMonitorRouter(engine, r)
+
 	// Health check
 	engine.GET("/health", r.systemHandler.Health)
+
+	// mode 8 Codex MCP bridge. Authenticated by the per-thread ticket carried in the
+	// path, not by a user token: the shared Codex server (not a browser) calls this, and
+	// the ticket scopes every call to one tenant + knowledge-base set. See
+	// docs/develop/mode-8-codex-mcp-agent.md.
+	engine.Any("/mcp/codex/:token", gin.WrapH(mcp.NewCodexHandler(mcp.DefaultCodexTickets())))
 
 	apiNoAuth := engine.Group("/api/v1")
 	{
@@ -211,8 +222,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 		RegisterEENoAuthRouter(engine, apiNoAuth, r)
 	}
 
-	// Beta-token routes. Mirrors python's
-	// @login_required(auth_types=AUTH_BETA) on bot_api.py bot endpoints.
+	// Beta-token routes. Bot endpoints require AUTH_BETA.
 	apiBetaAuth := engine.Group("/api/v1")
 	apiBetaAuth.Use(r.authHandler.BetaAuthMiddleware())
 	{
@@ -244,11 +254,6 @@ func (r *Router) Setup(engine *gin.Engine) {
 
 		apiBetaAuth.POST("/agents/:canvas_id/upload", r.agentHandler.UploadAgentFile)
 		apiBetaAuth.GET("/agents/attachments/:attachment_id/download", r.agentHandler.DownloadAttachment)
-
-		// MCP server endpoint — exposes RAGFlow capabilities as MCP tools.
-		// Uses BetaAuthMiddleware to resolve the user from the
-		// Authorization header.
-		apiBetaAuth.POST("/mcp", r.mcpServerHandler.HandleMCP)
 	}
 
 	// Protected routes
@@ -260,6 +265,12 @@ func (r *Router) Setup(engine *gin.Engine) {
 		// API v1 route group
 		v1 := authorized.Group("/api/v1")
 		{
+			// Doc-analyzer availability: which PDF structure/table engines this
+			// deployment can actually serve. Requires auth so the availability
+			// of internal backends is not exposed to anonymous clients.
+			v1.GET("/system/doc-analyzers", r.systemHandler.DocAnalyzers)
+			v1.GET("/recent-apps", handler.ListRecentApps)
+
 			// Auth routes
 			auth := v1.Group("/auth")
 			{
@@ -414,6 +425,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 				// Dataset ingestion logs
 				datasets.GET("/:dataset_id/ingestions/summary", r.datasetsHandler.GetIngestionSummary)
 				datasets.GET("/:dataset_id/ingestions", r.datasetsHandler.ListIngestionLogs)
+				datasets.GET("/:dataset_id/ingestions/:log_id/progress", r.datasetsHandler.GetIngestionProgress)
 				datasets.GET("/:dataset_id/ingestions/:log_id/messages", r.datasetsHandler.ListIngestionMessages)
 				datasets.GET("/:dataset_id/ingestions/:log_id", r.datasetsHandler.GetIngestionLog)
 
@@ -519,6 +531,11 @@ func (r *Router) Setup(engine *gin.Engine) {
 				commitDatasets.GET("/changes", r.fileCommitHandler.GetUncommittedChanges)
 			}
 
+			// The lab serves the file commit routes above itself (D1). Only the
+			// wiki page version routes are enterprise-only; the community build
+			// registers none here.
+			registerWikiPageVersionRoutesEE(v1)
+
 			// Memory routes
 			memory := v1.Group("/memories", ToggleMemory())
 			{
@@ -610,11 +627,12 @@ func (r *Router) Setup(engine *gin.Engine) {
 				model.GET("/default", r.tenantHandler.GetDefaultModels)
 				model.PATCH("/default", r.tenantHandler.SetDefaultModels)
 
-				model.POST("/groups", r.providerHandler.CreateModelGroup)
-				model.DELETE("/groups/:group_name", r.providerHandler.DeleteModelGroup)
-				model.GET("/groups", r.providerHandler.ShowModelGroup)                            // LIST and SHOW MODEL GROUP
-				model.POST("/groups/:group_name/model", r.providerHandler.AddModelToGroup)        // ADD MODEL TO GROUP
-				model.DELETE("/groups/:group_name/model", r.providerHandler.RemoveModelFromGroup) // REMOVE MODEL FROM GROUP
+				model.POST("/groups", r.providerHandler.CreateModelGroup)                // CREATE MODEL GROUP
+				model.GET("/groups", r.providerHandler.ListModelGroups)                  // LIST MODEL GROUPS
+				model.GET("/groups/:group_id", r.providerHandler.ShowModelGroup)         // SHOW MODEL GROUP
+				model.DELETE("/groups/:group_id", r.providerHandler.DeleteModelGroup)    // DELETE MODEL GROUP
+				model.POST("/groups/:group_id/model", r.providerHandler.AddModelToGroup) // ADD MODEL TO GROUP
+				model.DELETE("/groups/:group_id/model", r.providerHandler.RemoveModelFromGroup)
 			}
 
 			allModels := v1.Group("/all-models", ToggleModel())
@@ -680,6 +698,12 @@ func (r *Router) Setup(engine *gin.Engine) {
 				connectors.POST("/:connector_id/resume-failed-sync", r.connectorHandler.ResumeFailedSync)
 				connectors.POST("/:connector_id/test", r.connectorHandler.TestConnector)
 			}
+
+			// MCP endpoint exposing RAGFlow capabilities as MCP tools. Its
+			// tools act with the caller's full identity, so it sits behind the
+			// strict middleware: the beta token embedded in share links must
+			// not reach it.
+			v1.POST("/mcp", r.mcpServerHandler.HandleMCP)
 
 			// MCP server routes.
 			mcp := v1.Group("/mcp")

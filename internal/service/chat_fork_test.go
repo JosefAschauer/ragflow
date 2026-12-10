@@ -16,6 +16,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkanswer"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
@@ -1023,12 +1024,14 @@ func forkChatDB(t *testing.T) *gorm.DB {
 
 // B-P14: /chatbots/:dialog_id/completions refuses with code 102 and the text
 // before any SSE frame and before its session row and question (no
-// api4_conversation row, no message row).
+// conversation row, no message row).
 func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 	db := forkChatDB(t)
+	if err := db.AutoMigrate(&entity.ChatSession{}, &entity.ConversationMessage{}); err != nil {
+		t.Fatal(err)
+	}
 	calls := 0
-	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), api4ConversationDAO: dao.NewAPI4ConversationDAO(),
-		pipeline: &ChatPipelineService{forkGuard: refusingChatGuard(&calls)}}
+	svc := &BotService{chatDAO: dao.NewChatSessionDAO(), forkGuard: refusingChatGuard(&calls)}
 	frames, code, err := svc.ChatbotCompletion(permission.WithIdentity(t.Context(), "tenant-1", "tenant-1"), "dialog-fork", ChatbotCompletionRequest{Question: "hi"})
 	if frames != nil || code != common.CodeDataError || !errors.Is(err, dao.ErrForkChat) {
 		t.Fatalf("frames %v code %d err %v, want code 102 and ErrForkChat before any frame", frames, code, err)
@@ -1037,56 +1040,88 @@ func TestChatbotCompletionRefusesForkChatByName(t *testing.T) {
 		t.Errorf("guard calls %d", calls)
 	}
 	var sessions, messages int64
-	db.Model(&entity.API4Conversation{}).Count(&sessions)
-	db.Model(&entity.API4ConversationMessage{}).Count(&messages)
+	db.Model(&entity.ChatSession{}).Count(&sessions)
+	db.Model(&entity.ConversationMessage{}).Count(&messages)
 	if sessions != 0 || messages != 0 {
-		t.Errorf("%d api4_conversation rows and %d message rows written before the refusal", sessions, messages)
+		t.Errorf("%d chat session rows and %d message rows written before the refusal", sessions, messages)
+	}
+	// Without a guard the service refuses to serve, never skips.
+	svc.forkGuard = nil
+	if _, _, err := svc.ChatbotCompletion(permission.WithIdentity(t.Context(), "tenant-1", "tenant-1"), "dialog-fork", ChatbotCompletionRequest{Question: "hi"}); err == nil || err.Error() != "chat: fork guard is not configured" {
+		t.Errorf("a bot service without a guard: %v", err)
+	}
+	// Control: an admitting guard lets the opening handshake write its
+	// session row to the tables counted above.
+	svc.forkGuard = admitAll
+	if _, _, err := svc.ChatbotCompletion(permission.WithIdentity(t.Context(), "tenant-1", "tenant-1"), "dialog-fork", ChatbotCompletionRequest{}); err != nil {
+		t.Fatalf("handshake with an admitting guard: %v", err)
+	}
+	db.Model(&entity.ChatSession{}).Count(&sessions)
+	if sessions != 1 {
+		t.Errorf("%d chat session rows after the admitted handshake; want 1", sessions)
 	}
 }
 
-// B-P14: a channel message to a dialog over fork datasets is refused by name
-// before the channel session exists, and the user still gets a reply, on the
-// plain and on the streaming path (onDelta set). The channel's owner tenant-1
-// owns the dialog, so upstream's binding check passes and the refusal is the
-// guard's.
-func TestChannelMessageRefusesForkChatBeforeTheSession(t *testing.T) {
-	db := setupChatChannelServiceTestDB(t)
-	if err := db.Create(forkDialog()).Error; err != nil {
-		t.Fatal(err)
-	}
-	chatID := "dialog-fork"
-	createServiceTestChannel(t, db, &entity.ChatChannel{ID: "channel-1", TenantID: "tenant-1", Name: "bot", Channel: "dingtalk",
-		Config: entity.JSONMap{}, ChatID: &chatID, Status: 1})
-	message := ChatChannelIncomingMessage{Channel: "dingtalk", AccountID: "channel-1", ChatID: "external-1", Text: "hi"}
-	for _, stream := range []bool{false, true} {
-		calls := 0
-		store := newFakeSessionStore()
-		svc := &ChatChannelService{chatChannelDAO: dao.NewChatChannel(), chatDAO: dao.NewChatDAO(),
-			chatSessionSvc: &ChatSessionService{chatSessionDAO: store, permissionChecker: store, pipeline: &fakePipeline{err: errors.New("must not run")}},
-			forkGuard:      refusingChatGuard(&calls)}
-		var deltas []string
-		var onDelta func(string)
-		if stream {
-			onDelta = func(text string) { deltas = append(deltas, text) }
-		}
-		// The platform handlers only log an error, so the refusal is answered as
-		// the completion's error branch answers: the apology text, no error
-		// (review r1 #4).
-		reply, err := svc.HandleIncomingMessage(t.Context(), message, onDelta)
-		if err != nil || reply != "Sorry, I couldn't process your message right now." || calls != 1 {
-			t.Fatalf("stream=%v: reply %q error %v (guard calls %d), want the apology after one refusal", stream, reply, err, calls)
-		}
-		if len(deltas) != 0 {
-			t.Errorf("stream=%v: %d deltas sent before the refusal: %q", stream, len(deltas), deltas)
-		}
-		if len(store.createCalled) != 0 || len(store.updateCalled) != 0 {
-			t.Errorf("stream=%v: channel session written before the refusal: %d creates, %d updates", stream, len(store.createCalled), len(store.updateCalled))
-		}
-		// Without a guard the service refuses to serve, never skips.
-		svc.forkGuard = nil
-		if _, err := svc.HandleIncomingMessage(t.Context(), message, onDelta); err == nil || err.Error() != "chat channel: fork guard is not configured" {
-			t.Errorf("stream=%v: a channel service without a guard: %v", stream, err)
-		}
+// B-P14: a channel completion of a dialog over fork datasets is refused by
+// name before the channel session exists. Cells: fork mode on with a profile
+// on the dialog's dataset (refused, no session row); on without a profile
+// (served, so the refusal is the guard's, not an earlier check); off with a
+// profile (served without a fork-table read, design §2 row 3).
+func TestChannelCompletionRefusesForkChatBeforeTheSession(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		forkMode      bool
+		profile       bool
+		wantRefusal   bool
+		forbidForkSQL bool
+	}{
+		{name: "fork mode on, fork dataset", forkMode: true, profile: true, wantRefusal: true},
+		{name: "fork mode on, upstream dataset", forkMode: true},
+		{name: "fork mode off, fork dataset", profile: true, forbidForkSQL: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupChatChannelServiceTestDB(t)
+			if err := db.AutoMigrate(&entity.ChatSession{}, &entity.ConversationMessage{}, &entity.ConversationReference{}); err != nil {
+				t.Fatal(err)
+			}
+			dialog := createServiceTestDialog(t, db, "chat", "owner", "Chat")
+			createServiceTestChannel(t, db, &entity.ChatChannel{
+				ID: "channel", TenantID: "owner", Config: entity.JSONMap{}, Status: 1, ChatID: new("chat"),
+			})
+			if tc.profile {
+				kbID, _ := dialog.KBIDs[0].(string)
+				if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.forkMode {
+				forkmodetest.On(t)
+			} else {
+				forkmodetest.Off(t)
+			}
+			if tc.forbidForkSQL {
+				forkmodetest.ForbidForkTables(t, db)
+			}
+			_, sessionID, err := PrepareChatChannelCompletion(serviceTestContext(t, "owner", "owner"),
+				ChatChannelExecutionContext{ChannelID: "channel", ChatID: "external"}, "chat", "hi", false)
+			var sessions int64
+			if countErr := db.Model(&entity.ChatSession{}).Count(&sessions).Error; countErr != nil {
+				t.Fatal(countErr)
+			}
+			if tc.wantRefusal {
+				var coded *common.CodedError
+				if !errors.Is(err, dao.ErrForkChat) || !errors.As(err, &coded) || coded.Code != common.CodeDataError {
+					t.Fatalf("err = %v; want the code-102 ErrForkChat refusal", err)
+				}
+				if sessionID != "" || sessions != 0 {
+					t.Fatalf("session %q and %d session rows written before the refusal", sessionID, sessions)
+				}
+				return
+			}
+			if err != nil || sessionID == "" || sessions != 1 {
+				t.Fatalf("session %q, %d rows, err %v; want the channel session served", sessionID, sessions, err)
+			}
+		})
 	}
 }
 

@@ -28,7 +28,7 @@ func (e *refusingGateEngine) RefuseDatasetFeature(_ context.Context, feature eng
 // graph search for answers the named refusal in its error body; without
 // use_kg it is served.
 func TestDifyRetrievalRefusesGraphSearchByName(t *testing.T) {
-	h, r := setupDifyTest("user1")
+	h, r := setupDifyTest(t, "user1")
 	gate := &refusingGateEngine{}
 	h.docEngine = gate
 	post := func(body string) *httptest.ResponseRecorder {

@@ -233,7 +233,7 @@ func newRedeliveryFixture(t *testing.T, sidecar *redeliverySidecar) *redeliveryF
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
 
 	purger := &ledgerPurger{db: db}
-	ingestor := newUnitIngestor("test-redelivery", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test-redelivery", 1)
 	ingestor.fork = &forkrun.Runner{Sidecar: sidecar, Purger: purger, Models: redeliveryModels{},
 		Store: forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: func(_ context.Context, doc *entity.Document) (string, string, error) {
 			return doc.KbID, *doc.Location, nil
@@ -293,7 +293,7 @@ func runRedelivery(t *testing.T, f *redeliveryFixture, sidecar *redeliverySideca
 	}
 
 	first := &fakeTaskHandle{msg: common.TaskMessage{TaskID: taskID, TaskType: common.TaskTypeIngestionTask}}
-	ingestor.handleAndExecute(first)
+	ingestor.handleAndExecute(nil, first)
 	doc, kb := counts()
 	n, tokens := doc.ChunkNum, doc.TokenNum
 	if first.acks.Load() != 1 || n == 0 || kb.ChunkNum != baseChunks+n || kb.TokenNum != baseTokens+tokens || completedRanges() != 2 {
@@ -312,7 +312,7 @@ func runRedelivery(t *testing.T, f *redeliveryFixture, sidecar *redeliverySideca
 		t.Fatal(err)
 	}
 	redelivered := &fakeTaskHandle{msg: common.TaskMessage{TaskID: taskID, TaskType: common.TaskTypeIngestionTask}}
-	ingestor.handleAndExecute(redelivered)
+	ingestor.handleAndExecute(nil, redelivered)
 
 	doc, kb = counts()
 	if sidecar.planned != 2 || len(purger.found) != 1 || purger.found[0] != 2 || completedRanges() != 2 || redelivered.acks.Load() != 1 {
@@ -350,7 +350,7 @@ func TestForkRunWithNoParseTaskFailsLikeTheFork(t *testing.T) {
 	}
 	before := ledgerRows()
 	handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
-	f.ingestor.handleAndExecute(handle)
+	f.ingestor.handleAndExecute(nil, handle)
 
 	var task entity.IngestionTask
 	if err := f.db.First(&task, "id = ?", f.taskID).Error; err != nil {

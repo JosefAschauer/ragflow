@@ -255,13 +255,18 @@ func newEnv(t *testing.T) *env {
 func strPtr(s string) *string { return &s }
 
 // seed writes the world: tenant A owns KB1 and KBV, tenant B owns the team
-// dataset KB2 (A is a normal member of B), tenant C owns KBX; documents; the
-// fork object inventory of KBV's page images.
+// dataset KB2 (A is a normal member of B), tenant C owns KBX; each tenant's
+// owner membership (the tag's checker needs an active owner, L29 M6);
+// documents; the fork object inventory of KBV's page images.
 func (v *env) seed() {
 	t, db := v.t, v.db
 	valid := string(entity.StatusValid)
 	for _, tenant := range []string{TA, TB, TC} {
 		if err := db.Create(&entity.Tenant{ID: tenant, Status: strPtr(valid)}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.UserTenant{ID: "ut-owner-" + tenant[:8], UserID: tenant, TenantID: tenant, Role: "owner",
+			InvitedBy: tenant, Status: strPtr(valid)}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

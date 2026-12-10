@@ -45,7 +45,7 @@ function DatasetLabel({ text }: { text: string }) {
 
 export function useDisableDifferenceEmbeddingDataset(
   name: string,
-  canvasID?: string,
+  accessUserId?: string,
 ) {
   const form = useFormContext();
   const datasetId = useWatch({ name, control: form.control });
@@ -56,7 +56,13 @@ export function useDisableDifferenceEmbeddingDataset(
     loading,
     handleScroll,
     hasNextPage,
-  } = useFetchKnowledgeList(false, debouncedSearchString, undefined, canvasID);
+  } = useFetchKnowledgeList(
+    false,
+    debouncedSearchString,
+    undefined,
+    undefined,
+    accessUserId,
+  );
   const selectedDatasetIds = useMemo(
     () => (Array.isArray(datasetId) ? datasetId : []),
     [datasetId],
@@ -68,7 +74,7 @@ export function useDisableDifferenceEmbeddingDataset(
   // comes back missing and its badge falls back to the raw id.
   const { data: selectedDatasets } = useFetchDatasetsByIds(
     selectedDatasetIds,
-    canvasID,
+    accessUserId,
   );
 
   const datasetList = useMemo(() => {
@@ -178,13 +184,13 @@ export function KnowledgeBaseFormField({
   name = 'dataset_ids',
   label,
   required = false,
-  canvasID,
+  accessUserId,
 }: {
   showVariable?: boolean;
   name?: string;
   label?: ReactNode;
   required?: boolean;
-  canvasID?: string;
+  accessUserId?: string;
 }) {
   const { t } = useTranslation();
 
@@ -195,7 +201,7 @@ export function KnowledgeBaseFormField({
     searchString,
     handleScroll,
     hasNextPage,
-  } = useDisableDifferenceEmbeddingDataset(name, canvasID);
+  } = useDisableDifferenceEmbeddingDataset(name, accessUserId);
 
   const nextOptions = buildQueryVariableOptionsByShowVariable(showVariable)();
 
@@ -251,6 +257,7 @@ export function KnowledgeBaseFormField({
           data-testid="chat-datasets-combobox"
           options={options}
           onValueChange={field.onChange}
+          disabled={field.disabled}
           placeholder={t('chat.knowledgeBasesPlaceholder')}
           variant="inverted"
           maxCount={100}

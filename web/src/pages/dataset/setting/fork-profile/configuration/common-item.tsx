@@ -66,7 +66,7 @@ import {
 } from '../../../components/metedata/interface';
 import { ManageMetadataModal } from '../../../components/metedata/manage-modal';
 import {
-  useOwnerTenantId,
+  useResourceTenantId,
   useKnowledgeBaseContext,
 } from '../../../contexts/knowledge-base-context';
 import {
@@ -1606,7 +1606,7 @@ export function ElementGroupingToggle({
 export function ArtifactEnrichmentVlmModelItem() {
   const { t } = useTranslate('knowledgeConfiguration');
   const form = useFormContext();
-  const ownerTenantId = useOwnerTenantId();
+  const ownerTenantId = useResourceTenantId();
   const enrichmentEnabled = useWatch({
     control: form.control,
     name: 'parser_config.artifact_enrichment_enabled',
@@ -1851,7 +1851,7 @@ export function AutoMetadata({
 
 export function GlobalIndexModelItem() {
   const { t } = useTranslate('knowledgeConfiguration');
-  const ownerTenantId = useOwnerTenantId();
+  const ownerTenantId = useResourceTenantId();
   return (
     <LLMModelItem
       isEdit={true}

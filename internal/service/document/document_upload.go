@@ -12,6 +12,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
+	"ragflow/internal/service/datasetversion"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
 	"strings"
@@ -41,6 +42,11 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 		return nil, []string{"storage not initialized"}
 	}
 
+	// The parse settings each document is created under are recorded under the
+	// upload's version, which this request allocates at the end (see
+	// InsertDocument): the sink holds them until the number exists.
+	ctx = datasetversion.WithStateSink(ctx)
+
 	// Resolve (and create if needed) the dataset's file-manager folder up front.
 	// Without the File / file2document linkage the document list (which inner-joins
 	// file2document + file) would never surface the uploaded files.
@@ -62,6 +68,7 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 
 	var results []map[string]interface{}
 	var errMsgs []string
+	var changes []entity.DatasetVersionChange
 
 	for _, fh := range files {
 		var blob []byte
@@ -107,18 +114,18 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 		var forkConfig map[string]any
 		if forkConfig, err = s.InsertDocument(ctx, doc, parserConfigOverride); err != nil {
 			// Roll back the orphaned blob so a failed insert doesn't leak storage.
-			rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location)
+			rmErr := storage.RemoveBlob(ctx, storageImpl, kb.ID, location)
 			if rmErr != nil {
 				common.Warn(fmt.Sprintf("upload rollback: failed to remove orphaned blob %s/%s: %v", kb.ID, location, rmErr))
 			}
 			errMsgs = append(errMsgs, fh.Filename+": "+err.Error())
 			continue
 		}
-		if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+		if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID, kbFolder.UserID); err != nil {
 			// Linkage failed: roll back the document row and blob so the partial
 			// state doesn't leave an invisible (unlisted) document behind.
 			err = s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
-			rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location)
+			rmErr := storage.RemoveBlob(ctx, storageImpl, kb.ID, location)
 			if rmErr != nil {
 				common.Warn(fmt.Sprintf("UploadLocalDocuments: failed to remove blob %s/%s: %v", kb.ID, location, rmErr))
 			}
@@ -126,6 +133,21 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 			continue
 		}
 		results = append(results, docToRawMap(doc, forkConfig))
+		changes = append(changes, documentVersionChange(entity.DatasetVersionChangeActionAdd, doc))
+	}
+
+	// One version per request, not per file: a batch upload is one change to the
+	// dataset's content, and one row per file would bury the configuration
+	// history it sits next to. The change set keeps the per-file detail the
+	// version's counters cannot show.
+	if len(results) > 0 {
+		version, verr := datasetversion.RecordContentVersionChangesOwnTx(ctx, kb.ID, entity.DatasetVersionKindUpload, changes)
+		if verr != nil {
+			return results, append(errMsgs, verr.Error())
+		}
+		if verr := datasetversion.FlushStates(ctx, dao.DB, kb.ID, version); verr != nil {
+			return results, append(errMsgs, verr.Error())
+		}
 	}
 
 	return results, errMsgs
@@ -179,7 +201,7 @@ func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc
 		if location == "" {
 			return
 		}
-		if rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location); rmErr != nil {
+		if rmErr := storage.RemoveBlob(ctx, storageImpl, kb.ID, location); rmErr != nil {
 			common.Warn(fmt.Sprintf("copyDocumentToDataset: failed to remove blob %s/%s: %v", kb.ID, location, rmErr))
 		}
 	}
@@ -205,7 +227,7 @@ func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc
 				return err
 			}
 			state = "file-row-failed"
-			file, mapping := kbFileRows(doc, kbFolder.ID, kb.TenantID)
+			file, mapping := kbFileRows(doc, kbFolder.ID, kb.TenantID, kbFolder.UserID)
 			if err := s.fileDAO.Create(ctx, tx, file); err != nil {
 				return err
 			}
@@ -244,6 +266,9 @@ func (s *DocumentService) UploadEmptyDocument(ctx context.Context, kb *entity.Kn
 	if userID == "" {
 		return nil, common.CodeUnauthorized, permission.ErrUnauthenticated
 	}
+	// The settings the document is created under are recorded under the upload's
+	// version, allocated at the end of the request (see InsertDocument).
+	ctx = datasetversion.WithStateSink(ctx)
 	// The fork refuses a duplicate name here (document_api.py's
 	// DocumentService.query(name, kb_id) -> DATA_ERROR); upstream
 	// auto-renames instead. A transient lookup failure means the existing-name
@@ -268,8 +293,12 @@ func (s *DocumentService) UploadEmptyDocument(ctx context.Context, kb *entity.Kn
 	if err != nil {
 		return nil, common.CodeServerError, err
 	}
-	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID, kbFolder.UserID); err != nil {
 		return nil, common.CodeServerError, s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
+	}
+	if _, verr := datasetversion.RecordContentVersionChangesOwnTx(ctx, kb.ID, entity.DatasetVersionKindUpload,
+		[]entity.DatasetVersionChange{documentVersionChange(entity.DatasetVersionChangeActionAdd, doc)}); verr != nil {
+		return nil, common.CodeServerError, verr
 	}
 	return docToRawMap(doc, forkConfig), common.CodeSuccess, nil
 }
@@ -277,9 +306,16 @@ func (s *DocumentService) UploadEmptyDocument(ctx context.Context, kb *entity.Kn
 // ensureKBFolder resolves (creating as needed) the per-dataset file-manager
 // folder: root -> .knowledgebase -> <dataset name>. Mirrors Python
 // get_root_folder + get_kb_folder + new_a_file_from_kb.
+//
+// An existing folder whose owner fields need normalising is not updated under
+// the knowledgebase row lock: the changes are collected and applied in one
+// transaction after the knowledgebase transaction commits, so no folder row
+// is written while the knowledgebase row is held.
 func (s *DocumentService) ensureKBFolder(ctx context.Context, kb *entity.Knowledgebase, tenantID string) (*entity.File, error) {
 	var kbFolder *entity.File
+	var changes []folderRowChange
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		changes = nil
 		// Use the same lock order as dataset rename and refresh the caller's stale name.
 		var current entity.Knowledgebase
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -290,55 +326,130 @@ func (s *DocumentService) ensureKBFolder(ctx context.Context, kb *entity.Knowled
 		if err != nil {
 			return err
 		}
-		kbRoot, err := s.newAFileFromKB(ctx, tx, tenantID, knowledgebaseFolderName, root.ID)
+		kbRoot, change, err := s.newAFileFromKB(ctx, tx, tenantID, "", knowledgebaseFolderName, root.ID)
 		if err != nil {
 			return err
 		}
-		kbFolder, err = s.newAFileFromKB(ctx, tx, current.TenantID, current.Name, kbRoot.ID)
+		if change != nil {
+			changes = append(changes, *change)
+		}
+		ownerUserID := current.UserID
+		if ownerUserID == "" {
+			ownerUserID = current.CreatedBy
+		}
+		kbFolder, change, err = s.newAFileFromKB(ctx, tx, current.TenantID, ownerUserID, current.Name, kbRoot.ID)
+		if change != nil {
+			changes = append(changes, *change)
+		}
 		return err
 	})
-	return kbFolder, err
+	if err != nil || len(changes) == 0 {
+		return kbFolder, err
+	}
+	if err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, change := range changes {
+			if err := tx.Model(&entity.File{}).Where("id = ?", change.id).Updates(change.updates).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return kbFolder, nil
+}
+
+// folderRowChange is an owner normalisation of an existing folder row that
+// ensureKBFolder applies after the knowledgebase transaction.
+type folderRowChange struct {
+	id      string
+	updates map[string]interface{}
 }
 
 // newAFileFromKB returns the existing folder named name under parentID, or
-// creates it. Mirrors Python FileService.new_a_file_from_kb.
-func (s *DocumentService) newAFileFromKB(ctx context.Context, db *gorm.DB, tenantID, name, parentID string) (*entity.File, error) {
-	existingFolders, err := s.fileDAO.Query(ctx, db, name, parentID, tenantID)
+// creates it. Mirrors Python FileService.new_a_file_from_kb. An existing
+// folder whose owner fields differ is returned as found with the change to
+// apply; the caller writes it.
+func (s *DocumentService) newAFileFromKB(ctx context.Context, db *gorm.DB, tenantID, ownerUserID, name, parentID string) (*entity.File, *folderRowChange, error) {
+	var existingFolders []*entity.File
+	err := db.WithContext(ctx).Where("name = ? AND parent_id = ? AND tenant_id = ? AND type = ?", name, parentID, tenantID, "folder").
+		Order("create_time ASC").Find(&existingFolders).Error
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	requesterID := permission.UserIDFromContext(ctx)
 	for _, f := range existingFolders {
-		if f.TenantID == tenantID {
-			return f, nil
+		if ownerUserID == "" {
+			isSharedRoot := f.SourceType == string(entity.FileSourceKnowledgebase) && f.UserID == ""
+			isRequestersManualRoot := requesterID != "" && (f.UserID == requesterID || (f.UserID == "" && f.CreatedBy == requesterID))
+			if isSharedRoot || isRequestersManualRoot {
+				if !isSharedRoot {
+					f.UserID = ""
+					f.SourceType = string(entity.FileSourceKnowledgebase)
+					return f, &folderRowChange{id: f.ID, updates: map[string]interface{}{
+						"user_id": "", "source_type": string(entity.FileSourceKnowledgebase),
+					}}, nil
+				}
+				return f, nil, nil
+			}
+			continue
+		}
+		if f.UserID == ownerUserID || (f.UserID == tenantID && f.CreatedBy == ownerUserID) || (f.UserID == "" && f.CreatedBy == ownerUserID) {
+			if f.UserID != ownerUserID {
+				f.UserID = ownerUserID
+				return f, &folderRowChange{id: f.ID, updates: map[string]interface{}{"user_id": ownerUserID}}, nil
+			}
+			return f, nil, nil
 		}
 	}
 	loc := ""
 	folder := &entity.File{
 		ID:         common.GenerateToken(),
 		ParentID:   parentID,
-		UserID:     tenantID,
+		UserID:     ownerUserID,
 		TenantID:   tenantID,
-		CreatedBy:  tenantID,
+		CreatedBy:  permission.UserIDFromContext(ctx),
 		Name:       name,
 		Type:       "folder",
 		Size:       0,
 		Location:   &loc,
 		SourceType: string(entity.FileSourceKnowledgebase),
 	}
-	if err := s.fileDAO.Create(ctx, db, folder); err != nil {
-		return nil, err
+	if err := db.WithContext(ctx).Create(folder).Error; err != nil {
+		return nil, nil, err
 	}
-	return folder, nil
+	return folder, nil, nil
 }
 
 // addFileFromKB links a document into the file manager: a File row under the
 // dataset folder plus a file2document mapping. Mirrors Python
 // FileService.add_file_from_kb (idempotent on the document mapping).
-func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Document, kbFolderID, tenantID string) error {
+func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Document, kbFolderID, tenantID, ownerUserID string) error {
 	if existing, err := s.file2DocumentDAO.GetByDocumentID(ctx, dao.DB, doc.ID); err == nil && len(existing) > 0 {
-		return nil
+		// Moving the mapped File rows under the dataset folder writes rows
+		// under that folder, so it holds the folder's row lock in the same
+		// transaction.
+		return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if _, err := dao.LockParentFolder(ctx, tx, kbFolderID); err != nil {
+				return err
+			}
+			for _, mapping := range existing {
+				if mapping.FileID == nil {
+					continue
+				}
+				// Linking an uploaded file must preserve its folder and owner.
+				if err := tx.Model(&entity.File{}).
+					Where("id = ? AND tenant_id = ? AND source_type = ?", *mapping.FileID, tenantID, string(entity.FileSourceKnowledgebase)).
+					Updates(map[string]interface{}{"user_id": ownerUserID, "parent_id": kbFolderID}).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	} else if err != nil {
+		return err
 	}
-	file, mapping := kbFileRows(doc, kbFolderID, tenantID)
+	file, mapping := kbFileRows(doc, kbFolderID, tenantID, ownerUserID)
 	// The File row goes under the dataset folder with that folder's row lock
 	// held, like every other writer of a row under a folder; the mapping
 	// commits with it.
@@ -354,9 +465,9 @@ func (s *DocumentService) addFileFromKB(ctx context.Context, doc *entity.Documen
 }
 
 // kbFileRows builds the File row a dataset document owns under the dataset
-// folder kbFolderID, and its mapping. Mirrors Python
-// FileService.add_file_from_kb.
-func kbFileRows(doc *entity.Document, kbFolderID, tenantID string) (*entity.File, *entity.File2Document) {
+// folder kbFolderID, owned by ownerUserID (the dataset folder's owner), and its
+// mapping. Mirrors Python FileService.add_file_from_kb.
+func kbFileRows(doc *entity.Document, kbFolderID, tenantID, ownerUserID string) (*entity.File, *entity.File2Document) {
 	name := ""
 	if doc.Name != nil {
 		name = *doc.Name
@@ -370,9 +481,9 @@ func kbFileRows(doc *entity.Document, kbFolderID, tenantID string) (*entity.File
 	file := &entity.File{
 		ID:         fileID,
 		ParentID:   kbFolderID,
-		UserID:     tenantID,
+		UserID:     ownerUserID,
 		TenantID:   tenantID,
-		CreatedBy:  tenantID,
+		CreatedBy:  doc.CreatedBy,
 		Name:       name,
 		Type:       doc.Type,
 		Size:       doc.Size,
@@ -391,6 +502,9 @@ func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Know
 	if storageImpl == nil {
 		return nil, common.CodeServerError, fmt.Errorf("storage not initialized")
 	}
+	// The settings the document is created under are recorded under the upload's
+	// version, allocated at the end of the request (see InsertDocument).
+	ctx = datasetversion.WithStateSink(ctx)
 
 	kbFolder, err := s.ensureKBFolder(ctx, kb, userID)
 	if err != nil {
@@ -441,19 +555,27 @@ func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Know
 	doc := s.newDatasetDocument(kb, userID, filename, location, string(filetype), selection, parserConfig, "web", int64(len(blob)), blob)
 	forkConfig, err := s.InsertDocument(ctx, doc, nil)
 	if err != nil {
-		rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location)
+		rmErr := storage.RemoveBlob(ctx, storageImpl, kb.ID, location)
 		if rmErr != nil {
 			common.Warn(fmt.Sprintf("UploadWebDocument: failed to insert document, remove blob %s/%s: %v", kb.ID, location, rmErr))
 		}
 		return nil, common.CodeServerError, err
 	}
-	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+	if err = s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID, kbFolder.UserID); err != nil {
 		err = s.rollbackAddFileFromKBError(ctx, doc, kb.ID, err)
-		rmErr := removeObjectBestEffort(ctx, storageImpl, kb.ID, location)
+		rmErr := storage.RemoveBlob(ctx, storageImpl, kb.ID, location)
 		if rmErr != nil {
 			common.Warn(fmt.Sprintf("UploadWebDocument: failed to add file from knowledge base, remove blob %s/%s: %v", kb.ID, location, rmErr))
 		}
 		return nil, common.CodeServerError, err
+	}
+	version, verr := datasetversion.RecordContentVersionChangesOwnTx(ctx, kb.ID, entity.DatasetVersionKindUpload,
+		[]entity.DatasetVersionChange{documentVersionChange(entity.DatasetVersionChangeActionAdd, doc)})
+	if verr != nil {
+		return nil, common.CodeServerError, verr
+	}
+	if verr := datasetversion.FlushStates(ctx, dao.DB, kb.ID, version); verr != nil {
+		return nil, common.CodeServerError, verr
 	}
 	return docToRawMap(doc, forkConfig), common.CodeSuccess, nil
 }
@@ -480,7 +602,7 @@ func normalizeWebDocumentName(name, contentType string, blob []byte) (string, bo
 // newDatasetDocument builds a Document row for an upload, deriving suffix and
 // content hash. selection/parserConfig are resolved by the caller (see
 // resolveDocumentParser); blob may be nil for the empty/virtual document.
-func (s *DocumentService) newDatasetDocument(kb *entity.Knowledgebase, tenantID, filename, location, filetype string, selection *service.ParserSelection, parserConfig entity.JSONMap, src string, size int64, blob []byte) *entity.Document {
+func (s *DocumentService) newDatasetDocument(kb *entity.Knowledgebase, createdByID, filename, location, filetype string, selection *service.ParserSelection, parserConfig entity.JSONMap, src string, size int64, blob []byte) *entity.Document {
 	docID := common.GenerateToken()
 	parserConfig = cloneParserConfigForDocument(parserConfig)
 	status := "1"
@@ -493,12 +615,12 @@ func (s *DocumentService) newDatasetDocument(kb *entity.Knowledgebase, tenantID,
 	doc := &entity.Document{
 		ID:                docID,
 		KbID:              kb.ID,
-		UserID:            tenantID,
+		UserID:            datasetOwnerUserID(kb),
 		ParserID:          parserID,
 		PipelineID:        pipelineID,
 		PipelineVersionID: kb.PipelineVersionID,
 		ParserConfig:      parserConfig,
-		CreatedBy:         tenantID,
+		CreatedBy:         createdByID,
 		Type:              filetype,
 		SourceType:        src,
 		Name:              &filename,
@@ -512,6 +634,16 @@ func (s *DocumentService) newDatasetDocument(kb *entity.Knowledgebase, tenantID,
 		doc.ContentHash = &hash
 	}
 	return doc
+}
+
+func datasetOwnerUserID(kb *entity.Knowledgebase) string {
+	if kb == nil {
+		return ""
+	}
+	if userID := strings.TrimSpace(kb.UserID); userID != "" {
+		return userID
+	}
+	return strings.TrimSpace(kb.CreatedBy)
 }
 
 // cloneParserConfigForDocument copies a dataset's parser_config for a new

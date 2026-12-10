@@ -62,7 +62,7 @@ type modelTypeLayoutRow struct {
 }
 
 // modelTypeLayoutState is what the database records about its origin, read at
-// the start of migrateSchema before any step of the run changes it.
+// the start of MigrateLegacy before any step of the run changes it.
 type modelTypeLayoutState struct {
 	MarkerPresent    bool   // S3
 	Marker           string // S3's value
@@ -121,7 +121,7 @@ func (r *modelTypeLayoutRefusal) Error() string {
 // upstream Go wrote and vision retrieval on one the lab or the fork wrote; no
 // row tells them apart, so the step decides from the database's recorded
 // origin (the lab's fork_settings.backfill row, column dialog.decision_id) and
-// records its own marker. It runs first in migrateSchema: the rest of the run
+// records its own marker. It runs first in MigrateLegacy: the rest of the run
 // writes both origin facts.
 func migrateModelTypeLayout(ctx context.Context, db *gorm.DB) error {
 	state, err := readModelTypeLayoutState(ctx, db)

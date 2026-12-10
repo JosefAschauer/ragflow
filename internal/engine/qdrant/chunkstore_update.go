@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 )
 
 // DeleteChunks deletes the points matching the condition in the dataset's
@@ -260,7 +264,8 @@ func (s *ChunkStore) UpdateChunks(ctx context.Context, condition map[string]inte
 			}
 			for _, r := range results {
 				if r.Status != "completed" {
-					return fmt.Errorf("Qdrant payload batch on %s: status %q", name, r.Status)
+					common.Warn("qdrant payload batch not completed", zap.String("collection", name), zap.String("status", logText(r.Status)))
+					return fmt.Errorf("Qdrant payload batch on %s: not completed", name)
 				}
 			}
 		}

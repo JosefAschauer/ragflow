@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,14 +12,17 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	taskpkg "ragflow/internal/ingestion/task"
 	"ragflow/internal/ingestion/testutil"
+	"ragflow/internal/service/ingestprogress"
 	"ragflow/internal/storage"
 	"ragflow/internal/visioncanonical"
 
+	"github.com/alicebob/miniredis/v2"
 	"gorm.io/gorm"
 )
 
@@ -51,6 +56,20 @@ func (s *lifecycleSpy) failed() []common.IngestionLog {
 		}
 	}
 	return out
+}
+
+// waitFailed returns the FAILED events once want of them arrived, or what
+// arrived by the timeout. emitLifecycleEvent emits on a background goroutine
+// after the call that wrote the status returns, so a synchronous read races it.
+func (s *lifecycleSpy) waitFailed(want int, timeout time.Duration) []common.IngestionLog {
+	deadline := time.Now().Add(timeout)
+	for {
+		failed := s.failed()
+		if len(failed) >= want || !time.Now().Before(deadline) {
+			return failed
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 type doneGateFixture struct {
@@ -88,7 +107,7 @@ func newDoneGateFixture(t *testing.T, stamps ...int32) *doneGateFixture {
 	t.Cleanup(func() { knowledge_compile.SetScheduler(previous) })
 	f := &doneGateFixture{db: db, kbID: kbID, docID: docID, taskID: taskID, tenantID: tenantID, compile: compile,
 		enrich: &recordingTaskPublisher{}, events: &lifecycleSpy{}, stamps: stamps}
-	f.ingestor = newUnitIngestor("test-done-gate", 1, []string{"pdf"})
+	f.ingestor = newUnitIngestor("test-done-gate", 1)
 	f.ingestor.enrichmentPublisher = f.enrich
 	f.ingestor.ingestionTaskSvc.SetEventEmitter(f.events)
 	f.ingestor.runDocumentTask = f.run
@@ -161,6 +180,35 @@ func (f *doneGateFixture) terminal(t *testing.T) (string, []string) {
 	return run.OperationStatus, messages
 }
 
+// progressAttempt is the worker execution the snapshot cells run under.
+const progressAttempt = "attempt-1"
+
+// withProgressKV backs the ingestor's KV with a miniredis and opens the run's
+// progress snapshot RUNNING for progressAttempt (the claim-time write). The
+// returned func reads the snapshot's status back; a missing snapshot fails.
+func (f *doneGateFixture) withProgressKV(t *testing.T) func() string {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	kv, err := kvrocks.NewClient(t.Context(), mr.Addr(), "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ingestor.deps.KV = kv
+	store := ingestprogress.New(kv)
+	runID := "run-" + f.taskID
+	if !store.BeginAttempt(context.Background(), runID, f.docID, f.kbID, progressAttempt, time.Now()) {
+		t.Fatal("seeding the RUNNING snapshot failed")
+	}
+	return func() string {
+		t.Helper()
+		snap, ok := store.Load(context.Background(), runID)
+		if !ok {
+			t.Fatal("the run's progress snapshot is missing")
+		}
+		return snap.Status
+	}
+}
+
 // slotsHold reports which of the run's three slots still hold the task.
 func (f *doneGateFixture) slotsHold() (stamp, enrichment, compile bool) {
 	e := f.ingestor
@@ -185,7 +233,8 @@ func (f *doneGateFixture) assertSlotsEmpty(t *testing.T, path string) {
 
 // onTaskReads counts the queries of ingestion_task: locking (the gate's FOR
 // UPDATE) and plain (GetTask) ones; fn, when set, runs before each locking one
-// with its count.
+// with its count. Other locking reads of the task row (the terminal event's,
+// insertEventOnDB) are in neither count.
 func onTaskReads(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB, locking int)) (locking, plain func() int) {
 	t.Helper()
 	var mu sync.Mutex
@@ -195,8 +244,11 @@ func onTaskReads(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB, locking int)) (
 		if tx.Statement.Table != "ingestion_task" {
 			return
 		}
-		mu.Lock()
 		_, isLocking := tx.Statement.Clauses["FOR"]
+		if isLocking && !inTheGate() {
+			return
+		}
+		mu.Lock()
 		if isLocking {
 			nLocking++
 		} else {
@@ -221,6 +273,24 @@ func onTaskReads(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB, locking int)) (
 	return get(&nLocking), get(&nPlain)
 }
 
+// inTheGate reports whether the running query is the DONE gate's
+// (MarkCompletedIfGeneration). The terminal event insert locks the task row
+// through the same DAO call with the same SQL, so only the caller tells the
+// two apart.
+func inTheGate() bool {
+	pcs := make([]uintptr, 128)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	for {
+		frame, more := frames.Next()
+		if strings.Contains(frame.Function, "(*IngestionTaskService).MarkCompletedIfGeneration") {
+			return true
+		}
+		if !more {
+			return false
+		}
+	}
+}
+
 // P14 (stand-in run): a stamped run at the dataset's generation completes: the
 // DONE log, the compile event and the enrichment row are published.
 func TestStampedRunCompletesAndPublishes(t *testing.T) {
@@ -236,6 +306,46 @@ func TestStampedRunCompletesAndPublishes(t *testing.T) {
 		t.Fatalf("compile publishes %d, enrichment publishes %d; want one each", f.compile.PublishedCount(), len(f.enrich.sent()))
 	}
 	f.assertSlotsEmpty(t, "completion")
+}
+
+// S3-C2: a stamped run whose task another writer settled before the gate (the
+// gate finds it terminal and writes nothing) records the persisted status in
+// the run log and the progress snapshot, not DONE; a RUNNING task is the
+// control.
+func TestStampedRunRecordsThePersistedStatus(t *testing.T) {
+	for _, tc := range []struct {
+		before, runStatus, snapshot string
+	}{
+		{common.STOPPED, string(entity.TaskStatusCancel), ingestprogress.StatusStopped},
+		{common.FAILED, string(entity.TaskStatusFail), ingestprogress.StatusFailed},
+		{common.COMPLETED, string(entity.TaskStatusDone), ingestprogress.StatusCompleted},
+		{common.RUNNING, string(entity.TaskStatusDone), ingestprogress.StatusCompleted},
+	} {
+		t.Run(tc.before, func(t *testing.T) {
+			f := newDoneGateFixture(t, gateDatasetGeneration)
+			snapshot := f.withProgressKV(t)
+			f.after = func(int) error {
+				f.setStatus(t, tc.before)
+				return nil
+			}
+			if !f.runTask(t, ingestprogress.WithAttempt(context.Background(), progressAttempt)) {
+				t.Fatal("runTask = false; want the task settled")
+			}
+			want := tc.before
+			if tc.before == common.RUNNING {
+				want = common.COMPLETED
+			}
+			if got := f.status(t); got != want {
+				t.Fatalf("task %s; want %s", got, want)
+			}
+			if status, _ := f.terminal(t); status != tc.runStatus {
+				t.Fatalf("run log %s; want %s", status, tc.runStatus)
+			}
+			if got := snapshot(); got != tc.snapshot {
+				t.Fatalf("progress snapshot %s; want %s", got, tc.snapshot)
+			}
+		})
+	}
 }
 
 // P20: a task without a stamp (not a fork run) completes through MarkCompleted,
@@ -254,6 +364,7 @@ func TestUnstampedTaskCompletesWithoutTheGate(t *testing.T) {
 // FAIL log, no "Task completed.", nothing published.
 func TestMismatchFailsTheTaskOnce(t *testing.T) {
 	f := newDoneGateFixture(t, 3)
+	snapshot := f.withProgressKV(t)
 	locking, _ := onTaskReads(t, f.db, func(tx *gorm.DB, n int) {
 		if n == 2 {
 			if err := tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE ingestion_task SET status = ? WHERE id = ?", common.COMPLETED, f.taskID).Error; err != nil {
@@ -261,8 +372,13 @@ func TestMismatchFailsTheTaskOnce(t *testing.T) {
 			}
 		}
 	})
-	if !f.runTask(t, context.Background()) {
+	if !f.runTask(t, ingestprogress.WithAttempt(context.Background(), progressAttempt)) {
 		t.Fatal("runTask = false; want FAILED written")
+	}
+	// S3-C1: the progress snapshot is settled with the run log, not left
+	// RUNNING until it expires.
+	if got := snapshot(); got != ingestprogress.StatusFailed {
+		t.Fatalf("progress snapshot %s; want %s", got, ingestprogress.StatusFailed)
 	}
 	if locking() != 1 {
 		t.Fatalf("gate calls %d; want one (the mismatch is permanent)", locking())
@@ -271,8 +387,13 @@ func TestMismatchFailsTheTaskOnce(t *testing.T) {
 	if f.status(t) != common.FAILED || status != string(entity.TaskStatusFail) || len(messages) != 1 || messages[0] != visionGenerationChangedMessage {
 		t.Fatalf("task %s, run log %s %v; want FAILED and the FAIL log with the re-parse text", f.status(t), status, messages)
 	}
-	if failed := f.events.failed(); len(failed) != 1 || failed[0].ErrorInfo != visionGenerationChangedMessage {
+	if failed := f.events.waitFailed(1, 5*time.Second); len(failed) != 1 || failed[0].ErrorInfo != visionGenerationChangedMessage {
 		t.Fatalf("failed events %+v; want one carrying the re-parse text", failed)
+	}
+	// waitFailed returns at the first event; a duplicate emitted later would
+	// be missed, so wait a bounded window for a second one.
+	if failed := f.events.waitFailed(2, 500*time.Millisecond); len(failed) != 1 {
+		t.Fatalf("failed events %+v; want exactly one", failed)
 	}
 	if f.compile.PublishedCount() != 0 || len(f.enrich.sent()) != 0 {
 		t.Fatalf("compile publishes %d, enrichment publishes %d; want none", f.compile.PublishedCount(), len(f.enrich.sent()))
@@ -346,12 +467,16 @@ func TestMismatchAfterALostLeaseLeavesTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(name) })
-	if f.runTask(t, held) {
+	snapshot := f.withProgressKV(t)
+	if f.runTask(t, ingestprogress.WithAttempt(held, progressAttempt)) {
 		t.Fatal("runTask = true; want the task left for redelivery")
 	}
 	status, messages := f.terminal(t)
 	if f.status(t) != common.RUNNING || status == string(entity.TaskStatusFail) || len(messages) != 0 {
 		t.Fatalf("task %s, run log %s %v; want RUNNING and no terminal log", f.status(t), status, messages)
+	}
+	if got := snapshot(); got != ingestprogress.StatusRunning {
+		t.Fatalf("progress snapshot %s; want %s (the redelivery owns the run)", got, ingestprogress.StatusRunning)
 	}
 	if f.compile.PublishedCount() != 0 || len(f.enrich.sent()) != 0 {
 		t.Fatal("a run with a lost lease published")
@@ -378,16 +503,42 @@ func TestMismatchWithAFailedWriteIsRedelivered(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = f.db.Callback().Update().Remove(name) })
 	first := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
-	f.ingestor.handleAndExecute(first)
+	f.ingestor.handleAndExecute(nil, first)
 	if first.acks.Load() != 0 || first.nacks.Load() != 1 || f.status(t) != common.RUNNING {
 		t.Fatalf("first delivery: acks %d nacks %d task %s; want a Nack and RUNNING", first.acks.Load(), first.nacks.Load(), f.status(t))
 	}
 	f.assertSlotsEmpty(t, "failed FAILED write")
 	refuse.Store(false)
 	second := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
-	f.ingestor.handleAndExecute(second)
+	f.ingestor.handleAndExecute(nil, second)
 	if f.runs != 2 || second.acks.Load() != 1 || f.status(t) != common.COMPLETED {
 		t.Fatalf("redelivery: runs %d acks %d task %s; want the fresh stamp completed and acked", f.runs, second.acks.Load(), f.status(t))
+	}
+}
+
+// S3-C1: when the mismatch's FAILED write fails, the progress snapshot stays
+// RUNNING with the task: only a written FAILED settles it.
+func TestMismatchWithAFailedWriteLeavesTheSnapshotRunning(t *testing.T) {
+	f := newDoneGateFixture(t, 3)
+	snapshot := f.withProgressKV(t)
+	name := "test:refuse-failed-write-snapshot"
+	if err := f.db.Callback().Update().Before("gorm:update").Register(name, func(tx *gorm.DB) {
+		if updates, ok := tx.Statement.Dest.(map[string]any); ok && tx.Statement.Table == "ingestion_task" &&
+			updates["status"] == common.FAILED {
+			_ = tx.AddError(errors.New("injected FAILED write failure"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.db.Callback().Update().Remove(name) })
+	if f.runTask(t, ingestprogress.WithAttempt(context.Background(), progressAttempt)) {
+		t.Fatal("runTask = true; want the failed FAILED write reported")
+	}
+	if f.status(t) != common.RUNNING {
+		t.Fatalf("task %s; want RUNNING", f.status(t))
+	}
+	if got := snapshot(); got != ingestprogress.StatusRunning {
+		t.Fatalf("progress snapshot %s; want %s", got, ingestprogress.StatusRunning)
 	}
 }
 
@@ -420,7 +571,7 @@ func TestRunSlotsAreEmptyAfterEveryEnd(t *testing.T) {
 		f := newDoneGateFixture(t, gateDatasetGeneration)
 		f.setStatus(t, common.SCHEDULED)
 		f.after = func(int) error { panic("injected run panic") }
-		f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+		f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 		if f.runs != 1 {
 			t.Fatalf("runs %d; want the run to have panicked once", f.runs)
 		}
@@ -434,7 +585,7 @@ func TestStampedCompletionOfAMissingTaskRetries(t *testing.T) {
 	f := newDoneGateFixture(t)
 	locking, _ := onTaskReads(t, f.db, nil)
 	stamp := int32(gateDatasetGeneration)
-	if err := f.ingestor.completeTask(t.Context(), "task-gone", &stamp); !errors.Is(err, common.ErrTaskNotFound) || locking() != 3 {
+	if _, err := f.ingestor.completeTask(t.Context(), "task-gone", &stamp); !errors.Is(err, common.ErrTaskNotFound) || locking() != 3 {
 		t.Fatalf("completeTask = %v after %d gate calls; want ErrTaskNotFound after three", err, locking())
 	}
 }
@@ -620,7 +771,7 @@ func TestForkRunThroughTheGate(t *testing.T) {
 			publisher := &recordingTaskPublisher{}
 			f.ingestor.enrichmentPublisher = publisher
 			handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
-			f.ingestor.handleAndExecute(handle)
+			f.ingestor.handleAndExecute(nil, handle)
 			var task entity.IngestionTask
 			if err := f.db.First(&task, "id = ?", f.taskID).Error; err != nil {
 				t.Fatal(err)

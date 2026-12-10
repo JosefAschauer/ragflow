@@ -1,4 +1,5 @@
 import { useFetchTenantInfo } from '@/hooks/use-user-setting-request';
+import type { ITenantInfo } from '@/interfaces/database/dataset';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -24,9 +25,13 @@ export const ForkChunkMethods = [
  * tenant's `parser_ids` (`value:label` pairs) when it lists any, else the
  * static list. Builtin pipeline ids (`general`, …) are never offered.
  */
-export function useForkChunkMethodOptions() {
+export function useForkChunkMethodOptions(): Array<{
+  value: string;
+  label: string;
+}> {
   const { t } = useTranslation();
-  const { data: tenantInfo } = useFetchTenantInfo();
+  const tenantInfo: Partial<ITenantInfo> | undefined =
+    useFetchTenantInfo().data;
 
   return useMemo(() => {
     const pairs = (tenantInfo?.parser_ids ?? '')

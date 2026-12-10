@@ -1,0 +1,19 @@
+{
+  "code": 0,
+  "data": {
+    "comments": "Moved the ferry to pier nine",
+    "content_after": "# Harbor lights\n\nThe harbor opens at dawn.\nThe ferry leaves from pier nine.\nThe market closes at noon.\nNets are mended in the shed.\nLanterns are lit at dusk.\n",
+    "create_date": "2024-12-08T09:28:43Z",
+    "create_time": 1733650123456,
+    "diff": "--- a\n+++ b\n@@ -1,7 +1,8 @@\n # Harbor lights\n \n The harbor opens at dawn.\n-The ferry leaves from pier four.\n+The ferry leaves from pier nine.\n The market closes at noon.\n Nets are mended in the shed.\n+Lanterns are lit at dusk.\n \n",
+    "id": "wc-detail-0007",
+    "kb_id": "kb-1",
+    "page_type_kwd": "topic",
+    "slug": "harbor-lights",
+    "tenant_id": "tenant-wire",
+    "title": "Pier schedule updated",
+    "user_id": "user-wire-b",
+    "user_nickname": "Harbor Editor"
+  },
+  "message": "Success"
+}

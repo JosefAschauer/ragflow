@@ -21,10 +21,12 @@ func initForkMode() {
 
 // checkForkMode runs the fork-mode startup check (dao.CheckForkProfiles) in
 // the processes that serve upstream paths over fork tables: api, ingestor,
-// admin and syncer.
+// admin, syncer, chatter, and the standalone process that runs them all. Like
+// every mode, the standalone process runs it after its migration.
 func checkForkMode(ctx context.Context, serverType common.ServerType) error {
 	switch serverType {
-	case common.ServerTypeAPI, common.ServerTypeIngestion, common.ServerTypeAdmin, common.ServerTypeFileSyncer:
+	case common.ServerTypeAPI, common.ServerTypeIngestion, common.ServerTypeAdmin, common.ServerTypeFileSyncer,
+		common.ServerTypeChatter, common.ServerTypeStandalone:
 		return dao.CheckForkProfiles(ctx, dao.DB, server.GetConfig().DocEngineType())
 	}
 	return nil

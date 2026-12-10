@@ -80,3 +80,20 @@ func TestIntegrationForkPatchWithTheRealValidator(t *testing.T) {
 		t.Fatalf("ownership before the model's message = %+v", r)
 	}
 }
+
+// TestIntegrationForkPatchRefusesAChunkMethodOutsideTheForkSet pins PLAN RV-4
+// on the fork PATCH route: upstream's registry accepts "general" on an
+// upstream-profile dataset, while a fork dataset's document PATCH keeps its
+// worker's chunk_method vocabulary, so the real validator refuses the value
+// with the model's field message.
+func TestIntegrationForkPatchRefusesAChunkMethodOutsideTheForkSet(t *testing.T) {
+	useRealDocumentValidator(t)
+
+	f := forkPatchFixture(t, `{"chunk_token_num":7,"raptor":{"use_raptor":false}}`)
+	contentType := "application/json"
+	_, err := f.svc.UpdateForkDocument(t.Context(), "tenant-1", "kb-1", "doc-1", &contentType, []byte(`{"chunk_method":"general"}`))
+	if r := forkRouteError(t, err); r.Code != 102 || !strings.Contains(r.Message, "Field: <chunk_method>") ||
+		!strings.Contains(r.Message, "`chunk_method` general doesn't exist") {
+		t.Fatalf("chunk_method refusal = %+v", r)
+	}
+}

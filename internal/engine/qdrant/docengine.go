@@ -14,13 +14,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ragflow/internal/common"
 	"ragflow/internal/engine/types"
 
 	"gorm.io/gorm"
 )
 
 // The Python oracle is vision_sidecar/vendor/rag/utils/qdrant_conn.py
-// (qdrant_conn.py below) and api/db/services/doc_metadata_service.py.
+// (qdrant_conn.py below) and the fork's DocMetadataService
+// (doc_metadata_service.py).
 const (
 	metadataCollectionPrefix = "ragflow_doc_meta_" // DocMetadataService._get_doc_meta_index_name
 	metadataVectorSize       = 1                   // METADATA_VECTOR_SIZE
@@ -167,7 +169,7 @@ type chunkShape int
 const (
 	shapeDelete       chunkShape = iota // doc_id, doc_id list, id list or the bare dataset
 	shapeAvailability                   // id list or a single doc_id
-	shapeSearch                         // doc_id or doc_id list
+	shapeSearch                         // doc_id or doc_id list (Search has already dropped a scope kb_id)
 )
 
 // parseChunkCondition translates the conditions Go callers send, following
@@ -343,8 +345,40 @@ func (e *DocEngine) DeleteChunks(ctx context.Context, condition map[string]inter
 // the fork's datasets (Gate Q1): the backstop behind the entries' own guards.
 const forkRetrievalRoute = " (fork datasets are retrieved through POST /api/v1/retrieval)"
 
+// searchFilter returns the doc_id condition a lifecycle read may carry: doc_id
+// alone, or doc_id with a kb_id that repeats the request's one dataset (a
+// string or a one-element list), which qdrant_conn.py search merges into every
+// condition (:1760, :1777) and engine.VisitChunkGroups adds. That kb_id is
+// dropped: the scope already filters on the dataset.
+func searchFilter(filter map[string]any, datasetID string) (map[string]any, bool) {
+	docID, ok := filter["doc_id"]
+	if !ok {
+		return nil, false
+	}
+	switch len(filter) {
+	case 1:
+		return filter, true
+	case 2:
+		kbID, ok := filter["kb_id"]
+		if !ok {
+			return nil, false
+		}
+		if s, isString := kbID.(string); isString {
+			if s != datasetID || strings.TrimSpace(s) == "" {
+				return nil, false
+			}
+		} else if ids, isList := stringList(kbID); !isList || len(ids) != 1 || ids[0] != datasetID {
+			return nil, false
+		}
+		return map[string]any{"doc_id": docID}, true
+	default:
+		return nil, false
+	}
+}
+
 // Search serves only the filter-only lifecycle reads: one text collection,
-// one dataset, a doc_id condition and a payload projection. It mirrors the
+// one dataset, a doc_id condition (with an optional kb_id that repeats the
+// dataset, see searchFilter) and a payload projection. It mirrors the
 // scroll branch of qdrant_conn.py search (:1487-1504): no default availability
 // filter (so IncludeUnavailable changes nothing), an exact total and an
 // offset/limit window over the scroll order.
@@ -362,10 +396,11 @@ func (e *DocEngine) Search(ctx context.Context, req *types.SearchRequest) (*type
 	if err := chunkCollection(collection); err != nil {
 		return nil, err
 	}
-	if _, ok := req.Filter["doc_id"]; !ok || len(req.Filter) != 1 {
+	filter, ok := searchFilter(req.Filter, req.KbIDs[0])
+	if !ok {
 		return nil, unsupported(fmt.Sprintf("search filter %v", req.Filter) + forkRetrievalRoute)
 	}
-	sel, err := parseChunkCondition(req.Filter, req.KbIDs[0], shapeSearch)
+	sel, err := parseChunkCondition(filter, req.KbIDs[0], shapeSearch)
 	if err != nil {
 		return nil, err
 	}
@@ -556,7 +591,7 @@ func (e *DocEngine) GetChunk(ctx context.Context, baseName, chunkID string, data
 	}
 	chunk := normalizeNumbers(p.Payload).(map[string]any)
 	if dense, ok := normalizeNumbers(p.Vector[DenseVector]).([]any); ok && len(dense) > 0 {
-		chunk[fmt.Sprintf("q_%d_vec", len(dense))] = dense
+		chunk[common.VectorColumnName(len(dense))] = dense
 	}
 	chunk["id"] = chunkID
 	return chunk, nil

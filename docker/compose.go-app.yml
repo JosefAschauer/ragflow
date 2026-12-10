@@ -177,9 +177,9 @@ services:
     <<: *app
     # Shares the API's network namespace: the API reaches the admin server on
     # 0.0.0.0:9381 as configured, and no network is added.
-    # --init-superuser: the hardened bootstrap (rebase invariant L33) creates or checks the default superuser;
-    # its password comes from the lab secret below, never from a literal default.
-    command: ["--admin", "--init-superuser", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
+    # Admin mode runs the hardened superuser bootstrap (rebase invariant L33): it creates or checks the default
+    # superuser; its password comes from the lab secret below, never from a literal default.
+    command: ["--admin", "-f", "/ragflow-go/lab-conf/service_conf.yaml"]
     env_file: [/home/jo/rf/config_go/secrets/admin-bootstrap.env]
     network_mode: "service:api"
     depends_on: [api]

@@ -102,10 +102,6 @@ func NewSynonym(redis Client, resPath string, wordnetDir string) *Synonym {
 		common.Warn("Missing synonym.json", zap.Error(err))
 	}
 
-	if redis == nil {
-		common.Warn("Realtime synonym is disabled, since no redis connection.")
-	}
-
 	if len(s.dictionary) == 0 {
 		common.Warn("Fail to load synonym")
 	}
@@ -148,6 +144,11 @@ func (s *Synonym) load() {
 	//s.dictionary = dict
 }
 
+var (
+	whitespaceRe = regexp.MustCompile(`[ \t]+`)
+	alphaOnlyRe  = regexp.MustCompile(`^[a-z]+$`)
+)
+
 // Lookup looks up synonyms for a given token
 // Reference: synonym.py Dealer.lookup
 func (s *Synonym) Lookup(tk string, topN int) []string {
@@ -163,7 +164,7 @@ func (s *Synonym) Lookup(tk string, topN int) []string {
 	s.lookupNum.Add(1)
 	//s.load()
 
-	key := regexp.MustCompile(`[ \t]+`).ReplaceAllString(strings.TrimSpace(tk), " ")
+	key := whitespaceRe.ReplaceAllString(strings.TrimSpace(tk), " ")
 	key = strings.ToLower(key)
 
 	if res, ok := s.dictionary[key]; ok {
@@ -174,7 +175,7 @@ func (s *Synonym) Lookup(tk string, topN int) []string {
 	}
 
 	// 2) If not found and tk is purely alphabetical, fallback to WordNet
-	if matched, _ := regexp.MatchString(`^[a-z]+$`, tk); matched && s.wordNet != nil {
+	if alphaOnlyRe.MatchString(tk) && s.wordNet != nil {
 		// WordNet sense order (frequency-led), first occurrence of each synset
 		// head word, the token itself dropped: the same order as the lab's
 		// vendored synonym.py (F-Q-20; shared golden

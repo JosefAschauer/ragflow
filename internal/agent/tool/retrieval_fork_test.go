@@ -56,9 +56,12 @@ func forkWorld(t *testing.T) (*gorm.DB, *NLPRetrievalAdapter) {
 	}
 	refused := func() { t.Fatal("a refused retrieval resolved a model") }
 	adapter := NewNLPRetrievalAdapterFromDeps(nil, nil, RetrievalModelConstructors{
-		Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { refused(); return nil, nil },
-		Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },
-		Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },
+		Embedding: func(context.Context, *entity.Knowledgebase) (*modelModule.EmbeddingModel, error) {
+			refused()
+			return nil, nil
+		},
+		Chat:   func(context.Context, string, string) (*modelModule.ChatModel, error) { refused(); return nil, nil },
+		Rerank: func(context.Context, string, string) (*modelModule.RerankModel, error) { refused(); return nil, nil },
 	}, nil)
 	return db, adapter
 }

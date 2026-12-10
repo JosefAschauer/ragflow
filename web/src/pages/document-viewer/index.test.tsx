@@ -1,7 +1,12 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import DocumentViewer from './index';
 
-const mockPreviewHtmlFile = jest.fn();
+/*
+ * A web page (html/htm in any case, RC-203) opens in the sandboxed
+ * HtmlPreviewer on the document's preview endpoint; other types render in
+ * their own previewer.
+ */
+
 let mockExt: string | null = null;
 
 jest.mock('react-router', () => ({
@@ -10,12 +15,12 @@ jest.mock('react-router', () => ({
     new URLSearchParams(mockExt === null ? '' : `ext=${mockExt}`),
   ],
 }));
-jest.mock('@/utils/file-util', () => ({
-  previewHtmlFile: (...args: unknown[]) => mockPreviewHtmlFile(...args),
-}));
 jest.mock('@/utils/api', () => ({ restAPIv1: '/api/v1' }));
 jest.mock('@/components/document-preview/doc-preview', () => ({
   DocPreviewer: () => null,
+}));
+jest.mock('@/components/document-preview/eml-preview', () => ({
+  EmlPreviewer: () => null,
 }));
 jest.mock('@/components/document-preview/epub-preview', () => ({
   EpubPreviewer: () => null,
@@ -23,11 +28,18 @@ jest.mock('@/components/document-preview/epub-preview', () => ({
 jest.mock('@/components/document-preview/excel-preview', () => ({
   ExcelCsvPreviewer: () => null,
 }));
+jest.mock('@/components/document-preview/html-preview', () => ({
+  HtmlPreviewer: ({ url }: { url: string }) => (
+    <div data-testid="html-previewer" data-url={url} />
+  ),
+}));
 jest.mock('@/components/document-preview/image-preview', () => ({
   ImagePreviewer: () => null,
 }));
 jest.mock('@/components/document-preview/md', () => () => null);
-jest.mock('@/components/document-preview/pdf-preview', () => () => null);
+jest.mock('@/components/document-preview/pdf-preview', () => () => (
+  <div data-testid="pdf-previewer" />
+));
 jest.mock('@/components/document-preview/ppt-preview', () => ({
   PptPreviewer: () => null,
 }));
@@ -37,20 +49,22 @@ jest.mock('@/components/document-preview/txt-preview', () => ({
 jest.mock('@/components/document-preview/csv-preview', () => () => null);
 
 describe('DocumentViewer web pages (RC-203)', () => {
-  beforeEach(() => mockPreviewHtmlFile.mockClear());
-
   it.each(['html', 'htm', 'HTM'])(
-    'opens a %s document as a web page',
+    'opens a %s document in the HtmlPreviewer',
     (ext) => {
       mockExt = ext;
       render(<DocumentViewer />);
-      expect(mockPreviewHtmlFile).toHaveBeenCalledWith('doc-1', 'document');
+      expect(screen.getByTestId('html-previewer')).toHaveAttribute(
+        'data-url',
+        '/api/v1/documents/doc-1/preview',
+      );
     },
   );
 
   it('renders other types in place', () => {
     mockExt = 'pdf';
     render(<DocumentViewer />);
-    expect(mockPreviewHtmlFile).not.toHaveBeenCalled();
+    expect(screen.getByTestId('pdf-previewer')).toBeInTheDocument();
+    expect(screen.queryByTestId('html-previewer')).not.toBeInTheDocument();
   });
 });

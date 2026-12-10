@@ -121,8 +121,8 @@ export const SliderInputFormField = forwardRef<
                   max={displayMax}
                   min={displayMin}
                   step={displayStep}
+                  disabled={disabled || field.disabled}
                   data-testid={sliderTestId}
-                  disabled={disabled}
                 ></SingleFormSlider>
               </FormControl>
               <FormControl>
@@ -135,9 +135,9 @@ export const SliderInputFormField = forwardRef<
                   max={displayMax}
                   min={displayMin}
                   step={displayStep}
+                  disabled={disabled || field.disabled}
                   hideIcons
                   integer={integer}
-                  disabled={disabled}
                   value={
                     percentage ? Math.round(field.value * 100) : field.value
                   }

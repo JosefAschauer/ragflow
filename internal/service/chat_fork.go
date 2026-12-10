@@ -35,7 +35,7 @@ type forkKBReader interface {
 }
 
 // SetForkAnswer wires the answer workers; without it fork chats stay refused
-// by name (the service is built before the pools exist, as SetForkGuard).
+// by name (the service is built before the pools exist).
 func (s *ChatSessionService) SetForkAnswer(answer forkanswer.Service) { s.forkAnswer = &answer }
 
 func (s *ChatSessionService) forkKBReader() (forkKBReader, error) {

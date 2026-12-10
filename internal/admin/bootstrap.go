@@ -198,8 +198,8 @@ func syncDir(dir string) error {
 // Bootstrap runs the admin server's start-up account checks. The superuser
 // identity is validated on every start, as the fork's admin server does at
 // import; the default superuser is created or checked only when
-// createDefaultAdmin is set (--init-superuser). Every error must stop the
-// admin server.
+// createDefaultAdmin is set, which the admin mode always does. Every error
+// must stop the admin server.
 func (s *Service) Bootstrap(createDefaultAdmin bool) error {
 	identity, err := loadBootstrapIdentity()
 	if err != nil {

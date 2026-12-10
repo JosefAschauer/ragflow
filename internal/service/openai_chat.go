@@ -342,6 +342,7 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 	}
 
 	if stream {
+		common.FinishOperationLog(c)
 		events := make(chan OpenAIStreamEvent, 16)
 		go func() {
 			defer close(events)
@@ -563,10 +564,12 @@ func (s *OpenAIChatService) filterMessages(messages []map[string]interface{}) []
 	return out
 }
 
+// citationMarkerRe matches the "##N$$" citation markers stripped from answers.
+var citationMarkerRe = regexp.MustCompile(`##\d+\$\$`)
+
 // cleanCitationMarkers strips "##N$$" markers from the answer.
 func cleanCitationMarkers(s string) string {
-	citationMarkerRegex := regexp.MustCompile(`##\d+\$\$`)
-	return citationMarkerRegex.ReplaceAllString(s, "")
+	return citationMarkerRe.ReplaceAllString(s, "")
 }
 
 // isContentDelta filters out "[DONE]" leaked by some drivers.

@@ -109,8 +109,9 @@ func (e *serenedbEngine) InsertMetadata(ctx context.Context, metadata []map[stri
 	return []string{}, nil
 }
 
-// UpdateMetadata merges metaFields into the stored record, preserving keys the
-// caller did not send. Missing rows are inserted.
+// UpdateMetadata replaces the stored meta_fields with metaFields: callers send
+// the complete desired map, so keys they omit must not survive. Missing rows are
+// inserted.
 func (e *serenedbEngine) UpdateMetadata(ctx context.Context, docID, datasetID string, metaFields map[string]interface{}, tenantID string) error {
 	tableName := buildMetadataTableName(tenantID)
 	exists, err := e.tableExists(ctx, tableName)
@@ -135,10 +136,7 @@ func (e *serenedbEngine) UpdateMetadata(ctx context.Context, docID, datasetID st
 			fmt.Sprintf("INSERT INTO %s (id, kb_id, meta_fields) VALUES ($1, $2, $3)", tableName),
 			docID, datasetID, encoded)
 	}
-	for k, v := range metaFields {
-		existing[k] = v
-	}
-	encoded, err := metaFieldsJSON(existing)
+	encoded, err := metaFieldsJSON(metaFields)
 	if err != nil {
 		return err
 	}

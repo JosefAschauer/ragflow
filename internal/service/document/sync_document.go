@@ -29,6 +29,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
+	"ragflow/internal/service/datasetversion"
 	"ragflow/internal/storage"
 	"ragflow/internal/utility"
 
@@ -94,7 +95,7 @@ func (s *DocumentService) Upsert(ctx context.Context, input service.DocumentUpse
 		return service.DocumentUpsertResult{}, err
 	}
 	if existing != nil && existing.ContentHash != nil && *existing.ContentHash == contentHash {
-		if err := s.ensureSyncDocumentPostWrite(ctx, input, existing.ID); err != nil {
+		if err := s.ensureSyncDocumentPostWrite(ctx, input, existing.ID, filename, contentHash, existing.Location); err != nil {
 			return service.DocumentUpsertResult{}, err
 		}
 		return service.DocumentUpsertResult{DocID: input.DocumentID, Action: service.DocumentActionSkipped}, nil
@@ -136,6 +137,10 @@ type syncStagedObject struct {
 // commit runs under the lock of the enqueue (without auto_parse, of the
 // publish).
 func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.DocumentUpsertInput, filename, filetype, contentHash, tenantID string, staged *syncStagedObject) (service.DocumentUpsertResult, error) {
+	// The settings and values the document is created with are recorded under
+	// the upload version this insert allocates once its commit added it (see
+	// InsertDocument): the sink holds them until the number exists.
+	ctx = datasetversion.WithStateSink(ctx)
 	kb := &input.TaskContext.Knowledgebase
 	kbFolder, err := s.ensureKBFolder(ctx, kb, tenantID)
 	if err != nil {
@@ -146,7 +151,6 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 	doc := s.newDatasetDocument(kb, tenantID, filename, "", filetype, selection, parserConfig, input.SourceType, int64(len(input.SourceDocument.Blob)), input.SourceDocument.Blob)
 	if ownerID := strings.TrimSpace(kb.CreatedBy); ownerID != "" {
 		doc.CreatedBy = ownerID
-		doc.UserID = ownerID
 	}
 	doc.ID = input.DocumentID
 	// The insert stores the column default, never the blob's hash; the
@@ -167,7 +171,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 		}
 		doc.Location = &staged.key
 		staged.armed = false
-		if err := s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID); err != nil {
+		if err := s.addFileFromKB(ctx, doc, kbFolder.ID, kb.TenantID, kbFolder.UserID); err != nil {
 			return s.rollbackSyncInsert(ctx, doc, kb.ID, staged, err)
 		}
 		if err := s.writeSyncMetadata(ctx, input, doc); err != nil {
@@ -188,6 +192,19 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 			return service.DocumentUpsertResult{}, err
 		}
 	}
+	// A synced document is an added document: the dataset's history should show
+	// that its content grew even when nobody uploaded it by hand. An attempt
+	// whose commit was skipped added nothing.
+	if result.Action == service.DocumentActionAdded {
+		version, verr := datasetversion.RecordContentVersionChangesOwnTx(ctx, kb.ID, entity.DatasetVersionKindUpload,
+			[]entity.DatasetVersionChange{documentVersionChange(entity.DatasetVersionChangeActionAdd, doc)})
+		if verr != nil {
+			return service.DocumentUpsertResult{}, verr
+		}
+		if verr := datasetversion.FlushStates(ctx, dao.DB, kb.ID, version); verr != nil {
+			return service.DocumentUpsertResult{}, verr
+		}
+	}
 	return result, nil
 }
 
@@ -195,7 +212,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 // no row names the staged object, so its removal is re-armed; a failed
 // rollback keeps the object the row still names.
 func (s *DocumentService) rollbackSyncInsert(ctx context.Context, doc *entity.Document, kbID string, staged *syncStagedObject, err error) error {
-	if cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID); cleanupErr != nil {
+	if _, cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID, false); cleanupErr != nil {
 		return fmt.Errorf("%w; rollback cleanup failed: %w", err, cleanupErr)
 	}
 	staged.armed = true
@@ -258,6 +275,8 @@ func (s *DocumentService) updateSyncDocument(ctx context.Context, storageImpl st
 		replaced = []string{stringValue(current.Location), fileLocation}
 		published = true
 		staged.armed = false
+		// The previews were rendered from the replaced source.
+		cleanupPreviewArtifacts(ctx, current)
 		if err := s.updateSyncDocumentFile(ctx, input, &next); err != nil {
 			return err
 		}
@@ -361,7 +380,7 @@ func (s *DocumentService) retireSyncObjects(ctx context.Context, storageImpl sto
 			common.Warn(fmt.Sprintf("sync: keep superseded object %s of document %s: still named by a row (%v)", key, docID, err))
 			continue
 		}
-		if err := removeObjectBestEffort(ctx, storageImpl, kbID, key); err != nil {
+		if err := storage.RemoveBlob(ctx, storageImpl, kbID, key); err != nil {
 			common.Warn(fmt.Sprintf("sync: remove superseded object %s of document %s: %v", key, docID, err))
 		}
 	}
@@ -412,10 +431,26 @@ func (s *DocumentService) writeSyncMetadata(ctx context.Context, input service.D
 // ensureSyncDocumentPostWrite retries dependent work before an unchanged
 // document is skipped. The file row is written from the document row re-read
 // under the parse lock, so it never names a location a concurrent attempt
-// replaced and retired (rebase invariant L32).
-func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input service.DocumentUpsertInput, docID string) error {
+// replaced and retired (rebase invariant L32). contentHash is the attempt's,
+// readLocation the location of the row Upsert read without the lock: the
+// rename, the file row, the metadata and auto-parse run only while the
+// re-read row still holds this attempt's content (syncSkipOwnsRow, RC-593);
+// otherwise a newer revision owns the row and nothing is written.
+func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input service.DocumentUpsertInput, docID, filename, contentHash string, readLocation *string) error {
 	unlock := lockDocumentParse(docID)
 	doc, err := s.documentDAO.GetByID(ctx, dao.DB, docID)
+	if err == nil && !syncSkipOwnsRow(doc, contentHash, readLocation) {
+		unlock()
+		return nil
+	}
+	// Content is unchanged but the source may have renamed the document (a
+	// moved node, or a name that only now resolves), so re-align the name,
+	// under the parse lock like every other write of a synced document.
+	if err == nil && (doc.Name == nil || *doc.Name != filename) {
+		if err = s.documentDAO.UpdateByID(ctx, dao.DB, docID, map[string]any{"name": filename}); err == nil {
+			doc.Name = &filename
+		}
+	}
 	if err == nil {
 		err = s.updateSyncDocumentFile(ctx, input, doc)
 	}
@@ -440,6 +475,20 @@ func (s *DocumentService) ensureSyncDocumentPostWrite(ctx context.Context, input
 	return s.StartParseDocuments(ctx, doc, &input.TaskContext.Knowledgebase, StartParseOptions{})
 }
 
+// syncSkipOwnsRow reports whether doc, re-read under the parse lock, still
+// holds the content of an unchanged-content skip (L32, one syncer process):
+// its hash is contentHash, or its hash is NULL while it still names
+// readLocation, the location the skip's unlocked read saw (a failed update
+// cleared the hash before its publish, so the row holds this content; the skip
+// re-starts its parse). A different hash, or a NULL hash at another location
+// (a later attempt published its object), is a newer revision's row.
+func syncSkipOwnsRow(doc *entity.Document, contentHash string, readLocation *string) bool {
+	if doc.ContentHash != nil {
+		return *doc.ContentHash == contentHash
+	}
+	return stringValue(doc.Location) == stringValue(readLocation)
+}
+
 // updateSyncDocumentFile updates the file-manager row linked to a synced document.
 func (s *DocumentService) updateSyncDocumentFile(ctx context.Context, input service.DocumentUpsertInput, doc *entity.Document) error {
 	mappings, err := s.file2DocumentDAO.GetByDocumentID(ctx, dao.DB, doc.ID)
@@ -453,7 +502,7 @@ func (s *DocumentService) updateSyncDocumentFile(ctx context.Context, input serv
 		if folderErr != nil {
 			return folderErr
 		}
-		return s.addFileFromKB(ctx, doc, kbFolder.ID, input.TaskContext.Knowledgebase.TenantID)
+		return s.addFileFromKB(ctx, doc, kbFolder.ID, input.TaskContext.Knowledgebase.TenantID, kbFolder.UserID)
 	}
 
 	name := ""
@@ -496,17 +545,7 @@ func syncDocumentFilename(name, extension, fallback string) string {
 		name += extension
 	}
 
-	if len(name) <= 255 {
-		return name
-	}
-
-	ext := filepath.Ext(name)
-	baseLimit := 255 - len(ext)
-	if baseLimit < 1 {
-		return name[:255]
-	}
-
-	return name[:baseLimit] + ext
+	return utility.TruncateFilename(name, 255)
 }
 
 // syncDocumentStagedLocation returns a unique object-storage key for unpublished synced content.

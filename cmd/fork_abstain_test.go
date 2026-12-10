@@ -38,9 +38,9 @@ func TestParseArgsForkAbstain(t *testing.T) {
 			continue
 		}
 		if str(args.Mode) != "fork-abstain" || str(args.Dataset) != c.dataset || str(args.DocID) != c.docID ||
-			str(args.Model) != c.model || str(args.Language) != c.language || args.HelpFlag != (c.help != "") {
+			str(args.Model) != c.model || str(args.Language) != c.language || *args.HelpFlag != (c.help != "") {
 			t.Errorf("%v: mode %s dataset %s doc %s model %q language %s help %v", c.argv, str(args.Mode), str(args.Dataset),
-				str(args.DocID), str(args.Model), str(args.Language), args.HelpFlag)
+				str(args.DocID), str(args.Model), str(args.Language), *args.HelpFlag)
 		}
 		if bootstrap.GetServerType(args) != common.ServerTypeForkAbstain {
 			t.Errorf("%v: server type %s", c.argv, bootstrap.GetServerType(args))
@@ -112,11 +112,12 @@ func TestReportArgsError(t *testing.T) {
 		stdout, stderr string
 	}{
 		{[]string{"--fork-abstain=export"}, "", "fork-abstain: args: --fork-abstain=export requires --dataset\n"},
-		{[]string{"-fork-abstain=ab", "--dataset", "kb1"}, "", "fork-abstain: args: --fork-abstain=ab requires --model\n"},
-		{[]string{"--fork-abstain", "export", "--dataset", "kb1", "--bogus"}, "", "fork-abstain: args: flag provided but not defined: -bogus\n"},
-		{[]string{"--bogus", "--fork-abstain=export", "--dataset", "kb1"}, "", "fork-abstain: args: flag provided but not defined: -bogus\n"},
-		{[]string{"--api", "--port", "x"}, "Failed to parse arguments: invalid value \"x\" for flag -port: parse error\n", ""},
-		{[]string{"--api", "--", "--fork-abstain=export"}, "Failed to parse arguments: unexpected argument: --fork-abstain=export\n", ""},
+		// The parser reads the single-dash form as -f (--config) "ork-abstain=ab".
+		{[]string{"-fork-abstain=ab", "--dataset", "kb1"}, "", "fork-abstain: args: --dataset requires --fork-abstain or --repair-linked-files\n"},
+		{[]string{"--fork-abstain", "export", "--dataset", "kb1", "--bogus"}, "", "fork-abstain: args: unknown long flag '--bogus'\n"},
+		{[]string{"--bogus", "--fork-abstain=export", "--dataset", "kb1"}, "", "fork-abstain: args: unknown long flag '--bogus'\n"},
+		{[]string{"--api", "--port", "x"}, "Failed to parse arguments: strconv.ParseFloat: parsing \"x\": invalid syntax\n", ""},
+		{[]string{"--api", "--", "--fork-abstain=export"}, "Failed to parse arguments: unexpected --fork-abstain=export\n", ""},
 		{[]string{"--api", "--dataset", "kb1"}, "Failed to parse arguments: --dataset requires --fork-abstain or --repair-linked-files\n", ""},
 		{[]string{"--api", "--dataset", "fork-abstain"}, "Failed to parse arguments: --dataset requires --fork-abstain or --repair-linked-files\n", ""},
 	} {

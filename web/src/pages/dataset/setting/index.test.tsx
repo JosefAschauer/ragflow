@@ -22,16 +22,30 @@ const mockInitialValues = {
   pipeline_version_id: '',
   parser_config: { 'Parser:One': { value: 1 } },
 };
-let mockDataset = { id: 'kb-1', document_count: 2, chunk_count: 0 };
+let mockDataset = {
+  id: 'kb-1',
+  document_count: 2,
+  chunk_count: 0,
+  operator_permission: 4,
+};
 const mockSourceData: unknown[] = [];
+// What the version-diff seam hands the page. The real seam is build-specific
+// (the open-source build ships a stub that yields no defaults), so it is pinned
+// here: the test asserts the page forwards whatever the seam produced.
+const mockParserConfigDefaults = { 'Parser:One': { value: 7 } };
 
 jest.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
   useTranslation: () => ({ t: mockTranslate }),
 }));
 // DatasetSetting picks the upstream or fork-profile page from the dataset
 // detail; mockDataset has no fork_profile, so the upstream page renders.
 jest.mock('@/hooks/use-knowledge-request', () => ({
   useFetchKnowledgeBaseConfiguration: () => ({ data: mockDataset }),
+  useFetchDatasetPipelineConfiguration: () => ({
+    data: mockDataset,
+    loading: false,
+  }),
 }));
 jest.mock('./fork-profile', () => ({
   __esModule: true,
@@ -39,6 +53,9 @@ jest.mock('./fork-profile', () => ({
 }));
 jest.mock('@/services/knowledge-service', () => ({
   applyDatasetParserConfig: jest.fn(),
+}));
+jest.mock('@/ee/hooks/use-parser-config-defaults', () => ({
+  useParserConfigDefaults: () => mockParserConfigDefaults,
 }));
 jest.mock('@/components/ui/message', () => ({
   __esModule: true,
@@ -170,7 +187,23 @@ beforeEach(() => {
       },
     }),
   );
-  mockDataset = { id: 'kb-1', document_count: 2, chunk_count: 0 };
+  mockDataset = {
+    id: 'kb-1',
+    document_count: 2,
+    chunk_count: 0,
+    operator_permission: 4,
+  };
+});
+
+it('renders settings without the dataset configuration page header', () => {
+  setup();
+
+  expect(
+    screen.queryByText('knowledgeDetails.nextConfiguration'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('knowledgeConfiguration.titleDescription'),
+  ).not.toBeInTheDocument();
 });
 
 it('saves before prompting, including existing files without chunks, and orders No before Yes', async () => {
@@ -217,7 +250,11 @@ it('applies the saved settings only after Yes', async () => {
   await screen.findByRole('alertdialog');
   expect(mockApply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'common.yes' }));
-  await waitFor(() => expect(mockApply).toHaveBeenCalledWith('kb-1'));
+  await waitFor(() =>
+    // The tabs' starting values travel with the apply, so the server can tell a
+    // parameter the form preset from one the user chose.
+    expect(mockApply).toHaveBeenCalledWith('kb-1', mockParserConfigDefaults),
+  );
   await waitFor(() =>
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
   );

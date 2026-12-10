@@ -367,7 +367,7 @@ func TestAddFileFromKBRequiresTheDatasetFolder(t *testing.T) {
 			}
 			name := "doc.pdf"
 			doc := &entity.Document{ID: "doc-1", Name: &name, Type: "pdf"}
-			err := NewFileDAO().addFileFromKB(context.Background(), db, doc, "kb-folder", "t", nil)
+			err := NewFileDAO().addFileFromKB(context.Background(), db, doc, "kb-folder", "t", "u", nil)
 			var files, mappings int64
 			db.Model(&entity.File{}).Where("parent_id = ?", "kb-folder").Count(&files)
 			db.Model(&entity.File2Document{}).Count(&mappings)
@@ -379,6 +379,75 @@ func TestAddFileFromKBRequiresTheDatasetFolder(t *testing.T) {
 			}
 			if !errors.Is(err, ErrParentFolderGone) || files != 0 || mappings != 0 {
 				t.Fatalf("err %v, files %d, mappings %d; want ErrParentFolderGone and nothing written", err, files, mappings)
+			}
+		})
+	}
+}
+
+// TestAddFileFromKBMovesAMappedFileUnderTheFolderLock pins WP17 Must-keep 2
+// (DK) on the DAO's mapped branch: a document that already has a mapping has
+// its File row moved under the dataset folder and re-owned only with the
+// folder's row lock held, in the transaction that writes the row. A missing
+// folder refuses the move and leaves the row where it was.
+func TestAddFileFromKBMovesAMappedFileUnderTheFolderLock(t *testing.T) {
+	for _, present := range []bool{false, true} {
+		t.Run(map[bool]string{false: "folder gone", true: "folder present"}[present], func(t *testing.T) {
+			db := setupFileObjectDB(t)
+			if err := db.AutoMigrate(&entity.File2Document{}); err != nil {
+				t.Fatal(err)
+			}
+			if present {
+				if err := db.Create(&entity.File{ID: "kb-folder", ParentID: objF, TenantID: "t", CreatedBy: "t", Name: "kb", Type: "folder"}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.Create(&entity.File{ID: "linked", ParentID: objF, TenantID: "t", UserID: "old", CreatedBy: "old",
+				Name: "doc.pdf", Type: "pdf", SourceType: string(entity.FileSourceKnowledgebase)}).Error; err != nil {
+				t.Fatal(err)
+			}
+			fileID, docID := "linked", "doc-1"
+			if err := db.Create(&entity.File2Document{ID: "m-1", FileID: &fileID, DocumentID: &docID}).Error; err != nil {
+				t.Fatal(err)
+			}
+			type event struct {
+				what string
+				pool gorm.ConnPool
+			}
+			var events []event
+			if err := db.Callback().Query().Before("gorm:query").Register("test:mapped-lock", func(tx *gorm.DB) {
+				if _, locking := tx.Statement.Clauses["FOR"]; locking && tx.Statement.Table == "file" {
+					events = append(events, event{"lock file", tx.Statement.ConnPool})
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Callback().Update().Before("gorm:update").Register("test:mapped-update", func(tx *gorm.DB) {
+				if tx.Statement.Table == "file" {
+					events = append(events, event{"update file", tx.Statement.ConnPool})
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			doc := &entity.Document{ID: docID, Type: "pdf"}
+			err := NewFileDAO().addFileFromKB(context.Background(), db, doc, "kb-folder", "t", "u", NewFile2DocumentDAO())
+			var row entity.File
+			if e := db.Where("id = ?", "linked").Take(&row).Error; e != nil {
+				t.Fatal(e)
+			}
+			if !present {
+				if !errors.Is(err, ErrParentFolderGone) || row.ParentID != objF || row.UserID != "old" {
+					t.Fatalf("err %v, parent %s, owner %s; want ErrParentFolderGone and the row unchanged", err, row.ParentID, row.UserID)
+				}
+				return
+			}
+			if err != nil || row.ParentID != "kb-folder" || row.UserID != "u" {
+				t.Fatalf("err %v, parent %s, owner %s; want the row under kb-folder, owned by u", err, row.ParentID, row.UserID)
+			}
+			if len(events) != 2 || events[0].what != "lock file" || events[1].what != "update file" {
+				t.Fatalf("statements %v; want the folder lock, then the update", events)
+			}
+			if _, inTx := events[0].pool.(gorm.TxCommitter); !inTx || events[1].pool != events[0].pool {
+				t.Fatalf("the folder lock (%T) and the update are not on one transaction", events[0].pool)
 			}
 		})
 	}
@@ -517,9 +586,9 @@ func TestDatasetFolderWritersMergeDuplicates(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		keep := entity.File{ID: "K", ParentID: parent, TenantID: "t", CreatedBy: "u", Name: name, Type: "folder"}
+		keep := entity.File{ID: "K", ParentID: parent, TenantID: "t", UserID: "u", CreatedBy: "u", Name: name, Type: "folder", SourceType: "knowledgebase"}
 		keep.CreateTime = &first
-		dup := entity.File{ID: "D", ParentID: parent, TenantID: "t", CreatedBy: "u", Name: name, Type: "folder"}
+		dup := entity.File{ID: "D", ParentID: parent, TenantID: "t", UserID: "u", CreatedBy: "u", Name: name, Type: "folder", SourceType: "knowledgebase"}
 		dup.CreateTime = &second
 		for _, row := range []entity.File{keep, dup} {
 			if err := db.Create(&row).Error; err != nil {
@@ -532,6 +601,13 @@ func TestDatasetFolderWritersMergeDuplicates(t *testing.T) {
 		db := setupFileObjectDB(t)
 		seed(t, db, DatasetFolderName, "R")
 		if err := db.Where("id = ?", "P").Delete(&entity.File{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		// InitDatasetDocs merges only for a tenant that has a dataset.
+		if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.Knowledgebase{ID: "kb-1", TenantID: "t", Name: "dataset", CreatedBy: "u"}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := NewFileDAO().InitDatasetDocs(ctx, db, "R", "t", nil); err != nil {
@@ -547,7 +623,7 @@ func TestDatasetFolderWritersMergeDuplicates(t *testing.T) {
 	t.Run("newAFileFromDataset", func(t *testing.T) {
 		db := setupFileObjectDB(t)
 		seed(t, db, "dataset", "P")
-		kept, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "dataset", "P")
+		kept, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "u", "dataset", "P")
 		if err != nil || kept.ID != "K" {
 			t.Fatalf("kept %v, %v; want K", kept, err)
 		}
@@ -558,6 +634,214 @@ func TestDatasetFolderWritersMergeDuplicates(t *testing.T) {
 			t.Fatalf("child parent %s, want K", parent)
 		}
 	})
+}
+
+// S2-F1 / RC-592: a regular file named like a dataset folder is never taken as
+// the folder. newAFileFromDataset creates the folder beside a same-name file;
+// InitDatasetDocs takes the ".knowledgebase" folder as the container, not an
+// older same-name file; both files stay as they were.
+func TestDatasetFolderWritersSelectFoldersOnly(t *testing.T) {
+	ctx := context.Background()
+	t.Run("newAFileFromDataset", func(t *testing.T) {
+		db := setupFileObjectDB(t)
+		for _, row := range []entity.File{
+			{ID: "R", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "/", Type: "folder"},
+			{ID: "P", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: DatasetFolderName, Type: "folder", SourceType: "knowledgebase"},
+			{ID: "F", ParentID: "P", TenantID: "t", UserID: "u", CreatedBy: "u", Name: "dataset", Type: "txt"},
+		} {
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "u", "dataset", "P")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID == "F" || got.Type != "folder" || got.ParentID != "P" {
+			t.Fatalf("dataset folder %s (type %s, parent %s); want a new folder under P", got.ID, got.Type, got.ParentID)
+		}
+		var file entity.File
+		if err := db.Where("id = ?", "F").Take(&file).Error; err != nil || file.ParentID != "P" || file.Type != "txt" || file.UserID != "u" {
+			t.Fatalf("file F %+v, %v; want it untouched", file, err)
+		}
+	})
+	t.Run("InitDatasetDocs container", func(t *testing.T) {
+		db := setupFileObjectDB(t)
+		if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}); err != nil {
+			t.Fatal(err)
+		}
+		older, newer := int64(1), int64(2)
+		file := entity.File{ID: "F", ParentID: "R", TenantID: "t", UserID: "u", CreatedBy: "u", Name: DatasetFolderName, Type: "txt", SourceType: "knowledgebase"}
+		file.CreateTime = &older
+		folder := entity.File{ID: "P", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: DatasetFolderName, Type: "folder", SourceType: "knowledgebase"}
+		folder.CreateTime = &newer
+		for _, row := range []entity.File{
+			{ID: "R", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "/", Type: "folder"}, file, folder,
+		} {
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := db.Create(&entity.Knowledgebase{ID: "kb-1", TenantID: "t", Name: "dataset", CreatedBy: "u"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		// Precondition: the untyped container select (create_time order) would
+		// list the file first.
+		var untyped []entity.File
+		if err := db.Where("name = ? AND parent_id = ? AND tenant_id = ? AND source_type = ?", DatasetFolderName, "R", "t", "knowledgebase").
+			Order("create_time ASC").Find(&untyped).Error; err != nil || len(untyped) != 2 || untyped[0].ID != "F" {
+			t.Fatalf("precondition: untyped container listing %v, %v; want F first", untyped, err)
+		}
+		if err := NewFileDAO().InitDatasetDocs(ctx, db, "R", "t", nil); err != nil {
+			t.Fatal(err)
+		}
+		var datasetFolders []entity.File
+		if err := db.Where("name = ? AND tenant_id = ?", "dataset", "t").Find(&datasetFolders).Error; err != nil || len(datasetFolders) != 1 {
+			t.Fatalf("dataset folders %v, %v; want one", datasetFolders, err)
+		}
+		if datasetFolders[0].ParentID != "P" {
+			t.Fatalf("dataset folder parent_id %s; want the .knowledgebase folder P", datasetFolders[0].ParentID)
+		}
+		var kept entity.File
+		if err := db.Where("id = ?", "F").Take(&kept).Error; err != nil || kept.ParentID != "R" || kept.Type != "txt" || kept.UserID != "u" {
+			t.Fatalf("file F %+v, %v; want it untouched", kept, err)
+		}
+	})
+}
+
+// S2-F1 / RC-592 guard: the merge re-checks the type on the rows it locked. A
+// same-name regular file is neither merged into a folder nor kept in place of
+// one: ErrDedupSkipped, and every row and child stays.
+func TestMergeDuplicateFoldersRefusesANonFolder(t *testing.T) {
+	t.Run("duplicate is a file", func(t *testing.T) {
+		db := dedupTree(t)
+		if err := db.Create(&entity.File{ID: "F", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "dup", Type: "txt"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		// A row pointing at the file (the schema does not forbid it).
+		if err := db.Create(&entity.File{ID: "under-f", ParentID: "F", TenantID: "t", CreatedBy: "u", Name: "x", Type: "txt"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := MergeDuplicateFolders(context.Background(), db, "t", "R", "K", []string{"F"}); !errors.Is(err, ErrDedupSkipped) {
+			t.Fatalf("merge err %v, want ErrDedupSkipped", err)
+		}
+		if _, ok := parentOf(t, db, "F"); !ok {
+			t.Fatal("the file was deleted")
+		}
+		if parent, _ := parentOf(t, db, "under-f"); parent != "F" {
+			t.Fatalf("the row under the file re-parented to %s", parent)
+		}
+	})
+	t.Run("kept row is a file", func(t *testing.T) {
+		db := dedupTree(t)
+		if err := db.Create(&entity.File{ID: "F", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "dup", Type: "txt"}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := MergeDuplicateFolders(context.Background(), db, "t", "R", "F", []string{"D"}); !errors.Is(err, ErrDedupSkipped) {
+			t.Fatalf("merge err %v, want ErrDedupSkipped", err)
+		}
+		if _, ok := parentOf(t, db, "D"); !ok {
+			t.Fatal("the folder was deleted")
+		}
+		for _, child := range []string{"C", "in-d"} {
+			if parent, _ := parentOf(t, db, child); parent != "D" {
+				t.Fatalf("%s re-parented to %s", child, parent)
+			}
+		}
+	})
+}
+
+// TestDatasetFolderWriterMergesOnlyItsOwnersFolders pins C11 and the owner
+// re-check of the dataset-folder merge (WP17 U2 layer 2): newAFileFromDataset
+// lists the dataset owner's folders under the parent, and the merge re-checks
+// that ownership on the locked rows. A same-name folder of another owner is
+// neither returned nor merged; a duplicate or kept folder whose owner changes
+// between the listing and the lock is left alone.
+func TestDatasetFolderWriterMergesOnlyItsOwnersFolders(t *testing.T) {
+	ctx := context.Background()
+	seed := func(t *testing.T, keepOwner, dupOwner string) *gorm.DB {
+		t.Helper()
+		db := setupFileObjectDB(t)
+		first, second := int64(1), int64(2)
+		for _, row := range []entity.File{
+			{ID: "R", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: "/", Type: "folder"},
+			{ID: "P", ParentID: "R", TenantID: "t", CreatedBy: "u", Name: DatasetFolderName, Type: "folder"},
+		} {
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		keep := entity.File{ID: "K", ParentID: "P", TenantID: "t", UserID: keepOwner, CreatedBy: keepOwner, Name: "dataset", Type: "folder"}
+		keep.CreateTime = &first
+		dup := entity.File{ID: "D", ParentID: "P", TenantID: "t", UserID: dupOwner, CreatedBy: dupOwner, Name: "dataset", Type: "folder"}
+		dup.CreateTime = &second
+		for _, row := range []entity.File{keep, dup} {
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		objectFile(t, db, "in-d", "D", "k")
+		return db
+	}
+	t.Run("other owner's folder", func(t *testing.T) {
+		db := seed(t, "other", "other")
+		got, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "u", "dataset", "P")
+		if err != nil || got.ID == "K" || got.ID == "D" || got.UserID != "u" {
+			t.Fatalf("got %+v, %v; want a new folder owned by u", got, err)
+		}
+		if _, ok := parentOf(t, db, "D"); !ok {
+			t.Fatal("another owner's folder was merged")
+		}
+	})
+	t.Run("legacy tenant-owned folder", func(t *testing.T) {
+		db := seed(t, "u", "u")
+		if err := db.Model(&entity.File{}).Where("id = ?", "K").Update("user_id", "t").Error; err != nil {
+			t.Fatal(err)
+		}
+		got, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "u", "dataset", "P")
+		if err != nil || got.ID != "K" || got.UserID != "u" {
+			t.Fatalf("got %+v, %v; want K re-owned by u", got, err)
+		}
+		if owner, _ := ownerOf(t, db, "K"); owner != "u" {
+			t.Fatalf("stored owner of K %q, want u", owner)
+		}
+		if _, ok := parentOf(t, db, "D"); ok {
+			t.Fatal("the same owner's duplicate stays")
+		}
+	})
+	flips := map[string]string{"duplicate re-owned": "D", "kept folder re-owned": "K"}
+	for name, id := range flips {
+		t.Run(name, func(t *testing.T) {
+			db := seed(t, "u", "u")
+			mergeDuplicateFoldersSeam = func() {
+				if err := db.Model(&entity.File{}).Where("id = ?", id).Update("user_id", "other").Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Cleanup(func() { mergeDuplicateFoldersSeam = nil })
+			if _, err := NewFileDAO().newAFileFromDataset(ctx, db, "t", "u", "dataset", "P"); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := parentOf(t, db, "D"); !ok {
+				t.Fatal("the merge ran across an owner change")
+			}
+			if parent, _ := parentOf(t, db, "in-d"); parent != "D" {
+				t.Fatalf("child parent %s, want D", parent)
+			}
+		})
+	}
+}
+
+func ownerOf(t *testing.T, db *gorm.DB, id string) (string, bool) {
+	t.Helper()
+	var rows []entity.File
+	if err := db.Where("id = ?", id).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) == 0 {
+		return "", false
+	}
+	return rows[0].UserID, true
 }
 
 // TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL pins the merge's lock
@@ -577,7 +861,7 @@ func TestMergeDuplicateFoldersLocksTheRootFirstOnMySQL(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := mergeDuplicateFoldersTx(db, "R", "R", "K", []string{"D"}); !errors.Is(err, ErrDedupSkipped) {
+	if err := mergeDuplicateFoldersTx(db, "R", "R", "K", []string{"D"}, nil); !errors.Is(err, ErrDedupSkipped) {
 		t.Fatalf("dry run err %v, want ErrDedupSkipped (no rows)", err)
 	}
 	if len(statements) != 2 {

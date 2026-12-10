@@ -72,14 +72,6 @@ func stringPtr(s string) *string {
 	return &s
 }
 
-func createKBAccessFixture(t *testing.T, db *gorm.DB, id, permission, status string) {
-	t.Helper()
-	kb := &entity.Knowledgebase{ID: id, TenantID: "owner", CreatedBy: "owner", Name: id, EmbdID: "embd", Permission: permission, Status: stringPtr(status)}
-	if err := db.Create(kb).Error; err != nil {
-		t.Fatalf("failed to create KB: %v", err)
-	}
-}
-
 func createUserTenant(t *testing.T, db *gorm.DB, userID, tenantID, status string) {
 	t.Helper()
 	createUserTenantWithRole(t, db, userID, tenantID, "normal", status)
@@ -97,77 +89,6 @@ func createTenant(t *testing.T, db *gorm.DB, id, status string) {
 	t.Helper()
 	if err := db.Create(&entity.Tenant{ID: id, Status: stringPtr(status)}).Error; err != nil {
 		t.Fatalf("failed to create tenant: %v", err)
-	}
-}
-
-func TestKnowledgebaseDAO_Accessible(t *testing.T) {
-	db := setupKBTestDB(t)
-	dao := NewKnowledgebaseDAO()
-	ctx := t.Context()
-
-	createKBAccessFixture(t, db, "private", string(entity.TenantPermissionMe), string(entity.StatusValid))
-	createKBAccessFixture(t, db, "team", string(entity.TenantPermissionTeam), string(entity.StatusValid))
-	createKBAccessFixture(t, db, "unknown", "", string(entity.StatusValid))
-	createKBAccessFixture(t, db, "invalid", string(entity.TenantPermissionTeam), string(entity.StatusInvalid))
-	createTenant(t, db, "owner", string(entity.StatusValid))
-	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
-	createUserTenant(t, db, "revoked", "owner", string(entity.StatusInvalid))
-	createUserTenantWithRole(t, db, "invited", "owner", "invite", string(entity.StatusValid))
-	// A team dataset of a disabled tenant: its members keep a valid membership row.
-	if err := db.Create(&entity.Knowledgebase{ID: "team-of-disabled", TenantID: "disabled", CreatedBy: "disabled", Name: "d", EmbdID: "embd",
-		Permission: string(entity.TenantPermissionTeam), Status: stringPtr(string(entity.StatusValid))}).Error; err != nil {
-		t.Fatal(err)
-	}
-	createTenant(t, db, "disabled", string(entity.StatusInvalid))
-	createUserTenant(t, db, "member", "disabled", string(entity.StatusValid))
-
-	tests := []struct {
-		name, kbID, userID string
-		want               bool
-	}{
-		{"owner private", "private", "owner", true},
-		{"member private", "private", "member", false},
-		{"member team", "team", "member", true},
-		{"revoked member team", "team", "revoked", false},
-		{"invited, not accepted, team", "team", "invited", false},
-		{"member of a disabled tenant", "team-of-disabled", "member", false},
-		{"unrelated team", "team", "other", false},
-		{"member unknown permission", "unknown", "member", false},
-		{"invalid KB", "invalid", "owner", false},
-		{"missing KB", "missing", "owner", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := dao.Accessible(ctx, db, tt.kbID, tt.userID); got != tt.want {
-				t.Fatalf("Accessible(%q, %q) = %v, want %v", tt.kbID, tt.userID, got, tt.want)
-			}
-		})
-	}
-}
-
-// AccessibleE returns a database error as an error; Accessible denies.
-func TestKnowledgebaseDAO_AccessibleEReturnsDatabaseErrors(t *testing.T) {
-	db := setupKBTestDB(t)
-	dao := NewKnowledgebaseDAO()
-	createKBAccessFixture(t, db, "private", string(entity.TenantPermissionMe), string(entity.StatusValid))
-	if ok, err := dao.AccessibleE(t.Context(), db, "private", "owner"); !ok || err != nil {
-		t.Fatalf("owner: %v %v", ok, err)
-	}
-	if ok, err := dao.AccessibleE(t.Context(), db, "missing", "owner"); ok || err != nil {
-		t.Fatalf("missing KB is a denial: %v %v", ok, err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := dao.AccessibleE(t.Context(), db, "private", "owner"); ok || err == nil {
-		t.Fatalf("closed database: %v %v", ok, err)
-	}
-	if dao.Accessible(t.Context(), db, "private", "owner") {
-		t.Fatal("Accessible grants on a database error")
 	}
 }
 
@@ -202,38 +123,15 @@ func TestUserTenantDAO_IsJoinedTenant(t *testing.T) {
 	}
 }
 
-func TestUserTenantDAO_GetJoinedTenantIDsByUserID(t *testing.T) {
-	db := setupKBTestDB(t)
-	createTenant(t, db, "on", string(entity.StatusValid))
-	createTenant(t, db, "off", string(entity.StatusInvalid))
-	createTenant(t, db, "pending", string(entity.StatusValid))
-	createUserTenant(t, db, "user", "on", string(entity.StatusValid))
-	createUserTenant(t, db, "user", "off", string(entity.StatusValid))
-	createUserTenantWithRole(t, db, "user", "pending", "invite", string(entity.StatusValid))
-	createUserTenantWithRole(t, db, "user", "user", "owner", string(entity.StatusValid))
-
-	got, err := NewUserTenantDAO().GetJoinedTenantIDsByUserID(t.Context(), db, "user")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0] != "on" {
-		t.Fatalf("GetJoinedTenantIDsByUserID = %v, want [on]", got)
-	}
-}
-
-// A database fault is an error, not a denial (AccessibleE and the update lock report it).
+// A database fault is an error, not a denial (the model-provider join rule reports it).
 func TestKnowledgebaseDAO_LookupsReportDatabaseErrors(t *testing.T) {
 	db := setupKBTestDB(t)
-	dao := NewKnowledgebaseDAO()
-	createKBAccessFixture(t, db, "team", string(entity.TenantPermissionTeam), string(entity.StatusValid))
+	createUserTenant(t, db, "member", "owner", string(entity.StatusValid))
 	if err := db.Migrator().DropTable(&entity.Tenant{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dao.AccessibleE(t.Context(), db, "team", "member"); err == nil {
-		t.Fatal("AccessibleE hid a database error as a denial")
-	}
-	if dao.Accessible(t.Context(), db, "team", "member") {
-		t.Fatal("Accessible must fail closed on a database error")
+	if _, err := NewUserTenantDAO().IsJoinedTenant(t.Context(), db, "member", "owner"); err == nil {
+		t.Fatal("IsJoinedTenant hid a database error as a denial")
 	}
 }
 

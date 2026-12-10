@@ -1,12 +1,26 @@
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { fireEvent, render, screen } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { FormProvider, useForm } from 'react-hook-form';
 import { VisionChatRetrievalSettings } from '../vision-chat-retrieval-settings';
 
 /*
  * Selecting a vision model clears its paired tenant model id, so the save
- * resolves the new name instead of keeping the previous model's id.
+ * resolves the new name instead of keeping the previous model's id. Each
+ * select filters on the type name the Go model catalog answers
+ * (internal/entity/testdata/model_type_names.json, asserted by the Go test).
  */
+
+const ModelTypeNames: Record<string, string> = JSON.parse(
+  fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../../../../../../../internal/entity/testdata/model_type_names.json',
+    ),
+    'utf8',
+  ),
+);
 
 // jsdom lacks the layout observers the slider and select primitives use.
 class NoopResizeObserver {
@@ -62,8 +76,16 @@ function renderPanel() {
 
 describe('VisionChatRetrievalSettings model selects', () => {
   it.each([
-    ['vision_rerank', 'vision_rerank_id', 'tenant_vision_rerank_id'],
-    ['vision', 'vision_grounding_id', 'tenant_vision_grounding_id'],
+    [
+      ModelTypeNames.ModelTypeVisionRerank,
+      'vision_rerank_id',
+      'tenant_vision_rerank_id',
+    ],
+    [
+      ModelTypeNames.ModelTypeImage2Text,
+      'vision_grounding_id',
+      'tenant_vision_grounding_id',
+    ],
   ])(
     'selecting a %s model clears the paired tenant id to null',
     (modelType, nameKey, idKey) => {

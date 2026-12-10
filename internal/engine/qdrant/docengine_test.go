@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -209,6 +210,7 @@ func TestDeleteChunksRefusesOtherShapesBeforeHTTP(t *testing.T) {
 		{"doc_id": "docA", "knowledge_graph_kwd": "entity"},
 		{"kb_id": "kb2"},
 		{"kb_id": []string{"kb1"}},
+		{"doc_id": "docA", "kb_id": []string{"kb1"}},
 		{"id": "c1"},
 		{"id": []any{"c1", 2}},
 		{"doc_id": 5},
@@ -339,7 +341,6 @@ func TestSearchRefusesUnboundedShapesBeforeHTTP(t *testing.T) {
 		"metadata":        func(r *types.SearchRequest) { r.IndexNames = []string{metaCollection} },
 		"id filter":       func(r *types.SearchRequest) { r.Filter = map[string]any{"id": []string{"c1"}} },
 		"extra filter":    func(r *types.SearchRequest) { r.Filter = map[string]any{"doc_id": "docA", "available_int": 1} },
-		"kb filter":       func(r *types.SearchRequest) { r.Filter = map[string]any{"doc_id": "docA", "kb_id": "kb1"} },
 		"empty filter":    func(r *types.SearchRequest) { r.Filter = nil },
 		"vector field":    func(r *types.SearchRequest) { r.SelectFields = []string{"q_1024_vec"} },
 		"star projection": func(r *types.SearchRequest) { r.SelectFields = []string{"*"} },
@@ -355,6 +356,77 @@ func TestSearchRefusesUnboundedShapesBeforeHTTP(t *testing.T) {
 	req.Limit = 0
 	if _, err := e.Search(context.Background(), req); err == nil {
 		t.Fatal("nonpositive limit accepted")
+	}
+	if len(f.calls) != 0 {
+		t.Fatalf("refusal reached HTTP: %v", f.routesCalled())
+	}
+}
+
+// RC-619: a kb_id that repeats the request's one dataset - the condition
+// qdrant_conn.py search merges and engine.VisitChunkGroups adds - is served as
+// the plain doc_id read: the same scroll filter and projection.
+func TestSearchAcceptsTheScopeKbID(t *testing.T) {
+	var scrolls []wireCall
+	e, f := newWireEngine(t, map[string]func(wireCall) any{
+		"GET /collections/ragflow_t1/exists": exists(true),
+		"POST /collections/ragflow_t1/points/scroll": func(c wireCall) any {
+			scrolls = append(scrolls, c)
+			return map[string]any{"points": []any{}, "next_page_offset": nil}
+		},
+	})
+	search := func(filter map[string]any) (*types.SearchResult, error) {
+		return e.Search(context.Background(), &types.SearchRequest{
+			IndexNames: []string{textCollection}, KbIDs: []string{"kb1"}, Limit: 1000,
+			SelectFields: []string{"compile_kwd", "type_kwd"}, Filter: filter,
+		})
+	}
+	for _, docID := range []any{"docA", []string{"docA"}} {
+		scrolls = nil
+		if _, err := search(map[string]any{"doc_id": docID}); err != nil || len(scrolls) != 1 {
+			t.Fatalf("plain doc_id %v: %v %v", docID, err, f.routesCalled())
+		}
+		plain := scrolls[0]
+		for _, kbID := range []any{"kb1", []string{"kb1"}, []any{"kb1"}} {
+			scrolls = nil
+			if _, err := search(map[string]any{"doc_id": docID, "kb_id": kbID}); err != nil || len(scrolls) != 1 {
+				t.Fatalf("doc_id %v kb_id %v: %v", docID, kbID, err)
+			}
+			assertJSON(t, fmt.Sprintf("filter doc_id %v kb_id %v", docID, kbID), scrolls[0].Body["filter"], plain.Body["filter"])
+			assertJSON(t, fmt.Sprintf("projection doc_id %v kb_id %v", docID, kbID), scrolls[0].Body["with_payload"], plain.Body["with_payload"])
+		}
+	}
+	// An empty doc_id list matches nothing, with or without the scope kb_id.
+	calls := len(f.calls)
+	res, err := search(map[string]any{"doc_id": []string{}, "kb_id": []string{"kb1"}})
+	if err != nil || len(res.Chunks) != 0 || len(f.calls) != calls {
+		t.Fatalf("empty doc_id list: %v %v %v", res, err, f.routesCalled()[calls:])
+	}
+}
+
+// Every kb_id the bounded Search does not serve is refused before HTTP, by
+// the gate that names the fork's retrieval route (Gate Q1).
+func TestSearchRefusesOtherKbIDsNamingTheForkRoute(t *testing.T) {
+	e, f := newWireEngine(t, nil)
+	refused := map[string]map[string]any{
+		"another dataset":       {"doc_id": "docA", "kb_id": "kb2"},
+		"another dataset list":  {"doc_id": "docA", "kb_id": []string{"kb2"}},
+		"two datasets":          {"doc_id": "docA", "kb_id": []string{"kb1", "kb2"}},
+		"empty list":            {"doc_id": "docA", "kb_id": []string{}},
+		"blank":                 {"doc_id": "docA", "kb_id": ""},
+		"blank in list":         {"doc_id": "docA", "kb_id": []string{" "}},
+		"non-string in list":    {"doc_id": "docA", "kb_id": []any{1}},
+		"int":                   {"doc_id": "docA", "kb_id": 7},
+		"kb_id without doc_id":  {"kb_id": "kb1"},
+		"kb_id and a third key": {"doc_id": "docA", "kb_id": "kb1", "available_int": 1},
+		"second key not kb_id":  {"doc_id": "docA", "available_int": 1},
+	}
+	for name, filter := range refused {
+		_, err := e.Search(context.Background(), &types.SearchRequest{
+			IndexNames: []string{textCollection}, KbIDs: []string{"kb1"}, Limit: 10, Filter: filter,
+		})
+		if !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "POST /api/v1/retrieval") {
+			t.Errorf("%s: want ErrUnsupported naming the fork route, got %v", name, err)
+		}
 	}
 	if len(f.calls) != 0 {
 		t.Fatalf("refusal reached HTTP: %v", f.routesCalled())
@@ -463,6 +535,7 @@ func TestUpdateChunksRefusesOtherShapesBeforeHTTP(t *testing.T) {
 		{map[string]any{"doc_id": []string{"docA"}}, map[string]any{"available_int": 0}},
 		{map[string]any{"id": []string{"c1"}, "doc_id": "docA"}, map[string]any{"available_int": 0}},
 		{map[string]any{"kb_id": "kb1"}, map[string]any{"available_int": 0}},
+		{map[string]any{"id": []string{"c1"}, "kb_id": []string{"kb1"}}, map[string]any{"available_int": 0}},
 		{map[string]any{"doc_id": "docA"}, map[string]any{"pagerank_fea": 3}},
 		{map[string]any{"kb_id": "kb2"}, map[string]any{"pagerank_fea": 3}},
 		{map[string]any{"kb_id": "kb1"}, map[string]any{"pagerank_fea": "3"}},

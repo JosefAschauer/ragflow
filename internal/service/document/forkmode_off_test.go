@@ -93,7 +93,7 @@ func TestApplyDatasetParserConfigOffForkModeIsUpstreams(t *testing.T) {
 	}
 	forkmodetest.Off(t)
 	forkmodetest.ForbidForkTables(t, db)
-	result, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), "kb-1")
+	result, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), "kb-1", nil)
 	if err != nil || code != common.CodeSuccess || result.UpdatedDocuments != 1 {
 		t.Fatalf("apply = %+v, %v, %v", result, code, err)
 	}
@@ -228,7 +228,7 @@ func TestFileAndFolderDeleteOffForkModeTakeNoLease(t *testing.T) {
 				}
 				parent, target = "folder-2", "folder-1"
 			}
-			if err := db.Create(&entity.File{ID: "file-1", ParentID: parent, TenantID: "tenant-1", CreatedBy: "user-1",
+			if err := db.Create(&entity.File{ID: "file-1", ParentID: parent, TenantID: "tenant-1", CreatedBy: "tenant-1",
 				Name: "test.pdf", Location: &loc, Type: "pdf"}).Error; err != nil {
 				t.Fatal(err)
 			}

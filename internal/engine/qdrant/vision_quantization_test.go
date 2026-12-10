@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -152,14 +151,16 @@ func TestVisionQuantizationStateErrors(t *testing.T) {
 		})
 	}
 	t.Run("a transport error", func(t *testing.T) {
+		refused := errors.New("connection refused")
 		client, err := NewClient("http://qdrant.test", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-			return nil, errors.New("connection refused")
+			return nil, refused
 		})})
 		if err != nil {
 			t.Fatal(err)
 		}
 		state, exists, err := client.VisionQuantizationState(context.Background(), name)
-		if err == nil || !strings.Contains(err.Error(), "connection refused") || exists || state != "" {
+		var request *RequestError
+		if !errors.As(err, &request) || request.Class != "transport" || !errors.Is(err, refused) || exists || state != "" {
 			t.Fatalf("state = %q exists = %v err = %v, want the transport error", state, exists, err)
 		}
 	})

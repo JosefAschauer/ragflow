@@ -56,8 +56,9 @@ func documentChunks(n int) []map[string]interface{} {
 func deepRead(t *testing.T, e engine.DocEngine) ([]runtime.RetrievalChunk, []runtime.RetrievalChunk, error) {
 	t.Helper()
 	adapter := NewGrepAdapter(e)
-	req := runtime.GrepRequest{TenantID: "t", DatasetIDs: []string{"kb1"}, DocScope: []string{"d1"}}
-	index, err := adapter.ListDocumentChunkIndex(t.Context(), req)
+	ctx := kb1InTenantT(t)
+	req := runtime.GrepRequest{DatasetIDs: []string{"kb1"}, DocScope: []string{"d1"}}
+	index, err := adapter.ListDocumentChunkIndex(ctx, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -66,8 +67,13 @@ func deepRead(t *testing.T, e engine.DocEngine) ([]runtime.RetrievalChunk, []run
 		ids[i] = c.ID
 	}
 	req.ChunkScope = ids
-	full, err := adapter.FetchChunksByID(t.Context(), req)
+	full, err := adapter.FetchChunksByID(ctx, req)
 	return index, full, err
+}
+
+// kb1InTenantT is the test context whose run resolves dataset kb1 to tenant t.
+func kb1InTenantT(t *testing.T) context.Context {
+	return WithDatasetTenants(t.Context(), map[string]string{"kb1": "t"})
 }
 
 func wantReadingOrder(t *testing.T, chunks []runtime.RetrievalChunk, n int) {
@@ -102,8 +108,8 @@ func TestDeepReadListsThroughSearchWithoutRegexp(t *testing.T) {
 func TestDeepReadPagesPastOneWindow(t *testing.T) {
 	n := deepReadFetchLimit + 5
 	e := &listingEngine{chunks: documentChunks(n)}
-	index, err := NewGrepAdapter(e).ListDocumentChunkIndex(t.Context(),
-		runtime.GrepRequest{TenantID: "t", DatasetIDs: []string{"kb1"}, DocScope: []string{"d1"}})
+	index, err := NewGrepAdapter(e).ListDocumentChunkIndex(kb1InTenantT(t),
+		runtime.GrepRequest{DatasetIDs: []string{"kb1"}, DocScope: []string{"d1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +133,7 @@ func TestDeepReadShortEngineIsAnError(t *testing.T) {
 // ErrRegexpNotSupported and never lists.
 func TestGrepWithoutRegexpStaysRefused(t *testing.T) {
 	e := &listingEngine{chunks: documentChunks(3)}
-	_, err := NewGrepAdapter(e).Grep(t.Context(), runtime.GrepRequest{TenantID: "t", DatasetIDs: []string{"kb1"}, Pattern: "text 1"})
+	_, err := NewGrepAdapter(e).Grep(kb1InTenantT(t), runtime.GrepRequest{DatasetIDs: []string{"kb1"}, Pattern: "text 1"})
 	if !errors.Is(err, runtime.ErrRegexpNotSupported) || len(e.requests) != 0 {
 		t.Fatalf("grep = %v, searches %d; want ErrRegexpNotSupported and none", err, len(e.requests))
 	}
@@ -137,7 +143,7 @@ func TestGrepWithoutRegexpStaysRefused(t *testing.T) {
 // routes it like every id listing and snippets come back.
 func TestStructureNodeLoaderScopesItsDatasets(t *testing.T) {
 	e := &listingEngine{chunks: documentChunks(2)}
-	got := structureNodeLoader(t.Context(), e, "t", []string{"kb1"}, []string{"c1", "c2"})
+	got := structureNodeLoader(kb1InTenantT(t), e, []string{"kb1"}, []string{"c1", "c2"})
 	if len(e.requests) != 1 || !reflect.DeepEqual(e.requests[0].KbIDs, []string{"kb1"}) {
 		t.Fatalf("requests %v; want one naming kb1", e.requests)
 	}

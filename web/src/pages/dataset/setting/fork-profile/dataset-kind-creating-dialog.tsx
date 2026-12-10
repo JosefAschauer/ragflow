@@ -121,18 +121,25 @@ export function DatasetKindCreatingDialog({
               initialValues={{ name: nameDraft.current }}
             />
           ) : (
-            <UpstreamDatasetCreatingForm key="upstream" onOk={submit} />
+            <UpstreamDatasetCreatingForm
+              key="upstream"
+              onOk={submit}
+              loading={loading}
+            />
           )}
         </div>
-        <DialogFooter>
-          <ButtonLoading
-            type="submit"
-            form={DatasetCreatingFormId}
-            loading={loading}
-          >
-            {t('common.save')}
-          </ButtonLoading>
-        </DialogFooter>
+        {/* Upstream's form renders its own footer with the Save button. */}
+        {kind === 'fork' && (
+          <DialogFooter>
+            <ButtonLoading
+              type="submit"
+              form={DatasetCreatingFormId}
+              loading={loading}
+            >
+              {t('common.save')}
+            </ButtonLoading>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

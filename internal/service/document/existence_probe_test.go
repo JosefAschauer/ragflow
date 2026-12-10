@@ -425,8 +425,10 @@ func TestSetDocumentMetadataFailsWhenTheLookupFails(t *testing.T) {
 	}
 }
 
-// P-M2e (RC-510): a failed first lookup fails replaceDocumentMetadata before
-// the delete and the write.
+// P-M2e and P-M3e (RC-510): replaceDocumentMetadata looks the record up once,
+// ahead of the clear and the write (writeDocumentMetadataSnapshot). A failed
+// lookup is never read as "absent": the replace fails with nothing cleared and
+// nothing written.
 func TestReplaceDocumentMetadataFailsWhenTheLookupFails(t *testing.T) {
 	svc, engine := metadataProbeFixture(t, 1)
 	err := svc.replaceDocumentMetadata(t.Context(), "doc-1", map[string]any{"author": "bob"})
@@ -441,23 +443,5 @@ func TestReplaceDocumentMetadataFailsWhenTheLookupFails(t *testing.T) {
 	}
 	if got := engine.records["doc-1"]["author"]; got != "alice" {
 		t.Fatalf("author = %v, want the stored record unchanged", got)
-	}
-}
-
-// P-M3e (RC-510, the named delete-then-write window): the first lookup finds
-// the record with the lease held and the delete runs; the second lookup,
-// inside SetDocumentMetadata, fails, and the write does not run.
-func TestReplaceDocumentMetadataStopsWhenTheSecondLookupFails(t *testing.T) {
-	svc, engine := metadataProbeFixture(t, 2)
-	err := svc.replaceDocumentMetadata(t.Context(), "doc-1", map[string]any{"author": "bob"})
-	if !errors.Is(err, errProbe) {
-		t.Fatalf("replaceDocumentMetadata = %v, want the lookup error", err)
-	}
-	if !slices.Equal(engine.lookedUp, []string{"[doc-1]", "[doc-1]"}) {
-		t.Fatalf("looked up %v, want doc-1 twice", engine.lookedUp)
-	}
-	if engine.searches != 2 || engine.deletes != 1 || engine.updates != 0 {
-		t.Fatalf("SearchMetadata %d, DeleteMetadata %d, UpdateMetadata %d; want 2, 1, 0",
-			engine.searches, engine.deletes, engine.updates)
 	}
 }

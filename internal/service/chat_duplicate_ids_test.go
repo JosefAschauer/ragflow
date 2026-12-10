@@ -125,7 +125,7 @@ func TestDeleteSessionsKeepsEveryIDAsTheForkDoes(t *testing.T) {
 	}
 }
 
-// The fork passes a non-str element of ids to peewee, which converts it by the
+// The fork passes a non-str element of ids to its ORM, which converts it by the
 // field's type before MySQL sees it: Conversation.id is a CharField, so 7 is
 // sent as '7', True as 'True' and 1.5 as '1.5' (review_round9 finding 1). The
 // lab looks such an element up as its str() (pyvalue.Str) among this chat's

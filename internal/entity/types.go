@@ -21,9 +21,10 @@ import "strings"
 // ModelType represents the type of model as a bitmask, matching Python's
 // ModelTypeBinary enum (common/constants.py) and the fork's two vision bits.
 // Bit flags (LSB->MSB): 1=chat, 2=embedding, 4=asr, 8=vision, 16=rerank, 32=tts, 64=ocr,
-// 128=vision_retrieval, 256=vision_rerank, 512=decision. The first nine are the
-// fork's ModelTypeBinary, stored in the shared tenant_model.model_type;
-// `decision` has no Python counterpart, so it takes the next free bit.
+// 128=vision_retrieval, 256=vision_rerank, 512=decision, 1024=scoring. The first
+// nine are the fork's ModelTypeBinary, stored in the shared
+// tenant_model.model_type; `decision` and `scoring` have no Python counterpart,
+// so each takes the next free bit.
 // A model can belong to multiple types simultaneously.
 type ModelType int
 
@@ -54,6 +55,8 @@ const (
 	// different protocol (TypeSafe System One: one request carrying several
 	// questions), so a plain chat model must not silently be usable as one.
 	ModelTypeDecision
+	// ModelTypeScoring scores a fixed set of options or extracts typed fields (1 << 10).
+	ModelTypeScoring
 )
 
 // Has returns true if the bitmask contains the given model type.
@@ -79,7 +82,7 @@ func (mt ModelType) String() string {
 		parts = append(parts, "speech2text")
 	}
 	if mt.Has(ModelTypeImage2Text) {
-		parts = append(parts, "image2text")
+		parts = append(parts, "vlm")
 	}
 	if mt.Has(ModelTypeRerank) {
 		parts = append(parts, "rerank")
@@ -98,6 +101,9 @@ func (mt ModelType) String() string {
 	}
 	if mt.Has(ModelTypeDecision) {
 		parts = append(parts, "decision")
+	}
+	if mt.Has(ModelTypeScoring) {
+		parts = append(parts, "scoring")
 	}
 	return strings.Join(parts, ",")
 }
@@ -118,7 +124,7 @@ func (mt ModelType) HumanReadable() []string {
 		parts = append(parts, "asr")
 	}
 	if mt.Has(ModelTypeImage2Text) {
-		parts = append(parts, "vision")
+		parts = append(parts, "vlm")
 	}
 	if mt.Has(ModelTypeRerank) {
 		parts = append(parts, "rerank")
@@ -138,6 +144,9 @@ func (mt ModelType) HumanReadable() []string {
 	if mt.Has(ModelTypeDecision) {
 		parts = append(parts, "decision")
 	}
+	if mt.Has(ModelTypeScoring) {
+		parts = append(parts, "scoring")
+	}
 	return parts
 }
 
@@ -150,7 +159,7 @@ func ModelTypeFromString(s string) ModelType {
 		return ModelTypeEmbedding
 	case "asr", "speech2text":
 		return ModelTypeSpeech2Text
-	case "vision", "image2text":
+	case "vlm", "vision", "image2text":
 		return ModelTypeImage2Text
 	case "rerank":
 		return ModelTypeRerank
@@ -164,8 +173,25 @@ func ModelTypeFromString(s string) ModelType {
 		return ModelTypeVisionRerank
 	case "decision":
 		return ModelTypeDecision
+	case "scoring":
+		return ModelTypeScoring
 	default:
 		return 0
+	}
+}
+
+// CanonicalModelTypeName maps a model type name to the single spelling this
+// build emits and compares against. Catalog entries and pre-Go rows still
+// carry "vision" and "image2text" for the same capability as "vlm"; converting
+// at the load boundary keeps runtime comparisons in one vocabulary while
+// ModelTypeFromString keeps accepting the legacy spellings.
+func CanonicalModelTypeName(name string) string {
+	name = strings.TrimSpace(name)
+	switch name {
+	case "vision", "image2text":
+		return "vlm"
+	default:
+		return name
 	}
 }
 

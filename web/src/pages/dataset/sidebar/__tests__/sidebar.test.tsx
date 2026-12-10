@@ -1,9 +1,10 @@
+import { TooltipProvider } from '@/components/ui/tooltip';
 import en from '@/locales/en';
 import { render, screen } from '@testing-library/react';
 import i18n from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { SideBar } from '..';
+import { DatasetSidebar } from '..';
 
 const testI18n = i18n.createInstance();
 testI18n.use(initReactI18next).init({
@@ -20,9 +21,13 @@ it('links the corpus gaps page of the dataset', () => {
           <Route
             path="/dataset/files/:id"
             element={
-              <SideBar
-                dataset={{ name: 'DS', avatar: '', create_time: 0 } as never}
-              />
+              <TooltipProvider>
+                <DatasetSidebar
+                  dataset={{ name: 'DS', avatar: '', create_time: 0 } as never}
+                  onCollapse={jest.fn()}
+                  onMenuSelect={jest.fn()}
+                />
+              </TooltipProvider>
             }
           />
         </Routes>

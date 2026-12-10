@@ -546,3 +546,68 @@ func TestInitSkillsFolderMergesDuplicates(t *testing.T) {
 		}
 	}
 }
+
+// RC-594: initSkillsFolder merges only folder-typed "skills" rows. A regular
+// file named "skills" beside the skills folder is neither merged into nor kept
+// in place of it; and listed first, it does not stop two real skills folders
+// from merging.
+func TestInitSkillsFolderMergesFoldersOnly(t *testing.T) {
+	local := string(entity.FileSourceLocal)
+	t.Run("a file beside the folder", func(t *testing.T) {
+		f := newMoveFixture(t)
+		for _, row := range []entity.File{
+			guardFile("skills-file", guardRoot, guardTenant, guardOwner, SkillsFolderName, "txt", local),
+			guardFile("skills-k", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+			guardFile("space-under-k", "skills-k", guardTenant, guardOwner, "space", FileTypeFolder, "skill_space"),
+		} {
+			if err := f.db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := f.files.initSkillsFolder(guardCtx(t, guardOwner), guardRoot, guardTenant); err != nil {
+			t.Fatal(err)
+		}
+		if row := f.loadFile(t, "skills-file"); row.Type != "txt" || row.ParentID != guardRoot {
+			t.Fatalf("file %+v; want it untouched", row)
+		}
+		if row := f.loadFile(t, "skills-k"); row.Type != FileTypeFolder || row.ParentID != guardRoot {
+			t.Fatalf("skills folder %+v; want it untouched", row)
+		}
+		if row := f.loadFile(t, "space-under-k"); row.ParentID != "skills-k" {
+			t.Fatalf("space folder parent %s, want skills-k", row.ParentID)
+		}
+	})
+	t.Run("a file listed first and two folders", func(t *testing.T) {
+		f := newMoveFixture(t)
+		for _, row := range []entity.File{
+			guardFile("skills-file", guardRoot, guardTenant, guardOwner, SkillsFolderName, "txt", local),
+			guardFile("skills-k", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+			guardFile("skills-d", guardRoot, guardTenant, guardOwner, SkillsFolderName, FileTypeFolder, local),
+			guardFile("space-under-d", "skills-d", guardTenant, guardOwner, "space", FileTypeFolder, "skill_space"),
+		} {
+			if err := f.db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		existing, err := f.files.fileDAO.Query(context.Background(), dao.DB, SkillsFolderName, guardRoot, guardTenant)
+		if err != nil || len(existing) != 3 || existing[0].ID != "skills-file" {
+			t.Fatalf("precondition: Query lists %v, %v; want the file first of three", existing, err)
+		}
+		keep, dup := existing[1].ID, existing[2].ID
+		if err := f.files.initSkillsFolder(guardCtx(t, guardOwner), guardRoot, guardTenant); err != nil {
+			t.Fatal(err)
+		}
+		var rows []entity.File
+		if err := f.db.Where("id = ?", dup).Find(&rows).Error; err != nil || len(rows) != 0 {
+			t.Fatalf("duplicate folder %s stays: %v, %v", dup, rows, err)
+		}
+		if row := f.loadFile(t, "skills-file"); row.Type != "txt" || row.ParentID != guardRoot {
+			t.Fatalf("file %+v; want it untouched", row)
+		}
+		if dup == "skills-d" {
+			if row := f.loadFile(t, "space-under-d"); row.ParentID != keep {
+				t.Fatalf("space folder parent %s, want %s", row.ParentID, keep)
+			}
+		}
+	})
+}

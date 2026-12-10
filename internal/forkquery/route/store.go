@@ -2,11 +2,14 @@ package route
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"sort"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery"
+	"ragflow/internal/permission"
 
 	"gorm.io/gorm"
 )
@@ -38,7 +41,8 @@ type Knowledgebase struct {
 // an error is a failed read. An error of type *pyExc is an exception the fork
 // would raise at that site (tests inject the goldens' exceptions this way).
 type Store interface {
-	// Accessible is KnowledgebaseService.accessible (dao.KnowledgebaseDAO, L29).
+	// Accessible is KnowledgebaseService.accessible on the tag's checker
+	// (forkquery.DatasetReadable, L29): userID is the user the answer is for.
 	Accessible(ctx context.Context, kbID, userID string) (bool, error)
 	// KnowledgebasesByIDs is KnowledgebaseService.get_by_ids: `WHERE id IN (...)`
 	// without ORDER BY, one row per id, in primary-key order.
@@ -50,6 +54,16 @@ type Store interface {
 	// DocumentsInDatasets returns the ids among docIDs whose row belongs to one
 	// of kbIDs (the response scope check).
 	DocumentsInDatasets(ctx context.Context, docIDs, kbIDs []string) (map[string]bool, error)
+	// ReadableDocumentIDs is permission.ListReadableDocumentIDs for the ctx
+	// user (RV-1): the valid documents of kbIDs that user reads, among docIDs
+	// (nil: every document). kbIDs are stored dataset ids (r3a).
+	ReadableDocumentIDs(ctx context.Context, kbIDs, docIDs []string) ([]string, error)
+	// DocumentCounts is the number of valid documents of kbIDs and the ids of
+	// their other (non-valid) documents.
+	DocumentCounts(ctx context.Context, kbIDs []string) (valid int64, nonValid []string, err error)
+	// DocumentReadable is the tag's document read check for the ctx user; a
+	// missing document or a denial answers false.
+	DocumentReadable(ctx context.Context, docID string) (bool, error)
 
 	TenantModel(ctx context.Context, id string) (*entity.TenantModel, error)
 	TenantModelsByIDs(ctx context.Context, ids []string) ([]*entity.TenantModel, error)
@@ -87,7 +101,7 @@ func absent[T any](row *T, err error) (*T, error) {
 }
 
 func (s DBStore) Accessible(ctx context.Context, kbID, userID string) (bool, error) {
-	return dao.NewKnowledgebaseDAO().AccessibleE(ctx, s.DB, kbID, userID)
+	return forkquery.DatasetReadable(ctx, s.DB, kbID, userID)
 }
 
 type kbScan struct {
@@ -171,6 +185,38 @@ func (s DBStore) DocumentsInDatasets(ctx context.Context, docIDs, kbIDs []string
 	return present, err
 }
 
+func (s DBStore) ReadableDocumentIDs(ctx context.Context, kbIDs, docIDs []string) ([]string, error) {
+	return permission.ListReadableDocumentIDs(ctx, s.DB, kbIDs, docIDs)
+}
+
+func (s DBStore) DocumentCounts(ctx context.Context, kbIDs []string) (int64, []string, error) {
+	var valid int64
+	if err := s.DB.WithContext(ctx).Model(&entity.Document{}).
+		Where("kb_id IN ? AND status = ?", kbIDs, string(entity.StatusValid)).Count(&valid).Error; err != nil {
+		return 0, nil, err
+	}
+	var nonValid []string
+	if err := s.DB.WithContext(ctx).Model(&entity.Document{}).
+		Where("kb_id IN ? AND (status IS NULL OR status <> ?)", kbIDs, string(entity.StatusValid)).Order("id").
+		Pluck("id", &nonValid).Error; err != nil {
+		return 0, nil, err
+	}
+	return valid, nonValid, nil
+}
+
+func (s DBStore) DocumentReadable(ctx context.Context, docID string) (bool, error) {
+	err := permission.NewDatabaseChecker(s.DB).CheckResource(ctx,
+		permission.ResourceRef{Kind: permission.ResourceKindDocument, ID: docID}, permission.OperationRead)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, permission.ErrPermissionDenied), errors.Is(err, permission.ErrMembershipNotFound),
+		errors.Is(err, permission.ErrResourceNotFound):
+		return false, nil
+	}
+	return false, err
+}
+
 func (s DBStore) TenantModel(ctx context.Context, id string) (*entity.TenantModel, error) {
 	return absent(dao.NewTenantModelDAO().GetByID(ctx, s.DB, id))
 }
@@ -245,7 +291,7 @@ var _ AuthStore = DBStore{}
 
 // authScan is the user row _load_user reads; the queries carry the fork's
 // status condition (upstream's user DAO filters no status) and no ORDER BY,
-// as peewee's query() does.
+// as the fork's ORM query() does.
 type authScan struct {
 	ID          string
 	AccessToken *string
@@ -273,14 +319,15 @@ func (s DBStore) UserByID(ctx context.Context, id string) (*AuthUser, error) {
 	return s.authUsers(ctx, "id = ?", id)
 }
 
-func (s DBStore) APITokenTenant(ctx context.Context, token string) (string, bool, error) {
-	var tenants []string
+func (s DBStore) APITokenUser(ctx context.Context, token string) (string, bool, error) {
+	// sql.NullString: GORM's Pluck cannot scan a NULL into a *string.
+	var users []sql.NullString
 	err := s.DB.WithContext(ctx).Model(&entity.APIToken{}).Where("token = ?", token).Limit(1).
-		Pluck("tenant_id", &tenants).Error
-	if err != nil || len(tenants) == 0 {
+		Pluck("user_id", &users).Error
+	if err != nil || len(users) == 0 || users[0].String == "" {
 		return "", false, err
 	}
-	return tenants[0], true, nil
+	return users[0].String, true, nil
 }
 
 // distinctInOrder drops repeated values and keeps the first appearance order.

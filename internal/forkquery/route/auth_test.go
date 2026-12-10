@@ -14,7 +14,7 @@ import (
 type fakeAuthStore struct {
 	byToken  map[string]*AuthUser
 	byID     map[string]*AuthUser
-	apiToken map[string]string // token -> tenant id
+	apiToken map[string]string // token -> user id
 	userErr  error
 	apiErr   error
 	calls    []string
@@ -28,13 +28,13 @@ func (f *fakeAuthStore) UserByAccessToken(_ context.Context, token string) (*Aut
 	return f.byToken[token], nil
 }
 
-func (f *fakeAuthStore) APITokenTenant(_ context.Context, token string) (string, bool, error) {
+func (f *fakeAuthStore) APITokenUser(_ context.Context, token string) (string, bool, error) {
 	f.calls = append(f.calls, "api_token")
 	if f.apiErr != nil {
 		return "", false, f.apiErr
 	}
-	tenant, ok := f.apiToken[token]
-	return tenant, ok, nil
+	user, ok := f.apiToken[token]
+	return user, ok, nil
 }
 
 func (f *fakeAuthStore) UserByID(_ context.Context, id string) (*AuthUser, error) {
@@ -61,7 +61,7 @@ func goldenToken(t *testing.T, name string) (token, secret, accessToken string) 
 	return "", "", ""
 }
 
-// Authenticate follows _load_user (vendor/api/apps/__init__.py:150-235):
+// Authenticate follows _load_user (the fork's request user loader):
 // bearer split, the JWT block (decoded tokens answer there, exceptions fall
 // through), the API-token block, each with the fork's status and token rules.
 func TestAuthenticate(t *testing.T) {

@@ -24,7 +24,7 @@ import (
 )
 
 // citationTextForChunk is the text a chunk is scored with for citations, as the
-// fork's citation_text_for_chunk (api/db/services/reference_payload.py:167-175):
+// fork's citation_text_for_chunk (the sidecar's reference_payload.py helpers):
 // the first non-empty of content_with_weight, content and vision_expansion with
 // markup removed, else content_ltks as it is.
 func citationTextForChunk(chunk map[string]interface{}) string {

@@ -1,4 +1,6 @@
 import { LlmSettingFieldSchema } from '@/components/llm-setting-items/next';
+import fs from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import {
   ChatLlmSettingFieldSchema,
@@ -8,6 +10,18 @@ import {
 // The schema's module chain reaches @/routes via navigate-hooks, which builds
 // a browser router at import time and crashes outside a browser.
 jest.mock('@/routes', () => ({ Routes: {} }));
+
+// The type names the Go model catalog answers (asserted by the Go test).
+const ModelTypeNames: Record<string, string> = JSON.parse(
+  fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../../../../../../../internal/entity/testdata/model_type_names.json',
+    ),
+    'utf8',
+  ),
+);
+const CatalogVlm = ModelTypeNames.ModelTypeImage2Text;
 
 describe('ChatLlmSettingFieldSchema', () => {
   it('preserves chat prompt-engine fields nested under llm_setting', () => {
@@ -96,7 +110,7 @@ describe('savedChatModelType', () => {
 
   it('keeps the stored type while the chat model is unchanged', () => {
     expect(
-      savedChatModelType(stored, stored.llm_id, ['chat', 'vision']),
+      savedChatModelType(stored, stored.llm_id, ['chat', CatalogVlm]),
     ).toStrictEqual(['chat', 'image2text']);
   });
 
@@ -108,8 +122,8 @@ describe('savedChatModelType', () => {
 
   it('takes the catalog type when no type is stored, else chat', () => {
     expect(
-      savedChatModelType({ llm_id: 'm' }, 'm', ['chat', 'vision']),
-    ).toStrictEqual(['chat', 'vision']);
+      savedChatModelType({ llm_id: 'm' }, 'm', ['chat', CatalogVlm]),
+    ).toStrictEqual(['chat', CatalogVlm]);
     expect(savedChatModelType({ llm_id: 'm' }, 'm', undefined)).toBe('chat');
   });
 });

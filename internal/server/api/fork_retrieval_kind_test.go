@@ -170,6 +170,9 @@ func newKindWorld(t *testing.T) *kindWorld {
 			row.IsSuperuser = &superuser
 		}
 		create(row)
+		// Each user owns its tenant: the tag's checker needs an active owner (L29 M6).
+		create(&entity.UserTenant{ID: "ut-owner-" + user, UserID: user, TenantID: user, Role: "owner",
+			InvitedBy: user, Status: &valid})
 	}
 	create(&entity.UserTenant{ID: "ut-member", UserID: kindMember, TenantID: kindOwner, Role: "normal",
 		InvitedBy: kindOwner, Status: &valid})
@@ -331,12 +334,16 @@ func TestRetrievalByKindSessionTokenIsUpstream(t *testing.T) {
 
 // D1c: a team member's API key (its user is the member, its tenant the
 // owner's) on the member's own dataset, which the token's tenant cannot
-// access: upstream, as the member.
+// access: upstream, as the member. The fork route's login_required reads the
+// same user (RV-2: api_token.user_id, not its tenant).
 func TestRetrievalByKindMemberAPIKeyIsUpstreamAsTheMember(t *testing.T) {
 	w := newKindWorld(t)
 	ok, err := route.DBStore{DB: w.db}.Accessible(context.Background(), kindMemberUpstream, kindOwner)
 	if err != nil || ok {
 		t.Fatalf("the token's tenant can access the member's dataset (%v, %v); the pin needs one it cannot", ok, err)
+	}
+	if got := route.Authenticate(context.Background(), route.DBStore{DB: w.db}, kindSecret, "Bearer "+kindMemberKey); got != kindMember {
+		t.Fatalf("the fork route authenticates the member's key as %q, want the member", got)
 	}
 	body := kindBody(t, kindMemberUpstream)
 	rec, _ := w.serve(w.engine, http.MethodPost, "/api/v1/retrieval", "Bearer "+kindMemberKey, body)
@@ -392,9 +399,7 @@ func TestRetrievalByKindUpstreamAuthRefusalStops(t *testing.T) {
 // /api/v1/retrieval/ and the NoRoute path) all reach the dispatch.
 func TestRetrievalByKindThroughTheRouter(t *testing.T) {
 	w := newKindWorld(t)
-	if err := server.InitLocalVariables(); err != nil {
-		t.Fatal(err)
-	}
+	server.InitLocalVariables()
 	server.SetServerName("test")
 	r := router.NewRouter(handler.NewAuthHandler(), nil, nil, nil, handler.NewDatasetsHandler(nil, nil),
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,

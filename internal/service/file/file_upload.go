@@ -34,9 +34,6 @@ func (s *FileService) UploadFile(ctx context.Context, parentID string, files []*
 	if tenantID == "" {
 		tenantID = userID
 	}
-	if err := permission.NewDatabaseChecker(dao.DB).CheckFeature(ctx, "file", permission.ActionWrite); err != nil {
-		return nil, err
-	}
 	if parentID == "" {
 		rootFolder, err := s.fileDAO.GetRootFolder(ctx, dao.DB, tenantID)
 		if err != nil {
@@ -174,7 +171,7 @@ func (s *FileService) UploadFile(ctx context.Context, parentID string, files []*
 			if err := s.fileDAO.Insert(ctx, tx, fileRecord); err != nil {
 				return fmt.Errorf("failed to insert file record: %w", err)
 			}
-			return permission.NewDatabaseChecker(tx).GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindFile, ID: fileRecord.ID})
+			return nil
 		}); err != nil {
 			if put != nil {
 				if uploadRollbackSeam != nil {

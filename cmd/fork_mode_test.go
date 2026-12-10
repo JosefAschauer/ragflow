@@ -48,10 +48,11 @@ func TestInitForkModeFollowsDocEngineOverServiceConf(t *testing.T) {
 	}
 }
 
-// checkForkMode runs the startup check in the api, ingestor, admin and
-// syncer only: off fork mode over a database with a fork profile those four
-// refuse to start, the other modes do not check.
-func TestCheckForkModeRunsInTheFourUpstreamProcesses(t *testing.T) {
+// checkForkMode runs the startup check in the api, ingestor, admin, syncer,
+// chatter and standalone processes: off fork mode over a database with a fork
+// profile they refuse to start; the standalone commands and the DeepDoc
+// server do not check.
+func TestCheckForkModeRunsInTheServingProcesses(t *testing.T) {
 	t.Cleanup(server.SaveConfig())
 	t.Cleanup(forkmode.Set(false))
 	path := filepath.Join(t.TempDir(), "service_conf.yaml")
@@ -77,6 +78,7 @@ func TestCheckForkModeRunsInTheFourUpstreamProcesses(t *testing.T) {
 	t.Cleanup(func() { dao.DB = previous })
 	for serverType, checked := range map[common.ServerType]bool{
 		common.ServerTypeAPI: true, common.ServerTypeIngestion: true, common.ServerTypeAdmin: true, common.ServerTypeFileSyncer: true,
+		common.ServerTypeChatter: true, common.ServerTypeStandalone: true,
 		common.ServerTypeForkAbstain: false, common.ServerTypeRepairLinkedFiles: false, common.ServerTypeDeepDocCPU: false,
 	} {
 		if err := checkForkMode(t.Context(), serverType); (err != nil) != checked {

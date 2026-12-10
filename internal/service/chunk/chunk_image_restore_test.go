@@ -13,7 +13,6 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
-	"ragflow/internal/entity/models"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
@@ -26,15 +25,15 @@ import (
 // faultStorage is a MemoryStorage whose reads and writes can be made to fail.
 type faultStorage struct {
 	storage.Storage
-	existsErr  error // ObjectExists answers (false, existsErr), even for a stored object
-	getErr     error
-	removeErr  error
-	putErr     error
-	putErrFrom int // the putErrFrom-th Put (1-based) and every later one fail; 0 never
-	puts       int
-	gets       int
-	removes    int
-	probed     []string // bucket/key of every ObjectExists call
+	existsErr error // ObjectExists answers (false, existsErr), even for a stored object
+	getErr    error
+	removeErr error
+	putErr    error
+	puts      int
+	gets      int
+	removes   int
+	probed    []string // bucket/key of every ObjectExists call
+	putKeys   []string // bucket/key of every Put call
 }
 
 func (s *faultStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
@@ -55,7 +54,8 @@ func (s *faultStorage) Get(ctx context.Context, bucket, fnm string, tenantID ...
 
 func (s *faultStorage) Put(ctx context.Context, bucket, fnm string, binary []byte, tenantID ...string) error {
 	s.puts++
-	if s.putErrFrom > 0 && s.puts >= s.putErrFrom {
+	s.putKeys = append(s.putKeys, bucket+"/"+fnm)
+	if s.putErr != nil {
 		return s.putErr
 	}
 	return s.Storage.Put(ctx, bucket, fnm, binary, tenantID...)
@@ -99,13 +99,26 @@ func (s *faultStorage) seed(t *testing.T, bucket, key string, data []byte) {
 	}
 }
 
+// written reports the object the request's own store put, which must be the
+// only Put the request made.
+func (s *faultStorage) written(t *testing.T) string {
+	t.Helper()
+	if len(s.putKeys) != 1 {
+		t.Fatalf("puts = %v, want the one store", s.putKeys)
+	}
+	return strings.TrimPrefix(s.putKeys[0], "kb-1/")
+}
+
 const restoreContent = "chunk body"
+
+// errDeriveDown is the derive stage's failure, after the image store.
+var errDeriveDown = errors.New("derive down")
 
 type addChunkImageCase struct {
 	engine    *addChunkTestEngine
-	embedding func() (*models.EmbeddingModel, error)
+	deriveErr error
 	stats     func() error
-	onEmbed   func() // runs when the embedding model is resolved, after the image store
+	onDerive  func() // runs in the derive stage, after the image store
 }
 
 func runAddChunkWithImage(t *testing.T, ctx context.Context, c addChunkImageCase, withImage bool) error {
@@ -114,19 +127,15 @@ func runAddChunkWithImage(t *testing.T, ctx context.Context, c addChunkImageCase
 	pushChunkTestDB(t, db)
 	insertChunkTestKB(t, "kb-1", "user-1")
 	insertChunkTestDoc(t, "doc-1", "kb-1")
+	chunkTestContext(t, "user-1", "user-1")
 	if c.engine == nil {
 		c.engine = &addChunkTestEngine{}
-	}
-	embedding := c.embedding
-	if embedding == nil {
-		embedding = func() (*models.EmbeddingModel, error) {
-			return restoreEmbeddingModel([]models.EmbeddingData{{Embedding: []float64{1, 1}}, {Embedding: []float64{1, 1}}}, nil), nil
-		}
 	}
 	stats := c.stats
 	if stats == nil {
 		stats = func() error { return nil }
 	}
+	derived := addChunkLegacyDerivedFunc(nil, nil)
 	svc := &ChunkService{
 		docEngine:              c.engine,
 		kbDAO:                  dao.NewKnowledgebaseDAO(),
@@ -135,79 +144,73 @@ func runAddChunkWithImage(t *testing.T, ctx context.Context, c addChunkImageCase
 		getKnowledgebaseByIDFunc: func(id string) (*entity.Knowledgebase, error) {
 			return &entity.Knowledgebase{ID: id, TenantID: "user-1", EmbdID: "embed-1"}, nil
 		},
-		tokenizeFunc:            func(text, _ string) (string, error) { return text, nil },
-		fineGrainedTokenizeFunc: func(text, _ string) (string, error) { return text + "_fg", nil },
-		numTokensFunc:           func(text string) int { return len(text) },
-		getEmbeddingModelFunc: func(string, string) (*models.EmbeddingModel, error) {
-			if c.onEmbed != nil {
-				c.onEmbed()
+		numTokensFunc: func(text string) int { return len(text) },
+		postProcessDerivedFunc: func(ctx context.Context, doc *entity.Document, kb *entity.Knowledgebase, language string, d, existing map[string]interface{}) error {
+			if c.onDerive != nil {
+				c.onDerive()
 			}
-			return embedding()
+			if c.deriveErr != nil {
+				return c.deriveErr
+			}
+			return derived(ctx, doc, kb, language, d, existing)
 		},
 		incrementChunkStatsFunc: func(string, string, int64, int64, float64) error { return stats() },
 	}
 	req := &service.AddChunkRequest{DatasetID: "kb-1", DocumentID: "doc-1", Content: restoreContent}
 	if withImage {
-		req.ImageBase64 = strPtr(restoreImageBase64(t))
+		req.ImageBase64 = strPtr(base64.StdEncoding.EncodeToString(restoreImage(t)))
 	}
 	_, err := svc.AddChunk(permission.WithIdentity(ctx, "user-1", "user-1"), req)
 	return err
 }
 
-func restoreEmbeddingModel(embeddings []models.EmbeddingData, embedErr error) *models.EmbeddingModel {
-	name := "embed-1"
-	return models.NewEmbeddingModel(&stubEmbeddingDriver{embeddings: embeddings, embedErr: embedErr}, &name, &models.APIConfig{}, 0)
+// restoreImage is a decodable 1x1 PNG: an append decodes both images.
+func restoreImage(t *testing.T) []byte {
+	return mustEncodePNG(t, image.Rect(0, 0, 1, 1))
 }
 
-// restoreImageBase64 is a decodable 1x1 PNG: an append decodes both images.
-func restoreImageBase64(t *testing.T) string {
-	return base64.StdEncoding.EncodeToString(mustEncodePNG(t, image.Rect(0, 0, 1, 1)))
+// addImageKey is the content-addressed key an add of restoreImage writes.
+func addImageKey(t *testing.T) string {
+	return chunkImageObjectKey(common.ChunkID("doc-1", restoreContent), restoreImage(t))
 }
 
-func addChunkKey() string { return common.ChunkID("doc-1", restoreContent) }
-
-// Invariant 198: until the insert commits, a failed add-chunk leaves the
-// chunk's image object exactly as it was before the request.
+// Invariant 198: until the insert commits, a failed add-chunk removes the
+// object it wrote; a key that held an object before (identical content another
+// chunk references) keeps it.
 func TestAddChunkFailureRestoresTheImageObject(t *testing.T) {
 	refused := errors.New("insert refused")
-	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
 	cases := []struct {
 		name      string
-		seed      []byte
+		seed      bool
 		c         addChunkImageCase
 		wantError string
 	}{
-		{name: "A1 insert refused, no prior object", c: addChunkImageCase{engine: &addChunkTestEngine{insertErr: refused}}, wantError: "insert refused"},
-		{name: "A2 insert refused, prior object", seed: existing, c: addChunkImageCase{engine: &addChunkTestEngine{insertErr: refused}}, wantError: "insert refused"},
-		{name: "A3 embed fails", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {
-			return restoreEmbeddingModel(nil, errors.New("embed down")), nil
-		}}, wantError: "embed down"},
-		{name: "A8 embedding model missing", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {
-			return nil, errors.New("no model")
-		}}, wantError: "no model"},
-		{name: "A8 embedding count", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {
-			return restoreEmbeddingModel([]models.EmbeddingData{{Embedding: []float64{1}}}, nil), nil
-		}}, wantError: "unexpected embedding count"},
-		{name: "A8 embedding merge", c: addChunkImageCase{embedding: func() (*models.EmbeddingModel, error) {
-			return restoreEmbeddingModel([]models.EmbeddingData{{Embedding: []float64{1, 2}}, {Embedding: []float64{1}}}, nil), nil
-		}}},
+		{name: "A1 insert refused, new key", c: addChunkImageCase{engine: &addChunkTestEngine{insertErr: refused}}, wantError: "insert refused"},
+		{name: "A2 insert refused, key held before", seed: true, c: addChunkImageCase{engine: &addChunkTestEngine{insertErr: refused}}, wantError: "insert refused"},
+		{name: "A3 derive fails", c: addChunkImageCase{deriveErr: errDeriveDown}, wantError: "derive down"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := installImageStorage(t)
-			if tc.seed != nil {
-				fs.seed(t, "kb-1", addChunkKey(), tc.seed)
+			if tc.seed {
+				fs.seed(t, "kb-1", addImageKey(t), restoreImage(t))
 			}
 			err := runAddChunkWithImage(t, t.Context(), tc.c, true)
 			if err == nil || !strings.Contains(err.Error(), tc.wantError) {
 				t.Fatalf("AddChunk() error = %v, want %q", err, tc.wantError)
 			}
-			got, ok := fs.object(t, "kb-1", addChunkKey())
-			if tc.seed == nil && ok {
-				t.Fatalf("a failed add-chunk left an image object (%d bytes)", len(got))
+			if key := fs.written(t); key != addImageKey(t) {
+				t.Fatalf("stored under %q, want the content key %q", key, addImageKey(t))
 			}
-			if tc.seed != nil && (!ok || !bytes.Equal(got, tc.seed)) {
-				t.Fatalf("a failed add-chunk changed the existing chunk's image (present %v, %d bytes, want %d)", ok, len(got), len(tc.seed))
+			got, ok := fs.object(t, "kb-1", addImageKey(t))
+			if !tc.seed && ok {
+				t.Fatalf("a failed add-chunk left its image object (%d bytes)", len(got))
+			}
+			if tc.seed && (!ok || !bytes.Equal(got, restoreImage(t))) {
+				t.Fatalf("a failed add-chunk removed an object the key held before (present %v)", ok)
+			}
+			if tc.seed && fs.removes != 0 {
+				t.Fatalf("removes = %d, want none for a key that held an object", fs.removes)
 			}
 		})
 	}
@@ -229,7 +232,7 @@ func TestAddChunkKeepsTheImageOnceInserted(t *testing.T) {
 			if (tc.stats == nil) != (err == nil) || (err != nil && !strings.Contains(err.Error(), "stats down")) {
 				t.Fatalf("AddChunk() error = %v", err)
 			}
-			if _, ok := fs.object(t, "kb-1", addChunkKey()); !ok {
+			if _, ok := fs.object(t, "kb-1", addImageKey(t)); !ok {
 				t.Fatal("the image of an inserted chunk was removed")
 			}
 		})
@@ -237,16 +240,18 @@ func TestAddChunkKeepsTheImageOnceInserted(t *testing.T) {
 }
 
 // A6': without image_base64 a refused insert leaves storage alone, even when an
-// object exists at the chunk's key.
+// object exists at the key the image would have had.
 func TestAddChunkWithoutImageLeavesStorageAlone(t *testing.T) {
 	fs := installImageStorage(t)
-	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
-	fs.seed(t, "kb-1", addChunkKey(), existing)
+	fs.seed(t, "kb-1", addImageKey(t), restoreImage(t))
 	err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{engine: &addChunkTestEngine{insertErr: errors.New("insert refused")}}, false)
 	if err == nil || !strings.Contains(err.Error(), "insert refused") {
 		t.Fatalf("AddChunk() = %v; want the insert refusal", err)
 	}
-	if got, ok := fs.object(t, "kb-1", addChunkKey()); !ok || !bytes.Equal(got, existing) {
+	if fs.puts != 0 || fs.removes != 0 {
+		t.Fatalf("puts %d, removes %d; want storage untouched", fs.puts, fs.removes)
+	}
+	if got, ok := fs.object(t, "kb-1", addImageKey(t)); !ok || !bytes.Equal(got, restoreImage(t)) {
 		t.Fatalf("storage changed without an image in the request (present %v)", ok)
 	}
 }
@@ -270,103 +275,108 @@ func TestAddChunkRestoresAfterTheRequestContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	err := runAddChunkWithImage(t, ctx, addChunkImageCase{
-		engine:  &addChunkTestEngine{insertErr: errors.New("insert refused")},
-		onEmbed: cancel,
+		engine:   &addChunkTestEngine{insertErr: errors.New("insert refused")},
+		onDerive: cancel,
 	}, true)
 	if err == nil || !strings.Contains(err.Error(), "insert refused") {
 		t.Fatalf("AddChunk() = %v; want the insert refusal", err)
 	}
-	if _, ok := fs.object(t, "kb-1", addChunkKey()); ok {
+	// The image was stored, so its absence below is the restore's work.
+	if written := fs.written(t); written != addImageKey(t) {
+		t.Fatalf("stored %s, want %s", written, addImageKey(t))
+	}
+	if _, ok := fs.object(t, "kb-1", addImageKey(t)); ok {
 		t.Fatal("the restore ran on the cancelled request context and left the image")
 	}
 }
 
-// S1: a failed read of the existing object fails the store before any write,
-// so no restore can lose it.
+// S1: in append mode a failed read of the chunk's current picture fails the
+// store before any write.
 func TestStoreChunkImageFailsWhenThePriorObjectCannotBeRead(t *testing.T) {
-	for _, mode := range []string{imageUpdateModeAppend, imageUpdateModeReplace} {
-		t.Run(mode, func(t *testing.T) {
-			fs := installImageStorage(t)
-			existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
-			fs.seed(t, "kb-1", "chunk-1", existing)
-			fs.getErr = errors.New("get down")
-			svc := &ChunkService{}
-			prior, err := svc.storeChunkImage(t.Context(), "kb-1", "chunk-1", mustEncodePNG(t, image.Rect(0, 0, 1, 1)), mode)
-			if err == nil || prior.stored {
-				t.Fatalf("store over an unreadable object: prior %+v err %v", prior, err)
-			}
-			if fs.puts != 0 {
-				t.Fatalf("puts = %d, want 0", fs.puts)
-			}
-			if got, ok := fs.object(t, "kb-1", "chunk-1"); !ok || !bytes.Equal(got, existing) {
-				t.Fatal("the existing object changed")
-			}
-		})
+	fs := installImageStorage(t)
+	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
+	fs.seed(t, "kb-1", "chunk-1-old", existing)
+	fs.getErr = errors.New("get down")
+	svc := &ChunkService{}
+	key, existed, err := svc.storeChunkImage(t.Context(), "kb-1", "chunk-1", "kb-1-chunk-1-old", restoreImage(t), imageUpdateModeAppend)
+	if err == nil || key != "" || existed {
+		t.Fatalf("store over an unreadable object: key %q existed %v err %v", key, existed, err)
+	}
+	if fs.puts != 0 {
+		t.Fatalf("puts = %d, want 0", fs.puts)
+	}
+	if got, ok := fs.object(t, "kb-1", "chunk-1-old"); !ok || !bytes.Equal(got, existing) {
+		t.Fatal("the existing object changed")
 	}
 }
 
 // P-C1e (RC-507): a failing existence probe fails the store before any read or
-// write, in both modes. storeChunkImage returns the probe error; its callers
-// answer "Failed to store chunk image" and have no restore to run.
+// write, in both modes: append probes the chunk's current picture first,
+// replace probes the new content key first. The callers answer "Failed to
+// store chunk image" and have no restore to run.
 func TestStoreChunkImageFailsWhenTheProbeFails(t *testing.T) {
 	probeErr := errors.New("stat down")
 	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
-	setup := func(t *testing.T, key string) *faultStorage {
+	setup := func(t *testing.T) *faultStorage {
 		fs := installImageStorage(t)
-		fs.seed(t, "kb-1", key, existing)
+		fs.seed(t, "kb-1", "chunk-1-old", existing)
 		fs.existsErr = probeErr
 		return fs
 	}
-	untouched := func(t *testing.T, fs *faultStorage, key string) {
+	untouched := func(t *testing.T, fs *faultStorage, probed string) {
 		t.Helper()
-		if want := []string{"kb-1/" + key}; !slices.Equal(fs.probed, want) {
+		if want := []string{"kb-1/" + probed}; !slices.Equal(fs.probed, want) {
 			t.Fatalf("probed = %v, want %v", fs.probed, want)
 		}
 		if fs.gets != 0 || fs.puts != 0 || fs.removes != 0 {
 			t.Fatalf("gets %d, puts %d, removes %d; want no read, no write and no restore", fs.gets, fs.puts, fs.removes)
 		}
-		if got, ok := fs.object(t, "kb-1", key); !ok || !bytes.Equal(got, existing) {
+		if got, ok := fs.object(t, "kb-1", "chunk-1-old"); !ok || !bytes.Equal(got, existing) {
 			t.Fatalf("the stored image changed (present %v)", ok)
 		}
 	}
+	firstProbe := map[string]string{
+		imageUpdateModeAppend:  "chunk-1-old",
+		imageUpdateModeReplace: chunkImageObjectKey("chunk-1", restoreImage(t)),
+	}
 	for _, mode := range []string{imageUpdateModeAppend, imageUpdateModeReplace} {
 		t.Run("storeChunkImage "+mode, func(t *testing.T) {
-			fs := setup(t, "chunk-1")
+			fs := setup(t)
 			svc := &ChunkService{}
-			prior, err := svc.storeChunkImage(t.Context(), "kb-1", "chunk-1", mustEncodePNG(t, image.Rect(0, 0, 1, 1)), mode)
-			if !errors.Is(err, probeErr) || prior.stored {
-				t.Fatalf("store under a failing probe: prior %+v err %v, want the probe error", prior, err)
+			key, existed, err := svc.storeChunkImage(t.Context(), "kb-1", "chunk-1", "kb-1-chunk-1-old", restoreImage(t), mode)
+			if !errors.Is(err, probeErr) || key != "" || existed {
+				t.Fatalf("store under a failing probe: key %q existed %v err %v, want the probe error", key, existed, err)
 			}
-			untouched(t, fs, "chunk-1")
+			untouched(t, fs, firstProbe[mode])
 		})
 		t.Run("UpdateChunk "+mode, func(t *testing.T) {
-			fs := setup(t, "chunk-1")
+			fs := setup(t)
 			err := runUpdateChunkWithImage(t, mode, nil)
-			if err == nil || err.Error() != "Failed to store chunk image" {
+			if err == nil || !strings.HasPrefix(err.Error(), "Failed to store chunk image") {
 				t.Fatalf("UpdateChunk() error = %v, want \"Failed to store chunk image\"", err)
 			}
-			untouched(t, fs, "chunk-1")
+			untouched(t, fs, firstProbe[mode])
 		})
 	}
 	t.Run("AddChunk append", func(t *testing.T) {
-		fs := setup(t, addChunkKey())
+		fs := setup(t)
 		err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{}, true)
-		if err == nil || err.Error() != "Failed to store chunk image" {
+		if err == nil || !strings.HasPrefix(err.Error(), "Failed to store chunk image") {
 			t.Fatalf("AddChunk() error = %v, want \"Failed to store chunk image\"", err)
 		}
-		untouched(t, fs, addChunkKey())
+		untouched(t, fs, addImageKey(t))
 	})
 }
 
-// P-C2 (RC-507): the restore of a store that found no prior object removes the
-// stored object with one unconditional Remove, so a probe failing at restore
-// time cannot keep it; a Remove error is logged.
+// P-C2 (RC-507): the restore of a store whose key held no object removes it
+// with one unconditional Remove, so a probe failing at restore time cannot keep
+// it; a Remove error is logged.
 func TestAddChunkRestoreRemovesWithoutProbing(t *testing.T) {
 	t.Run("probe failing at restore", func(t *testing.T) {
 		fs := installImageStorage(t)
 		err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{
-			engine:  &addChunkTestEngine{insertErr: errors.New("insert refused")},
-			onEmbed: func() { fs.existsErr = errors.New("stat down") },
+			engine:   &addChunkTestEngine{insertErr: errors.New("insert refused")},
+			onDerive: func() { fs.existsErr = errors.New("stat down") },
 		}, true)
 		if err == nil || !strings.Contains(err.Error(), "insert refused") {
 			t.Fatalf("AddChunk() = %v; want the insert refusal", err)
@@ -374,7 +384,7 @@ func TestAddChunkRestoreRemovesWithoutProbing(t *testing.T) {
 		if fs.removes != 1 {
 			t.Fatalf("removes = %d, want the one restore", fs.removes)
 		}
-		if _, ok := fs.object(t, "kb-1", addChunkKey()); ok {
+		if _, ok := fs.object(t, "kb-1", addImageKey(t)); ok {
 			t.Fatal("the refused chunk's image object stayed")
 		}
 	})
@@ -396,9 +406,7 @@ func TestAddChunkRestoreRemovesWithoutProbing(t *testing.T) {
 		})
 		// common.Error reads the shared AtomicLevel, which a zap observer alone
 		// does not initialize. Empty FileOutput keeps the fixture file-free.
-		if err := common.InitLogger("warn", common.FileOutput{}, ""); err != nil {
-			t.Fatalf("initialize test logger: %v", err)
-		}
+		common.InitLogger("warn", common.FileOutput{}, "")
 		core, logs := observer.New(zapcore.ErrorLevel)
 		common.Logger = zap.New(core)
 		common.Sugar = common.Logger.Sugar()
@@ -406,7 +414,7 @@ func TestAddChunkRestoreRemovesWithoutProbing(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "insert refused") {
 			t.Fatalf("AddChunk() = %v; want the insert refusal", err)
 		}
-		entries := logs.FilterMessageSnippet("failed to restore the image of a refused chunk write").All()
+		entries := logs.FilterMessageSnippet("failed to remove the image of a refused chunk write").All()
 		if len(entries) != 1 || !strings.Contains(entries[0].Message, "remove down") {
 			t.Fatalf("restore logs = %v, want one carrying the Remove error", entries)
 		}
@@ -429,94 +437,125 @@ func (e *refusingUpdateEngine) UpdateChunks(ctx context.Context, condition, newV
 
 func runUpdateChunkWithImage(t *testing.T, mode string, updateErr error) error {
 	t.Helper()
-	return runUpdateChunkWithImageCtx(t, t.Context(), mode, updateErr, nil)
+	return runUpdateChunkWithImageCtx(t, t.Context(), mode, "kb-1-chunk-1-old", restoreImage(t), updateErr, nil)
 }
 
-func runUpdateChunkWithImageCtx(t *testing.T, ctx context.Context, mode string, updateErr error, onUpdate func()) error {
+// runUpdateChunkWithImageCtx edits chunk-1, whose current picture is
+// currentImageID ("" for none), with a new picture under mode.
+func runUpdateChunkWithImageCtx(t *testing.T, ctx context.Context, mode, currentImageID string, picture []byte, updateErr error, onUpdate func()) error {
 	t.Helper()
 	db := setupChunkTestDB(t)
 	pushChunkTestDB(t, db)
 	insertChunkTestUserTenant(t, "user-1", "tenant-1")
 	insertChunkTestKB(t, "kb-1", "tenant-1")
 	insertChunkTestDoc(t, "doc-a", "kb-1")
-	engine := &refusingUpdateEngine{
-		updateChunkTestEngine: updateChunkTestEngine{existingChunk: map[string]interface{}{
-			"doc_id":              "doc-a",
-			"content_with_weight": "existing content",
-		}},
-		updateErr: updateErr,
-		onUpdate:  onUpdate,
+	chunkTestContext(t, "user-1", "tenant-1")
+	existing := map[string]interface{}{
+		"doc_id":              "doc-a",
+		"content_with_weight": "existing content",
 	}
-	svc := &ChunkService{docEngine: engine, kbDAO: dao.NewKnowledgebaseDAO()}
-	return svc.UpdateChunk(permission.WithIdentity(ctx, "user-1", "user-1"), &service.UpdateChunkRequest{
+	if currentImageID != "" {
+		existing["img_id"] = currentImageID
+	}
+	engine := &refusingUpdateEngine{
+		updateChunkTestEngine: updateChunkTestEngine{existingChunk: existing},
+		updateErr:             updateErr,
+		onUpdate:              onUpdate,
+	}
+	svc := &ChunkService{docEngine: engine, kbDAO: dao.NewKnowledgebaseDAO(), postProcessDerivedFunc: noOpDerivedFunc()}
+	return svc.UpdateChunk(permission.WithIdentity(ctx, "user-1", "tenant-1"), &service.UpdateChunkRequest{
 		DatasetID:       "kb-1",
 		DocumentID:      "doc-a",
 		ChunkID:         "chunk-1",
-		ImageBase64:     strPtr(restoreImageBase64(t)),
+		ImageBase64:     strPtr(base64.StdEncoding.EncodeToString(picture)),
 		ImageUpdateMode: &mode,
 	})
 }
 
-// Invariant 198 for update-chunk: a refused update leaves the chunk's image as
-// it was; a committed one keeps the new image.
+// Invariant 198 for update-chunk: a refused update removes the object it wrote
+// and leaves the chunk's current picture as it was; a committed one keeps the
+// new object and, when the key changed, removes the old one (decision DC).
 func TestUpdateChunkRefusalRestoresTheImageObject(t *testing.T) {
 	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
 	cases := []struct {
 		name   string
 		mode   string
-		seed   []byte
+		seed   bool
 		refuse bool
 	}{
-		{"U1 replace over X, refused", imageUpdateModeReplace, existing, true},
-		{"U2 append, no object, refused", imageUpdateModeAppend, nil, true},
-		{"U4 append over X, refused", imageUpdateModeAppend, existing, true},
-		{"U5 replace, no object, refused", imageUpdateModeReplace, nil, true},
-		{"U3 replace over X, committed", imageUpdateModeReplace, existing, false},
+		{"U1 replace over X, refused", imageUpdateModeReplace, true, true},
+		{"U2 append, no object, refused", imageUpdateModeAppend, false, true},
+		{"U4 append over X, refused", imageUpdateModeAppend, true, true},
+		{"U5 replace, no object, refused", imageUpdateModeReplace, false, true},
+		{"U3 replace over X, committed", imageUpdateModeReplace, true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := installImageStorage(t)
-			if tc.seed != nil {
-				fs.seed(t, "kb-1", "chunk-1", tc.seed)
+			current := ""
+			if tc.seed {
+				fs.seed(t, "kb-1", "chunk-1-old", existing)
+				current = "kb-1-chunk-1-old"
 			}
 			var updateErr error
 			if tc.refuse {
 				updateErr = errors.New("update refused")
 			}
-			err := runUpdateChunkWithImage(t, tc.mode, updateErr)
+			err := runUpdateChunkWithImageCtx(t, t.Context(), tc.mode, current, restoreImage(t), updateErr, nil)
 			if tc.refuse != (err != nil) || (tc.refuse && !strings.Contains(err.Error(), "update refused")) {
 				t.Fatalf("UpdateChunk() error = %v (refused %v)", err, tc.refuse)
 			}
-			got, ok := fs.object(t, "kb-1", "chunk-1")
+			written := fs.written(t)
+			_, wrote := fs.object(t, "kb-1", written)
+			old, kept := fs.object(t, "kb-1", "chunk-1-old")
 			switch {
 			case !tc.refuse:
-				if !ok || bytes.Equal(got, tc.seed) {
+				if !wrote {
 					t.Fatal("a committed update did not keep the new image")
 				}
-			case tc.seed == nil:
-				if ok {
-					t.Fatalf("a refused update left an image object (%d bytes)", len(got))
+				if kept {
+					t.Fatal("a committed replace kept the picture it replaced")
 				}
 			default:
-				if !ok || !bytes.Equal(got, tc.seed) {
-					t.Fatalf("a refused update changed the chunk's image (present %v)", ok)
+				if wrote {
+					t.Fatalf("a refused update left its image object %s", written)
+				}
+				if tc.seed && (!kept || !bytes.Equal(old, existing)) {
+					t.Fatalf("a refused update changed the chunk's current picture (present %v)", kept)
 				}
 			}
 		})
 	}
 }
 
+// DC: a replace whose picture has the content key the chunk already holds
+// removes nothing: the old key is removed only when it differs from the new one.
+func TestUpdateChunkKeepsTheObjectWhenTheKeyIsUnchanged(t *testing.T) {
+	fs := installImageStorage(t)
+	key := chunkImageObjectKey("chunk-1", restoreImage(t))
+	fs.seed(t, "kb-1", key, restoreImage(t))
+	if err := runUpdateChunkWithImageCtx(t, t.Context(), imageUpdateModeReplace, "kb-1-"+key, restoreImage(t), nil, nil); err != nil {
+		t.Fatalf("UpdateChunk() = %v", err)
+	}
+	if fs.removes != 0 {
+		t.Fatalf("removes = %d, want none for an unchanged key", fs.removes)
+	}
+	if got, ok := fs.object(t, "kb-1", key); !ok || !bytes.Equal(got, restoreImage(t)) {
+		t.Fatalf("the picture under the unchanged key is gone (present %v)", ok)
+	}
+}
+
 // U6: a failing restore is logged; the request answers with the update error.
 func TestUpdateChunkAnswersTheUpdateErrorWhenTheRestoreFails(t *testing.T) {
 	fs := installImageStorage(t)
-	fs.seed(t, "kb-1", "chunk-1", mustEncodePNG(t, image.Rect(0, 0, 2, 2)))
-	fs.putErrFrom, fs.putErr = 2, errors.New("put down")
-	err := runUpdateChunkWithImage(t, imageUpdateModeReplace, errors.New("update refused"))
-	if err == nil || !strings.Contains(err.Error(), "update refused") || strings.Contains(err.Error(), "put down") {
+	fs.seed(t, "kb-1", "chunk-1-old", mustEncodePNG(t, image.Rect(0, 0, 2, 2)))
+	fs.removeErr = errors.New("remove down")
+	err := runUpdateChunkWithImageCtx(t, t.Context(), imageUpdateModeReplace, "kb-1-chunk-1-old", restoreImage(t), errors.New("update refused"), nil)
+	if err == nil || !strings.Contains(err.Error(), "update refused") || strings.Contains(err.Error(), "remove down") {
 		t.Fatalf("UpdateChunk() error = %v, want the update error", err)
 	}
-	if fs.puts != 2 {
-		t.Fatalf("puts = %d, want the store and the failed restore", fs.puts)
+	if fs.removes != 1 {
+		t.Fatalf("removes = %d, want the one failed restore", fs.removes)
 	}
 }
 
@@ -524,14 +563,17 @@ func TestUpdateChunkAnswersTheUpdateErrorWhenTheRestoreFails(t *testing.T) {
 func TestUpdateChunkRestoresAfterTheRequestContextEnds(t *testing.T) {
 	fs := installImageStorage(t)
 	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
-	fs.seed(t, "kb-1", "chunk-1", existing)
+	fs.seed(t, "kb-1", "chunk-1-old", existing)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if err := runUpdateChunkWithImageCtx(t, ctx, imageUpdateModeReplace, errors.New("update refused"), cancel); err == nil || !strings.Contains(err.Error(), "update refused") {
+	if err := runUpdateChunkWithImageCtx(t, ctx, imageUpdateModeReplace, "kb-1-chunk-1-old", restoreImage(t), errors.New("update refused"), cancel); err == nil || !strings.Contains(err.Error(), "update refused") {
 		t.Fatalf("UpdateChunk() = %v; want the update refusal", err)
 	}
-	if got, ok := fs.object(t, "kb-1", "chunk-1"); !ok || !bytes.Equal(got, existing) {
+	if _, ok := fs.object(t, "kb-1", fs.written(t)); ok {
 		t.Fatal("the restore ran on the cancelled request context and left the new image")
+	}
+	if got, ok := fs.object(t, "kb-1", "chunk-1-old"); !ok || !bytes.Equal(got, existing) {
+		t.Fatal("the refused update changed the chunk's current picture")
 	}
 }
 

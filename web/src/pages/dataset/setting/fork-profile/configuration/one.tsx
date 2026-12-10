@@ -4,16 +4,16 @@ import {
 } from '@/components/auto-keywords-form-field';
 import { ForkLayoutRecognizeFormField } from '../components/fork-layout-recognize-form-field';
 import { ConfigurationFormContainer } from '../configuration-form-container';
-import { useOwnerTenantId } from '../../../contexts/knowledge-base-context';
+import { useResourceTenantId } from '../../../contexts/knowledge-base-context';
 import { AutoMetadata, GlobalIndexModelItem } from './common-item';
 import { FormLayout } from '@/constants/form';
 
 export function OneConfiguration() {
-  const ownerTenantId = useOwnerTenantId();
+  const ownerTenantId = useResourceTenantId();
   return (
     <ConfigurationFormContainer>
       <ForkLayoutRecognizeFormField
-        ownerTenantId={ownerTenantId}
+        resourceTenantId={ownerTenantId}
       ></ForkLayoutRecognizeFormField>
       <GlobalIndexModelItem />
       <>

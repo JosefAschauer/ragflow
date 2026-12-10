@@ -53,7 +53,7 @@ func (s *spyEnhancer) CrossLanguages(context.Context, string, string, []string) 
 	return "", nil
 }
 
-func (s *spyEnhancer) FilterDocuments(context.Context, map[string]any, string, *modelModule.ChatModel, []string, []string) ([]string, error) {
+func (s *spyEnhancer) FilterDocuments(context.Context, map[string]any, string, string, *modelModule.ChatModel, []string, []string) ([]string, error) {
 	s.calls++
 	return nil, nil
 }
@@ -83,7 +83,7 @@ func servedAdapter(t *testing.T) (*NLPRetrievalAdapter, *recordingEngine, *spyEn
 	eng, enh := &recordingEngine{}, &spyEnhancer{}
 	fail := func() error { return errModelReached }
 	adapter := NewNLPRetrievalAdapterFromDeps(eng, nil, RetrievalModelConstructors{
-		Embedding: func(context.Context, string, string) (*modelModule.EmbeddingModel, error) { return nil, fail() },
+		Embedding: func(context.Context, *entity.Knowledgebase) (*modelModule.EmbeddingModel, error) { return nil, fail() },
 		Chat:      func(context.Context, string, string) (*modelModule.ChatModel, error) { return nil, fail() },
 		Rerank:    func(context.Context, string, string) (*modelModule.RerankModel, error) { return nil, fail() },
 	}, enh)

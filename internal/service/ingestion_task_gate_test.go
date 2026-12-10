@@ -48,6 +48,46 @@ func (e *committedStatusEmitter) EmitIngestLog(ctx context.Context, log common.I
 
 // gateFixture is a dataset kb-1 at vision generation 4 and its task task-1 in
 // status, with an emitter spy and a count of knowledgebase reads.
+func (e *committedStatusEmitter) count() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.logs)
+}
+
+// gateBarrier is the status of the barrier event assertNoEvent emits.
+const gateBarrier = "gate-barrier"
+
+// assertNoEvent fails on any event the gate emitted. The emit runs off the
+// business path (emitLifecycleEventAsync), so an immediate "no event" check
+// passes vacuously: a barrier event for the same task is emitted through the
+// same path after the gate call and awaited, then nothing else may be there.
+func assertNoEvent(t *testing.T, svc *IngestionTaskService, emitter *committedStatusEmitter) {
+	t.Helper()
+	svc.emitLifecycleEvent(context.Background(), &entity.IngestionTask{ID: "task-1", DocumentID: "doc-1", DatasetID: "kb-1"}, gateBarrier, "")
+	barrier := func() int {
+		emitter.mu.Lock()
+		defer emitter.mu.Unlock()
+		n := 0
+		for _, log := range emitter.logs {
+			if log.Status == gateBarrier {
+				n++
+			}
+		}
+		return n
+	}
+	if !waitForEmitCount(barrier, 1) {
+		t.Fatal("the barrier event was not emitted")
+	}
+	time.Sleep(50 * time.Millisecond)
+	emitter.mu.Lock()
+	defer emitter.mu.Unlock()
+	for _, log := range emitter.logs {
+		if log.Status != gateBarrier {
+			t.Fatalf("events %+v; want none from the gate", emitter.logs)
+		}
+	}
+}
+
 func gateFixture(t *testing.T, status string) (*IngestionTaskService, *committedStatusEmitter, func() int) {
 	t.Helper()
 	db := setupServiceTestDB(t)
@@ -89,12 +129,18 @@ func TestGateCompletesAtTheRunsGeneration(t *testing.T) {
 	svc, emitter, _ := gateFixture(t, common.RUNNING)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := svc.MarkCompletedIfGeneration(ctx, "task-1", 4); err != nil {
+	persisted, err := svc.MarkCompletedIfGeneration(ctx, "task-1", 4)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if persisted != common.COMPLETED {
+		t.Fatalf("gate status %q; want COMPLETED", persisted)
 	}
 	if got := gateTaskStatus(t); got != common.COMPLETED {
 		t.Fatalf("status %s; want COMPLETED", got)
 	}
+	// The event is emitted off the business path (emitLifecycleEventAsync).
+	waitForEmitCount(emitter.count, 1)
 	emitter.mu.Lock()
 	defer emitter.mu.Unlock()
 	if len(emitter.logs) != 1 || emitter.logs[0].Status != common.COMPLETED || emitter.statuses[0] != common.COMPLETED {
@@ -122,31 +168,32 @@ func TestGateRefusesAnotherGenerationOrNoDataset(t *testing.T) {
 				// through a zero value that differs from the stamp.
 				stamp = 0
 			}
-			err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", stamp)
-			if !errors.Is(err, ErrVisionGenerationChanged) {
-				t.Fatalf("gate error %v; want ErrVisionGenerationChanged", err)
+			persisted, err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", stamp)
+			if !errors.Is(err, ErrVisionGenerationChanged) || persisted != "" {
+				t.Fatalf("gate %q, %v; want \"\" and ErrVisionGenerationChanged", persisted, err)
 			}
 			if got := gateTaskStatus(t); got != common.RUNNING {
 				t.Fatalf("status %s; want RUNNING (nothing written)", got)
 			}
-			if len(emitter.logs) != 0 {
-				t.Fatalf("events %+v; want none", emitter.logs)
-			}
+			assertNoEvent(t, svc, emitter)
 		})
 	}
 }
 
-// P8: a terminal task: nil, no write, no event, no generation read.
+// P8: a terminal task: nil and its status (S3-C2: the caller records that
+// status, not DONE), no write, no event, no generation read.
 func TestGateLeavesATerminalTask(t *testing.T) {
 	for _, status := range []string{common.COMPLETED, common.STOPPED, common.FAILED} {
 		t.Run(status, func(t *testing.T) {
 			svc, emitter, reads := gateFixture(t, status)
-			if err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 3); err != nil {
-				t.Fatalf("gate error %v; want nil", err)
+			persisted, err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 3)
+			if err != nil || persisted != status {
+				t.Fatalf("gate %q, %v; want %s and nil", persisted, err, status)
 			}
-			if got := gateTaskStatus(t); got != status || len(emitter.logs) != 0 || reads() != 0 {
-				t.Fatalf("status %s, events %d, knowledgebase reads %d; want %s, none, none", got, len(emitter.logs), reads(), status)
+			if got := gateTaskStatus(t); got != status || reads() != 0 {
+				t.Fatalf("status %s, knowledgebase reads %d; want %s, none", got, reads(), status)
 			}
+			assertNoEvent(t, svc, emitter)
 		})
 	}
 }
@@ -157,14 +204,16 @@ func TestGateRefusesANonRunningTask(t *testing.T) {
 	for _, status := range []string{common.STOPPING, common.CREATED, common.SCHEDULED} {
 		t.Run(status, func(t *testing.T) {
 			svc, emitter, reads := gateFixture(t, status)
-			err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 4)
+			persisted, err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 4)
 			var transition *InvalidTaskTransitionError
-			if !errors.As(err, &transition) || transition.From != status || transition.To != common.COMPLETED || transition.TaskID != "task-1" {
-				t.Fatalf("gate error %v; want the transition error from %s", err, status)
+			if !errors.As(err, &transition) || transition.From != status || transition.To != common.COMPLETED || transition.TaskID != "task-1" ||
+				persisted != "" {
+				t.Fatalf("gate %q, %v; want \"\" and the transition error from %s", persisted, err, status)
 			}
-			if got := gateTaskStatus(t); got != status || len(emitter.logs) != 0 || reads() != 0 {
-				t.Fatalf("status %s, events %d, knowledgebase reads %d; want %s, none, none", got, len(emitter.logs), reads(), status)
+			if got := gateTaskStatus(t); got != status || reads() != 0 {
+				t.Fatalf("status %s, knowledgebase reads %d; want %s, none", got, reads(), status)
 			}
+			assertNoEvent(t, svc, emitter)
 		})
 	}
 }
@@ -172,17 +221,18 @@ func TestGateRefusesANonRunningTask(t *testing.T) {
 // P10: no task row: common.ErrTaskNotFound.
 func TestGateWithoutTheTaskRow(t *testing.T) {
 	svc, _, reads := gateFixture(t, common.RUNNING)
-	if err := svc.MarkCompletedIfGeneration(context.Background(), "task-gone", 4); !errors.Is(err, common.ErrTaskNotFound) || reads() != 0 {
-		t.Fatalf("gate error %v, knowledgebase reads %d; want ErrTaskNotFound and none", err, reads())
+	if persisted, err := svc.MarkCompletedIfGeneration(context.Background(), "task-gone", 4); !errors.Is(err, common.ErrTaskNotFound) ||
+		persisted != "" || reads() != 0 {
+		t.Fatalf("gate %q, %v, knowledgebase reads %d; want \"\", ErrTaskNotFound and none", persisted, err, reads())
 	}
 }
 
 // P35: a nil database is the nil-database error, never a panic.
 func TestGateToleratesANilDatabase(t *testing.T) {
 	pushServiceDB(t, nil)
-	if err := NewIngestionTaskService().MarkCompletedIfGeneration(context.Background(), "task-1", 4); err == nil ||
-		err.Error() != "ingestion task: nil database" {
-		t.Fatalf("gate error %v; want the nil-database error", err)
+	if persisted, err := NewIngestionTaskService().MarkCompletedIfGeneration(context.Background(), "task-1", 4); err == nil ||
+		err.Error() != "ingestion task: nil database" || persisted != "" {
+		t.Fatalf("gate %q, %v; want \"\" and the nil-database error", persisted, err)
 	}
 }
 
@@ -204,8 +254,8 @@ func TestGateLockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = dao.DB.Callback().Query().Remove("test:lock-strength") })
-	if err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 4); err != nil {
-		t.Fatal(err)
+	if persisted, err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 4); err != nil || persisted != common.COMPLETED {
+		t.Fatalf("gate %q, %v; want COMPLETED and nil", persisted, err)
 	}
 	rec.AssertFirstTouches(t, []string{"ingestion_task", "knowledgebase"})
 	if want := []string{"ingestion_task UPDATE", "knowledgebase SHARE"}; strings.Join(strengths, ",") != strings.Join(want, ",") {

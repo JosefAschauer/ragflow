@@ -212,7 +212,7 @@ func TestBatchUpdateReadsAndWritesInsideTheLock(t *testing.T) {
 	engine := &lockObservingEngine{metadataDocEngine: base, locks: locks}
 	svc.docEngine = engine
 	svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), engine)
-	if _, _, err := svc.BatchUpdateDocumentMetadatas(t.Context(), "kb-1", &MetadataSelector{DocumentIDs: []string{"doc-1"}},
+	if _, _, err := svc.BatchUpdateDocumentMetadatas(documentTestContext(t.Context()), "kb-1", &MetadataSelector{DocumentIDs: []string{"doc-1"}},
 		[]MetadataUpdate{{Key: "tags", Value: "new", Match: "old"}}, nil); err != nil {
 		t.Fatal(err)
 	}

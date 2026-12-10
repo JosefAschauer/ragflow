@@ -48,6 +48,23 @@ func TestDBStoreReadsEachRowsVisionGenerationMySQL(t *testing.T) {
 	checkStoreVisionGenerations(t, openTestDB(t))
 }
 
+// RV-2 on MySQL: api_token.user_id is nullable after AutoMigrate, and
+// DBStore.APITokenUser answers the SQLite twin's cells (TestAPITokenUser).
+func TestAPITokenUserMySQL(t *testing.T) {
+	db := mysqlTestDB(t)
+	if err := db.AutoMigrate(&entity.APIToken{}); err != nil {
+		t.Fatal(err)
+	}
+	var columns []struct{ Field, Null string }
+	if err := db.Raw("SHOW COLUMNS FROM api_token LIKE 'user_id'").Scan(&columns).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(columns) != 1 || columns[0].Null != "YES" {
+		t.Fatalf("api_token.user_id columns %+v; want one nullable column", columns)
+	}
+	checkAPITokenUser(t, db)
+}
+
 // What MySQL does that SQLite does not, and the shell relies on.
 func TestDBStoreMySQLCollation(t *testing.T) {
 	db := mysqlTestDB(t)
@@ -84,7 +101,8 @@ func TestDBStoreMySQLCollation(t *testing.T) {
 		}
 	})
 	t.Run("legacy id cast to the integer key", func(t *testing.T) {
-		// peewee passes "7abc" through (IntegerField.adapt), MySQL compares it as 7:
+		// The fork's ORM passes "7abc" through (IntegerField.adapt), MySQL compares
+		// it as 7:
 		// the fork resolves legacy row 7, which the lab refuses by name.
 		v := newT1(t, "T1 text, one dataset")
 		if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", v.g.IDMap["KB1"]).
@@ -93,4 +111,39 @@ func TestDBStoreMySQLCollation(t *testing.T) {
 		}
 		wantAnswer(t, v.serve(t), 200, "102", labMessage(refused(RefuseLegacyModel)))
 	})
+}
+
+// H-coll (WP17 U4, r3 and r3a): under the collation a case or trailing-space
+// variant of a readable dataset id passes the dataset check (the row is read
+// by the request id, the checker runs on the stored id) and the
+// readable-document reads (they take the stored ids), and answers the
+// spelling refusal, with and without document_ids.
+func TestU4CollatedDatasetIDMySQL(t *testing.T) {
+	db := mysqlTestDB(t)
+	var collation string
+	if err := db.Raw("SELECT @@collation_server").Scan(&collation).Error; err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(collation, "utf8mb4_0900") {
+		t.Fatalf("collation_server %s does not pad; the trailing-space cells need PAD SPACE", collation)
+	}
+	for _, spelling := range []struct {
+		name string
+		of   func(string) string
+	}{{"upper case", strings.ToUpper}, {"trailing space", func(id string) string { return id + " " }}} {
+		for _, docs := range []string{"no document_ids", "document_ids"} {
+			t.Run(spelling.name+", "+docs, func(t *testing.T) {
+				v := newT1(t, "T1 text, one dataset")
+				fields := map[string]any{"dataset_ids": []string{spelling.of(v.g.IDMap["KB1"])}}
+				if docs == "document_ids" {
+					fields["document_ids"] = []string{v.g.IDMap["D1"]}
+				}
+				wantAnswer(t, v.shell.Serve(context.Background(), requestWith(t, v, fields)), 200, "102",
+					labMessage(refused(RefuseDatasetIDSpelling)))
+				if len(v.worker.frames) != 0 {
+					t.Errorf("worker called")
+				}
+			})
+		}
+	}
 }

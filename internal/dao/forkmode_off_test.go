@@ -78,7 +78,7 @@ func TestRebuildConnectorOffForkModeTouchesNoForkTable(t *testing.T) {
 	f.kb(t, "kb-b", "general", "tenant-1", `{}`)
 	f.doc(t, "b-own", "kb-b")
 	connector := &entity.Connector{ID: "conn-1", TenantID: "tenant-1", Name: "c", Source: "rest_api", InputType: "poll",
-		Config: entity.JSONMap{}, Status: string(entity.TaskStatusDone)}
+		Config: entity.ConnectorConfig{}, Status: string(entity.TaskStatusDone)}
 	if err := db.Create(connector).Error; err != nil {
 		t.Fatal(err)
 	}

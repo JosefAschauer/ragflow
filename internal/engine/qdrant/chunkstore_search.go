@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ragflow/internal/common"
 	"ragflow/internal/engine/types"
 )
 
@@ -107,7 +108,7 @@ func planSearch(req *types.SearchRequest) (searchPlan, error) {
 		p.clauses = clauses
 	}
 	if p.dense != nil {
-		if len(p.dense.EmbeddingData) == 0 || p.dense.VectorColumnName != fmt.Sprintf("q_%d_vec", len(p.dense.EmbeddingData)) {
+		if len(p.dense.EmbeddingData) == 0 || p.dense.VectorColumnName != common.VectorColumnName(len(p.dense.EmbeddingData)) {
 			return p, unsupported(fmt.Sprintf("dense match %s with %d values", p.dense.VectorColumnName, len(p.dense.EmbeddingData)))
 		}
 		for key, value := range p.dense.ExtraOptions {
@@ -618,7 +619,7 @@ func (s *ChunkStore) KNNScores(ctx context.Context, chunks []map[string]interfac
 	for _, index := range indexes {
 		ids := byIndex[index]
 		body := map[string]any{
-			"query": denseJSON(queryVector), "using": fmt.Sprintf("q_%d_vec", len(queryVector)),
+			"query": denseJSON(queryVector), "using": common.VectorColumnName(len(queryVector)),
 			"filter": map[string]any{"must": []any{map[string]any{"has_id": ids}}},
 			"limit":  len(ids), "score_threshold": 0.0, "params": map[string]any{"exact": true},
 			"with_payload": []string{"id"}, "with_vector": false,

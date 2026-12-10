@@ -56,7 +56,7 @@ func TestEnrichmentRowNeverMakesAPurgeCandidate(t *testing.T) {
 		t.Fatalf("candidates = %+v, %v; an enrichment row is not a range ledger row", candidates, err)
 	}
 	purger := &recordingPurger{}
-	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test", 1)
 	ingestor.fork = &forkrun.Runner{Purger: purger}
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
 	ingestor.sweepForkPurges(db)
@@ -123,7 +123,7 @@ func TestForkParseQueuesAndPublishesTheEnrichmentRow(t *testing.T) {
 	publisher := &recordingTaskPublisher{}
 	f.ingestor.enrichmentPublisher = publisher
 	handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}}
-	f.ingestor.handleAndExecute(handle)
+	f.ingestor.handleAndExecute(nil, handle)
 
 	var task entity.IngestionTask
 	if err := f.db.First(&task, "id = ?", f.taskID).Error; err != nil || task.Status != common.COMPLETED {
@@ -158,7 +158,7 @@ func TestForkParseSkipsADisabledDocument(t *testing.T) {
 		enrichment: visioncanonical.PlanEnrichment{Enabled: false, ExpectedVersion: "6"}})
 	publisher := &recordingTaskPublisher{}
 	f.ingestor.enrichmentPublisher = publisher
-	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+	f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 	if rows := enrichmentRowsOf(t, f.db, f.docID); len(rows) != 0 || len(publisher.sent()) != 0 {
 		t.Fatalf("rows %d, messages %v; want nothing queued", len(rows), publisher.sent())
 	}
@@ -179,7 +179,7 @@ func TestForkParseWhoseCompletionFailsLeavesTheRowUnpublished(t *testing.T) {
 	}
 	publisher := &recordingTaskPublisher{}
 	f.ingestor.enrichmentPublisher = publisher
-	f.ingestor.handleAndExecute(&fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
+	f.ingestor.handleAndExecute(nil, &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.taskID, TaskType: common.TaskTypeIngestionTask}})
 	rows := enrichmentRowsOf(t, f.db, f.docID)
 	if len(rows) != 1 {
 		t.Fatalf("enrichment rows = %d, want the row created before completeTask", len(rows))
@@ -274,7 +274,7 @@ func newEnrichFixture(t *testing.T, enricher *scriptedEnricher, verdict forkrun.
 		t.Fatalf("publish: %q, %v", outcome, err)
 	}
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
-	ingestor := newUnitIngestor("test-enrich", 1, []string{"pdf"})
+	ingestor := newUnitIngestor("test-enrich", 1)
 	ingestor.fork = &forkrun.Runner{Enricher: enricher, Models: redeliveryModels{}, Store: forkrun.SQLStore{DB: db, Objects: storage.NewMemoryStorage()},
 		Enrichment: forkrun.EnrichmentRows{DB: db}, ChatMode: "stub", ImageMode: "stub", ChatStubURL: "http://chat-stub:8080", EmbeddingBatchSize: 16,
 		DocBulkSize: 4, VLMCallCap: 3}
@@ -284,7 +284,7 @@ func newEnrichFixture(t *testing.T, enricher *scriptedEnricher, verdict forkrun.
 func (f *enrichFixture) deliver(t *testing.T) *fakeTaskHandle {
 	t.Helper()
 	handle := &fakeTaskHandle{msg: common.TaskMessage{TaskID: f.rowID, TaskType: common.TaskTypeForkEnrichment}}
-	f.ingestor.handleAndExecute(handle)
+	f.ingestor.handleAndExecute(nil, handle)
 	return handle
 }
 

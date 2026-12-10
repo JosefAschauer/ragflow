@@ -68,8 +68,11 @@ func TestDeleteDatasetFollowsTheLockOrder(t *testing.T) {
 	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
+	// The dataset's ingestion tasks are locked and deleted after the document
+	// rows (DX, R4: document rows before ingestion tasks, as the run-identity
+	// paths take them).
 	locks.AssertSequences(t, []string{"task"},
-		[]string{"document", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task"})
+		[]string{"document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task"})
 	var tasks int64
 	if err := db.Table("task").Where("doc_id IN ?", []string{"doc-1", "kb-1"}).Count(&tasks).Error; err != nil || tasks != 0 {
 		t.Fatalf("task rows of the deleted dataset = %d, %v; want 0", tasks, err)

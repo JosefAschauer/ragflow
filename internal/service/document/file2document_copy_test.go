@@ -1195,9 +1195,7 @@ func TestLinkRetriesALockConflict(t *testing.T) {
 				link.setup(f)
 				attempts := f.conflictMappings(every)
 				// common.Error reads the process log level.
-				if err := common.InitLogger("info", common.FileOutput{}, "test"); err != nil {
-					t.Fatal(err)
-				}
+				common.InitLogger("info", common.FileOutput{}, "test")
 				core, logs := observer.New(zapcore.WarnLevel)
 				previous := common.Logger
 				common.Logger = zap.New(core)
