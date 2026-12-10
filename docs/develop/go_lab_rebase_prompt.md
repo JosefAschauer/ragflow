@@ -2588,7 +2588,8 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   are published inside the parse start, after the clear and before the enqueue (`StartParseOptions.Publish`), and
   without `auto_parse` directly. `content_hash` is NULL from the attempt's first row write until it is committed last:
   the clear's pre-purge hook (`StartParseOptions.BeforePurge`) writes the NULL right before the purge, after every
-  refusal; the publish write and the insert's location write store NULL explicitly. A replaced staged object is
+  refusal of the clear itself; the enqueue's own refusals (`requireDocumentParserFeature`, the dataset `run` check in
+  `IngestDocuments`, `document_ingest.go:58-64`) come after the clear and the publish (RC-639); the publish write and the insert's location write store NULL explicitly. A replaced staged object is
   retired once the publish write succeeded (also when the attempt then fails), when its key has the staged shape and
   no `document` or `file` row of any dataset names it (without `auto_parse`, not while the task is
   RUNNING/STOPPING). A sync refused or failed before its hash commit leaves a row whose source exists and whose
@@ -2600,6 +2601,8 @@ Plans `audits/go_query_seam_20261008/plan_before_purge_plan_v2.md`, `_v2_1.md`,
   so a failed version write is not retried: the next sync finds the hash equal and skips (`sync_document.go:97-101`). The
   unchanged-content path re-aligns the document name inside `ensureSyncDocumentPostWrite`, under the
   `lockDocumentParse` it already holds (`sync_document.go:439-453`); the lock is not reentrant, so no second lock wraps the two.
+  A connector that sets `Fingerprint` never reaches this path or the skip path below on an equal fingerprint: the runner
+  answers Skipped before `Upsert` (`sync_runner.go:449-451`), so a rename alone is not carried (RC-640).
 - Concurrent attempts of one document (fix round, `review_pbp_impl.md` finding 1; the syncer runs the batches of one
   task concurrently, so a document id emitted in two batches races):
   - the commit is fenced on the attempt's own staged key (`UPDATE document SET content_hash = ? WHERE id = ? AND
@@ -5017,7 +5020,8 @@ Decisions (PLAN §1), one rule each:
   lab conf template sets no `heartbeat_interval`, so the 3 s default applies
   (`internal/server/config/general_config.go:41`).
 - D7 DingTalk AI Table (U7, 2026-12-10; record `audits/wp17_merge_plan_v110_20261207/inputs/u7/design_u7.md`):
-  upstream `8d301ed26` moved the connector to the enterprise edition; the lab keeps it as production has it. The
+  upstream `8d301ed26` removed the connector from the community tree (it registers enterprise sources through the
+  `!ee` seam below); the lab keeps it as production has it. The
   lab file `internal/syncer/connector/dingtalk_ai_table.go` is the `8d301ed26^` file (byte-identical to
   production's) minus its `truncateRunes`, which the package now has in `models.go`. It is registered by one lab
   line, `builtin.go:53`, above the `!ee` seam `registerEnterpriseBuiltIns(registry)` (`builtin.go:73`; stub
@@ -5032,7 +5036,9 @@ Decisions (PLAN §1), one rule each:
   `setting.dingtalkAITableDescription` in 17 locales; `web/src/ee-stub/.../ee-extensions.tsx` stays
   byte-identical. Pins: `internal/syncer/connector/dingtalk_ai_table_registry_test.go` (registry open, base-URL
   host, request-config validation) and the six restored `dingtalk_ai_table_test.go` tests;
-  `web/src/pages/user-setting/data-source/dingtalk-ai-table.test.ts`. Each was mutation-checked. The lab runs no
+  `web/src/pages/user-setting/data-source/dingtalk-ai-table.test.ts`. Each pin file has a mutant that fails it
+  (`inputs/u7/res/summary.txt`; no mutant targets the restored `…ValidateConnectorSetting` and
+  `…RejectsUnapprovedAPIBaseURL` tests). The lab runs no
   syncer process, so a DingTalk sync is not observed at runtime; the api's test-connection route reaches the
   connector.
 - D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and

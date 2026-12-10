@@ -115,3 +115,19 @@ Nothing in the sidecar changes.
   checked by the diff review (Q4). A path grep misses invariants named by symbol or behaviour, so the U14-V-style
   check (`inputs/u14/brief_u14v_diffcheck.md`) scoped to U7's diff gates the deploy.
 - tsc: 69 errors on base `6df536d038` and on U7, identical sorted sets (`res/summary.txt`).
+
+## 8. Verifier (sol r1, `verify_u7_sol_r1.md`, 2026-12-10)
+
+One round, read-only. The checks covered the doc hunks' behavioural claims and the L-text over connectors and the syncer,
+with `--syncer` counted as reach. HOLDS 20, FALSE 3, HISTORY 1, UNVERIFIABLE 2. The lead re-read every non-HOLDS row
+at the code. None is a U7 code defect, so the binary `ac3469b5…` stays valid.
+- FALSE L32 "after every refusal": the enqueue's refusals come after the clear and publish. This is **RC-639** (C), and
+  L32 now names those refusals.
+- FALSE L32 re-alignment on the unchanged path: the runner's fingerprint skip comes first. This is **RC-640** (C), and
+  L32 now states it.
+- FALSE "no new D6 sink" (§1 above): `sync_logs.error_msg` also stores the reply body in `--syncer` mode. It is the
+  same class as the siblings' sinks (upstream, not a D6 site). It is added to **RC-638**.
+- UNVERIFIABLE "moved to the enterprise edition": reworded to "removed from the community tree".
+  UNVERIFIABLE "no syncer process": consistent with the compose, so the text is kept.
+- The lead's own finding: "Each was mutation-checked" is reworded to "each pin file". Two restored tests have no
+  targeting mutant.

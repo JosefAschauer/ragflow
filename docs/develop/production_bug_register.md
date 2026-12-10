@@ -274,7 +274,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   FIXED and LIVE in prod (main `b867e881b0`). RC-633 is live as an accepted gap; RC-633, RC-634, RC-635 and RC-637
   stay open with prod. No new entries. Not counted.
   **U7 DingTalk AI Table (2026-12-10):** RC-638 (C; the restored connector's redirect token header and uncapped
-  error body, pre-existing in prod's copy) is new. Not counted.
+  error body, pre-existing in prod's copy) is new. Not counted. **U7 verifier (sol r1):** RC-639 (C; sync re-parse
+  purges before the enqueue's refusals) and RC-640 (C; fingerprint skip drops renames) are new; RC-638 gains the
+  `sync_logs.error_msg` sink. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11448,6 +11450,38 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **C** (Low). The api's test-connection route reaches the connector since U7 restored it; the lab runs no
       syncer. Fix: refuse cross-host redirects (`CheckRedirect`) and cap the error body as the siblings do, with
       pins.
+    - Second sink (U7 verifier sol r1, `inputs/u7/verify_u7_sol_r1.md`, lead-verified 2026-12-10): in `--syncer`
+      mode a failed sync or prune stores `err.Error()` (`task_worker.go:196`, `syncTaskErrorMessage` `:271-276`) in
+      `sync_logs.error_msg` (`dao/sync_task.go:386-401`), which the sync-log list serves; for this connector that
+      text carries the uncapped reply body. Same class as the sibling connectors' text (upstream, not a D6 site);
+      the body cap above closes both sinks.
+  - **RC-639 (lab Go, pre-existing since upstream `d913e2dab6` met the lab's plan-before-purge order; found by the
+    U7 verifier sol r1, 2026-12-10, `audits/wp17_merge_plan_v110_20261207/inputs/u7/verify_u7_sol_r1.md`;
+    lead-verified): a connector sync's changed-source re-parse purges and publishes before the enqueue's own
+    refusals.**
+    - `StartParseDocuments` (`internal/service/document/document_parse.go`) runs `clearParseResults` (pre-purge
+      hook writes the NULL hash, then the purge, `:180-184`, `:476-480`) and `opts.Publish` (`:188-192`), and only
+      then calls `IngestDocuments` (`:199`), whose `requireDocumentParserFeature` and
+      `CheckDocumentWrite(..., OperationRun)` (`document_ingest.go:58-64`) can refuse.
+    - Scenario: a changed record in a dataset that does not grant the connector owner `run`: the hash is NULLed,
+      the prior output purged, the new source published and the old object retired, then the enqueue is refused.
+      The document holds no output; every later sync repeats the cycle (the NULL hash never matches).
+    - Reach: every connector, in `--syncer` mode only; the lab compose runs no syncer. The L32 text said "after every
+      refusal"; it now names these refusals (U7 docs commit). Production (Python sync): not investigated.
+    - Lab: **C**. Fix: run the enqueue's permission and feature checks before the clear (shared code), with a pin
+      that refuses before any purge.
+  - **RC-640 (upstream Go, pre-existing, present at `8d301ed26`; found by the U7 verifier sol r1, 2026-12-10;
+    lead-verified): a fingerprint-emitting connector never re-aligns a renamed document.**
+    - `SyncRunner` answers Skipped on an equal stored fingerprint (`internal/syncer/sync_runner.go:449-451`) before
+      `sink.Upsert`, so `ensureSyncDocumentPostWrite`'s rename, file-row and metadata re-alignment
+      (`sync_document.go:439-475`) never runs for such a connector.
+    - Scenario (DingTalk AI Table): the fingerprint covers only the record's fields blob, while the name and
+      `sheet_name` metadata come from the sheet name (`dingtalk_ai_table.go:329-366`); a renamed sheet with unchanged
+      fields keeps the old document name and metadata.
+    - Reach: every connector that sets `Fingerprint`, `--syncer` mode only; the lab runs no syncer. L32 now states
+      it (U7 docs commit). Production parity: not checked.
+    - Lab: **C** (Low). Fix: include the name and metadata in the fingerprint, or let the runner skip fall through
+      to the sink's re-alignment, with a pin.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
