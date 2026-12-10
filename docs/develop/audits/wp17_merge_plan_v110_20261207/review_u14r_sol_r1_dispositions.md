@@ -1,8 +1,17 @@
 # U14-R sol r1 dispositions (2026-12-10, lead)
 
 **Review:** `review_u14r_sol_r1.md` (Codex gpt-6.2-sol, verdict REVISE). This covered the uncommitted U14-R records
-diff: register, PLAN, ledger, `inputs/u14/u14r_facts.md` and `inputs/u14/rc68_connectors.md`. Each finding was
-re-read at wp17 `0e2a67c02` before acting.
+diff: register, PLAN, ledger, `inputs/u14/u14r_facts.md` and `inputs/u14/rc68_connectors.md`. The lead read finding 1
+at wp17 `0e2a67c02` before acting. After the commit `785c4213a`, the lead also read the new cites taken from findings
+3-8, and they hold:
+- `vision_generation_migration.go:25-31`, `:127-128`;
+- `task_worker.go:197`, `sync_runner.go:151-163`;
+- `sitemap.go:267-274`, `gmail.go:367-372`, `mayday.go:693-694`, v1.1.0 `webdav.go:213`;
+- `ingestion_service.go:1261`;
+- `internal/handler/dataset_artifact.go:658-670`, `:715-727`.
+
+That read also corrected one RC-619 claim: `RemoveDocumentKeepFile` fails at `:454`, before its purge at `:466`. The
+findings 9-12 cites were taken from the reviewer's report and not re-read.
 
 | # | Disposition |
 |---|---|

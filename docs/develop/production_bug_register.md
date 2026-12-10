@@ -11329,7 +11329,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Effect:
     - `deleteDocumentFull` runs `forkGuard.Purge` (`document_crud.go:385`) and the task cleanup (`:391`), then fails at
       `:402-405`. The purged document's row survives.
-    - `RemoveDocumentKeepFile` fails the same way (`:454`).
+    - `RemoveDocumentKeepFile` (`:439`) fails at `:454`, which comes before its purge (`:466`). It refuses with nothing
+      purged.
     - The re-parse clear fails at `document_parse.go:510-512`, after the purge and the counter reset, whenever the
       bounded collection exists (`ChunkStoreExists`, router `:208-214`).
     - `publishKnowledgeCompileStatusChange` (`knowledge_compile_status.go:38`) cannot resolve the variants either.
