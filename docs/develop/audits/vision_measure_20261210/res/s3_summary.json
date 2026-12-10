@@ -494,12 +494,14 @@
    },
    "band_at_128": {
     "E24": {
-     "c_points_in_band": 0,
-     "questions_could_flip": []
+     "c_points_in_tied_band": 0,
+     "questions_could_flip": [],
+     "tied_bands": 10
     },
     "G32": {
-     "c_points_in_band": 0,
-     "questions_could_flip": []
+     "c_points_in_tied_band": 0,
+     "questions_could_flip": [],
+     "tied_bands": 8
     }
    },
    "secondary": {
@@ -1183,23 +1185,14 @@
    },
    "band_at_128": {
     "E24": {
-     "c_points_in_band": 2,
-     "questions_could_flip": []
+     "c_points_in_tied_band": 0,
+     "questions_could_flip": [],
+     "tied_bands": 1
     },
     "G32": {
-     "c_points_in_band": 2,
-     "questions_could_flip": [
-      {
-       "qid": "lead-mus-15",
-       "c_in_band": 1,
-       "survival_diff": 1
-      },
-      {
-       "qid": "lead-mus-19",
-       "c_in_band": 1,
-       "survival_diff": -1
-      }
-     ]
+     "c_points_in_tied_band": 0,
+     "questions_could_flip": [],
+     "tied_bands": 3
     }
    },
    "secondary": {
@@ -1883,23 +1876,14 @@
    },
    "band_at_128": {
     "E24": {
-     "c_points_in_band": 0,
-     "questions_could_flip": []
+     "c_points_in_tied_band": 0,
+     "questions_could_flip": [],
+     "tied_bands": 0
     },
     "G32": {
-     "c_points_in_band": 2,
-     "questions_could_flip": [
-      {
-       "qid": "lead-psy-08",
-       "c_in_band": 1,
-       "survival_diff": -1
-      },
-      {
-       "qid": "lead-psy-15",
-       "c_in_band": 1,
-       "survival_diff": -1
-      }
-     ]
+     "c_points_in_tied_band": 0,
+     "questions_could_flip": [],
+     "tied_bands": 2
     }
    },
    "secondary": {
@@ -2172,10 +2156,10 @@
    },
    "questions": 30,
    "i_region_higher_bin_minus_lower": {
-    "positive": 26,
+    "positive": 21,
     "negative": 1,
     "zero": 0,
-    "n": 27
+    "n": 22
    },
    "ii_page_minus_region": {
     "positive": 29,
@@ -2233,10 +2217,10 @@
    },
    "questions": 33,
    "i_region_higher_bin_minus_lower": {
-    "positive": 16,
+    "positive": 14,
     "negative": 0,
     "zero": 0,
-    "n": 16
+    "n": 14
    },
    "ii_page_minus_region": {
     "positive": 29,
@@ -2289,10 +2273,10 @@
    },
    "questions": 20,
    "i_region_higher_bin_minus_lower": {
-    "positive": 10,
+    "positive": 8,
     "negative": 2,
     "zero": 0,
-    "n": 12
+    "n": 10
    },
    "ii_page_minus_region": {
     "positive": 19,

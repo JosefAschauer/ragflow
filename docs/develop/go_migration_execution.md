@@ -1,6 +1,6 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-10: vision stage-1 comparison, S3 report (review pending)
+## 2026-12-10: vision stage-1 comparison, S3 report (sol ACCEPT WITH FIXES, folded)
 
 - **S3** (`audits/vision_measure_20261210/report_stage1.md`, `s3_analysis.py` → `res/s3_summary.json`): offline,
   no container, no qdrant-go access. The script asserts S2's raw means, U0's scope counts, M2's D128 fidelity and the
@@ -10,11 +10,14 @@
     music and D256 on Psychology. Its region cost shows on Psychology (2 improved, 11 worse).
   - G32 **hurts**: R32 beats it on all three datasets.
   - P beats D@P on TCM and music; neither wins on Psychology.
-- **D1**, normalised by query rows and read per question, is consistent with H: at equal tokens per row (music), the
-  page and region gaps match.
+- **D1**, normalised by query rows and read per question, is consistent with H as a score-gap association: on
+  music, pages and regions at similar tokens per row show close gaps (scope residue 14-7). It shows no causation.
 - `report.md`'s "sharper row-mean vector" sentence is corrected in place (dated note). The goal doc gains a
   stage-1 block.
-- **Open:** the sol review of the report and script; the corner gold set (operator); E24's write path.
+- **Review** (`review_s3_report_sol.md`): ACCEPT WITH FIXES, F1-F7 folded, no verdict changed. F1: a band of one id
+  is no tie, so no flip can occur. F2: D1 read (i) is once per question, on readable bins only. F3-F7: wording,
+  rounding and disclosure.
+- **Open:** the corner gold set (operator); E24's write path.
 
 ## 2026-12-10: vision measurement, M2 and M3 done (report reviewed, sol ACCEPT WITH FIXES, folded)
 

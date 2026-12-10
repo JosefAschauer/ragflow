@@ -15,7 +15,8 @@ P is read only against D@P.
 D1 reading, fixed before the numbers were read (S1 caveat: the gap is a MaxSim sum over query rows):
   the gap is divided by the question's query rows (res/emb/<qid>.npy rows). Per-bin means of the normalised gap are
   descriptive. The read is per question, as sign counts across questions:
-  (i) regions, higher t bin against lower t bin, within a question (mean gap per bin, both bins non-empty);
+  (i) regions, highest against lowest t bin present in a question, once per question; only bins readable on that
+      dataset (>= 5 region points) and never the t <= 1 control (review F2);
   (ii) pages against regions, within a question;
   (iii) Spearman rank correlation of gap against t over all of a question's (c) points (>= 5 points);
   (iv) music, t > 12: regions against pages at the same bin (separates t from scope), pooled normalised means and
@@ -222,12 +223,14 @@ def main():
             for r in rs:
                 q = r["qid"]
                 band_ids = set(sc["bands_at_128"][key].get(q, []))
-                c_in_band = [p for p in sc["c_ranks"][q] if p["id"] in band_ids]
+                # a band of one id is rank 128 alone: no tie, nothing can swap (review F1)
+                c_in_band = [p for p in sc["c_ranks"][q] if p["id"] in band_ids] if len(band_ids) > 1 else []
                 in_band_total += len(c_in_band)
                 d = surv(r, c) - surv(r, "D128")
                 if c_in_band and len(c_in_band) >= abs(d):
                     flips.append({"qid": q, "c_in_band": len(c_in_band), "survival_diff": d})
-            band[c] = {"c_points_in_band": in_band_total, "questions_could_flip": flips}
+            band[c] = {"c_points_in_tied_band": in_band_total, "questions_could_flip": flips,
+                       "tied_bands": sum(len(v) > 1 for v in sc["bands_at_128"][key].values())}
         res["band_at_128"] = band
 
         # ---- secondary measures --------------------------------------------------------------------------------
@@ -333,15 +336,17 @@ def main():
         byq = {}
         for r in pts:
             byq.setdefault(r["qid"], []).append(r)
+        readable_reg = {b for b in BINS[1:]
+                        if sum(1 for r in pts if r["scope"] == "region" and r["bin"] == b) >= 5}
         bin_up, page_reg, rho, m12 = [], [], [], []
         for q, rr in byq.items():
             reg_bins = {}
             for r in rr:
                 if r["scope"] == "region":
                     reg_bins.setdefault(r["bin"], []).append(r["gap"])
-            present = [b for b in BINS if b in reg_bins]
-            for lo, hi in zip(present, present[1:]):
-                bin_up.append(mean(reg_bins[hi]) - mean(reg_bins[lo]))
+            present = [b for b in BINS if b in reg_bins and b in readable_reg]
+            if len(present) >= 2:
+                bin_up.append(mean(reg_bins[present[-1]]) - mean(reg_bins[present[0]]))
             pg = [r["gap"] for r in rr if r["scope"] == "page"]
             rg = [r["gap"] for r in rr if r["scope"] == "region"]
             if pg and rg:

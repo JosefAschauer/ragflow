@@ -17,18 +17,19 @@ M2 projection. Neither says whether a page answers the question. Only the corner
   - **music:** the depth equivalent is **D1024** (25 % of music's filtered points). E24 beats D512, and it does not
     beat D1024.
   - **Psychology (control):** the depth equivalent is D256.
-  - **Cost to regions:** none on TCM or music, where region survival rises. On Psychology, regions lose
-    (0.929 → 0.824 pooled; 2 questions improved, 11 worse).
+  - **Cost to regions:** clear on Psychology (0.929 → 0.824 pooled; 2 questions improved, 11 worse). On TCM the
+    paired count is even (11-10; pooled 0.432 → 0.471, per-question mean 0.518 → 0.507). On music regions gain
+    (28-1).
 - **G32 hurts.** R32 beats toolkit gaussian smoothing on TCM, on music, and on Psychology. Smoothing the stored
   rows keeps their tokens-per-row ratio, and it loses a little everywhere.
 - **P (page-gated stage 1) beats D at its own set size** on TCM and on music. On Psychology neither beats the
   other. P's set is large on TCM (median 1,749 points, range 555-2,885). Its cost is that set size.
-- **D1, normalised by query rows and read per question, supports H.**
-  - The score gap grows with tokens per row within each question. Pages lose more than regions in the same question.
-  - On music, at equal tokens per row (t > 12, median t 23.3 for both scopes), pages and regions show almost the
-    same normalised gap.
-  - So the gap follows t, not scope. That is H, not H0.
-  - D1 is a mechanism check, and it judges no intervention.
+- **D1, normalised by query rows and read per question, is consistent with H** as a score-gap association.
+  - In most questions the gap grows with tokens per row, and pages show a larger gap than regions.
+  - On music, in the t > 12 bin (median t 23.3 for both scopes), the normalised gaps of pages and regions are close
+    (0.174 and 0.172), with a scope residue (14-7 per question). Most of the page-region difference goes with t.
+  - It does not show that the gap causes the survival loss. D1 is a mechanism check, and it judges no
+    intervention.
 
 What this does **not** show: whether E24 or P finds more answers. Survival and Fidelity@20 measure agreement with
 (c). E24's region cost on Psychology, and any corner content E24 loses, can only be weighed with the corner gold set.
@@ -62,11 +63,9 @@ integer survivor counts.
 - **E24: helps.** It beats R32 on TCM and on music.
 - **G32: hurts.** R32 beats it on TCM and on music.
 
-**Tie band at rank 128.** No (c) point sits in E24's band on TCM or Psychology. On music, 2 sit in it, and neither
-question can flip. G32 has 2 (c) points in the band on music (lead-mus-15, lead-mus-19) and 2 on Psychology
-(lead-psy-08, lead-psy-15), one per question, and each of those four survival comparisons could change by one
-point. In G32's favour that gives at most 1-8 on music (lead-mus-19 from worse to equal) and 0-5 on Psychology, so
-R32 still leads on survival. Fidelity under such a flip was not recomputed.
+**Tie band at rank 128.** A band of one id is the rank-128 point alone: there is no tie and nothing can swap.
+Tied bands (two ids within 1e-4) occur for E24 on 10 TCM questions and 1 music question, and for G32 on 8 TCM,
+3 music and 2 Psychology questions. No (c) point sits in any tied band, so no paired outcome can flip.
 
 ### E24's depth equivalent
 
@@ -76,19 +75,20 @@ rung mean, then paired counts.
 | dataset | rung (share of filtered points) | survival | paired | Fidelity@20 | paired | E24 beats it |
 |---|---|---|---|---|---|---|
 | TCM | D256 (0.10 %) | 0.467 / 0.262 | 26-3=1 | 0.522 / 0.359 | 23-6=1 | yes |
-| TCM | D512 (0.19 %) | 0.467 / 0.302 | 24-4=2 | 0.522 / 0.386 | 21-5=4 | yes |
+| TCM | D512 (0.19 %) | 0.467 / 0.302 | 24-4=2 | 0.522 / 0.385 | 21-5=4 | yes |
 | TCM | D1024 (0.38 %) | 0.467 / 0.350 | 19-9=2 | 0.522 / 0.438 | 16-10=4 | yes |
 | TCM | D2048 (0.77 %) | 0.467 / 0.400 | 15-11=4 | 0.522 / 0.482 | 15-12=3 | yes |
 | music | D256 (6.3 %) | 0.811 / 0.348 | 31-2=0 | 0.811 / 0.405 | 30-1=2 | yes |
-| music | D512 (12.5 %) | 0.811 / 0.530 | 28-3=2 | 0.811 / 0.585 | 27-2=4 | yes |
+| music | D512 (12.5 %) | 0.811 / 0.530 | 28-3=2 | 0.811 / 0.584 | 27-2=4 | yes |
 | music | D1024 (25.1 %) | 0.811 / 0.821 | 9-11=13 | 0.811 / 0.833 | 6-10=17 | **no** |
 | music | D2048 (50.1 %) | 0.811 / 0.986 | 0-30=3 | 0.811 / 0.986 | 0-28=5 | no |
-| Psychology | D256 (8.2 %) | 0.895 / 0.898 | 6-6=8 | 0.907 / 0.928 | 5-7=8 | **no** |
+| Psychology | D256 (8.2 %) | 0.895 / 0.897 | 6-6=8 | 0.907 / 0.928 | 5-7=8 | **no** |
 
 - **TCM:** E24 beats every rung up to D2048. On TCM it does what depth cannot, up to 2048. The margin narrows with
   depth: at D2048, survival is 15-11 and fidelity is 15-12.
 - **music:** the depth equivalent is **D1024**.
-- **Psychology (control):** the depth equivalent is D256.
+- **Psychology (control):** the depth equivalent is D256. Its rows for D512-D2048 (E24 loses each: survival
+  1-14, 0-17, 0-17) are in `res/s3_summary.json`.
 - "Beats every rung" is relative to the dataset's size. On TCM, D2048 is under 1 % of the points; on music, D1024
   is a quarter of them.
 
@@ -115,14 +115,14 @@ scope; they are left out of the split.
 | TCM | page (1 left out) | 2/292 (0.007) | 135/292 (0.462) | 2/292 (0.007) | 235/292 (0.805) | 17/292 (0.058) | 25-0=4 |
 | TCM | region | 133/308 (0.432) | 145/308 (0.471) | 125/308 (0.406) | 166/308 (0.539) | 219/308 (0.711) | 11-10=9 |
 | music | page | 55/393 (0.140) | 313/393 (0.796) | 53/393 (0.135) | 353/393 (0.898) | 141/393 (0.359) | 33-0=0 |
-| music | region (1 left out) | 109/267 (0.408) | 222/267 (0.832) | 100/267 (0.375) | 185/267 (0.693) | 184/267 (0.689) | 28-1=3 |
+| music | region (1 left out) | 109/267 (0.408) | 222/267 (0.831) | 100/267 (0.375) | 185/267 (0.693) | 184/267 (0.689) | 28-1=3 |
 | Psychology | page | 136/218 (0.624) | 208/218 (0.954) | 130/218 (0.596) | 217/218 (0.995) | 180/218 (0.826) | 18-0=2 |
 | Psychology | region (1 left out) | 169/182 (0.929) | 150/182 (0.824) | 166/182 (0.912) | 152/182 (0.835) | 178/182 (0.978) | 2-11=6 |
 
-- **E24 costs regions on Psychology only.** That is the dataset where R32 already kept 93 % of (c)'s regions.
-- **On TCM, E24's region survival is even** (11-10=9, pooled 0.432 → 0.471). E24 frees the stage-1 slots that very
+- **E24's clear region cost is on Psychology,** the dataset where R32 already kept 93 % of (c)'s regions.
+- **On TCM, E24's region survival is even** (11-10=9; pooled 0.432 → 0.471, per-question mean 0.518 → 0.507). E24 frees the stage-1 slots that very
   coarse region crops held: under R32 the stage-1 points have a median of 1.28 tokens per row.
-- **On music, E24's region survival rises sharply** (28-1). Music's (c) regions are large: their R32 rows hold a
+- **On music, E24's region survival rises sharply** (28-1, one question worse). Music's (c) regions are large: their R32 rows hold a
   median of 23.0 tokens, about a page's ratio. They were crowded out with the pages.
 - **P and depth keep more regions than E24 on TCM.** On music, E24 keeps more regions than P or D@P.
 - The design's warning holds: E24 moves slots from regions to pages even without H. Page survival alone decides
@@ -134,19 +134,19 @@ scope; they are left out of the split.
 | dataset | measure | R32 | E24 | G32 | P | D@P | (c) |
 |---|---|---|---|---|---|---|---|
 | TCM | region share of the cascade top 20 | 0.997 | 0.667 | 0.997 | 0.493 | 0.972 | — |
-| TCM | region share of the stage-1 top 20 | 1.000 | 0.620 | 1.000 | — | 1.000 | — |
+| TCM | region share of the stage-1 top 20 | 1.000 | 0.620 | 1.000 | 0 (gate) | 1.000 | — |
 | TCM | region share of the stage-1 set of 128 | 0.999 | 0.750 | 0.999 | — | — | — |
 | TCM | stage-1 tokens per row, median | 1.28 | 20.75 | 1.28 | unavailable | — | — |
 | TCM | S1 lead source-page hit@20 (n=20) | 0.65 | 0.75 | 0.60 | 0.80 | 0.75 | 0.90 |
 | TCM | C3 captured page recall@20 (n=3) | 0.00 | 0.00 | 0.00 | 0.00 | 0.083 | 0.083 |
 | music | region share of the cascade top 20 | 0.856 | 0.405 | 0.865 | 0.335 | 0.689 | — |
-| music | region share of the stage-1 top 20 | 0.974 | 0.383 | 0.979 | — | 0.974 | — |
+| music | region share of the stage-1 top 20 | 0.974 | 0.383 | 0.979 | 0 (gate) | 0.974 | — |
 | music | region share of the stage-1 set of 128 | 0.965 | 0.452 | 0.969 | — | — | — |
 | music | stage-1 tokens per row, median | 1.34 | 23.31 | 1.34 | unavailable | — | — |
 | music | S1 lead source-page hit@20 (n=20) | 0.50 | 0.80 | 0.50 | 0.75 | 0.55 | 0.85 |
 | music | C3 captured page recall@20 (n=11) | 0.133 | 0.433 | 0.120 | 0.374 | 0.241 | 0.433 |
 | Psychology | region share of the cascade top 20 | 0.608 | 0.440 | 0.633 | 0.423 | 0.520 | — |
-| Psychology | region share of the stage-1 top 20 | 0.885 | 0.393 | 0.900 | — | 0.885 | — |
+| Psychology | region share of the stage-1 top 20 | 0.885 | 0.393 | 0.900 | 0 (gate) | 0.885 | — |
 | Psychology | region share of the stage-1 set of 128 | 0.893 | 0.430 | 0.901 | — | — | — |
 | Psychology | stage-1 tokens per row, median | 6.28 | 22.66 | 6.25 | unavailable | — | — |
 | Psychology | S1 lead source-page hit@20 (n=20) | 0.75 | 0.80 | 0.75 | 0.75 | 0.75 | 0.75 |
@@ -155,12 +155,14 @@ scope; they are left out of the split.
   20 moves from R32's share to about (c)'s.
 - **D rungs:** the stage-1 top 20 is the same at every k, so its region share does not change with depth. The
   cascade top 20 at D256-D2048 is in `res/s3_summary.json`.
-- **S1 and C3 are controls only** (design F4b). Each is a single label per question, C3 has n=11 on music and n=3
-  on TCM, and neither is a stage-1 relevance measure. Psychology has no captured gold.
+- **P's stage-1 top 20** is pages only by construction of the gate, so its region share is 0.
+- **S1 and C3 are controls only** (design F4b). S1 is one source page per question. C3's captured gold sets hold
+  1 to 10 pages per question, with n=11 on music and n=3 on TCM. Neither is a stage-1 relevance measure.
+  Psychology has no captured gold.
 - **Unavailable:**
   - tokens per row of P's stage-1 points: the checkpoint `meta` covers only heap and (c) ids;
-  - stage-1 tokens per row and the 128-set region share for the D rungs above 128: the heap is client-ranked by
-    R32, and the D sets beyond 128 are the server's (G3 bounds them only at 128).
+  - stage-1 tokens per row and the 128-set region share for the D rungs above 128 and for D@P: the heap is
+    client-ranked by R32, and those sets are the server's (G3 bounds them only at 128).
 - **Tokens per row of the (c) points under R32, median:** TCM page 23.3 and region 3.2; music page 23.3 and
   region 23.0; Psychology page 22.7 and region 7.8.
 
@@ -190,17 +192,19 @@ reading and the predictions are fixed in the `s3_analysis.py` docstring:
 
 | read | TCM | music | Psychology |
 |---|---|---|---|
-| (i) regions: higher t bin minus lower t bin | 26-1 of 27 | 16-0 of 16 | 10-2 of 12 |
+| (i) regions: highest minus lowest readable t bin, once per question | 21-1 of 22 | 14-0 of 14 | 8-2 of 10 |
 | (ii) pages minus regions | 29-0 of 29 (median 0.152) | 29-3 of 32 (median 0.028) | 19-0 of 19 (median 0.052) |
 | (iii) Spearman of gap against t, sign | 30-0 of 30 (median ρ 0.82) | 30-3 of 33 (median ρ 0.44) | 20-0 of 20 (median ρ 0.60) |
 | (iv) t > 12: pages minus regions | 2-1 of 3 (unread) | 14-7 of 21 (median 0.005) | 5-2 of 7 |
 
 - (i), (ii) and (iii) are positive in most questions on every dataset. H0's prediction fails on these reads.
-- **(iii) does not separate t from scope:** every page has t > 12. (iv) does, on music, where the t > 12 regions
-  have the same median t as the pages (23.3).
+- (i) uses only region bins readable on that dataset (at least 5 points) and never the t ≤ 1 control (review F2).
+- **(iii) does not separate t from scope:** all pages but one (music lead-mus-01, t 6.5) have t > 12. (iv) does, on
+  music, where the t > 12 regions have the same median t as the pages (23.3).
   - There the normalised gap is 0.172 for regions against 0.174 for pages.
   - The within-question page-minus-region median is 0.005, against 0.028 across all t in (ii).
-  - A small scope residue remains (14-7). The bulk of the page-region gap goes with t.
+  - A scope residue remains (14-7). The t > 12 bin is wide, so this reads as most of the page-region difference
+    going with t, not as t alone.
 - On TCM and Psychology, the t > 12 regions sit lower (median t 14.8 and 12.5), and n is 3 and 7, so (iv) is not
   read there.
 - **What D1 does and does not show:**

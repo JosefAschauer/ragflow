@@ -56,13 +56,14 @@ RAGFlow answers from pages the way the operator's "third librarian" does:
     vector. Stage 1 is MaxSim over those rows. Pages average about 23 tokens per row; TCM's stage-1 set, about 1.3.
   - **E24** (regions re-pooled to about 24 tokens per row, pages unchanged) beats today's stage 1 on TCM and on
     music under the paired rule. Survival goes 0.23 → 0.47 on TCM and 0.25 → 0.81 on music; Fidelity@20 goes 0.33 →
-    0.52 and 0.31 → 0.81. On TCM it beats every depth up to 2048; on music it matches depth 1024. It costs regions
-    on Psychology (0.93 → 0.82), the control.
+    0.52 and 0.31 → 0.81. On TCM it beats every depth up to 2048; on music it beats depth 512, and depth 1024 beats it. It
+    costs regions on Psychology (0.93 → 0.82), the control; on TCM region survival is even per question.
   - **Toolkit gaussian smoothing** (G32) of the stored rows loses to today's stage 1 on all three datasets.
   - **A page-gated stage 1** (P) beats plain depth at its own set size on TCM and music. On TCM that set has a
     median of 1,749 points.
-  - The score gap per query row grows with tokens per row, and at equal tokens per row pages and regions show the
-    same gap (music). This is a ratio mismatch, not depth alone.
+  - Per question, the score gap per query row grows with tokens per row; on music, pages and regions at similar
+    tokens per row show close gaps. This is consistent with a ratio mismatch as a score-gap association; it does not
+    show that the gap causes the survival loss.
   - Open: relevance (the corner gold set), E24's region cost, and E24's write path (re-pool against an ingest change).
 
 ## Open questions this goal must answer (not before the vision fork is complete)
