@@ -280,7 +280,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   to the dataflow write side (still D; Go writes under the owner); RC-641 (D; nav subtree delete under the
   requester), RC-642 (D; PATCH reset orphans images) and RC-643 (D; task cancel without access gate) are new. Not
   counted. **U8 design review (sol r1):** RC-644 (C; dataset-structure compiles fail at the write on Qdrant) is new.
-  Not counted.
+  Not counted. **Prod relay, RC-634 design r2 FINAL:** RC-634 gains the fix shape and a Go template-tenant check (no
+  twin). RC-633 gains a reach note (team-member re-runs once RC-634 lands). RC-641 gains the silent `_store_get`.
+  No class changes; not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11366,6 +11368,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Prod owner: a follow-up unit that guards the manual add against a held purge lease, enumeration first.
       - Lab: **D, unchanged**, on the same reach as above. The purge lease, the re-claim and the X4 exit are
         combine-branch Python, and Go owns the chunk-add, delete and stop routes.
+    - **Reach note (prod relay 2026-12-10, with RC-634 design r2 FINAL):** when the RC-634 fix lands, a team
+      member's re-run wipes under the owner, so the held VIRTUAL W2 path deletes owned rows for a member too. The
+      RR-9 manual-add gap (`chunk_api.py:1319-1327`, no purge-lease check) then reaches team-member re-runs as well.
+      Still an accepted gap; class unchanged (D for the lab).
   - **RC-634 (prod, pre-existing; relayed 2026-12-10, found by prod's sol diff review r1 on W2-X4, lead-verified): on
     a team-shared dataset, three re-parse routes and the stop route wipe the requester's tenant stores instead of
     the dataset owner's.**
@@ -11411,6 +11417,26 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         document → knowledgebase → tenant (`LoadFromIngestionTask`, `internal/ingestion/task/task_context.go:122-136`,
         `GetByID(kb.TenantID)`), and the pipeline executor names its indexes from that tenant
         (`pipeline_executor.go:287,890,962`). Go writes under the owner; no caller-supplied tenant reaches it.
+    - **Prod fix design r2 FINAL (prod relay 2026-12-10, docs only; the prod commit follows on
+      `feat/artifact-enrichment-p1`; record `docs/develop/audits/aftermath_cleanup_20261204/design_rc634_store_tenant.md`).**
+      - Fix shape: a real-document dataflow runs entirely under the dataset owner. `collect()` stops overwriting
+        `get_task`'s owner with the message tenant (`task_executor.py:464`). E3, stop, E5 and E6 wipe under the
+        owner, and they bind `wiped_rows=old_tasks`.
+      - Census of past damage: 0 requester-index leftovers in prod Qdrant, so no repair.
+      - Knock-on: RC-633's RR-9 reach widens to team-member re-runs (note there).
+    - **Template tenant-exact check (prod question, lead-read 2026-12-10).** Prod's `CompilationTemplateService.get_saved`
+      and `resolve_template_ids` filter `tenant_id == tenant` with no team join, so a team member's dataflow resolves
+      no owner templates. **The Go compile path has no twin**:
+      - `KnowledgeCompilerComponent.Invoke` takes `tenant_id` from the canvas globals or inputs
+        (`knowledge_compiler/component.go:116`).
+      - The pipeline executor seeds that value from `s.taskCtx.Tenant.ID` (`internal/ingestion/task/pipeline_executor.go:1579`),
+        which is the dataset owner (`task_context.go:122-136`, `GetByID(kb.TenantID)`).
+      - `resolveTemplateSpecs` then loads the templates (`component.go:329-353` → `dao.GetTemplate`,
+        `internal/dao/compilation_template.go:107-115`, `tenant_id = ?`) and the group IDs
+        (`ResolveGroupTemplateIDs`, `:47`) under that owner tenant. No requester tenant reaches the lookup.
+      - Not checked: whether a dataset can be bound to a template group that a member, not the owner, owns. Such a
+        binding would fail the same owner-exact lookup.
+      - Class unchanged (D for the lab).
   - **RC-635 (prod, pre-existing; relayed 2026-12-10, session 36, not investigated): a code-exec contract unit test
     fails on prod main and on `combine/rc575-578` alike.**
     - The test: `test/testcases/test_web_api/test_canvas_app/test_code_exec_contract_unit.py::
@@ -11511,6 +11537,14 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Prod owner: with the RC-634 fix unit.
     - Lab: **D.** Go owns the dataset REST routes, and the Go router registers no navigation DELETE
       (`internal/router/router.go:407-409`: list and children only); the vendored route is not served.
+    - **Widened (prod relay 2026-12-10, with RC-634 design r2 FINAL).**
+      - E6's nav delete is best-effort.
+      - `_store_get` (prod `rag/.../dataset_nav.py:183-198`) swallows read errors silently (`except Exception: return
+        None`, no log), which breaches the no-silent-except contract.
+      - Effect: the nav cluster's `doc_ids_kwd` can keep a re-parsed document.
+      - Prod owner: with the RC-634 fix unit.
+      - Lab: **D, unchanged**, on the route reach above (no Go navigation DELETE). The vendored `_store_get`'s other
+        callers were not traced this session.
   - **RC-642 (prod, pre-existing; relayed 2026-12-10, outside RC-634, not lead-validated by prod): a document PATCH
     reset orphans the document's images.**
     - Where (prod): the reset deletes the text and vision chunks (`document_api_service.py:270`, `:276`) before
