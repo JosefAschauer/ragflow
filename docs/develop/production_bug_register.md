@@ -11592,11 +11592,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       write landed), but `progress` is 0.2 and the task is COMPLETED. `doc_status.json` shows document progress 1.
       The executor reloads the document before its final progress is written.
     - The warn appears 3 times in the ingestor log since the 12:14:55Z start, one for each smoke parse.
+    - F24 recount (`inputs/u13/f24/res/`, 2026-12-10): the ingestor log holds 6 ingestion tasks and 4 warns, one
+      for each upstream-pipeline run (12:25, 12:28, 13:37, 13:43).
+      - The 2 fork-profile runs (document `243b2163…`, 12:54 and 13:02) end through `ingestion log fold` and
+        `run deletion`, with no warn.
+      - So the double write is on the upstream pipeline-executor path only.
     - The stale `progress` also predates the merge. Of the DONE rows created since 2026-11 and before the deploy,
       60 carry 1 and 6 carry 0.2, 0.8 or 0.96 (14 carry 0). After the deploy: 2 carry 1 and 4 less.
       Read-only query, 2026-12-10.
   - Effects:
-    - The warn fires on every successful run, so it is noise in log scans and hides the superseded-run case it is
+    - The warn fires on every successful upstream-pipeline run, so it is noise in log scans and hides the superseded-run case it is
       meant to flag.
     - API readers of the log's `progress` get the mid-run value. Neither web reader uses the column:
       - the dataset overview renders `progress_msg` only (wp17

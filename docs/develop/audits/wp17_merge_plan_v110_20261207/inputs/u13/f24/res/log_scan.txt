@@ -1,0 +1,48 @@
+# F24 log re-scan, 2026-12-10 14:00Z; docker logs of ragflow-go-app-{api,ingestor,admin}-1 since start (607ad247, started 12:14:55Z, 0 restarts)
+api: lines=591 byte_drift|traceback|panic=0
+ingestor: lines=277 byte_drift|traceback|panic=0
+admin: lines=572 byte_drift|traceback|panic=0
+
+## all warn lines
+2026-12-10 12:14:56.397+00:00	warn	api_server_9380	Admin server is available	{"pid": 7}
+2026-12-10 12:38:39.688+00:00	warn	api_server_9380	The requested URL was not found	{"pid": 7, "method": "POST", "path": "/api/v1/datasets//documents", "query": "", "remote_addr": "127.0.0.1", "user_agent": "curl/8.5.0"}
+2026-12-10 12:38:39.688+00:00	warn	api_server_9380	HTTP request	{"pid": 7, "status": 404, "method": "POST", "path": "/api/v1/datasets//documents", "latency": 0.000084967, "client_ip": "127.0.0.1", "size": 83, "has_query": false, "query_len": 0}
+2026-12-10 12:38:39.744+00:00	warn	api_server_9380	The requested URL was not found	{"pid": 7, "method": "POST", "path": "/api/v1/datasets//chunks", "query": "", "remote_addr": "127.0.0.1", "user_agent": "curl/8.5.0"}
+2026-12-10 12:38:39.744+00:00	warn	api_server_9380	HTTP request	{"pid": 7, "status": 404, "method": "POST", "path": "/api/v1/datasets//chunks", "latency": 0.00006151, "client_ip": "127.0.0.1", "size": 80, "has_query": false, "query_len": 0}
+2026-12-10 12:54:55.017+00:00	warn	api_server_9380	skip document cleanup event for 243b216333454348bb54d13578a22652: existing knowledge products have no routing metadata	{"pid": 7}
+2026-12-10 13:02:47.744+00:00	warn	api_server_9380	skip document cleanup event for 243b216333454348bb54d13578a22652: existing knowledge products have no routing metadata	{"pid": 7}
+2026-12-10 13:39:35.260+00:00	warn	api_server_9380	The requested URL was not found	{"pid": 7, "method": "GET", "path": "/api/v1/datasets/0c37225b5b8143ab8c9cf15c9b3f3872/ingestion-logs", "query": "page_size=5", "remote_addr": "127.0.0.1", "user_agent": "curl/8.5.0"}
+2026-12-10 13:39:35.260+00:00	warn	api_server_9380	HTTP request	{"pid": 7, "status": 404, "method": "GET", "path": "/api/v1/datasets/0c37225b5b8143ab8c9cf15c9b3f3872/ingestion-logs", "latency": 0.000077942, "client_ip": "127.0.0.1", "size": 120, "has_query": true, "query_len": 11}
+2026-12-10 12:14:56.330+00:00	warn	ingestor_server	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored	{"pid": 50, "unavailable": ["xlmr-spm", "bert-wordpiece", "qwen-bpe", "llama-bpe"], "hint": "run `uv run deps/download_deps.py`, or set MODEL_ASSETS_DIR to a directory holding them"}
+2026-12-10 12:14:56.333+00:00	warn	ingestor_server	Admin server is unavailable, code: 1, reason: Post "http://0.0.0.0:9381/api/v1/admin/reports": dial tcp 0.0.0.0:9381: connect: connection refused	{"pid": 50}
+2026-12-10 12:25:48.640+00:00	warn	ingestor_server	unexpected type <nil> for embedding token consumption, key="embedding_token_consumption"	{"pid": 50}
+2026-12-10 12:25:48.770+00:00	warn	ingestor_server	pipeline log fc2b03f9b2014306b8606c3181444ae6 for document bdda8cbe3a734029be986cbedcdf72d1 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 12:28:10.427+00:00	warn	ingestor_server	pipeline log 337d92e77da347f88d2e6ee1fb294537 for document 100eb40cefb64ffa8dd609ea89fa327d is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 13:37:54.647+00:00	warn	ingestor_server	pipeline log fe7581ec1b464031bd9879d59d2d5148 for document 892f9f5a0fbe4daf85691ab881edadb5 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 13:43:14.476+00:00	warn	ingestor_server	unexpected type <nil> for embedding token consumption, key="embedding_token_consumption"	{"pid": 50}
+2026-12-10 13:43:14.586+00:00	warn	ingestor_server	pipeline log 2adae922acbf4f629b1274d2a9795625 for document ee433b8b4d63482b90d4ae87ddf1bab0 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 13:47:23.663+00:00	warn	admin_server_9381	HTTP request	{"pid": 7, "status": 404, "method": "GET", "path": "/api/v1/admin/roles", "latency": 0.000041725, "client_ip": "127.0.0.1", "size": 61, "has_query": false, "query_len": 0}
+
+## ingestion tasks vs RC-631 warns
+2026-12-10 12:25:47.457+00:00	info	ingestor_server	Received task id: 816f333ce35c4ae2a9941cac3b3f3e65, type: ingestion_task	{"pid": 50, "task_id": "816f333ce35c4ae2a9941cac3b3f3e65", "task_type": "ingestion_task"}
+2026-12-10 12:25:48.770+00:00	warn	ingestor_server	pipeline log fc2b03f9b2014306b8606c3181444ae6 for document bdda8cbe3a734029be986cbedcdf72d1 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 12:25:48.772+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "816f333ce35c4ae2a9941cac3b3f3e65", "pipeline_log_id": "fc2b03f9b2014306b8606c3181444a
+2026-12-10 12:25:48.775+00:00	info	ingestor_server	Task 816f333ce35c4ae2a9941cac3b3f3e65 completed	{"pid": 50}
+2026-12-10 12:28:10.094+00:00	info	ingestor_server	Received task id: cdedec2e2c9140b789e03356c8b01463, type: ingestion_task	{"pid": 50, "task_id": "cdedec2e2c9140b789e03356c8b01463", "task_type": "ingestion_task"}
+2026-12-10 12:28:10.427+00:00	warn	ingestor_server	pipeline log 337d92e77da347f88d2e6ee1fb294537 for document 100eb40cefb64ffa8dd609ea89fa327d is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 12:28:10.430+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "cdedec2e2c9140b789e03356c8b01463", "pipeline_log_id": "337d92e77da347f88d2e6ee1fb2945
+2026-12-10 12:28:10.431+00:00	info	ingestor_server	Task cdedec2e2c9140b789e03356c8b01463 completed	{"pid": 50}
+2026-12-10 12:54:55.023+00:00	info	ingestor_server	Received task id: 353678ff625c4407bca59dc0f62c6db5, type: ingestion_task	{"pid": 50, "task_id": "353678ff625c4407bca59dc0f62c6db5", "task_type": "ingestion_task"}
+2026-12-10 12:56:38.564+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "353678ff625c4407bca59dc0f62c6db5", "pipeline_log_id": "64898e82b04247448f71afd26a5c5f
+2026-12-10 12:56:38.565+00:00	info	ingestor_server	Task 353678ff625c4407bca59dc0f62c6db5 completed	{"pid": 50}
+2026-12-10 13:02:47.749+00:00	info	ingestor_server	Received task id: 212a81785639475094a6f341db1dc407, type: ingestion_task	{"pid": 50, "task_id": "212a81785639475094a6f341db1dc407", "task_type": "ingestion_task"}
+2026-12-10 13:04:24.551+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "212a81785639475094a6f341db1dc407", "pipeline_log_id": "a0d4274db2054f37a3eb32b6133a64
+2026-12-10 13:04:24.552+00:00	info	ingestor_server	Task 212a81785639475094a6f341db1dc407 completed	{"pid": 50}
+2026-12-10 13:37:50.880+00:00	info	ingestor_server	Received task id: d65aaf84fa51418494cef62d6250101e, type: ingestion_task	{"pid": 50, "task_id": "d65aaf84fa51418494cef62d6250101e", "task_type": "ingestion_task"}
+2026-12-10 13:37:54.647+00:00	warn	ingestor_server	pipeline log fe7581ec1b464031bd9879d59d2d5148 for document 892f9f5a0fbe4daf85691ab881edadb5 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 13:37:54.649+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "d65aaf84fa51418494cef62d6250101e", "pipeline_log_id": "fe7581ec1b464031bd9879d59d2d51
+2026-12-10 13:37:54.650+00:00	info	ingestor_server	Task d65aaf84fa51418494cef62d6250101e completed	{"pid": 50}
+2026-12-10 13:43:13.350+00:00	info	ingestor_server	Received task id: f638c10c768a4a6a91eb8313336dd010, type: ingestion_task	{"pid": 50, "task_id": "f638c10c768a4a6a91eb8313336dd010", "task_type": "ingestion_task"}
+2026-12-10 13:43:14.586+00:00	warn	ingestor_server	pipeline log 2adae922acbf4f629b1274d2a9795625 for document ee433b8b4d63482b90d4ae87ddf1bab0 is gone or already terminal; 3 entry dropped	{"pid": 50}
+2026-12-10 13:43:14.588+00:00	info	ingestor_server	ingestion log fold completed	{"pid": 50, "event": "ingestion_log_fold", "task_id": "f638c10c768a4a6a91eb8313336dd010", "pipeline_log_id": "2adae922acbf4f629b1274d2a97956
+2026-12-10 13:43:14.591+00:00	info	ingestor_server	Task f638c10c768a4a6a91eb8313336dd010 completed	{"pid": 50}
