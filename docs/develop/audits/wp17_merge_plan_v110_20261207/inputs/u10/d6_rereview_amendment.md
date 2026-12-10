@@ -304,3 +304,6 @@ The record fixes land in one doc commit on `wp17/merge-v110`.
   the text reads `response read` with no token, but the error is still a timeout, so it stays transient.
 - **Pre-existing and already recorded:** the closed-port race (r1 F4) and the unlogged oversize and byte-limit
   returns (r1 F2).
+
+**Operator decision (2026-12-10): merge with these gaps.** F1 and F3 are accepted; F4 stays binding on the next unit
+that touches `connectionClass`. U13a/U13 proceed on `ffdf1d59b`.
