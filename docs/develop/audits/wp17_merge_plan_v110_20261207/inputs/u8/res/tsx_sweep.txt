@@ -1,0 +1,35 @@
+# TSX callback sweep (lead, 2026-12-10; closes the diff review's failed Serena TSX call): /usr/bin/git grep -n -w <name> 8bd929e686 -- web/src
+# Result: every reference is an import, a JSX use, a direct call or a type use; none is passed as a callback value.
+== TimelineX6Graph
+web/src/components/structure-graph/representation-renderer.tsx:39:import TimelineX6Graph from './timeline-x6-graph';
+web/src/components/structure-graph/representation-renderer.tsx:214:          <TimelineX6Graph
+web/src/components/structure-graph/timeline-x6-graph/index.tsx:23:export function TimelineX6Graph({
+web/src/components/structure-graph/timeline-x6-graph/index.tsx:40:export default TimelineX6Graph;
+== useX6Graph
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:24:export function useX6Graph(
+web/src/components/structure-graph/timeline-x6-graph/index.tsx:20:import { useX6Graph } from './hooks/use-x6-graph';
+web/src/components/structure-graph/timeline-x6-graph/index.tsx:30:  useX6Graph(containerRef, data, onNodeClick);
+== adaptTimelineToX6Data
+web/src/components/structure-graph/__tests__/timeline-kind.test.tsx:18:import { adaptTimelineToX6Data } from '../adapters';
+web/src/components/structure-graph/__tests__/timeline-kind.test.tsx:70:    const { nodes, edges } = adaptTimelineToX6Data(Template);
+web/src/components/structure-graph/adapters.tsx:305:export function adaptTimelineToX6Data(template: IStructureGraphTemplate): {
+web/src/components/structure-graph/representation-renderer.tsx:35:  adaptTimelineToX6Data,
+web/src/components/structure-graph/representation-renderer.tsx:215:            data={adaptTimelineToX6Data(template)}
+== TimelineX6NodeData
+web/src/components/structure-graph/adapters.tsx:287:export interface TimelineX6NodeData {
+web/src/components/structure-graph/adapters.tsx:306:  nodes: TimelineX6NodeData[];
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:21:import { type TimelineX6NodeData } from '../../adapters';
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:93:        const original = node._original as TimelineX6NodeData;
+web/src/components/structure-graph/timeline-x6-graph/types.ts:17:import { type TimelineX6EdgeData, type TimelineX6NodeData } from '../adapters';
+web/src/components/structure-graph/timeline-x6-graph/types.ts:27:    nodes: TimelineX6NodeData[];
+== TimelineNodeValue
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:22:import { type TimelineNodeValue, type TimelineX6GraphProps } from '../types';
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:27:  onNodeClick?: (node: TimelineNodeValue) => void,
+web/src/components/structure-graph/timeline-x6-graph/types.ts:19:export interface TimelineNodeValue {
+web/src/components/structure-graph/timeline-x6-graph/types.ts:31:  onNodeClick?: (node: TimelineNodeValue) => void;
+== TimelineX6GraphProps
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:22:import { type TimelineNodeValue, type TimelineX6GraphProps } from '../types';
+web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:26:  data: TimelineX6GraphProps['data'],
+web/src/components/structure-graph/timeline-x6-graph/index.tsx:21:import { type TimelineX6GraphProps } from './types';
+web/src/components/structure-graph/timeline-x6-graph/index.tsx:27:}: TimelineX6GraphProps) {
+web/src/components/structure-graph/timeline-x6-graph/types.ts:25:export interface TimelineX6GraphProps {

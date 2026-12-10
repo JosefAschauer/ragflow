@@ -54,3 +54,7 @@ base: 69 errors; U8: 69 errors; sorted error-line sets identical
 oxfmt --check exit 0; oxlint exit 0 (two pre-existing no-unused-vars warnings, use-dataset-generate.ts:191,201, present at base)
 ## Stubs
 git diff ae93721420 over the six Go stub files (seven stub symbols), web/src/ee-stub, templates/, internal/engine, vision_sidecar: empty
+## Lead additions after the diff review sol r1 (2026-12-10; review_u8diff_sol_r1.md, dispositions beside it)
+WM2 tsc half (tsc_wm2.txt): WM2 applied, npx tsc --noEmit EXIT=2, 70 errors; the only new line is representation-renderer.tsx(211,34) TS2339 'Timeline'; file restored, git diff --quiet
+Full web jest re-run on the committed tree (web_jest_full_rerun.txt): 15 failed / 346 passed suites, 32 failed / 2561 passed tests; red set == known 32-line list
+TSX callback sweep (tsx_sweep.txt): the six timeline TS symbols have only direct uses (import, JSX, call, type)

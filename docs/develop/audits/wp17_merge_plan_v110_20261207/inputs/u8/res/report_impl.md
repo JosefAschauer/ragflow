@@ -23,6 +23,10 @@ lead saved the hand-back here. Counts and per-run evidence are in `summary.txt` 
   - Production callers of `KindToTaskType`: `compiledTaskTypes`, `recoverDocTypesFrom` and
     `documentKnowledgeCompileTypes`.
   - Each caller gains only the `timeline` arm it had at `18a0b0b4f^`.
+  - Lead amendment (diff review sol r1 F4, 2026-12-10): the `KindToVariant` list is incomplete. At `8bd929e686`,
+    `codegraph callers KindToVariant` also finds `recoverDocTypesFrom` (`consumer.go:491`),
+    `documentKnowledgeCompileTypes` (`knowledge_compile_status.go:80`) and `Invoke` (`component.go:163`). The
+    reviewer and Codex read all three and found no defect.
 - **Serena was not available to the implementer.** It ran `git grep` for non-call uses of every touched symbol
   instead. The only hit is a string inside a `t.Fatalf` message, so no symbol is used as a callback or method value.
 - **Seam reads:** 11 call sites, plus the kept `additionalBuiltinTemplates` call (design §1).
