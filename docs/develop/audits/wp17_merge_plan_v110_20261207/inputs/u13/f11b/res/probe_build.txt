@@ -1,0 +1,14 @@
+# F11b plan-time probes, 2026-12-10 (no Qdrant contact; builder --network none)
+
+## 1. build.sh route: wp17run.sh test -tags cgo,static,integration -c -o /build/tmp/f11b_qdrant.test ./internal/engine/qdrant -> rc 0
+/home/jo/rf/ragflow-go-lab/build-wp17/tmp/f11b_qdrant.test: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, Go BuildID=kDd_O3CwK8dQC_5EoSBp/yIW8dvIbN8uLpsObik1F/bjht5DKM1XFKZUyrfMLZ/jvHwFxXhC3RJwsj0q8ti, BuildID[sha1]=d696f62f24cd8fd4d535229fa488096a10570ffe, with debug_info, not stripped
+ldd on host: needs GLIBC_2.38/2.39, GLIBCXX_3.4.31/32 (dynamic cgo binary; not usable on a minimal runner)
+
+## 2. CGO_ENABLED=0 go test -c -tags integration (builder ragflow-go-lab-builder:local, Go 1.27.4 from build-wp17 mod cache, wp17 ffdf1d59b read-only) -> rc 0; go vet -tags integration ./internal/engine/qdrant -> VET_OK
+/home/jo/rf/ragflow-go-lab/build-wp17/tmp/f11b_qdrant_static.test: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=gASMqPQjboRsMnsXUzhs/obS9ViNyPD2hQDmHVvUq/nLlY7XfW9Zx_WeOmbJBD/Pcw094ZYy4gjV1kq3XJ9, BuildID[sha1]=08f0386fd829139ccc47bb9a779ef75fcbf472b8, with debug_info, not stripped
+b7923432b8d55a07c3969a45848d37a881d9a23dc3312863381c5dda7078a618  /home/jo/rf/ragflow-go-lab/build-wp17/tmp/f11b_qdrant_static.test
+(internal/common has libm_purego.go as the !cgo twin of libm_cgo.go)
+
+## 3. Runner image candidate
+sha256:fb8656c965b90e3b1001717e567e4e908d58656fa90706b6539b8c3ba488a9ac [curlimages/curl@sha256:d9b4541e214bcd85196d6e92e2753ac6d0ea699f0af5741f8c6cccbfcf00ef4b] user=curl_user entrypoint=[/entrypoint.sh]
+env keys: PATH CURL_CA_BUNDLE  

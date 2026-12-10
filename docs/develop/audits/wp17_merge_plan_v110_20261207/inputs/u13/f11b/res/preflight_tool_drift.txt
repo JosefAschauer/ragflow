@@ -1,0 +1,63 @@
+# gomigration preflight --stage runtime, 2026-12-10 (tool built CGO-off from main checkout 353b1a06e2; go test ./tools/gomigration ok)
+compose: docker compose -f docker/compose.go-lab.yml -p ragflow-go-lab config --format json (qdrant-go label config_files=/home/jo/rf/ragflow_go/docker/compose.go-lab.yml)
+
+result: rc 1, 'effective Compose field must be an object'
+
+cause: validateCompose (preflight.go:108-) requires blkio_config and a 4 GiB cap (isFourGiB); c037621bfb raised qdrant-go to 12g and dropped the stale /dev/sda IO limits. Tool drift, not a qdrant-go fault. Effective compose:
+{
+  "name": "ragflow-go-lab",
+  "networks": {
+    "qdrant-go-private": {
+      "name": "ragflow-go-lab_qdrant-go-private",
+      "driver": "bridge",
+      "ipam": {},
+      "internal": true
+    }
+  },
+  "services": {
+    "qdrant-go": {
+      "cpus": 2,
+      "command": null,
+      "container_name": "qdrant-go",
+      "entrypoint": null,
+      "expose": [
+        "6333",
+        "6334"
+      ],
+      "image": "qdrant/qdrant@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "mem_limit": "12884901888",
+      "memswap_limit": "12884901888",
+      "networks": {
+        "qdrant-go-private": null
+      },
+      "pids_limit": 256,
+      "restart": "no",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/ragflow-go-lab/qdrant",
+          "target": "/qdrant/storage",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/home/jo/rf/config_go/qdrant-go.yaml",
+          "target": "/qdrant/config/production.yaml",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ]
+    }
+  }
+}
