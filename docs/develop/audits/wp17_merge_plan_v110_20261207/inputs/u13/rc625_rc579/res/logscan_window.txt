@@ -1,0 +1,19 @@
+Log scan since the 16:32:30Z recreate (taken about 16:37Z), byte drift|traceback|panic:
+api: hits=0 restarts=0
+ingestor: hits=0 restarts=0
+admin: hits=0 restarts=0
+warn/error grouped:
+== api
+      1 warn	Admin server is available
+     36 warn	HTTP request
+     36 warn	The requested URL was not found
+== ingestor
+      1 warn	Admin server is available
+      1 warn	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored
+== admin
+api 'URL not found' paths:
+     36 "path": "/v1/system/ping"
+(= the readiness loop's wrong ping path; correct route /api/v1/system/ping answered 200)
+ingestor heartbeat lines:
+2026-12-10 16:32:32.075+00:00	info	ingestor_server	Heartbeat HTTP client initialized	{"pid": 49, "admin_host": "ragflow-api", "admin_port": 9381}
+2026-12-10 16:32:32.078+00:00	warn	ingestor_server	Admin server is available	{"pid": 49}

@@ -260,6 +260,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-397, RC-418, RC-458, RC-501 and RC-503 yes; RC-499 no. None of these existing rows changed class. Not counted.
   **WP17 U14-F (2026-12-10):** RC-619 is settled as **A, FIXED in wp17** (`3f93dc0a1`, `fde54cfcd`), not deployed.
   RC-620 (C, pre-existing: fork purge before the last fallible engine reads on delete) is new. Not counted.
+  **WP17 U13 gate row 6b (2026-12-10 16:32Z):** RC-625 FIXED in the lab (U13 override, carried by U15). RC-579's
+  compile half is fixed; its agent half stays C as a recorded gap (operator ruling). **Prod relay the same day
+  (W2-X4):** RC-633 (D; RR-8, an accepted build regression) and RC-634 (D; re-parse routes wipe the requester's
+  tenant on team-shared datasets) are new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10756,6 +10760,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       lab DB.
     - The fix is a compose change. The U13 window forbids compose changes, so it goes into the same compose and conf
       plan as gate row 6b (RC-625), for the operator decision before U15.
+  - **Compile half FIXED in the lab; agent half a recorded gap (gate row 6b, 2026-12-10 16:32Z):**
+    - Plan: `wp17_merge_plan_v110_20261207/inputs/u13/rc625_rc579/plan.md`, sol r1 folded.
+    - **Fixed:** the U13 override (`6ba0898afa`) binds wp17 `internal/ingestion/knowledge_compile/templates`
+      read-only on the api, the only reader (`internal/server/api/server.go:222`). After the recreate, `builtins`
+      returns 7 entries (the `timeline` kind is dropped by the kind filter) and `wiki-presets` returns 6
+      (`rc625_rc579/res/verify_window.txt`). U15 moves the bind into `docker/compose.go-app.yml` (plan §2.5).
+    - **Still open, C (operator ruling 2026-12-10: recorded gap):** `canvas_template` has 0 rows, so the lab agent
+      gallery is empty.
+      - No code path seeds a versioned DB. `SeedCanvasTemplates` runs only in `MigrateLegacy`, the baseline.
+      - Re-running the baseline would replay the data migrations gated by the legacy marker that step `000001`
+        deleted.
+      - A bind of `internal/agent/templates` would be a dead mount, so it was not added.
+    - **Trigger:** the first code unit after U15, a lab versioned-DB seed step (likely a `MigrateForkSteps` step).
+      - Its design must cover `forkStepsReady` (servers refuse to start while a step is pending).
+      - It must also cover the seeder's `DELETE … id NOT IN`, which on a live DB removes user-added templates.
+      - Check first whether a later upstream tag already re-seeds on versioned DBs.
+    - **Go-live:** the image should COPY both directories as upstream does (`Dockerfile:315,320`), so that a fresh DB
+      seeds through the baseline.
 - **RC-580 (upstream Go, pre-existing at lab HEAD; found by the lab while building the U3 smoke wiki fixture,
   2026-12-08): the Compiler ignores the dataset's embedding model, so a wiki compile fails when neither the template
   nor the tenant names one.**
@@ -11267,6 +11289,53 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D**. `_stop_unreceived_txn` is not in the vendored tree (combine-branch code); the stop and chunk-add
       routes are REST routes that Go owns, and Go applies the document counters. Go's stop-versus-manual-add counter
       path: not read.
+  - **RC-633 (prod, introduced by the W2-X4 build, not live; relayed 2026-12-10 as RR-8 from RC-578 residual B "W2
+    applies X4"; an operator-accepted regression in one schedule): a delete can leave a late manual chunk indexed
+    as an orphan.**
+    - The schedule:
+      - `remove_document` (H1) holds the purge lease and has run its store pass.
+      - A manual chunk is then added: it is indexed, and `chunk_num` goes up by 1.
+      - An X4 stop exit zeroes the counters and deletes the task rows.
+      - The holder's commit then finds the task rows gone.
+    - With the build (prod `combine/rc575-578` `d480ffb4d3`), the P2 re-claim passes (VIRTUAL, CANCEL, `chunk_num`
+      == 0) and commits with the first pass's store result. The document row is deleted, and the late chunk stays
+      indexed with no document.
+    - Today's code answers "gone" and keeps the document, so a retried delete wipes the chunk.
+    - The same outcome class exists today without the build: a manual add between the store pass and a clean commit
+      leaves the same orphan.
+    - Prod pin C12e (`test_rc578_residual_b_w2x4_inv324.py`), killed by mutant M12b.
+    - Prod owner: none (accepted). The nearest neighbour is the RC-630 counter unit.
+    - Also from the relay, not a defect: with the build, a purge whose document row is gone while its task rows remain
+      answers "superseded" instead of "gone". Both write nothing (pin C13b).
+    - Lab: **D.** The purge lease and the X4 exit are prod Python state machines (combine-branch code, not in the
+      vendored tree, as for RC-630). The delete, stop and chunk-add routes are REST routes that Go owns, and Go
+      applies the document counters. Go's delete-versus-manual-add path: not read.
+  - **RC-634 (prod, pre-existing; relayed 2026-12-10, found by prod's sol diff review r1 on W2-X4, lead-verified): on
+    a team-shared dataset, three re-parse routes and the stop route wipe the requester's tenant stores instead of
+    the dataset owner's.**
+    - Where (prod, `/home/jo/rf/ragflow_p1`), each passing the requester's tenant:
+      - E3 `parse_documents`: `_delete_document_indexes_for_reparse(doc_id, tenant_id, …)` at
+        `api/apps/restful_apis/document_api.py:1873`;
+      - E5 canvas rerun: `api/apps/canvas_app.py:353-365`, with `current_user.id`;
+      - E6 `rerun_agent`: `api/apps/restful_apis/agent_api.py:1313-1325`;
+      - the stop route: `document_api.py:2034`, same pattern.
+    - `KnowledgebaseService.accessible` admits team members (`knowledgebase_service.py:835-842`).
+    - The correct callers use the owner: E1 (`DocumentService.get_tenant_id`, `:1652`) and E4
+      (`chunk_api._get_dataset_tenant_id`). The executor indexes under `Knowledgebase.tenant_id`
+      (`task_service.py:327`, `chunk_service.py:481`).
+    - Effect (INFERRED from code, not run):
+      - On an unheld re-parse, W2 deletes every task row, so `_queue_tasks` finds no `prev_tasks`
+        (`task_service.py:1010-1043`) and deletes no prior chunk.
+      - The old parse's text chunks, vision points and metadata stay in the owner's stores next to the new parse,
+        which gives duplicate and stale retrieval.
+      - The wipe of the requester's own index is a no-op.
+    - Prod: its own fix unit, enumeration first. Meanwhile W2-X4 passes `wiped_rows` only when the wipe tenant equals
+      the owner tenant.
+    - Lab: **D.** The routes are vendored REST routes that Go owns (as for RC-628).
+      - Go's document re-parse clears under the owner: `clearParseResults(ctx, doc, kb.TenantID, …)` (wp17
+        `internal/service/document/document_parse.go:181`).
+      - Go's canvas and agent rerun twins (E5, E6) and its stop route: not read. They are to be checked when a
+        census-used go-live route list names them.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
@@ -11544,6 +11613,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (`docker/compose.go-app.yml`, admin `network_mode: "service:api"`). The ingestor has its own namespace (network
     `ragflow-go-lab_chat-stub`), so its sender (`internal/server/bootstrap/admin_heartbeat.go`) dials its own
     `0.0.0.0:9381`.
+    - **Corrected by the 6b plan:** the ingestor is not on its own network only. It also shares `lab`
+      (`ragflow-go-lab_qdrant-go-private`) with the api and resolves the api's alias `ragflow-api`.
+    - The admin listens on `:9381` on all interfaces (wp17 `internal/admin/server.go:74-80`).
+    - `admin.host` is read only by the heartbeat client (`internal/service/admin_client.go:60-70`).
+    - The defect is the dial target alone.
   - Evidence:
     - The real admin `GET /api/v1/admin/services` on `607ad247`, 12:2xZ, lists mysql, qdrant, minio, kvrocks, nats
       and `api` (alive), and has no ingestor row.
@@ -11562,6 +11636,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     6b ruling, whichever comes first.
   - A fix is a compose and conf change (the ingestor reaches the admin by a shared network and a routable host), so
     it needs a plan and a review. Nothing changes in the U13 window: the wp17 tree is frozen.
+  - **FIXED in the lab (gate row 6b, 2026-12-10 16:32Z; U15 carries it).**
+    - Plan: `wp17_merge_plan_v110_20261207/inputs/u13/rc625_rc579/plan.md`, sol r1 APPROVE WITH CHANGES, folded.
+    - The U13 override (`6ba0898afa`) sets `RAGFLOW_ADMIN_HOST=ragflow-api` on the ingestor only. That is viper's env
+      override of `admin.host` (`internal/server/config.go:60-62`). No network and no conf change; the sidecar's
+      environment is an explicit list and does not inherit it.
+    - Re-check F7 PASS:
+      - the ingestor logs `admin_host: ragflow-api` and then `Admin server is available`;
+      - the admin services list shows the `ingestor` row `alive` on two reads 21 s apart, and its heartbeat advanced
+        (`rc625_rc579/res/verify_window.txt`).
+    - U15 moves the env key into `docker/compose.go-app.yml` (plan §2.5) and re-runs F7.
 - **RC-626 (upstream Go and upstream Python, pre-existing in lab HEAD, v1.1.0 and prod; found by WP17 U13 F8,
   2026-12-10): deleting an agent leaves its sessions behind.**
   - Where:
