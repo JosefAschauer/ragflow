@@ -11625,8 +11625,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       non-empty log; an absent log answers `{}`. `GetAgentLogs` decodes the same payload through `parseAgentLogs`,
       which accepts the array.
     - Source: the decoder is the same at `fc356f03d^` and in prod Go (`ragflow_p1/internal/service/bot.go:181-193`).
-      The web caller is `api.ts:378` (shared agent trace). Prod reach: SUSPECTED. Which backend serves prod's
-      `agentbots` logs route was not traced, and the Python twin was not read.
+      The web caller is `api.ts:378` (shared agent trace). Prod reach: **none** (prod relay 2026-12-10, read-only
+      trace). `ragflow_test` runs no Go server, and the active nginx `conf.d/ragflow.conf` sends `^/(v1|api)` to
+      Python on `:9380`. The Python twin `api/apps/restful_apis/bot_api.py:291-312` (`agent_bot_logs`) answers
+      `json.loads(payload)`, so it returns the array as is. Prod's `bot.go` copy is Go code that no prod process
+      runs, so the defect is Go-only. Minor parity note: Python answers corrupt JSON with a 500, not `{}`.
     - Fix shape: decode through the same parser as `GetAgentLogs` (array as-is, empty or corrupt becomes `{}`). Pin
       it with an array payload written by `persistAgentToolInvocations`.
     - Lab: **C.** No census evidence that shared-agent traces are used. Re-check trigger: a go-live requirement for
