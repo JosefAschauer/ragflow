@@ -1,0 +1,295 @@
+{
+ "Psychology": {
+  "S1_lead_source_page_hit20": {
+   "a": {
+    "mean": 0.6,
+    "n": 20
+   },
+   "b": {
+    "mean": 0.75,
+    "n": 20
+   },
+   "c": {
+    "mean": 0.75,
+    "n": 20
+   },
+   "fused": {
+    "mean": 0.95,
+    "n": 20
+   }
+  },
+  "S2_fidelity20_b_vs_c": {
+   "min": 0.5294,
+   "median": 0.8403,
+   "max": 1.0,
+   "n": 20
+  },
+  "S2_stage1_survival_by_point": {
+   "min": 0.4,
+   "median": 0.8,
+   "max": 1.0,
+   "n": 20
+  },
+  "S3_region_share_of_points": {
+   "a": 0.885,
+   "b": 0.6075,
+   "c": 0.455
+  },
+  "S4_gold_found_by_c_missed_by_b": [],
+  "S5_fused_recall20_captured": {
+   "positions": null,
+   "page_num": null
+  }
+ },
+ "TCM": {
+  "S1_lead_source_page_hit20": {
+   "a": {
+    "mean": 0.55,
+    "n": 20
+   },
+   "b": {
+    "mean": 0.65,
+    "n": 20
+   },
+   "c": {
+    "mean": 0.9,
+    "n": 20
+   },
+   "fused": {
+    "mean": 0.65,
+    "n": 20
+   }
+  },
+  "S2_fidelity20_b_vs_c": {
+   "min": 0.0,
+   "median": 0.3333,
+   "max": 0.75,
+   "n": 30
+  },
+  "S2_stage1_survival_by_point": {
+   "min": 0.0,
+   "median": 0.2,
+   "max": 0.6,
+   "n": 30
+  },
+  "S3_region_share_of_points": {
+   "a": 1.0,
+   "b": 0.9967,
+   "c": 0.5133
+  },
+  "S4_gold_found_by_c_missed_by_b": [
+   {
+    "qid": "cap-08",
+    "page": [
+     "9a20eeb87e0911f1acc2755379fdd7ca",
+     300
+    ]
+   }
+  ],
+  "S5_fused_recall20_captured": {
+   "positions": {
+    "mean": 0.0,
+    "n": 3
+   },
+   "page_num": {
+    "mean": 0.0,
+    "n": 3
+   }
+  }
+ },
+ "music": {
+  "S1_lead_source_page_hit20": {
+   "a": {
+    "mean": 0.3,
+    "n": 20
+   },
+   "b": {
+    "mean": 0.5,
+    "n": 20
+   },
+   "c": {
+    "mean": 0.85,
+    "n": 20
+   },
+   "fused": {
+    "mean": 0.55,
+    "n": 20
+   }
+  },
+  "S2_fidelity20_b_vs_c": {
+   "min": 0.0,
+   "median": 0.25,
+   "max": 1.0,
+   "n": 33
+  },
+  "S2_stage1_survival_by_point": {
+   "min": 0.0,
+   "median": 0.2,
+   "max": 0.95,
+   "n": 33
+  },
+  "S3_region_share_of_points": {
+   "a": 0.9742,
+   "b": 0.8561,
+   "c": 0.4045
+  },
+  "S4_gold_found_by_c_missed_by_b": [
+   {
+    "qid": "cap-05",
+    "page": [
+     "ff5acfb6bcd4f84ccc7de40b1e12cc0b",
+     17
+    ]
+   },
+   {
+    "qid": "cap-07",
+    "page": [
+     "366603d5133420af46af743383978f66",
+     125
+    ]
+   },
+   {
+    "qid": "cap-07",
+    "page": [
+     "7ecd6f88e08b07fd82f1869f31efdb78",
+     90
+    ]
+   },
+   {
+    "qid": "cap-07",
+    "page": [
+     "7ecd6f88e08b07fd82f1869f31efdb78",
+     91
+    ]
+   },
+   {
+    "qid": "cap-07",
+    "page": [
+     "efcfa60550db6471c6c865ab74af49a9",
+     122
+    ]
+   },
+   {
+    "qid": "cap-09",
+    "page": [
+     "10f9814ebfeab3d1befd0afb6ca7791c",
+     98
+    ]
+   },
+   {
+    "qid": "cap-09",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     13
+    ]
+   },
+   {
+    "qid": "cap-09",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     14
+    ]
+   },
+   {
+    "qid": "cap-10",
+    "page": [
+     "1c1862d0a4fc8c0809fe69c0715821eb",
+     32
+    ]
+   },
+   {
+    "qid": "cap-10",
+    "page": [
+     "a609de79673ac8d3af2478a27b6ba12b",
+     2
+    ]
+   },
+   {
+    "qid": "cap-10",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     137
+    ]
+   },
+   {
+    "qid": "cap-10",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     140
+    ]
+   },
+   {
+    "qid": "cap-11",
+    "page": [
+     "efcfa60550db6471c6c865ab74af49a9",
+     104
+    ]
+   },
+   {
+    "qid": "cap-11",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     93
+    ]
+   },
+   {
+    "qid": "cap-12",
+    "page": [
+     "1c1862d0a4fc8c0809fe69c0715821eb",
+     25
+    ]
+   },
+   {
+    "qid": "cap-12",
+    "page": [
+     "efcfa60550db6471c6c865ab74af49a9",
+     59
+    ]
+   },
+   {
+    "qid": "cap-13",
+    "page": [
+     "ff5acfb6bcd4f84ccc7de40b1e12cc0b",
+     34
+    ]
+   },
+   {
+    "qid": "cap-14",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     99
+    ]
+   },
+   {
+    "qid": "cap-15",
+    "page": [
+     "efcfa60550db6471c6c865ab74af49a9",
+     94
+    ]
+   },
+   {
+    "qid": "cap-15",
+    "page": [
+     "ffd71d1b4004a2587d1f663eaa056081",
+     93
+    ]
+   }
+  ],
+  "S5_fused_recall20_captured": {
+   "positions": {
+    "mean": 0.1459,
+    "n": 11
+   },
+   "page_num": {
+    "mean": 0.1329,
+    "n": 11
+   }
+  }
+ },
+ "checks": {
+  "summary_means_reproduced": true,
+  "stage1_invariant_all_rows": true,
+  "fused_page_num_equals_b_all_rows": true,
+  "rows": 83
+ }
+}
