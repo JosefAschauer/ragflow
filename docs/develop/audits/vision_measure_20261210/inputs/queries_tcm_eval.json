@@ -1,0 +1,56 @@
+{
+ "questions": [
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-001",
+   "question": "What treatments can I use for carpal tunnel syndrome? Also include herbs and formulas. Provide a table.",
+   "source": "tcm_eval"
+  },
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-002",
+   "question": "Describe the function of Pericardium 6 (Neiguan) for wrist pain.",
+   "source": "tcm_eval"
+  },
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-003",
+   "question": "Summarize the herbal formulas listed for the Deficiency of Blood pattern.",
+   "source": "tcm_eval"
+  },
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-004",
+   "question": "What physical exercises or stretches can help with carpal tunnel syndrome?",
+   "source": "tcm_eval"
+  },
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-005",
+   "question": "Which formula is Shi Quan Da Bu Tang and what wrist condition is it used for?",
+   "source": "tcm_eval"
+  },
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-006",
+   "question": "What is acupuncture point TE-5 (Waiguan) used for in wrist disorders?",
+   "source": "tcm_eval"
+  },
+  {
+   "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+   "qid": "tcm-007",
+   "question": "what accupuncture treatment works well for insomnia?",
+   "source": "tcm_eval"
+  }
+ ],
+ "tcm007_anchors": [
+  [
+   "77c108b592d150c7492e77a77cd15323",
+   242
+  ],
+  [
+   "a55fc4cc17aa1d8516403da5c488de54",
+   264
+  ]
+ ]
+}
