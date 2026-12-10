@@ -5053,6 +5053,12 @@ Decisions (PLAN §1), one rule each:
     `compilation_template_service.go:306` still calls `additionalBuiltinTemplates()` (none), because
     `ingestion/knowledge_compile/templates/timeline.yaml` is in the shared directory and the palette
     (`loadBuiltinTemplates`) lists it once `KindToVariant` accepts `timeline`.
+  - Legacy structure queue entries count under Timeline too, as at `18a0b0b4f^`. An entry with no task types and
+    `Variants: ["structure"]` matches Timeline in `compilationStatusEntryMatches`
+    (`service/dataset/compilation_status.go:117-139`, through `labStructureCompilationKinds`). An entry with neither
+    field matches every kind. `taskTypesForVariants` (`knowledge_compile/dataset_log.go:68-90`) expands `structure`
+    to Graph, Timeline and PageIndex, and the `allDatasetTaskTypes` fallback includes Timeline. Pinned by
+    `service/dataset/compilation_kinds_lab_test.go` (Timeline count 3).
   - Engine gate (RC-644, pre-existing): on the lab engine (qdrant) a non-empty structure compile, timeline
     included, fails at `WriteMergedStructure`'s engine gate, and `artifacts/structure` answers 500 for every
     structure kind; timeline is selectable under the same gate as `knowledge_graph` and `mind_map`. A timeline
@@ -5065,8 +5071,9 @@ Decisions (PLAN §1), one rule each:
     `BaseGenerateType`, `BaseTraceType`, `GenerateTypeMap` (`constants/knowledge.ts`), `TraceTypeMap`
     (`hooks/use-dataset-generate.ts`), `BaseViewMode`, `StructureKinds`, the label, icon, processing-type and
     generate-type maps (`pages/dataset/compilation/constants.ts`) and the empty-state title
-    (`empty-state.tsx`), each beside the `...Private*` spread, which stays; `components/structure-graph/
-    timeline-x6-graph/` (from `998096ce38^`), `adaptTimelineToX6Data` and its types in `adapters.tsx`, and the
+    (`empty-state.tsx`, beside its `...EmptyStateTitleKeyMap` spread). Where a map carries a `...Private*` spread,
+    the entry sits beside it and the spread stays; `CompilationTemplateKind` is a plain enum. Also
+    `components/structure-graph/timeline-x6-graph/` (from `998096ce38^`), `adaptTimelineToX6Data` and its types in `adapters.tsx`, and the
     renderer's `CompilationTemplateKind.Timeline` case; the `timeline`, `structureTimeline` and
     `noStructureTimeline` keys in az, en, ja (kind label only), tr, uz and zh. The `web/src/ee-stub/` files stay
     byte-identical.
