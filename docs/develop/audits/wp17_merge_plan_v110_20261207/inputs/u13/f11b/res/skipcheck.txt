@@ -1,0 +1,14 @@
+=== RUN   TestVisionStoreQdrant119
+    conformance_integration_test.go:56: set both QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX
+--- SKIP: TestVisionStoreQdrant119 (0.00s)
+=== RUN   TestDocEngineQdrantLive
+    docengine_integration_test.go:27: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+--- SKIP: TestDocEngineQdrantLive (0.00s)
+=== RUN   TestTextSimilarityVectorDeleteQdrant119
+    textvectors_integration_test.go:25: set both QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX
+--- SKIP: TestTextSimilarityVectorDeleteQdrant119 (0.00s)
+=== RUN   TestCountVisionPointsOnLabQdrant
+    vision_count_integration_test.go:25: QDRANT_CONFORMANCE_ENDPOINT and QDRANT_CONFORMANCE_PREFIX are unset
+--- SKIP: TestCountVisionPointsOnLabQdrant (0.00s)
+PASS
+rc=0
