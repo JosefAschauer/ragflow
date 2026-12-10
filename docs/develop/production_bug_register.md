@@ -273,6 +273,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   stubs) is new. Not counted. **Prod relay, session 37 (2026-12-10 20:53Z):** RC-575, RC-577 and RC-578 are
   FIXED and LIVE in prod (main `b867e881b0`). RC-633 is live as an accepted gap; RC-633, RC-634, RC-635 and RC-637
   stay open with prod. No new entries. Not counted.
+  **U7 DingTalk AI Table (2026-12-10):** RC-638 (C; the restored connector's redirect token header and uncapped
+  error body, pre-existing in prod's copy) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11430,6 +11432,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       and is named by path in the offline golden generator `vision_sidecar/harness/gen_fork_settings_golden.py`
       (`:570`), so no canonical
       mode reaches it. Go twins not read: a test-stub defect with no runtime path.
+  - **RC-638 (prod and upstream Go before `8d301ed26`, pre-existing; found by the lab's sol design review of U7,
+    2026-12-10, `audits/wp17_merge_plan_v110_20261207/review_u7design_sol_r1.md` finding 5; code read by the
+    lead): the DingTalk AI Table Go connector forwards its token on redirects and puts the whole error body in its
+    error text.**
+    - `internal/syncer/connector/dingtalk_ai_table.go` (prod's copy is byte-identical): the client is a default
+      `http.Client` with a timeout (`:66`), so it follows redirects, and Go copies the custom header
+      `x-acs-dingtalk-access-token` (`:298`) to a redirect target on another host. This needs DingTalk's fixed TLS
+      host (`https://api.dingtalk.com`, checked at `:283`) to answer with a redirect: SUSPECTED, not observed.
+    - `doJSON` reads up to 32 MiB (`:305`) and returns the whole non-2xx body in the error (`:310`). The sibling
+      connectors cap it (`gitlab.go:318`, 4096 bytes). The test-connection route answers that text
+      (`handler/connector.go:363`).
+    - Production status: the Go file is in prod's tree; prod's runtime reach (Go syncer vs the Python
+      `dingtalk_ai_table_connector.py`) is not investigated.
+    - Lab: **C** (Low). The api's test-connection route reaches the connector since U7 restored it; the lab runs no
+      syncer. Fix: refuse cross-host redirects (`CheckRedirect`) and cap the error body as the siblings do, with
+      pins.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
