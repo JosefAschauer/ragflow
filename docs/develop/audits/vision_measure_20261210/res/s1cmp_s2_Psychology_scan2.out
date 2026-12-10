@@ -1,0 +1,11 @@
+g1_points_count_unchanged        OK   {"before": {"points_count": 3165, "exact_total": 3165, "filtered": 3121, "by_scope": {"page": 1470, "region": 1695, "group": 0, "empty": 0}, "scope_sum_ok": true}, "after": {"points_count": 3165, "exact_total": 3165, "filtered": 3121, "by_scope": {"page": 1470, "region": 1695, "group": 0, "empty": 0
+g2_pooling                       OK   {"max_abs_diff": 0.0, "bad": [], "missing": []}
+g5_no_warning                    OK   {"per_point": [], "toolkit_warnings": []}
+scan_complete                    OK   {"streamed": 3121, "filtered": 3121}
+g3_client_scorer                 OK   {"failed": {}, "max_score_diff_common": 3.4418717618223127e-06, "max_limit": 256}
+c_points_all_scanned             OK   {"absent": [], "n_absent": 0}
+dropped_recheck_zero             OK   {"dropped_recheck": 0}
+e24_identity_at_32_rows          OK   {"bad": [], "n_bad": 0}
+scope_counts_sum                 OK   {"before": {"page": 1470, "region": 1695, "group": 0, "empty": 0}, "after": {"page": 1470, "region": 1695, "group": 0, "empty": 0}}
+readonly_no_refusals             OK   
+S2SCAN_PSYCHOLOGY PASS seconds 76.8 peak_kb 2230824

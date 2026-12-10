@@ -1,0 +1,39 @@
+points_count_unchanged_since_scan OK   {"now": 4103, "scan": 4103, "expected": 4103}
+cap-02 ok
+cap-03 ok
+cap-04 ok
+cap-05 ok
+cap-07 ok
+cap-09 ok
+cap-10 ok
+cap-11 ok
+cap-12 ok
+cap-13 ok
+cap-14 ok
+cap-15 ok
+cap-16 ok
+lead-mus-01 ok
+lead-mus-02 ok
+lead-mus-03 ok
+lead-mus-04 ok
+lead-mus-05 ok
+lead-mus-06 ok
+lead-mus-07 ok
+lead-mus-08 ok
+lead-mus-09 ok
+lead-mus-10 ok
+lead-mus-11 ok
+lead-mus-12 ok
+lead-mus-13 ok
+lead-mus-14 ok
+lead-mus-15 ok
+lead-mus-16 ok
+lead-mus-17 ok
+lead-mus-18 ok
+lead-mus-19 ok
+lead-mus-20 ok
+points_count_unchanged_after_server OK   {"before": 4103, "after": 4103}
+d128_reproduces_m2_b             OK   {"failed": {}, "n": 33, "of": 33}
+no_candidate_failed_on_every_question OK   {"failed_everywhere": []}
+readonly_no_refusals             OK   
+SERVER_MUSIC PASS failed_calls {}

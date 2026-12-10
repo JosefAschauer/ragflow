@@ -1,0 +1,11 @@
+g1_points_count_unchanged        OK   {"before": {"points_count": 4103, "exact_total": 4103, "filtered": 4085, "by_scope": {"page": 1192, "region": 2911, "group": 0, "empty": 0}, "scope_sum_ok": true}, "after": {"points_count": 4103, "exact_total": 4103, "filtered": 4085, "by_scope": {"page": 1192, "region": 2911, "group": 0, "empty": 0
+g2_pooling                       OK   {"max_abs_diff": 0.0, "bad": [], "missing": []}
+g5_no_warning                    OK   {"per_point": [], "toolkit_warnings": []}
+scan_complete                    OK   {"streamed": 4085, "filtered": 4085}
+g3_client_scorer                 OK   {"failed": {}, "max_score_diff_common": 3.2452252938242054e-05, "max_limit": 256}
+c_points_all_scanned             OK   {"absent": [], "n_absent": 0}
+dropped_recheck_zero             OK   {"dropped_recheck": 0}
+e24_identity_at_32_rows          OK   {"bad": [], "n_bad": 0}
+scope_counts_sum                 OK   {"before": {"page": 1192, "region": 2911, "group": 0, "empty": 0}, "after": {"page": 1192, "region": 2911, "group": 0, "empty": 0}}
+readonly_no_refusals             OK   
+S2SCAN_MUSIC PASS seconds 77.6 peak_kb 2222932

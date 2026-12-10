@@ -1,0 +1,26 @@
+points_count_unchanged_since_scan OK   {"now": 3165, "scan": 3165, "expected": 3165}
+lead-psy-01 ok
+lead-psy-02 ok
+lead-psy-03 ok
+lead-psy-04 ok
+lead-psy-05 ok
+lead-psy-06 ok
+lead-psy-07 ok
+lead-psy-08 ok
+lead-psy-09 ok
+lead-psy-10 ok
+lead-psy-11 ok
+lead-psy-12 ok
+lead-psy-13 ok
+lead-psy-14 ok
+lead-psy-15 ok
+lead-psy-16 ok
+lead-psy-17 ok
+lead-psy-18 ok
+lead-psy-19 ok
+lead-psy-20 ok
+points_count_unchanged_after_server OK   {"before": 3165, "after": 3165}
+d128_reproduces_m2_b             OK   {"failed": {}, "n": 20, "of": 20}
+no_candidate_failed_on_every_question OK   {"failed_everywhere": []}
+readonly_no_refusals             OK   
+SERVER_PSYCHOLOGY PASS failed_calls {}

@@ -1,0 +1,36 @@
+points_count_unchanged_since_scan OK   {"now": 272075, "scan": 272075, "expected": 272075}
+cap-01 ok
+cap-06 ok
+cap-08 ok
+lead-tcm-01 ok
+lead-tcm-02 ok
+lead-tcm-03 ok
+lead-tcm-04 ok
+lead-tcm-05 ok
+lead-tcm-06 ok
+lead-tcm-07 ok
+lead-tcm-08 ok
+lead-tcm-09 ok
+lead-tcm-10 ok
+lead-tcm-11 ok
+lead-tcm-12 ok
+lead-tcm-13 ok
+lead-tcm-14 ok
+lead-tcm-15 ok
+lead-tcm-16 ok
+lead-tcm-17 ok
+lead-tcm-18 ok
+lead-tcm-19 ok
+lead-tcm-20 ok
+tcm-001 ok
+tcm-002 ok
+tcm-003 ok
+tcm-004 ok
+tcm-005 ok
+tcm-006 ok
+tcm-007 ok
+points_count_unchanged_after_server OK   {"before": 272075, "after": 272075}
+d128_reproduces_m2_b             OK   {"failed": {}, "n": 30, "of": 30}
+no_candidate_failed_on_every_question OK   {"failed_everywhere": []}
+readonly_no_refusals             OK   
+SERVER_TCM PASS failed_calls {}

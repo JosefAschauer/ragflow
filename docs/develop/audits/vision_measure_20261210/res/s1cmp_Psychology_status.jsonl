@@ -1,0 +1,8 @@
+{"phase": "s2scan", "at": "2026-12-10T20:12:19Z", "event": "start", "batch": 70, "limit": null}
+{"phase": "s2scan", "at": "2026-12-10T20:13:57Z", "event": "end", "outcome": "pass", "cause": null}
+{"phase": "server", "at": "2026-12-10T20:14:03Z", "event": "start"}
+{"phase": "server", "at": "2026-12-10T20:14:29Z", "event": "end", "outcome": "pass", "cause": null, "failed_calls": {}}
+{"phase": "s2scan", "at": "2026-12-10T20:16:22Z", "event": "start", "batch": 70, "limit": null}
+{"phase": "s2scan", "at": "2026-12-10T20:17:58Z", "event": "end", "outcome": "pass", "cause": null}
+{"phase": "server", "at": "2026-12-10T20:18:00Z", "event": "start"}
+{"phase": "server", "at": "2026-12-10T20:18:35Z", "event": "end", "outcome": "pass", "cause": null, "failed_calls": {}}

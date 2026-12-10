@@ -1,2 +1,6 @@
 {"phase": "pilot", "at": "2026-12-10T20:00:21Z", "event": "start", "batch": 70, "limit": 2000}
 {"phase": "pilot", "at": "2026-12-10T20:00:53Z", "event": "end", "outcome": "pass", "cause": null}
+{"phase": "s2scan", "at": "2026-12-10T20:21:13Z", "event": "start", "batch": 70, "limit": null}
+{"phase": "s2scan", "at": "2026-12-10T20:56:07Z", "event": "end", "outcome": "pass", "cause": null}
+{"phase": "server", "at": "2026-12-10T20:56:16Z", "event": "start"}
+{"phase": "server", "at": "2026-12-10T21:01:29Z", "event": "end", "outcome": "pass", "cause": null, "failed_calls": {}}
