@@ -21,8 +21,5 @@ func TestCommunityBuiltinTemplates(t *testing.T) {
 		if _, err := kccommon.KindToVariant(template.Kind); err != nil {
 			t.Errorf("unsupported builtin %q: %v", template.Kind, err)
 		}
-		if template.Kind == "timeline" {
-			t.Fatal("enterprise timeline exposed in community palette")
-		}
 	}
 }

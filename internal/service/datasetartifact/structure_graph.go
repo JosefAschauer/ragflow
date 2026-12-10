@@ -714,7 +714,7 @@ func resolveDatasetStructureKind(kind string) string {
 	case "session_graph":
 		return "session_graph"
 	}
-	return additionalDatasetStructureKinds[k]
+	return labDatasetStructureKinds[k]
 }
 
 // structureKindForBucket returns the normalized kind used for tree/page_index

@@ -1,0 +1,33 @@
+354c354
+<       (relation) => entityIds.has(relation.from) && entityIds.has(relation.to),
+---
+>       (relation) => false && entityIds.has(relation.from) && entityIds.has(relation.to),
+npm notice run npx
+npm notice run 'jest' src/components/structure-graph/__tests__/timeline-kind.test.tsx src/hooks/__tests__/use-dataset-generate-status.test.tsx
+FAIL src/components/structure-graph/__tests__/timeline-kind.test.tsx
+  ● timeline compile kind › adapts timestamps to circles, other entities to rects, and keeps only edges between known entities
+
+    expect(received).toHaveLength(expected)
+
+    Expected length: 1
+    Received length: 0
+    Received array:  []
+
+      85 |     ).toBeNull();
+      86 |   });
+    > 87 |
+         | ^
+      88 |   it('wires the timeline view into the compilation constants', () => {
+      89 |     expect(StructureKinds).toContain(ViewMode.Timeline);
+      90 |     expect(ViewModeGenerateTypeMap[ViewMode.Timeline]).toBe(
+
+      at Object.<anonymous> (src/components/structure-graph/__tests__/timeline-kind.test.tsx:87:19)
+
+PASS src/hooks/__tests__/use-dataset-generate-status.test.tsx
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 8 passed, 9 total
+Snapshots:   0 total
+Time:        3.781 s, estimated 4 s
+Ran all test suites matching /src\/components\/structure-graph\/__tests__\/timeline-kind.test.tsx|src\/hooks\/__tests__\/use-dataset-generate-status.test.tsx/i.
+EXIT=1

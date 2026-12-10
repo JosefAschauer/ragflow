@@ -79,6 +79,25 @@ describe('useTraceRunData (compile-status contract)', () => {
     expect(mockStatus).toHaveBeenCalledWith('kb1', TraceType.Artifact);
   });
 
+  it('scopes the timeline status request to the timeline kind', async () => {
+    mockStatus.mockResolvedValue({
+      data: { code: 0, data: { state: 'idle' } },
+    } as never);
+
+    const { result } = renderHook(
+      () => useTraceRunData(GenerateType.Timeline),
+      {
+        wrapper: makeWrapper(),
+      },
+    );
+
+    await waitFor(() => expect(result.current.isPending).toBe(false), {
+      timeout: 5000,
+    });
+
+    expect(mockStatus).toHaveBeenCalledWith('kb1', 'timeline');
+  });
+
   it('rejects a non-zero business code instead of mapping to idle', async () => {
     mockStatus.mockResolvedValue({
       data: { code: 1, message: 'no authorization', data: undefined },

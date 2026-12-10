@@ -9,6 +9,7 @@ import {
 import { GenerateType, ProcessingType } from '@/constants/knowledge';
 import {
   BookOpenText,
+  CalendarRange,
   ListIndentDecrease,
   ListTree,
   Waypoints,
@@ -21,6 +22,7 @@ enum BaseViewMode {
   Tree = 'tree',
   Graph = 'graph',
   MindMap = 'mindmap',
+  Timeline = 'timeline',
 }
 
 export const ViewMode = { ...BaseViewMode, ...PrivateViewMode };
@@ -38,6 +40,7 @@ export enum LeftPanelTab {
 export const StructureKinds = [
   ViewMode.Graph,
   ViewMode.MindMap,
+  ViewMode.Timeline,
   ...PrivateStructureKinds,
 ] as const;
 
@@ -49,6 +52,7 @@ export const ViewModeLabelKeyMap: Record<ViewMode, string> = {
   [ViewMode.Tree]: 'knowledgeCompilation.navTree',
   [ViewMode.Graph]: 'knowledgeCompilation.graph',
   [ViewMode.MindMap]: 'knowledgeCompilation.structureMindmap',
+  [ViewMode.Timeline]: 'knowledgeCompilation.structureTimeline',
   ...PrivateViewModeLabelKeyMap,
 };
 
@@ -59,6 +63,7 @@ export const ViewModeIconMap: Partial<Record<ViewMode, LucideIcon>> = {
   [ViewMode.Tree]: ListTree,
   [ViewMode.Graph]: Waypoints,
   [ViewMode.MindMap]: ListIndentDecrease,
+  [ViewMode.Timeline]: CalendarRange,
   ...PrivateViewModeIconMap,
 };
 
@@ -74,6 +79,7 @@ export const ProcessingTypeViewModeMap: Record<string, ViewMode> = {
   [ProcessingType.knowledgeGraph]: ViewMode.Graph,
   GraphRAG: ViewMode.Graph,
   [ProcessingType.mindmap]: ViewMode.MindMap,
+  [ProcessingType.timeline]: ViewMode.Timeline,
   ...PrivateProcessingTypeViewModeMap,
 };
 
@@ -83,5 +89,6 @@ export const ViewModeGenerateTypeMap: Record<GenerableViewMode, GenerateType> =
     [ViewMode.Skills]: GenerateType.ToSkills,
     [ViewMode.Graph]: GenerateType.KnowledgeGraph,
     [ViewMode.MindMap]: GenerateType.MindMap,
+    [ViewMode.Timeline]: GenerateType.Timeline,
     ...PrivateViewModeGenerateTypeMap,
   };

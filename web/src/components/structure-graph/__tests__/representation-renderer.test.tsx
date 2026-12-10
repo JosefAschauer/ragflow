@@ -16,6 +16,10 @@ jest.mock('../mindmap-g6-graph', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('../timeline-x6-graph', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('@/ee/components/structure-graph/representation-renderer', () => ({
   __esModule: true,
   renderRepresentation: () => null,

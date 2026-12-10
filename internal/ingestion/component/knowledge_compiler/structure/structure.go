@@ -278,7 +278,7 @@ func Run(ctx context.Context, deps common.Deps, param common.Param, inputs commo
 
 	// ---- KIND POST-PROCESSING ----
 	// Chain relations must form a strict linear chain.
-	if isChainKind(compileType) {
+	if labIsChainKind(compileType) {
 		chunksByID := make(map[string]string, len(inputs.Chunks))
 		for _, ch := range inputs.Chunks {
 			if id := ch.ID; id != "" {
@@ -287,7 +287,7 @@ func Run(ctx context.Context, deps common.Deps, param common.Param, inputs commo
 		}
 		prods = validateAndCorrectChain(ctx, deps, llmID, prods, chunksByID, compileType)
 	}
-	prods = postprocessAdditionalKind(compileType, prods)
+	prods = labPostprocessKind(compileType, prods)
 
 	// stamps the inferred compile kind (list/set/hypergraph) as each
 	// row's compile_kwd; the chunk converter picks it up from Meta.

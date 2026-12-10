@@ -1,0 +1,32 @@
+files:
+src/components/structure-graph/__tests__/representation-renderer.test.tsx
+src/components/structure-graph/adapters.tsx
+src/components/structure-graph/representation-renderer.tsx
+src/constants/compilation.ts
+src/constants/knowledge.ts
+src/hooks/__tests__/use-dataset-generate-status.test.tsx
+src/hooks/use-dataset-generate.ts
+src/locales/az.ts
+src/locales/en.ts
+src/locales/ja.ts
+src/locales/tr.ts
+src/locales/uz.ts
+src/locales/zh.ts
+src/pages/dataset/compilation/constants.ts
+src/pages/dataset/compilation/empty-state.tsx
+src/components/structure-graph/__tests__/timeline-kind.test.tsx
+src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts
+src/components/structure-graph/timeline-x6-graph/index.tsx
+src/components/structure-graph/timeline-x6-graph/types.ts
+npm notice run npx
+npm notice run 'oxfmt' --check src/components/structure-graph/__tests__/representation-renderer.test.tsx src/components/structure-graph/adapters.tsx src/components/structure-graph/representation-renderer.tsx src/constants/compilation.ts src/constants/knowledge.ts src/hooks/__tests__/use-dataset-generate-status.test.tsx src/hooks/use-dataset-generate.ts src/locales/az.ts src/locales/en.ts src/locales/ja.ts src/locales/tr.ts src/locales/uz.ts src/locales/zh.ts src/pages/dataset/compilation/constants.ts src/pages/dataset/compilation/empty-state.tsx src/components/structure-graph/__tests__/timeline-kind.test.tsx src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts src/components/structure-graph/timeline-x6-graph/index.tsx src/components/structure-graph/timeline-x6-graph/types.ts
+Checking formatting...
+
+All matched files use the correct format.
+Finished in 90ms on 19 files using 16 threads.
+OXFMT EXIT=0
+npm notice run npx
+npm notice run 'oxlint' src/components/structure-graph/__tests__/representation-renderer.test.tsx src/components/structure-graph/adapters.tsx src/components/structure-graph/representation-renderer.tsx src/constants/compilation.ts src/constants/knowledge.ts src/hooks/__tests__/use-dataset-generate-status.test.tsx src/hooks/use-dataset-generate.ts src/locales/az.ts src/locales/en.ts src/locales/ja.ts src/locales/tr.ts src/locales/uz.ts src/locales/zh.ts src/pages/dataset/compilation/constants.ts src/pages/dataset/compilation/empty-state.tsx src/components/structure-graph/__tests__/timeline-kind.test.tsx src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts src/components/structure-graph/timeline-x6-graph/index.tsx src/components/structure-graph/timeline-x6-graph/types.ts
+src/hooks/use-dataset-generate.ts:191:24: warning eslint(no-unused-vars): Parameter '_' is declared but never used. help: Consider removing this parameter.
+src/hooks/use-dataset-generate.ts:201:24: warning eslint(no-unused-vars): Parameter '_' is declared but never used. help: Consider removing this parameter.
+OXLINT EXIT=0

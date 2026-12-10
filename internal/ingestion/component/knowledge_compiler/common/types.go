@@ -328,7 +328,7 @@ func KindToVariant(kind string) (Variant, error) {
 		"knowledge_graph", "structure", "knowledgegraph", "graph":
 		return VariantStructure, nil
 	default:
-		if _, ok := additionalKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
+		if _, ok := labKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
 			return VariantStructure, nil
 		}
 		return "", fmt.Errorf("%w: %q", ErrUnknownVariant, kind)
@@ -352,7 +352,7 @@ func KindToTaskType(kind string) (string, error) {
 	case "page_index":
 		return TaskTypePageIndex, nil
 	default:
-		if taskType, ok := additionalKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
+		if taskType, ok := labKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
 			return taskType, nil
 		}
 		return "", fmt.Errorf("%w: %q", ErrUnknownVariant, kind)

@@ -5041,6 +5041,45 @@ Decisions (PLAN §1), one rule each:
   `…RejectsUnapprovedAPIBaseURL` tests). The lab runs no
   syncer process, so a DingTalk sync is not observed at runtime; the api's test-connection route reaches the
   connector.
+- D7 Timeline compile kind (U8, 2026-12-10; record `audits/wp17_merge_plan_v110_20261207/inputs/u8/design_u8.md`):
+  upstream `18a0b0b4f` (Go) and `998096ce38` (web) removed the timeline compile kind from the community tree; the
+  lab keeps it as production has it, restored from the two commits' parents.
+  - Go lab files (untagged): `knowledge_compiler/common/kinds_lab.go` (`TaskTypeTimeline`, `labKindTaskTypes`),
+    `knowledge_compiler/structure/timeline_lab.go` (`labIsChainKind` = list and timeline, `labPostprocessKind`,
+    `dropIsolatedTimelineEntities` as at `18a0b0b4f^`), `ingestion/knowledge_compile/dataset_log_lab.go`
+    (`labStructureTaskTypes`), `service/dataset/compilation_kinds_lab.go` (`labStructureCompilationKinds`),
+    `service/datasetartifact/structure_kinds_lab.go` (`labDatasetStructureKinds`). Eleven call sites read them in
+    place of the `!ee` seam vars (Seams below); the stubs stay byte-identical. One seam call is kept:
+    `compilation_template_service.go:306` still calls `additionalBuiltinTemplates()` (none), because
+    `ingestion/knowledge_compile/templates/timeline.yaml` is in the shared directory and the palette
+    (`loadBuiltinTemplates`) lists it once `KindToVariant` accepts `timeline`.
+  - Engine gate (RC-644, pre-existing): on the lab engine (qdrant) a non-empty structure compile, timeline
+    included, fails at `WriteMergedStructure`'s engine gate, and `artifacts/structure` answers 500 for every
+    structure kind; timeline is selectable under the same gate as `knowledge_graph` and `mind_map`. A timeline
+    compile and the X6 view are not observed in the lab; unit pins only.
+  - Tests: `common/kinds_oss_test.go` (absence only) is deleted; `structure/kinds_oss_test.go` keeps `unknown` and
+    drops `timeline`; `service/compilation_templates_stub_test.go` drops the timeline `Fatal`;
+    `knowledge_compile/dataset_log_test.go:96` reads `labStructureTaskTypes`. The tag's other timeline → other-kind
+    fixture edits stay.
+  - Web: `CompilationTemplateKind.Timeline`; `timeline`/`Timeline` in `BaseProcessingType`, `ProcessingTypeMap`,
+    `BaseGenerateType`, `BaseTraceType`, `GenerateTypeMap` (`constants/knowledge.ts`), `TraceTypeMap`
+    (`hooks/use-dataset-generate.ts`), `BaseViewMode`, `StructureKinds`, the label, icon, processing-type and
+    generate-type maps (`pages/dataset/compilation/constants.ts`) and the empty-state title
+    (`empty-state.tsx`), each beside the `...Private*` spread, which stays; `components/structure-graph/
+    timeline-x6-graph/` (from `998096ce38^`), `adaptTimelineToX6Data` and its types in `adapters.tsx`, and the
+    renderer's `CompilationTemplateKind.Timeline` case; the `timeline`, `structureTimeline` and
+    `noStructureTimeline` keys in az, en, ja (kind label only), tr, uz and zh. The `web/src/ee-stub/` files stay
+    byte-identical.
+  - Pins: `common/kinds_lab_test.go`, `structure/timeline_lab_test.go` (with the restored
+    `TestDropIsolatedTimelineEntities` and `TestStructureRunTimelineKind`), `knowledge_compile/
+    dataset_log_lab_test.go`, `service/dataset/compilation_kinds_lab_test.go`, `service/datasetartifact/
+    structure_kinds_lab_test.go`, `service/compilation_templates_lab_test.go`, `knowledge_compiler/
+    storage_lab_test.go`; web `components/structure-graph/__tests__/timeline-kind.test.tsx` and the timeline case
+    in `hooks/__tests__/use-dataset-generate-status.test.tsx`. Each call-site swap has a mutant that fails a pin
+    (`inputs/u8/res/`).
+  - `ee` build: the enterprise files define the same capability; `TaskTypeTimeline` may collide with an
+    enterprise constant of the same name, and the lab maps are read instead of the enterprise vars, so an `ee`
+    build uses the lab's timeline entries (check the enterprise files on the next merge).
 - D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and
   auto-parse checks `run` per document (L29). M3 and the fork-rule callers (three on the tag's checker, two keep
   `IsJoinedTenant`): U4, L29.
@@ -5200,6 +5239,25 @@ byte-identical and are no-ops; the lab's code runs beside them in every build:
 - `internal/server/bootstrap/stub.go:29` `StartHeartbeat` (no production caller; `bootstrap/runtime_test.go:69` calls it): D7 above.
 - `internal/syncer/connector/builtin.go:73` `registerEnterpriseBuiltIns` (stub `connector/stub.go:23`, registers
   none): the lab line `builtin.go:53` registers `dingtalk_ai_table` above it (D7 DingTalk above).
+- Timeline (D7 Timeline above; `KC` = `internal/ingestion/component/knowledge_compiler`). Six of the seven stubs
+  are now unread; each stays byte-identical:
+  - `KC/common/stub.go:5` `additionalKindTaskTypes` (unread): `KC/common/types.go:331` (`KindToVariant`) and `:355`
+    (`KindToTaskType`) read `labKindTaskTypes`.
+  - `KC/structure/stub.go:7` `isChainKind` (unread): `KC/structure/chain.go:309` (`validateAndCorrectChain`) and
+    `KC/structure/structure.go:281` (`Run`) call `labIsChainKind`.
+  - `KC/structure/stub.go:11` `postprocessAdditionalKind` (unread): `KC/structure/structure.go:290` calls
+    `labPostprocessKind`.
+  - `internal/ingestion/knowledge_compile/dataset_log_kinds_stub.go:5` `additionalStructureTaskTypes` (unread):
+    `dataset_log.go:41` (`allDatasetTaskTypes`), `:45` (`structureTaskTypes`) and `:130` (`normalizeTaskType`)
+    read `labStructureTaskTypes`.
+  - `internal/service/dataset/compilation_kinds_stub.go:5` `additionalStructureCompilationKinds` (unread):
+    `compilation_status.go:136` (`compilationStatusEntryMatches`) and `:156` (`normalizeCompilationKind`) read
+    `labStructureCompilationKinds`.
+  - `internal/service/datasetartifact/stub.go:20` `additionalDatasetStructureKinds` (unread):
+    `structure_graph.go:717` (`resolveDatasetStructureKind`) reads `labDatasetStructureKinds`.
+  - `internal/service/stub.go:448` `additionalBuiltinTemplates` (still called, returns none):
+    `compilation_template_service.go:306` (`loadBuiltinTemplates`); `timeline.yaml` is in the shared template
+    directory.
 - Wiring: `internal/server/api/server.go:204,224` build the commit handler and the artifact handler on
   `file.NewFileCommitService()`.
 - The lab's Save and compile commit paths are covered by unit pins only; their runtime proof (a Save through the

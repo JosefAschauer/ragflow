@@ -133,7 +133,7 @@ func compilationStatusEntryMatches(entry entity.KnowledgeCompileEntry, kind stri
 			return true
 		}
 		if strings.EqualFold(strings.TrimSpace(variant), "structure") &&
-			(kind == "Graph" || kind == "PageIndex" || (kind != "" && additionalStructureCompilationKinds[strings.ToLower(kind)] == kind)) {
+			(kind == "Graph" || kind == "PageIndex" || (kind != "" && labStructureCompilationKinds[strings.ToLower(kind)] == kind)) {
 			return true
 		}
 	}
@@ -153,6 +153,6 @@ func normalizeCompilationKind(kind string) string {
 	case "pageindex", "page_index", "skill":
 		return "PageIndex"
 	default:
-		return additionalStructureCompilationKinds[strings.ToLower(strings.TrimSpace(kind))]
+		return labStructureCompilationKinds[strings.ToLower(strings.TrimSpace(kind))]
 	}
 }

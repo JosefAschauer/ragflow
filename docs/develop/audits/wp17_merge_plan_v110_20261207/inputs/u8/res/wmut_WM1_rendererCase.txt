@@ -1,0 +1,42 @@
+211d210
+<     case CompilationTemplateKind.Timeline:
+npm notice run npx
+npm notice run 'jest' src/components/structure-graph/__tests__/timeline-kind.test.tsx src/hooks/__tests__/use-dataset-generate-status.test.tsx
+FAIL src/components/structure-graph/__tests__/timeline-kind.test.tsx
+  ● timeline compile kind › renders the timeline graph for the timeline kind
+
+    TestingLibraryElementError: Unable to find an element by: [data-testid="timeline-x6-graph"]
+
+    Ignored nodes: comments, script, style
+    [36m<body>[39m
+      [36m<div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"flex items-center justify-center h-full text-text-secondary"[39m
+        [36m>[39m
+          [0mknowledgeCompilation.representationUnsupported[0m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</body>[39m
+
+      93 |     expect(ProcessingTypeViewModeMap['Timeline']).toBe(ViewMode.Timeline);
+      94 |     expect(ViewModeLabelKeyMap[ViewMode.Timeline]).toBe(
+    > 95 |       'knowledgeCompilation.structureTimeline',
+         |                          ^
+      96 |     );
+      97 |     expect(ViewModeIconMap[ViewMode.Timeline]).toBeDefined();
+      98 |   });
+
+      at Object.getElementError (../../ragflow-go-lab/web/deps-e0aeecf4/node_modules/@testing-library/dom/dist/config.js:37:19)
+      at ../../ragflow-go-lab/web/deps-e0aeecf4/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+      at ../../ragflow-go-lab/web/deps-e0aeecf4/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+      at ../../ragflow-go-lab/web/deps-e0aeecf4/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+      at Object.<anonymous> (src/components/structure-graph/__tests__/timeline-kind.test.tsx:95:26)
+
+PASS src/hooks/__tests__/use-dataset-generate-status.test.tsx
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 8 passed, 9 total
+Snapshots:   0 total
+Time:        3.757 s, estimated 4 s
+Ran all test suites matching /src\/components\/structure-graph\/__tests__\/timeline-kind.test.tsx|src\/hooks\/__tests__\/use-dataset-generate-status.test.tsx/i.
+EXIT=1

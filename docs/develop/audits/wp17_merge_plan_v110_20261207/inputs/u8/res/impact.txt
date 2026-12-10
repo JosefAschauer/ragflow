@@ -1,0 +1,299 @@
+=== codegraph impact KindToVariant
+
+Impact of changing "KindToVariant" — 44 affected symbols:
+
+function KindToVariant (go) — internal/ingestion/component/knowledge_compiler/common/types.go:319
+internal/ingestion/component/knowledge_compiler/common/types.go
+  function    KindToVariant:319
+
+internal/ingestion/component/knowledge_compiler/component_test.go
+  function    TestKnowledgeCompiler_Datasetnav_NoVariant:276
+
+internal/service/compilation_templates_stub_test.go
+  function    TestCommunityBuiltinTemplates:11
+
+internal/ingestion/component/knowledge_compiler/common/types_test.go
+  function    TestKindToVariant_UnknownKindHardFails:47
+  function    TestKindToVariant_WhitelistCoversAllValidKinds:27
+  function    TestKindToVariant_CanonicalForms:57
+
+internal/ingestion/component/knowledge_compiler/structure/structure.go
+  function    Run:94
+
+internal/ingestion/component/knowledge_compiler/structure/structure_test.go
+  function    TestStructureAliasRewrite:532
+  function    TestStructureRunGraphKind:449
+  function    structureEmbedDetails:931
+  function    TestStructureListKindSkipsRelations:506
+
+internal/ingestion/component/knowledge_compiler/structure/kinds_oss_test.go
+  function    TestUnsupportedTemplateKind:12
+
+internal/ingestion/component/knowledge_compiler/component.go
+  method      Invoke:105
+
+internal/ingestion/task/pipeline_executor.go
+  function    compiledVariants:1028
+  method      processOutput:436
+  method      loadDocumentCompiledState:884
+  function    markCompiledProductsHidden:825
+  function    compiledTaskTypes:1070
+
+internal/ingestion/pipeline/pipeline_knowledge_compiler_dsl_test.go
+  function    TestKnowledgeCompilerDSL_ResolveTemplateSeam:329
+  function    TestKnowledgeCompilerDSL_KindToVariant:280
+
+internal/ingestion/component/knowledge_compiler/common/kinds_oss_test.go
+  function    TestUnsupportedTimelineKind:10
+
+internal/service/compilation_template_service.go
+  function    loadBuiltinTemplates:300
+  method      ListBuiltins:126
+
+internal/ingestion/knowledge_compile/writer.go
+  function    KwdToVariant:1536
+
+internal/ingestion/knowledge_compile/reader.go
+  function    productFromChunkMap:500
+  method      loadDocProductTypes:244
+  method      loadDocProductsBatch:337
+  method      LoadDocProducts:188
+
+=== codegraph impact KindToTaskType
+
+Impact of changing "KindToTaskType" — 19 affected symbols:
+
+function KindToTaskType (go) — internal/ingestion/component/knowledge_compiler/common/types.go:342
+internal/ingestion/component/knowledge_compiler/common/types.go
+  function    KindToTaskType:342
+
+internal/ingestion/task/pipeline_executor.go
+  function    compiledTaskTypes:1070
+  method      processOutput:436
+  method      loadDocumentCompiledState:884
+
+internal/ingestion/component/knowledge_compiler/common/kinds_oss_test.go
+  function    TestUnsupportedTimelineKind:10
+
+internal/ingestion/component/knowledge_compiler/common/types_test.go
+  function    TestKindToTaskTypePreservesFrontendCategories:75
+
+internal/ingestion/knowledge_compile/consumer.go
+  function    recoverDocTypesFrom:484
+  method      recoverDocVariantsBatch:538
+
+internal/ingestion/knowledge_compile/pr7_efficiency_test.go
+  function    TestRecoverDocTypesFromUnknownKindHardFails:167
+  function    TestRecoverDocTypesFromEquivalent:148
+  function    TestRecoverDocTypesFromEmpty:177
+
+internal/ingestion/knowledge_compile/rebuild_variants_test.go
+  function    TestRecoverDocTypesFromFallbackVariant:46
+
+internal/service/document/knowledge_compile_status.go
+  method      documentKnowledgeCompileTypes:59
+  method      publishKnowledgeCompileStatusChange:37
+
+internal/service/document/document_test.go
+  function    TestDocumentKnowledgeCompileTypesFromGroups:3963
+  function    TestDocumentKnowledgeCompileTypesIncludesUnavailableProducts:3906
+
+internal/service/document/document_crud.go
+  method      RemoveDocumentKeepFile:439
+  method      deleteDocumentFull:363
+
+internal/service/document/document_parse.go
+  method      clearParseResults:441
+
+=== codegraph callers KindToVariant
+
+Callers of "KindToVariant" (15):
+
+function KindToVariant (go) — internal/ingestion/component/knowledge_compiler/common/types.go:319
+function    TestKnowledgeCompiler_Datasetnav_NoVariant
+  internal/ingestion/component/knowledge_compiler/component_test.go:278
+
+function    TestCommunityBuiltinTemplates
+  internal/service/compilation_templates_stub_test.go:21
+
+function    TestKindToVariant_UnknownKindHardFails
+  internal/ingestion/component/knowledge_compiler/common/types_test.go:49
+
+function    Run
+  internal/ingestion/component/knowledge_compiler/structure/structure.go:103
+
+function    TestKindToVariant_WhitelistCoversAllValidKinds
+  internal/ingestion/component/knowledge_compiler/common/types_test.go:34
+
+function    compiledVariants
+  internal/ingestion/task/pipeline_executor.go:1036
+
+function    TestKnowledgeCompilerDSL_ResolveTemplateSeam
+  internal/ingestion/pipeline/pipeline_knowledge_compiler_dsl_test.go:354
+
+function    TestUnsupportedTimelineKind
+  internal/ingestion/component/knowledge_compiler/common/kinds_oss_test.go:11
+
+function    TestKindToVariant_CanonicalForms
+  internal/ingestion/component/knowledge_compiler/common/types_test.go:58, 62, 66
+
+function    loadBuiltinTemplates
+  internal/service/compilation_template_service.go:311
+
+function    TestKnowledgeCompilerDSL_KindToVariant
+  internal/ingestion/pipeline/pipeline_knowledge_compiler_dsl_test.go:294, 303
+
+function    KwdToVariant
+  internal/ingestion/knowledge_compile/writer.go:1553
+
+function    recoverDocTypesFrom
+  internal/ingestion/knowledge_compile/consumer.go:491
+
+method      documentKnowledgeCompileTypes
+  internal/service/document/knowledge_compile_status.go:80
+
+method      Invoke
+  internal/ingestion/component/knowledge_compiler/component.go:163
+
+=== codegraph callers KindToTaskType
+
+Callers of "KindToTaskType" (5):
+
+function KindToTaskType (go) — internal/ingestion/component/knowledge_compiler/common/types.go:342
+function    compiledTaskTypes
+  internal/ingestion/task/pipeline_executor.go:1078
+
+function    TestUnsupportedTimelineKind
+  internal/ingestion/component/knowledge_compiler/common/kinds_oss_test.go:14
+
+function    TestKindToTaskTypePreservesFrontendCategories
+  internal/ingestion/component/knowledge_compiler/common/types_test.go:84
+
+function    recoverDocTypesFrom
+  internal/ingestion/knowledge_compile/consumer.go:500
+
+method      documentKnowledgeCompileTypes
+  internal/service/document/knowledge_compile_status.go:86
+
+=== codegraph callers validateAndCorrectChain
+
+Callers of "validateAndCorrectChain" (3):
+
+function validateAndCorrectChain (go) — internal/ingestion/component/knowledge_compiler/structure/chain.go:308
+function    Run
+  internal/ingestion/component/knowledge_compiler/structure/structure.go:288
+
+function    TestValidateAndCorrectChainFanOut
+  internal/ingestion/component/knowledge_compiler/structure/chain_test.go:105
+
+function    TestValidateAndCorrectChainFailOpen
+  internal/ingestion/component/knowledge_compiler/structure/chain_test.go:130, 137
+
+=== codegraph callers normalizeTaskType
+
+Callers of "normalizeTaskType" (1):
+
+function normalizeTaskType (go) — internal/ingestion/knowledge_compile/dataset_log.go:117
+function    taskTypesForEntry
+  internal/ingestion/knowledge_compile/dataset_log.go:96
+
+=== codegraph callers normalizeCompilationKind
+
+Callers of "normalizeCompilationKind" (2):
+
+function normalizeCompilationKind (go) — internal/service/dataset/compilation_status.go:143
+function    compilationStatusEntryMatches
+  internal/service/dataset/compilation_status.go:120, 132
+
+method      GetDatasetCompilationStatus
+  internal/service/dataset/compilation_status.go:50
+
+=== codegraph callers compilationStatusEntryMatches
+
+Callers of "compilationStatusEntryMatches" (1):
+
+function compilationStatusEntryMatches (go) — internal/service/dataset/compilation_status.go:118
+function    countCompilationStatusEntries
+  internal/service/dataset/compilation_status.go:111
+
+=== codegraph callers resolveDatasetStructureKind
+
+Callers of "resolveDatasetStructureKind" (1):
+
+function resolveDatasetStructureKind (go) — internal/service/datasetartifact/structure_graph.go:702
+method      GetDatasetStructure
+  internal/service/datasetartifact/structure_graph.go:954, 986
+
+=== codegraph callers loadBuiltinTemplates
+
+Callers of "loadBuiltinTemplates" (2):
+
+function loadBuiltinTemplates (go) — internal/service/compilation_template_service.go:300
+function    TestCommunityBuiltinTemplates
+  internal/service/compilation_templates_stub_test.go:13
+
+method      ListBuiltins
+  internal/service/compilation_template_service.go:131
+
+=== codegraph callers productsToChunkDocs
+
+Callers of "productsToChunkDocs" (3):
+
+function productsToChunkDocs (go) — internal/ingestion/component/knowledge_compiler/component.go:409
+function    TestProductsToChunkDocs_WikiPageAndSectionRoles
+  internal/ingestion/component/knowledge_compiler/component_test.go:1463
+
+function    TestProductsToChunkDocsCanonicalKinds
+  internal/ingestion/component/knowledge_compiler/storage_test.go:24
+
+method      Invoke
+  internal/ingestion/component/knowledge_compiler/component.go:257
+
+=== codegraph callers Run (structure)
+function Run (go) — internal/ingestion/component/knowledge_compiler/structure/structure.go:94 (6):
+
+function    TestStructureAliasRewrite
+  internal/ingestion/component/knowledge_compiler/structure/structure_test.go:546
+
+function    TestStructureRunGraphKind
+  internal/ingestion/component/knowledge_compiler/structure/structure_test.go:461
+
+function    structureEmbedDetails
+  internal/ingestion/component/knowledge_compiler/structure/structure_test.go:953
+
+function    TestStructureListKindSkipsRelations
+  internal/ingestion/component/knowledge_compiler/structure/structure_test.go:514
+
+function    TestUnsupportedTemplateKind
+  internal/ingestion/component/knowledge_compiler/structure/kinds_oss_test.go:14
+
+method      Invoke
+  internal/ingestion/component/knowledge_compiler/component.go:216
+
+
+function Run (go) — internal/ingestion/component/knowledge_compiler/tree/raptor.go:31 (1):
+=== seam reads (git grep, value uses)
+internal/ingestion/component/knowledge_compiler/structure/chain.go:309:	if len(rows) == 0 || !isChainKind(kind) {
+internal/ingestion/component/knowledge_compiler/structure/structure.go:281:	if isChainKind(compileType) {
+internal/ingestion/component/knowledge_compiler/structure/stub.go:7:func isChainKind(kind Type) bool {
+internal/ingestion/component/knowledge_compiler/structure/structure.go:290:	prods = postprocessAdditionalKind(compileType, prods)
+internal/ingestion/component/knowledge_compiler/structure/stub.go:11:func postprocessAdditionalKind(_ Type, rows []common.Product) []common.Product {
+internal/ingestion/component/knowledge_compiler/common/stub.go:5:var additionalKindTaskTypes = map[string]string{}
+internal/ingestion/component/knowledge_compiler/common/types.go:331:		if _, ok := additionalKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
+internal/ingestion/component/knowledge_compiler/common/types.go:355:		if taskType, ok := additionalKindTaskTypes[strings.ToLower(strings.TrimSpace(kind))]; ok {
+internal/ingestion/knowledge_compile/dataset_log.go:41:}, additionalStructureTaskTypes, []string{kccommon.TaskTypePageIndex})
+internal/ingestion/knowledge_compile/dataset_log.go:45:}, additionalStructureTaskTypes, []string{kccommon.TaskTypePageIndex})
+internal/ingestion/knowledge_compile/dataset_log.go:130:		for _, additional := range additionalStructureTaskTypes {
+internal/ingestion/knowledge_compile/dataset_log_kinds_stub.go:5:var additionalStructureTaskTypes []string
+internal/ingestion/knowledge_compile/dataset_log_test.go:96:	want := append([]string{kccommon.TaskTypeGraph, kccommon.TaskTypePageIndex}, additionalStructureTaskTypes...)
+internal/service/dataset/compilation_kinds_stub.go:5:var additionalStructureCompilationKinds map[string]string
+internal/service/dataset/compilation_status.go:136:			(kind == "Graph" || kind == "PageIndex" || (kind != "" && additionalStructureCompilationKinds[strings.ToLower(kind)] == kind)) {
+internal/service/dataset/compilation_status.go:156:		return additionalStructureCompilationKinds[strings.ToLower(strings.TrimSpace(kind))]
+internal/service/datasetartifact/structure_graph.go:717:	return additionalDatasetStructureKinds[k]
+internal/service/datasetartifact/stub.go:18:// additionalDatasetStructureKinds is empty without the extended structure kinds:
+internal/service/datasetartifact/stub.go:20:var additionalDatasetStructureKinds map[string]string
+internal/service/compilation_template_service.go:306:	extra, err := additionalBuiltinTemplates()
+internal/service/stub.go:448:func additionalBuiltinTemplates() ([]*BuiltinTemplate, error) { return nil, nil }
+=== function-value (non-call) uses of touched symbols (Serena MCP not available to this agent; git grep fallback)
+internal/service/compilation_template_service_test.go:182:		t.Fatalf("loadBuiltinTemplates: %v", err)
+(only a string in a t.Fatalf message: no callback or method-value use)

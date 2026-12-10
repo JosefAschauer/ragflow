@@ -1,0 +1,30 @@
+43d42
+<   ViewMode.Timeline,
+npm notice run npx
+npm notice run 'jest' src/components/structure-graph/__tests__/timeline-kind.test.tsx src/hooks/__tests__/use-dataset-generate-status.test.tsx
+FAIL src/components/structure-graph/__tests__/timeline-kind.test.tsx
+  ● timeline compile kind › wires the timeline view into the compilation constants
+
+    expect(received).toContain(expected) // indexOf
+
+    Expected value: "timeline"
+    Received array: ["graph", "mindmap"]
+
+       98 |   });
+       99 |
+    > 100 |   it('maps the Timeline task type in the knowledge constants', () => {
+          |                                       ^
+      101 |     expect((ProcessingTypeMap as Record<string, string>)['Timeline']).toBe(
+      102 |       'Timeline',
+      103 |     );
+
+      at Object.<anonymous> (src/components/structure-graph/__tests__/timeline-kind.test.tsx:100:39)
+
+PASS src/hooks/__tests__/use-dataset-generate-status.test.tsx
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 8 passed, 9 total
+Snapshots:   0 total
+Time:        3.742 s, estimated 4 s
+Ran all test suites matching /src\/components\/structure-graph\/__tests__\/timeline-kind.test.tsx|src\/hooks\/__tests__\/use-dataset-generate-status.test.tsx/i.
+EXIT=1

@@ -306,7 +306,7 @@ func chainCorrectBatch(ctx context.Context, deps common.Deps, llmID string, kind
 // the input verbatim (fail-open), so a misbehaving model can never block the
 // pipeline.
 func validateAndCorrectChain(ctx context.Context, deps common.Deps, llmID string, rows []common.Product, chunksByID map[string]string, kind Type) []common.Product {
-	if len(rows) == 0 || !isChainKind(kind) {
+	if len(rows) == 0 || !labIsChainKind(kind) {
 		return rows
 	}
 

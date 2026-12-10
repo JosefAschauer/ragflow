@@ -1,0 +1,20 @@
+# filtered from the raw jest log: suite PASS/FAIL lines, failing test headers and the totals
+PASS src/pages/dataset/compilation/wiki-generation-eligibility.test.ts
+PASS src/pages/dataset/compilation/utils/nav-tree.test.ts
+PASS src/components/structure-graph/adapters.test.ts
+PASS src/components/structure-graph/__tests__/knowledge-graph-node-style.test.ts
+PASS src/components/structure-graph/__tests__/representation-renderer.test.tsx
+PASS src/pages/dataset/compilation/wiki-history/__tests__/wiki-version-diff-panel.test.tsx
+PASS src/pages/dataset/compilation/nav-tree-left-panel.test.tsx
+PASS src/components/structure-graph/__tests__/timeline-kind.test.tsx
+PASS src/pages/dataset/compilation/view-mode-nav.test.tsx
+PASS src/components/structure-graph/__tests__/knowledge-graph-view.test.tsx
+PASS src/pages/dataset/compilation/wiki-history/__tests__/llm-wiki-view-seat.test.tsx
+PASS src/pages/dataset/compilation/wiki-history/__tests__/llm-wiki-view-reselect.test.tsx
+PASS src/hooks/__tests__/use-dataset-generate-status.test.tsx
+PASS src/pages/dataset/compilation/wiki-history/__tests__/wiki-history-detail-content.test.tsx (5.743 s)
+Test Suites: 14 passed, 14 total
+Tests:       105 passed, 105 total
+Snapshots:   0 total
+Time:        6.415 s
+EXIT=0
