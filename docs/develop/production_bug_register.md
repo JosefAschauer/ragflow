@@ -10931,7 +10931,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     passes. Severity Low.
   - Production status: not applicable (Go migration).
   - Lab: **C.** Trigger: U13's one-off `--migrate` (if it reports this error, rerun it once and record it here), or
-    the next change to `lock.go`. Fix direction: stop the watcher before cancelling, or run the health query on a
+    the next change to `lock.go`.
+    U13 (2026-12-10): the dry run and the real `--migrate` both exited 0 with no lock error
+    (`wp17_merge_plan_v110_20261207/inputs/u13/deploy/migrate_real.txt`: 0 "lock" lines), so that trigger did not
+    fire. Fix direction: stop the watcher before cancelling, or run the health query on a
     context that completion does not cancel.
 - **RC-591 (upstream web test, identical in the tag; found by the lab's U3 diff review S4, finding 2, 2026-12-09): the
   case "hides both chunker variants once one is on the canvas" cannot fail.**
@@ -11285,8 +11288,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **B**, rides along in WP17 U10. It is the D6 fail state: D6 is back to review, and the proposed fix is at
     the source, keeping the `StatusError` fields. Evidence and the fix's reach: `wp17_merge_plan_v110_20261207/inputs/u10/enum_u10.md`
     §2, §5 and §7; `review_enum_dispositions_r1.md`.
-  - **CLOSED 2026-12-09 in the lab** by WP17 U10 on `wp17/merge-v110` (`2a4def0a6`, `4d14c88db`, `de0b38110`; not
-    yet deployed, ships with U13).
+  - **CLOSED 2026-12-09 in the lab** by WP17 U10 on `wp17/merge-v110` (`2a4def0a6`, `4d14c88db`, `de0b38110`).
+    **Deployed 2026-12-10** with WP17 U13: binary `607ad247` built from `ffdf1d59b`, which contains all three.
     - Shape: `send` returns `*StatusError` (method, operation path, status, standard status text; no body) or
       `*RequestError` (fixed class, `Unwrap` to the cause). The payload-batch status is redacted. The detail is
       logged at the client: Warn, or Debug for 404/409, with body and cause bounded to 4096 bytes.
