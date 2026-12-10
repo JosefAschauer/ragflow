@@ -24,8 +24,8 @@ untouched").
 - **C8. Staleness.** `ae93721420` is an ancestor of HEAD (16 commits). `/usr/bin/git diff --stat ae93721420 HEAD --
   <the 93 paths>` touches 6 files, all U8 (`8bd929e686`): `web/src/locales/{az,en,ja,tr,uz,zh}.ts`, +16 lines, all
   timeline keys (`timeline`, `structureTimeline`, `noStructureTimeline`), away from the `flow.*` keys a restore re-adds.
-  No Go path of the 93 changed. Line drift: the `RunAgent` gates are now `service/agent.go:1802` and `:2068` (§1.1 and §4
-  say `:1801`, `:2067`); the other §1.1 lines are unchanged at HEAD.
+  No Go path of the 93 changed. (r1 F9: `service/agent.go` is unchanged since `ae93721420`; `:1801`/`:2067` are the
+  gates' `if` lines and `:1802`/`:2068` their `return` lines, so there is no drift.)
 - **C9. Web alias read (closes the §1.3 INFERRED and the OPEN item).** `web/vite.config.ts:101`
   `'@/ee': path.resolve(__dirname, './src/ee-stub')` and `web/tsconfig.json:24` `"@/ee/*": ["src/ee-stub/*"]`.
 - **C10. `RunAgent` at `fc356f03d^` had no category or component gate.** Both rejections are added by `fc356f03d`
@@ -72,6 +72,57 @@ Full trace: `inputs/u9/c6_reach.md`. Method: a static AST import closure from ev
   import-side-effect verdict).
 
 U9 therefore touches only Go and web. The sidecar is out of its scope.
+
+## 0c. Review r1 dispositions (sol, `review_u9enum_sol_r1.md`: APPROVE WITH CHANGES)
+
+Lead verified F1, F8 and F9 against git before accepting them. Each of the others is accepted as the reviewer cites
+it, and the design reads this section as the correction to the rows it names. These amendments supersede the rows
+below them where they disagree.
+
+- **F1 (accepted).** A live consumer of the restored producer from row 19 (`FileComponent.Invoke` passing `binary` on):
+  `readParserBinary`, `internal/ingestion/component/parser.go:642-660` (reads `inputs["binary"]` as `[]byte` or a
+  UTF-8 string), reached from `:442`. The §7 completeness line is false as written: the `-logs` grep also returns
+  `webhook-trace-<id>-logs` (`handler/agent.go:1605`, `agent_webhook.go:885`). Those are not preview keys.
+- **F2 (accepted, corrects §0b and `c6_reach.md`).** Two more `queue_dataflow` callers: `canvas_app.py:225` and
+  `agent_api.py:1704`.
+  - `api/apps/__init__.py` `register_page` (356-383) loads every `*_app.py` and `restful_apis/*.py` when the package
+    is imported. `canvas_app.py`, `bot_api.py` and `task_api.py` are therefore reachable by import under the same
+    trigger as `agent_api`.
+  - `_maybe_run_raptor` and `run_document_structure_compile` are sibling calls, not nested.
+  - The verdict stands: no debug or preview code is reachable by call.
+- **F8 (accepted; High as a design input).** CE's web never offered the preview entry before or after the merge:
+  - Upstream `15390e731f` (2026-09-21, #19977) hid the pipeline Run button. It is an ancestor of the merge-base
+    `db1cd5929a`, so the lab's pre-merge tree hid it too (`72032afa81:web/src/pages/agent/index.tsx`,
+    `showRunButton = !isPipeline`).
+  - `9a9290cecf` (2026-11-23) turned this into `showPipelineRunButton = false` in
+    `web/src/ee-stub/constants/feature-flags.ts:18` at `fc356f03d^`.
+  - At `fc356f03d^` the run sheet opens only from that button (`index.tsx:105,173-211,306`), so a verbatim web restore
+    gives a sheet that cannot be opened.
+  - Production shows the button, gated by `useIsGoBackend()` for the tooltip (`ragflow_p1/web/src/pages/agent/index.tsx:109-114`).
+  - Open for the design: whether the lab shows the entry, as production does. That needs a lab call-site divergence;
+    the ee-stub flag stays byte-identical.
+- **F4 (accepted): corrected restore line ranges at `fc356f03d^`.**
+  - Row 19: pass-through at 160-167; `parseFileInputs` fast path at 198-209.
+  - Row 31: `BuildParserPageCapOverride` starts at line 70 (the file has 109 lines).
+  - Row 13: the "helper blocks" are the two deleted tests; the helper itself survives.
+  - Row 23: the strict-scope fixtures still exist at HEAD and are not a restore need.
+- **F3 (accepted): row-level omissions of deleted pieces.**
+  - The default `newExecutor` factory (row 3).
+  - `withChunkCap` (row 21).
+  - `OnComponentTotal` (row 34).
+  - Four deleted test helpers in `debug_log_sink_test.go` (row 35).
+  - `isEndOutputEmpty` (row 74).
+- **F5 (accepted).**
+  - Row 52 misses a second caller, `dataflow-result/index.tsx:85`.
+  - Row 88 is wrong: the agent-result view was deleted, not moved into `view.tsx`.
+- **F6 (accepted).** Row 45's test checks only ordering. No Go test pins either `RunAgent` gate.
+- **F7 (accepted).** At `fc356f03d^` the error response from `respondWithDebugResult` carries no `message_id`, so the
+  old web cannot show a failed run's log. The design decides whether to keep that shape.
+- **F9 (accepted).** C8 corrected above.
+- **F10 (accepted).** The §6 test names are `TestDebugLogSink_*`, not `TestPipelineExecutor_*`.
+
+Impact check (reviewer): CodeGraph callers for all 23 Go seam symbols equal §1.1. Serena confirmed the embedded types,
+both `runlog.TTL` writes and the method-value routes. The three web stubs in §1.3 are complete.
 
 ## 1. Seam reads at HEAD
 
