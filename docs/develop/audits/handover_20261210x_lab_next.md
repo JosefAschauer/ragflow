@@ -55,6 +55,20 @@ caveats. The next free register number is **RC-645**.
   `/usr/bin/git rev-list --count`. Prod was told. The MEMORY.md index line was updated by a python one-liner, which
   breaks the Edit/Write-only rule; the content is correct.
 
+- **Lead post-checks on the U8 branch (all clean):**
+  - `git diff ae93721420 8bd929e686` is empty over `internal/engine` and `knowledge_compile/templates`, so the
+    M15 and M16 mutants left nothing behind.
+  - The seam grep at the tip finds only the stub definitions and the kept `:306` call.
+  - No evidence file under `inputs/u8` is gitignored.
+- **Worktree state:**
+  - `web/node_modules` is a symlink to `/home/jo/rf/ragflow-go-lab/web/deps-e0aeecf4/node_modules`.
+  - The mount points `.cache`, `internal/binding/cpp/cmake-build-release` and `deps/cl100k_base.tiktoken` exist.
+  - Remove the symlink once the deploy's web build is done.
+- **Process disclosures:**
+  - Both register commits were made right after the Edits after reading only `--stat`, not the diff (the stats
+    matched the edits: 35+1, 4+1).
+  - The MEMORY.md slip is described above.
+
 ## Next, in order
 
 1. **Sol diff review of `8bd929e686`** (`codex-code-reviewer`, TIER regular). Scope it to `git diff ae93721420
@@ -64,16 +78,29 @@ caveats. The next free register number is **RC-645**.
    - RC-644;
    - stubs verified unchanged;
    - P7/M16;
-   - Impact checked required.
+   - Impact checked required;
+   - the implementer ran **no Serena callback pass**, so the reviewer must run `find_referencing_symbols`;
+   - the full jest was not re-run after the oxfmt reformat;
+   - WM2's "tsc red too" half is not recorded in `summary.txt`.
 2. **Verifier** scoped to U8's diff. `inputs/u7/verify_u7_sol_r1.md` is the template. L-text = L108's U8 bullets
    plus design §1. Count every mode as reach.
 3. **Merge** `lab/u8-timeline` into `spike/go-qdrant-rc1`, then the records commit, which amends the PLAN U8 row to
    name `998096ce38` and adds a ledger checkpoint.
 4. **Deploy:**
-   - the binary (U7 path, `reference_lab_go_binary_deploy`) and the web bundle;
+   - **rebuild** the binary from the merged tip and re-check sha256, LLD and help. `3f0e187c…` is build evidence
+     only; no copy is stored. Then install it by the U7 path (`reference_lab_go_binary_deploy`), and build and
+     install the web bundle;
    - `res/u8_probe.sh post-u8` (expected: builtins list timeline, status `0`, structure 500 the same as mindmap);
    - the browser Timeline tab check;
    - the 3-dataset retrieval smoke and the log scan.
-5. **U9:** settle the scope question, then the enumeration and design from `inputs/u9/enum_facts.md`.
+5. **U9:**
+   - First check whether the tree holds any implementation behind the new preview slot, or only ee-stubs.
+   - If only stubs, "keep the new design" has no restore source. The choice is then between restoring the old path
+     (what prod has) and a recorded deferred refusal.
+   - Note that the new `RunAgent` rejections sit in front of the old path.
+   - Then the enumeration and design from `inputs/u9/enum_facts.md`.
 6. **Operator items still open:** the corner gold set (C4) and the E24 write-path design.
-7. **Register:** RC-639, RC-640 and RC-644 are C with no fix unit yet.
+7. **Register:**
+   - RC-639, RC-640 and RC-644 are C with no fix unit yet.
+   - RC-641's lab D rests only on the missing Go navigation DELETE route. The other callers of the vendored
+     `_store_get` are not traced yet; trace them by call path.
