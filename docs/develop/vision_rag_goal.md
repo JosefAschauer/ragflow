@@ -37,6 +37,17 @@ RAGFlow answers from pages the way the operator's "third librarian" does:
   of `vision_late` exactly (max abs diff 0), and not the toolkit's gaussian pooling (cosine 0.969-0.992), as the auto
   rule says. Toolkit pooling as stage 1 is therefore a comparison candidate (set the strategy explicitly), not today's
   behaviour.
+- **First measurement (2026-12-10, `audits/vision_measure_20261210/report.md`; label-free plus captured control,
+  no corner gold set yet):**
+  - The live cascade keeps Fidelity@20 against exhaustive MaxSim of 0.33 on TCM, 0.31 on music and 0.81 on
+    Psychology. Stage-1 survival is 0.23, 0.25 and 0.76. Stage 2 loses nothing that stage 1 kept, so the loss is
+    stage 1 (`vision_candidate_k` 128 over the row-mean `vision_dense`).
+  - On music's captured labels, (c) recovers 0.43 of confirmed pages against 0.13 live (n=11, a control only).
+  - Post-hoc lead source-page hit@20: (c) 0.90 / 0.85 against live 0.65 / 0.50 (TCM / music).
+  - Mechanism to test: stage 1 ranks region crops far above their base rate (TCM 100 %, music 97 % of the pooled
+    top 20), while exhaustive MaxSim ranks page points well above theirs.
+  - Storage pooling and quantization: none on these three datasets (design census), so "detail loss at storage"
+    does not apply to them.
 
 ## Open questions this goal must answer (not before the vision fork is complete)
 
