@@ -1,5 +1,30 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: vision measurement, M1 done (harness, freeze, preflight PASS, reviewed)
+
+- **Freeze** `2068594e40`, before any Q-F run:
+  - 16 captured questions, 14 of them with page gold (Q-C). The design census was corrected from 17/12 to the file's
+    16 questions and 15 doc ids.
+  - 7 TCM eval questions and the tcm-007 anchors.
+  - 3 × 20 lead questions from a seeded page sample.
+  - All 83 embeddings are stored (`res/emb`; encoding is byte-identical).
+- **Harness** (`audits/vision_measure_20261210/harness.py`, `run_harness.sh`):
+  - It runs in a throwaway app-image container with the api mounts read-only, through a read-only Qdrant transport
+    (now gated).
+  - The encoder is the model object, never `LLMBundle`.
+  - R-a uses the unchanged `load_query_modules()`. There is no `vision_sidecar/` edit.
+- **Preflight PASS on all three datasets:**
+  - R-a = (b) key for key, and R-b passes.
+  - The page base holds (Bensky p.1110).
+  - Relation rows and `mom_id` are 0.
+  - (c) TCM takes 5.4 s.
+- **Fact for M3:** fused@20 is the vision candidate set by RRF arithmetic (`search.py:1413-1444`), and `page_sparse`
+  is recorded as unknown (`record.md`).
+- **Review:** sol (`review_m1_harness_sol.md`) came back Codex REVISE, Claude ACCEPT WITH FIXES. Fixes #1, #2, #3
+  and #6 are folded and verified; #4, #5 and #7 are NITs.
+- **Next:** M2 (`run_harness.sh run`, then `summarize`), then the M3 report. The operator's corner gold set is still
+  open.
+
 ## 2026-12-10: vision measurement, M0 done, design r2 (still no harness code)
 
 - **M0** `audits/vision_measure_20261210/inputs/m0_enum.md` (`3a1c28a84`, plus an addendum) found that the shape
