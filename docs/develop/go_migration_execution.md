@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: vision stage-1 comparison, S3 report (review pending)
+
+- **S3** (`audits/vision_measure_20261210/report_stage1.md`, `s3_analysis.py` → `res/s3_summary.json`): offline,
+  no container, no qdrant-go access. The script asserts S2's raw means, U0's scope counts, M2's D128 fidelity and the
+  S1/C3 known answers before any verdict.
+- **Verdicts under design r2's rule:**
+  - E24 **helps**: it beats R32 on TCM, music and Psychology. Its depth equivalent is beyond D2048 on TCM, D1024 on
+    music and D256 on Psychology. Its region cost shows on Psychology (2 improved, 11 worse).
+  - G32 **hurts**: R32 beats it on all three datasets.
+  - P beats D@P on TCM and music; neither wins on Psychology.
+- **D1**, normalised by query rows and read per question, is consistent with H: at equal tokens per row (music), the
+  page and region gaps match.
+- `report.md`'s "sharper row-mean vector" sentence is corrected in place (dated note). The goal doc gains a
+  stage-1 block.
+- **Open:** the sol review of the report and script; the corner gold set (operator); E24's write path.
+
 ## 2026-12-10: vision measurement, M2 and M3 done (report reviewed, sol ACCEPT WITH FIXES, folded)
 
 - **M2** (`7c72f52fa4`): 83 of 83 questions, no failed call, no re-check drop, 6 ties at rank 20 among the 166

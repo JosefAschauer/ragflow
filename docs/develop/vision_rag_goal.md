@@ -50,6 +50,20 @@ RAGFlow answers from pages the way the operator's "third librarian" does:
     music 60 % against 29 %).
   - Storage pooling and quantization: none on these three datasets (design census), so "detail loss at storage"
     does not apply to them.
+- **Stage-1 comparison (2026-12-10, `audits/vision_measure_20261210/report_stage1.md`; offline on the stored
+  vectors, agreement with exhaustive MaxSim, not relevance):**
+  - `vision_dense` is up to 32 pooled rows per point (the row mean of contiguous `vision_late` groups), not one
+    vector. Stage 1 is MaxSim over those rows. Pages average about 23 tokens per row; TCM's stage-1 set, about 1.3.
+  - **E24** (regions re-pooled to about 24 tokens per row, pages unchanged) beats today's stage 1 on TCM and on
+    music under the paired rule. Survival goes 0.23 → 0.47 on TCM and 0.25 → 0.81 on music; Fidelity@20 goes 0.33 →
+    0.52 and 0.31 → 0.81. On TCM it beats every depth up to 2048; on music it matches depth 1024. It costs regions
+    on Psychology (0.93 → 0.82), the control.
+  - **Toolkit gaussian smoothing** (G32) of the stored rows loses to today's stage 1 on all three datasets.
+  - **A page-gated stage 1** (P) beats plain depth at its own set size on TCM and music. On TCM that set has a
+    median of 1,749 points.
+  - The score gap per query row grows with tokens per row, and at equal tokens per row pages and regions show the
+    same gap (music). This is a ratio mismatch, not depth alone.
+  - Open: relevance (the corner gold set), E24's region cost, and E24's write path (re-pool against an ingest change).
 
 ## Open questions this goal must answer (not before the vision fork is complete)
 

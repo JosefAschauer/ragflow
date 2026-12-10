@@ -77,13 +77,18 @@ The share of region points among each variant's 20 points, against the collectio
 | music | 70.9 % | 97.4 % | 85.6 % | 40.5 % |
 | Psychology | 53.6 % | 88.5 % | 60.8 % | 45.5 % |
 
-- The pooled `vision_dense` vector (the row mean of `vision_late`, `vision_rag_goal.md`) ranks region points above
-  their base rate on all three datasets. Exhaustive MaxSim ranks page points above their base rate: well above on
+- The pooled `vision_dense` stage 1 ranks region points above their base rate on all three datasets. (Corrected
+  2026-12-10, see below: `vision_dense` is not one row-mean vector but up to 32 pooled rows per point.) Exhaustive MaxSim ranks page points above their base rate: well above on
   TCM (48.7 % against 6.0 %) and music (59.5 % against 29.1 %), modestly on Psychology (54.5 % against 46.4 %).
 - S3 measures (a)'s top 20, not the 128 stage-1 candidates, so it describes stage 1's ranking, not its full set.
 - Hypothesis, not tested: the row mean of a small region crop is a sharper vector than the row mean of a full
   page, so region crops win the stage-1 cosine. MaxSim, which takes each query token's best match, does not
   penalise a full page for its other content.
+  - **Correction (2026-12-10, `design_stage1.md` "Hard facts"):** this sentence misreads the storage. `vision_dense`
+    holds up to 32 rows per point, each the L2-normalised mean of one contiguous group of `vision_late` tokens
+    (`pool_multivector_rows(late, max_rows=32)`), and stage 1 is MaxSim over those rows. A point with 32 tokens or
+    fewer is stored unpooled. The mismatch is therefore one of tokens per pooled row: a page averages about 23 tokens
+    per row, a small TCM region about 2. The restated hypothesis (H) was tested in `report_stage1.md`.
 - If this holds, the stage-1 loss is mainly a **page-vs-region scoring mismatch**, not depth: raising `candidate_k`
   would treat the symptom. The goal's open candidates (a trained page vector, toolkit pooling, GLIE) are the
   matching comparisons. This must be tested before any decision; it does not count as a result here.
