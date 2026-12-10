@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-10: WP17 U14-V done; final SHA for U13a is wp17 `ffdf1d59b` (docs-only after `fde54cfcd`)
+
+- **Six engine-delete sites** (L108 "SUSPECTED"): no gap.
+  - `writer.go:1150` and `:1967` stop at the qdrant engine-type gate.
+  - The wiring site `:635` stops at its caller's refused `Search`.
+  - `writer.go:1979` and `:2006` are refused by key in the bounded `parseChunkCondition` before HTTP.
+  - `pipeline_executor.go:967` is unreachable for fork-profile documents (`ingestion_service.go:1520-1526`).
+  - Every site returns its error.
+  - Record: `audits/wp17_merge_plan_v110_20261207/inputs/u14/u14v_lead.md`.
+- **Diff check** of every U14-D/U14-F doc hunk, by section: four read-only agents (`verify_diff_{a,b,c,d}_fde54cfcd.md`),
+  each non-HOLDS row adjudicated at the code.
+  - Fixed in `001eaf238`: L30 (a false fork-step column sentence), L41 (two steps placed in `RunMigrations`, they run
+    in `MigrateLegacy`), L108 Q-TT, and the L18 `PLAN.md:717` and L108 R09 cites.
+  - The post-review U14-D hunks (`1e460aeab`, `c7ad78c3c`, `0e2a67c02`) and the `cite_check.py` patch were re-read;
+    apart from L30, they hold.
+- **Review:** sol r1 on `001eaf238`, APPROVE WITH CHANGES (2 Low, wording); fixed in `ffdf1d59b`.
+- **Cite check** re-baselined: `cite_check_*_ffdf1d59b.md`, identical rows to `0e2a67c02`/`fde54cfcd`.
+  `build --go` not re-run (no code change since `3f93dc0a1`, green there).
+- **Next:** U13a waits for the operator's U10 answer (amendment §11 gaps F1, F3, F4).
+
 ## 2026-12-10: WP17 U14-F done (RC-619 fixed in wp17, tip `fde54cfcd`); next is U14-V
 
 - **Fix:** wp17 `3f93dc0a1` and `fde54cfcd`. The bounded qdrant `Search` accepts `{doc_id}` plus a `kb_id` that
