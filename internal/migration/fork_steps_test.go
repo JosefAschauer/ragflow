@@ -1,6 +1,14 @@
 package migration
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 
 	"gorm.io/gorm"
@@ -87,5 +95,90 @@ func TestPendingLabStepNeedsMigration(t *testing.T) {
 				t.Fatalf("%s after Migrate: needs migration = %v, err = %v; want the step applied", c.name, needed, err)
 			}
 		})
+	}
+}
+
+// TestSecondMigrateReseedsAgentTemplates pins RC-579's fork seed step: on a
+// versioned database every Migrate re-seeds canvas_template from
+// internal/agent/templates, so a deleted row comes back, an edited row gets its
+// file value again, and the table holds exactly the catalogue templates (the
+// files whose "dsl" is an object).
+func TestSecondMigrateReseedsAgentTemplates(t *testing.T) {
+	ctx := t.Context()
+	db := openMigrationTestDB(t)
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Join("..", "agent", "templates")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTitles := map[string]string{}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		var payload map[string]any
+		if err := decoder.Decode(&payload); err != nil {
+			t.Fatalf("%s: %v", entry.Name(), err)
+		}
+		if _, ok := payload["dsl"].(map[string]any); !ok {
+			continue
+		}
+		title, err := json.Marshal(payload["title"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantTitles[fmt.Sprint(payload["id"])] = string(title)
+	}
+	if len(wantTitles) < 2 {
+		t.Fatalf("found %d catalogue templates in %s; the pin needs two", len(wantTitles), dir)
+	}
+	ids := make([]string, 0, len(wantTitles))
+	for id := range wantTitles {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	deleted, edited := ids[0], ids[1]
+
+	if res := db.Where("id = ?", deleted).Delete(&entity.CanvasTemplate{}); res.Error != nil || res.RowsAffected != 1 {
+		t.Fatalf("delete template %s: rows %d, err %v; want the first Migrate's row", deleted, res.RowsAffected, res.Error)
+	}
+	if res := db.Model(&entity.CanvasTemplate{}).Where("id = ?", edited).
+		Update("title", entity.JSONMap{"en": "edited by hand"}); res.Error != nil || res.RowsAffected != 1 {
+		t.Fatalf("edit template %s: rows %d, err %v; want the first Migrate's row", edited, res.RowsAffected, res.Error)
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+
+	var rows []entity.CanvasTemplate
+	if err := db.Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(rows))
+	for _, row := range rows {
+		got = append(got, row.ID)
+		if row.ID == edited {
+			title, err := json.Marshal(row.Title)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(title) != wantTitles[edited] {
+				t.Errorf("template %s title = %s after the second Migrate; want the file value %s", edited, title, wantTitles[edited])
+			}
+		}
+	}
+	sort.Strings(got)
+	if !slices.Equal(got, ids) {
+		t.Fatalf("canvas_template ids after the second Migrate = %q; want the catalogue ids %q", got, ids)
 	}
 }

@@ -77,6 +77,11 @@ func seedCanvasTemplates(ctx context.Context, db *gorm.DB, dir string, entries [
 			common.Warn("Failed to parse agent template", zap.String("file", path), zap.Error(err))
 			continue
 		}
+		// A catalogue template wraps its DSL in a "dsl" object; a bare pipeline DSL is not a template.
+		if tmpl.DSL == nil {
+			common.Debug("Skipping non-catalogue agent template file", zap.String("file", path))
+			continue
+		}
 		templates = append(templates, tmpl)
 		ids = append(ids, tmpl.ID)
 	}

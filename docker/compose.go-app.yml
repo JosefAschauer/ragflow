@@ -136,6 +136,9 @@ services:
       # The knowledge-compile templates the api reads relative to its working directory (RC-579): the lab image
       # does not ship them.
       - {type: bind, source: /home/jo/rf/ragflow_go/internal/ingestion/knowledge_compile/templates, target: /ragflow-go/internal/ingestion/knowledge_compile/templates, read_only: true, bind: {create_host_path: false}}
+      # The agent templates --migrate seeds into canvas_template (RC-579): --migrate runs through this service and
+      # resolves them relative to its working directory; the lab image does not ship them.
+      - {type: bind, source: /home/jo/rf/ragflow_go/internal/agent/templates, target: /ragflow-go/internal/agent/templates, read_only: true, bind: {create_host_path: false}}
   ingestor:
     <<: *app
     # At 512, two concurrent sidecar parses hit pids.max (pids.events "max 100" during a failed range): the fork's

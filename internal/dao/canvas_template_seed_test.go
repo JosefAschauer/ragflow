@@ -120,3 +120,46 @@ func TestSeedWorkflowTemplatesRemovesIngestionTemplates(t *testing.T) {
 		}
 	}
 }
+
+// TestSeedCanvasTemplatesSkipsNonCatalogueFiles pins the catalogue filter
+// (RC-636): like Python's is_canvas_template_payload, a file is a template only
+// when its "dsl" is a JSON object. A bare pipeline DSL (no id, no dsl) and a
+// file whose dsl is not an object are skipped, so no empty-id row is seeded.
+func TestSeedCanvasTemplatesSkipsNonCatalogueFiles(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err = db.AutoMigrate(&entity.CanvasTemplate{}); err != nil {
+		t.Fatalf("migrate canvas templates: %v", err)
+	}
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"keep.json":     `{"id":"keep","title":{"en":"Keep"},"dsl":{}}`,
+		"pipeline.json": `{"components":{"Compiler:A":{"downstream":[],"obj":{"component_name":"Compiler","params":{}}}}}`,
+		"bad.json":      `{"id":"bad","title":{"en":"Bad"},"dsl":[]}`,
+	} {
+		if err = os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read templates: %v", err)
+	}
+	count, err := seedCanvasTemplates(t.Context(), db, dir, entries)
+	if err != nil {
+		t.Fatalf("seed templates: %v", err)
+	}
+	var templates []entity.CanvasTemplate
+	if err = db.Find(&templates).Error; err != nil {
+		t.Fatalf("read seeded templates: %v", err)
+	}
+	ids := make([]string, 0, len(templates))
+	for _, tmpl := range templates {
+		ids = append(ids, tmpl.ID)
+	}
+	if count != 1 || len(ids) != 1 || ids[0] != "keep" {
+		t.Fatalf("seeded count %d, ids %q; want exactly the keep template", count, ids)
+	}
+}
