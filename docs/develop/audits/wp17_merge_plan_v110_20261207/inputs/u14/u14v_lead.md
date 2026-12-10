@@ -103,7 +103,28 @@ Unrelated findings (reported, not fixed):
   "Unchanged" is 300 → 304 and 363 → 367. Step 1 (`fde54cfcd..ffdf1d59b`, non-docs) is empty.
 - Round 2 was not opened: both fixes are wording only, and each was read at the code.
 - **Final SHA for U13a: wp17 `ffdf1d59b`.**
-- Reviewer notes outside the commit, carried and not verified:
+- Post-review checks on `ffdf1d59b` (lead, advisor check):
+  - The Q-TT "inserted into the three tag tests of R21" holds: `forkmodetest.Off` counts 0 at BASE and at the tag,
+    and 1 at the tip, in `doc_state_test.go`, `retrieval_batch_test.go` and `bootstrap/retrieval_test.go`.
+  - In F1, the wiring Search (`:469`) and `clearWikiActiveStates` (`:623`) are both in
+    `replaceLockedDirtyWikiProducts` (`:455`). The Search runs after only the plan and nil-engine checks.
+  - wp17 `.serena/project.yml` md5 is unchanged.
+- The two reviewer notes below were **resolved by the lead** (no register entry; neither is a defect against the
+  engine-delete rule):
+  - **Admin user delete.** The post-commit `{doc_id}` delete for the user's documents in surviving datasets
+    (`user_delete.go:567-590`) is pre-existing (BASE `internal/admin/user_delete.go:520`). It runs after the row
+    transaction, so the documents' rows and tasks are gone and the guard already purged their fork output in the
+    pre-stage (`:163-167`). It is a redundant cleanup on removed documents, and no live run can write there.
+  - **Five pre-merge compile sites:**
+    - `writer.go:856` is behind the gate (`:704`).
+    - `writer.go:1412` is behind the refused `StripMergedSources` Search (`:1327`, enumeration raw row 15).
+    - `wiki_contribution.go:188` deletes only its own synthetic state id (BASE `:140`, `:148`).
+    - `pipeline_executor.go:292` is behind the single production constructor.
+    - `writer.go:1294` (`DeleteDocLevelForDocs`, `{doc_id: list}`, ungated, called from `consumer.go:753`) would be
+      served on a fork dataset, but only for `deletedDocIDs`, documents whose rows are already deleted and whose
+      output was purged under guard.
+    - Whether `processBatch` reaches `:753` for a fork dataset was not traced: UNVERIFIED, and harmless either way.
+- Reviewer notes as reported (kept for the record):
   - Five knowledge-compile delete sites from before the merge send accepted shapes: `writer.go:856`, `:1294`,
     `:1412`, `wiki_contribution.go:188` and `pipeline_executor.go:292`. Their reach for fork-profile datasets is
     SUSPECTED unreachable, because a fork dataset has no compile queue entry; this was not traced end to end. The

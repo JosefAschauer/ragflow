@@ -41,13 +41,17 @@ Supersedes 10b. This file stands alone.
 ## Carried (binding)
 - **Next free register number: RC-625.** RC-621 to RC-624 (all D) and the RC-596 and RC-605 updates come from the
   prod relay of 2026-12-10, the RC-596 enumeration r2 FINAL.
-- **Open register checks** (carried from U14-V and not verified; each needs a class or a "not a defect" before U13):
-  - The sol reviewer's Codex note: admin user delete (`admin/service.go:328` → `user_delete.go:587`) may send a second
-    engine delete for a document in a surviving fork-profile dataset, after the guard is released. It predates the
-    merge. Check it against L24's admin-delete text and register it if it is a defect.
-  - Five pre-merge knowledge-compile delete sites send accepted shapes: `writer.go:856`, `:1294`, `:1412`,
-    `wiki_contribution.go:188` and `pipeline_executor.go:292`. They are SUSPECTED unreachable for fork-profile
-    datasets, since a fork dataset has no compile queue entry. Trace the queue's writers.
+- **The sol reviewer's two notes are resolved: neither is a defect** (`inputs/u14/u14v_lead.md` §6).
+  - The admin user delete's post-commit `{doc_id}` delete hits documents that are already deleted and purged.
+  - Of the five pre-merge compile sites, four are gated, refused or synthetic. `writer.go:1294` serves only deleted
+    documents' ids. Whether `processBatch` reaches it for a fork dataset is UNVERIFIED, and harmless either way.
+- **RC-624's reach was re-checked by call path:** the guard is `canonical_index.py:601`, which replaces
+  `credit_task_chunks`. The class stays D, and prod already has the numbers.
+- **Process notes:**
+  - The register's `git diff` check and the commit ran as one chained command (`fd3bb2dfd`). The check printed 0
+    removed lines before the commit ran.
+  - One verifier agent appended to its report file with shell heredocs instead of Edit/Write (`verify_diff_b`).
+    That file is a scratch record, not source.
 - **Unrelated findings to schedule** (comment-only or re-vendor):
   - the `removeChunkImage` comment's "version cleanup" sentence (`chunk.go:2711-2712`), which has no such caller;
   - the `vision_sidecar/canonical_index.py:928` cite of `task_handler.py:1008-1011`, which now sits at `:1090-1093`.
@@ -59,5 +63,3 @@ Supersedes 10b. This file stands alone.
 - **Tooling:** run wp17 tests and builds only through `PLAN dir/inputs/u3/wp17run.sh test|build`.
 - **The 09o items:** the U13 preflight queries and the F2 option.
 - **Worktree `ragflow_go-u14t`** may be removed with `git worktree remove`.
-- **Process note:** one verifier agent appended to its report file with shell heredocs instead of Edit/Write
-  (`verify_diff_b`). That file is a scratch record, not source.

@@ -11167,10 +11167,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - **RC-624 (prod, pre-existing, INFERRED aside; relayed 2026-12-10): `_add_chunk_counts` raises `LookupError` when
     the dataset UPDATE reports 0 rows.** `document_service.py:1320-1329`. A duration-only credit (dataflow, delta 0,
     duration > 0) could raise falsely on MySQL without `CLIENT_FOUND_ROWS`. The driver flag was not checked. Prod:
-    check the flag in the RC-596 unit. Lab: **D**. No `vision_sidecar/canonical_*.py` module calls
-    `increment_chunk_num` or `credit_task_chunks`, the two callers of `_add_chunk_counts` (vendored
-    `document_service.py:1173`, `:1379`). Go applies the counts of Go-owned documents. Reach through other vendored
-    helpers: not read.
+    check the flag in the RC-596 unit. Lab: **D**, by guard and call path. `_add_chunk_counts` has two callers
+    (vendored `document_service.py:1173`, `:1379`):
+    - `credit_task_chunks`: index mode replaces it with a per-attempt ledger (`vision_sidecar/canonical_index.py:601`,
+      `CreditLedger`; allowed phase `toc` only, `:71-74`). Go applies absolute counts per run.
+    - `increment_chunk_num`: its callers (`codegraph callers`) are `chunk_api.add_chunk` (`:1309`, a REST route Go
+      owns) and `doc_upload_and_parse` (`document_service.py:2870`, an upload route). A canonical mode reaching the
+      latter was not traced; answer mode refuses `api.apps` (`canonical_answer.py:307`).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
