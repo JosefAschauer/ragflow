@@ -57,7 +57,8 @@ Supersedes 10j. This file stands alone.
     `docker compose -f docker/compose.go-web.yml up -d --force-recreate web`.
   - Recreate api, ingestor and admin on `docker/compose.go-app.yml`.
   - `inputs/u13/compose.u13-conf.yml` names the removed worktree. Never use it again.
-- **Next free register number: RC-635.**
+- **Next free register number: RC-636.** Prod relay session 36 is registered (`2f4472b5c`): RC-633 is widened to the
+  RR-9 family (D), and RC-635 is new (D). The reply was delivered, not yet read.
 - **Lab leftovers, on purpose:** the RC-582 orphans and the soft-deleted F9 and F21 groups.
 - **Smoke helpers:**
   - `inputs/u13/rc625_rc579/verify.sh` (F7 and F22). It writes into its own `res/`, so run a scratch copy to keep the
