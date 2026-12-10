@@ -282,7 +282,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   counted. **U8 design review (sol r1):** RC-644 (C; dataset-structure compiles fail at the write on Qdrant) is new.
   Not counted. **Prod relay, RC-634 design r2 FINAL:** RC-634 gains the fix shape and a Go template-tenant check (no
   twin). RC-633 gains a reach note (team-member re-runs once RC-634 lands). RC-641 gains the silent `_store_get`.
-  No class changes; not counted.
+  No class changes; not counted. **U8 diff review (sol r1):** RC-645 (C; the timeline view keeps a stale graph on
+  empty data, inherited from upstream and prod) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11589,6 +11590,26 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **C.** No census use. Re-check trigger: a lab dataset bound to a structure template, or a go-live
       requirement for structure compiles. Then either implement the dataset-structure writes for the Qdrant
       connector or refuse the binding up front, so no batch fails and retries. Each needs a pin.
+  - **RC-645 (web, inherited; found by the U8 diff review sol r1 F1, 2026-12-10,
+    `audits/wp17_merge_plan_v110_20261207/review_u8diff_sol_r1.md`; lab chain lead-read): a timeline view keeps its
+    old graph after the data turns empty.**
+    - `useX6Graph`'s render effect returns early when `data.nodes` is empty
+      (`web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:69`) and never clears the graph.
+      The stale timeline stays visible, and its nodes stay clickable (chunk navigation).
+    - Lab chain: a document keyword search on a timeline is server-side. On no match,
+      `buildDocumentGraphTemplateShells` (`internal/service/datasetartifact/structure_graph.go:854-874`) returns the
+      template shells with no entities. `representation-content.tsx:90-97` keeps `RepresentationRenderer` mounted
+      while `templates.length > 0`, and its Timeline case renders `TimelineX6Graph` with empty data.
+    - Source: the file is byte-identical to upstream `998096ce38^` (restored by U8, `8bd929e686`). Prod has the same
+      hook line (`ragflow_p1/web/src/components/structure-graph/timeline-x6-graph/hooks/use-x6-graph.ts:69`).
+    - Prod reach: SUSPECTED. Prod's renderer and its no-match response were not traced. Prod census: timeline tasks
+      on 0 datasets (`audits/readiness_20261107/prod_usage_census.md:38,148`).
+    - Fix shape: clear the graph when `data.nodes` is empty, and guard the async layout `.then()` against a stale
+      result, so that an earlier layout cannot repaint after a later empty result. Add a jest pin for both.
+    - Lab: **C.** Nothing renders today: RC-644 stops every structure graph on Qdrant, and no lab dataset is bound to
+      a timeline template. Re-check trigger: RC-644's, or a timeline template bound to a lab dataset.
+    - Same review, F2 (no entry; record only): `ja.ts` lacks `structureTimeline` and `noStructureTimeline`, both in
+      the source and in prod. i18next falls back to `en` (`web/.env:3`), so raw keys show only in a ja-default build.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
