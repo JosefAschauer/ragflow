@@ -1,0 +1,11 @@
+U8 probes [post-u8] 2026-12-10T23:09:52Z binary 3f0e187c
+GET /api/v1/compilation-templates/builtins
+ code 0 kinds ['knowledge_graph', 'mind_map', 'page_index', 'session_essence', 'session_graph', 'timeline', 'tree', 'wiki']
+GET /api/v1/datasets/119fa2d4b2a511f181271de208d4ec14/compilation/status?kind=timeline
+  {"code": 0, "message": "success"} {"kind": "timeline", "state": "idle", "progress": 0, "inflight": 0, "backlog": 0, "updated_at": "0001-01-01T00:00:00Z"}
+GET /api/v1/datasets/119fa2d4b2a511f181271de208d4ec14/compilation/status?kind=mindmap
+  {"code": 0, "message": "success"} {"kind": "mindmap", "state": "idle", "progress": 0, "inflight": 0, "backlog": 0, "updated_at": "0001-01-01T00:00:00Z"}
+GET /api/v1/datasets/119fa2d4b2a511f181271de208d4ec14/artifacts/structure?kind=timeline
+  {"code": 500, "message": "dataset structure graph unsupported on doc engine \"qdrant\""} null
+GET /api/v1/datasets/119fa2d4b2a511f181271de208d4ec14/artifacts/structure?kind=mindmap
+  {"code": 500, "message": "dataset structure graph unsupported on doc engine \"qdrant\""} null

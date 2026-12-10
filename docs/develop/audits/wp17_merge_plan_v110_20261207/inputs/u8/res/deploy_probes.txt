@@ -25,5 +25,7 @@ Log scan (byte drift|traceback|panic) since the recreate 23:09Z:
 api: lines=98 hits=0 restarts=0 (1 warn: Admin server is available)
 ingestor: lines=57 hits=0 restarts=0 (2 warn: embedding tokenizers unavailable; Admin server is available; same as U7)
 admin: lines=58 hits=0 restarts=0
+Raw re-scan (rtk proxy docker logs, unfiltered) a few minutes later: api 98 / ingestor 57 / admin 74 lines (later lines only), 0 hits each.
+Verbatim post-u8 probe output: probes_post.txt.
 UNVERIFIED: a runtime timeline compile (cannot complete on qdrant, RC-644; no live LLM testing; no dataset bound) and the rendered X6 view (no structure graph on qdrant).
 Rollback: install backups/ragflow_server.pre-u8-20261210T230909Z (ac3469b5) by .new + mv -f, recreate api ingestor admin; re-point web/current to dist-a21c3efdb and recreate web.
