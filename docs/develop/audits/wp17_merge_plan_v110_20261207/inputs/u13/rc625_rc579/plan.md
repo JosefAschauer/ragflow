@@ -5,7 +5,10 @@ Operator ruling 2026-12-10: gate row 6b = (b), fix before U15 (handover 10i, che
 **Scope change, stated up front:** this plan fixes RC-625 and the compile-template half of RC-579 (the F7 and F22
 criteria). The agent-template half of RC-579 (the empty `canvas_template` table) cannot be fixed by compose or by any
 existing code path on a versioned DB (§2.3). It is split out as a code unit after U15. This narrows the operator's
-"(b) fix before U15", and the final report says so.
+"(b) fix before U15", whose note names the agent-template binds plus a seed run (checklist closing note).
+**Stop (sol r1 F1):** U13 is not called DONE, and U15 does not start, until the operator records a ruling on the
+agent half (a recorded gap, or another route). The window in §3 fixes only RC-625 and the compile half, and may run
+before that ruling.
 
 ## 1. Hard facts (verified this session)
 
@@ -104,9 +107,8 @@ RC-579 (all citations are wp17 files):
   - The bind source is the wp17 tree, which is frozen, so it is stable.
   - The override's header comment gains one line naming RC-625/RC-579 and §2.5.
 - **Main's `docker/compose.go-app.yml` is not touched before U15.**
-  - The rollback runs the old binary on it.
-  - The template directory does not exist in main's tree before the merge-back, and `create_host_path: false` would
-    fail the start.
+  - The rollback runs the old binary on it, and the change belongs to the merged tree. (Main already has a
+    `knowledge_compile/templates` directory, at its pre-merge content: sol r1 F6 corrected an earlier premise here.)
 
 ### 2.5 U15 carry (binding on U15)
 
@@ -134,11 +136,12 @@ Steps:
 
 1. Edit `compose.u13-conf.yml` (Edit tool) to exactly the §6 text, then commit it alone.
 2. Render proof:
-   - Run `docker compose -f <wp17>/docker/compose.go-app.yml -f <override> config` at the previous commit and at
-     the new one, and diff the two.
+   - Run `docker compose -f <wp17>/docker/compose.go-app.yml -f <override> config --no-env-resolution` at the
+     previous commit and at the new one, both rendered into the session scratchpad (never `res/`), and diff the two.
+     `--no-env-resolution` keeps the admin's `env_file` secret out of the rendered files (sol r1 F4).
    - **Pass:** exactly one added api volume (the template bind) and one added ingestor `environment` key.
-   - Pre-checked this session on a scratch copy: exactly those 10 diff lines. Rendered files are deleted after the
-     diff because they expand the admin's `env_file`. Only the diff is kept, under `res/`.
+   - Pre-checked this session on a scratch copy: exactly those 10 diff lines. That run did not use
+     `--no-env-resolution`, and its rendered files were deleted after the diff. Only the diff is kept, under `res/`.
 3. Recreate api, ingestor and admin from the wp17 tree (`cd /home/jo/rf/ragflow_go-wp17`), with
    `docker compose -f docker/compose.go-app.yml -f <override> up -d --force-recreate api ingestor admin`.
    - All three are recreated, because the admin's `network_mode: service:api` binds it to the api's container.
@@ -149,15 +152,21 @@ Steps:
 
 - **F7 (RC-625):**
   - The ingestor log has `Heartbeat HTTP client initialized` with `admin_host=ragflow-api`.
-  - The ingestor log has no `Admin server is unavailable` after the start.
+  - Status lines (sol r1 F2):
+    - One `Admin server is unavailable` at boot is allowed. The first heartbeat runs at once, and the admin is
+      recreated at the same moment.
+    - Pass: the ingestor's last status transition after admin readiness is `Admin server is available`, with no
+      `unavailable` line after it. The initial state is `NotInitialized` (`internal/server/local/admin_status.go`),
+      so a first success does log `available`.
   - The admin `GET /api/v1/admin/services` (`f20/f20_endpoints.sh` route) lists an `ingestor` row with status
     `alive`, next to `api`.
-  - A second read at least one heartbeat interval later is still `alive`.
-  - Not waited for: an "available" log line. `SetAdminStatus` logs only transitions, and the first success is a
-    transition from the initial state, so its absence is not a failure.
+  - A second read at least 20 s later still shows the ingestor row `alive`, with a later timestamp than the first
+    read (sol r1 F3). After a success the sender skips three ticks (`admin_client.go:89-94`), so a report arrives
+    about every 12 s, and `alive` lasts under 15 s.
+  - `docker inspect` (State only, via `--format`) shows the ingestor running, with 0 restarts.
 - **F22 (RC-579, compile half):**
-  - `GET /api/v1/compilation-templates/builtins` returns a non-empty list (8 file templates plus the additional
-    built-ins, minus unknown kinds).
+  - `GET /api/v1/compilation-templates/builtins` returns a non-empty list. By sol r1's source check, 7 of
+    the 8 file templates survive the kind filter (`timeline` is dropped), plus the additional built-ins.
   - `GET /api/v1/compilation-templates/wiki-presets` returns a non-empty list.
   - Both go through the F19 helper's token route.
 - **Regression:**
@@ -207,7 +216,8 @@ services:
 - **The render diff differs from §3 step 2:** stop and do not recreate. Revert the override commit.
 - **A service fails readiness, or restarts:**
   - `git revert` the override commit and recreate the three services on the pair as it was.
-  - This restores today's state exactly: no DB change is made anywhere in this plan.
+  - This restores today's deployment state. The plan makes no schema or data change. The only DB writes are the
+    helper logins' `access_token` and `last_login_time` updates (sol r1 F5), which have no functional effect.
   - Record the logs.
 - **F7 fails, with no ingestor row:**
   - Capture the ingestor's heartbeat lines and a `curl ragflow-api:9381/api/v1/admin/ping` from the ingestor.
