@@ -276,7 +276,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   **U7 DingTalk AI Table (2026-12-10):** RC-638 (C; the restored connector's redirect token header and uncapped
   error body, pre-existing in prod's copy) is new. Not counted. **U7 verifier (sol r1):** RC-639 (C; sync re-parse
   purges before the enqueue's refusals) and RC-640 (C; fingerprint skip drops renames) are new; RC-638 gains the
-  `sync_logs.error_msg` sink. Not counted.
+  `sync_logs.error_msg` sink. Not counted. **Prod relay, RC-634 enumeration FINAL (`ef7655e5d8`):** RC-634 widened
+  to the dataflow write side (still D; Go writes under the owner); RC-641 (D; nav subtree delete under the
+  requester), RC-642 (D; PATCH reset orphans images) and RC-643 (D; task cancel without access gate) are new. Not
+  counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11390,6 +11393,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - The other caller of `clearDocumentParseResults` (`document_ingest.go:303`) also passes `kb.TenantID`.
       - Go's canvas and agent rerun twins (E5, E6) were not read: they are not census-used go-live routes, so the
         light treatment applies.
+    - **Widened (prod relay 2026-12-10, enumeration FINAL `ragflow_p1` `ef7655e5d8`,
+      `docs/develop/audits/aftermath_cleanup_20261204/enumeration_rc634_wipe_tenant.md`; sol r1 REVISE, r2 APPROVE
+      WITH CHANGES): the write side too.** Dataflow tasks write text chunks and Compiler rows (tree, graph JSON, nav
+      doc, `merge_compiled_structures`) under the queue message's tenant, i.e. the caller's (`task_executor.py:464`
+      copies the message tenant; `dataflow_service.py:172`; `compiler.py:551`), while metadata goes to the owner
+      (`doc_metadata_service.py:601-612`). Callers that pass the requester: E3 `document_api.py:1892` and E4
+      `chunk_api.py:386` (pipeline documents), E5 `canvas_app.py:383` and E6 `agent_api.py:1346` (always dataflow),
+      and the connector `connector_service.py:670` (connector tenant). Retrieval reads `kb.tenant_id`, so a team
+      member's re-run writes chunks the dataset cannot retrieve. Prod reach (read-only): 3 team datasets, 441
+      documents (0 pipeline, 0 VIRTUAL), 2 non-owner members, 1,422 pipeline-log rows on 122 team-dataset documents
+      (E5 and E6 reachable today). Class unchanged (D for the lab, prod owns).
+      - Lab write side (lead-read 2026-12-10): the Go ingestor loads the task's tenant through the FK chain task →
+        document → knowledgebase → tenant (`LoadFromIngestionTask`, `internal/ingestion/task/task_context.go:122-136`,
+        `GetByID(kb.TenantID)`), and the pipeline executor names its indexes from that tenant
+        (`pipeline_executor.go:287,890,962`). Go writes under the owner; no caller-supplied tenant reaches it.
   - **RC-635 (prod, pre-existing; relayed 2026-12-10, session 36, not investigated): a code-exec contract unit test
     fails on prod main and on `combine/rc575-578` alike.**
     - The test: `test/testcases/test_web_api/test_canvas_app/test_code_exec_contract_unit.py::
@@ -11482,6 +11500,29 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       it (U7 docs commit). Production parity: not checked.
     - Lab: **C** (Low). Fix: include the name and metadata in the fingerprint, or let the runner skip fall through
       to the sink's re-alignment, with a pin.
+  - **RC-641 (prod, pre-existing; relayed 2026-12-10 with the RC-634 enumeration `ef7655e5d8`, same class as
+    RC-634): a team member's navigation subtree delete misses the owner's leaves and still counts them deleted.**
+    - Where (prod): `DELETE /datasets/<id>/navigation/<name>` (`api/apps/restful_apis/dataset_api.py:1229-1243` →
+      `dataset_api_service.py:4596`) looks the leaves up under the requester's index, so on a team-shared dataset the
+      owner's `nav_doc` leaves stay while the answer reports them deleted.
+    - Prod owner: with the RC-634 fix unit.
+    - Lab: **D.** Go owns the dataset REST routes, and the Go router registers no navigation DELETE
+      (`internal/router/router.go:407-409`: list and children only); the vendored route is not served.
+  - **RC-642 (prod, pre-existing; relayed 2026-12-10, outside RC-634, not lead-validated by prod): a document PATCH
+    reset orphans the document's images.**
+    - Where (prod): the reset deletes the text and vision chunks (`document_api_service.py:270`, `:276`) before
+      `delete_chunk_images` (`:294`), which searches those same indexes for the image ids, finds none and deletes
+      no image.
+    - Prod owner: fix with a pin (order the image lookup before the chunk deletes).
+    - Lab: **D.** Go owns the document PATCH route; the vendored service is reached only from vendored REST apps
+      (RC-637 entry). Go twin not read: light treatment.
+  - **RC-643 (prod, pre-existing; relayed 2026-12-10, outside RC-634, not lead-validated by prod): the task cancel
+    route has no access gate.**
+    - Where (prod): `_cancel_task` (`api/apps/restful_apis/task_api.py:37-95`) checks no ownership, so any logged-in
+      user can stop any task id.
+    - Prod owner: add the access check with a pin.
+    - Lab: **D.** Go owns the `/tasks` routes (`router.go:649`, `RegisterAgentCancelRoutes`) and the ingestion stop
+      (`router.go:453`). Go twins not read: not census-used go-live routes, light treatment.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
