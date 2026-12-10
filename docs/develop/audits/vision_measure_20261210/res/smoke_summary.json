@@ -1,0 +1,120 @@
+{
+ "music": {
+  "questions": 1,
+  "excluded_failed": 0,
+  "failed_calls": {},
+  "fidelity20_b_vs_c": {
+   "mean": 0.4,
+   "n": 1
+  },
+  "fidelity20_a_vs_c": {
+   "mean": 0.2,
+   "n": 1
+  },
+  "stage1_survival_by_point": {
+   "mean": 0.5,
+   "n": 1
+  },
+  "page_recall20_captured": {
+   "a": {
+    "mean": 0.2857,
+    "n": 1
+   },
+   "b": {
+    "mean": 0.4286,
+    "n": 1
+   },
+   "c": {
+    "mean": 0.5714,
+    "n": 1
+   },
+   "fused": {
+    "mean": 0.5714,
+    "n": 1
+   }
+  },
+  "tcm007_anchors_found": null
+ },
+ "TCM": {
+  "questions": 1,
+  "excluded_failed": 0,
+  "failed_calls": {},
+  "fidelity20_b_vs_c": {
+   "mean": 0.0,
+   "n": 1
+  },
+  "fidelity20_a_vs_c": {
+   "mean": 0.0,
+   "n": 1
+  },
+  "stage1_survival_by_point": {
+   "mean": 0.0,
+   "n": 1
+  },
+  "page_recall20_captured": {
+   "a": {
+    "mean": null,
+    "n": 0
+   },
+   "b": {
+    "mean": null,
+    "n": 0
+   },
+   "c": {
+    "mean": null,
+    "n": 0
+   },
+   "fused": {
+    "mean": null,
+    "n": 0
+   }
+  },
+  "tcm007_anchors_found": {
+   "a": [],
+   "b": [],
+   "c": [
+    [
+     "a55fc4cc17aa1d8516403da5c488de54",
+     264
+    ]
+   ],
+   "fused": []
+  }
+ },
+ "Psychology": {
+  "questions": 1,
+  "excluded_failed": 0,
+  "failed_calls": {},
+  "fidelity20_b_vs_c": {
+   "mean": 0.8947,
+   "n": 1
+  },
+  "fidelity20_a_vs_c": {
+   "mean": 0.3684,
+   "n": 1
+  },
+  "stage1_survival_by_point": {
+   "mean": 0.8,
+   "n": 1
+  },
+  "page_recall20_captured": {
+   "a": {
+    "mean": null,
+    "n": 0
+   },
+   "b": {
+    "mean": null,
+    "n": 0
+   },
+   "c": {
+    "mean": null,
+    "n": 0
+   },
+   "fused": {
+    "mean": null,
+    "n": 0
+   }
+  },
+  "tcm007_anchors_found": null
+ }
+}

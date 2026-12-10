@@ -656,13 +656,13 @@ def encode(args):
 def run(args):
     rows = kb_rows()
     client = qdrant_client()
-    out_path = RES / "runs.jsonl"
+    out_path = RES / (args.out or "runs.jsonl")
     done = set()
     if out_path.exists():
         done = {json.loads(line)["qid"] for line in out_path.read_text().splitlines() if line.strip()}
     with out_path.open("a", encoding="utf-8") as out:
         for q in questions():
-            if q["qid"] in done or (args.only and NAMES[q["dataset_id"]] != args.only):
+            if q["qid"] in done or (args.only and NAMES[q["dataset_id"]] != args.only) or (args.qid and q["qid"] not in args.qid):
                 continue
             kb = q["dataset_id"]
             record = {"qid": q["qid"], "dataset": NAMES[kb], "errors": {}}
@@ -720,16 +720,19 @@ def summarize(args):
     qs = {q["qid"]: q for q in questions()}
     captured = {q["qid"]: q for q in load_json("queries_captured.json")["questions"] if q["gold"]}
     anchors = [tuple(a) for a in load_json("queries_tcm_eval.json")["tcm007_anchors"]]
-    recs = [json.loads(line) for line in (RES / "runs.jsonl").read_text().splitlines() if line.strip()]
+    recs = [json.loads(line) for line in (RES / (args.runs or "runs.jsonl")).read_text().splitlines() if line.strip()]
     per = {}
     for r in recs:
-        ds = per.setdefault(r["dataset"], {"n": 0, "failed": {}, "fid_b": [], "fid_a": [], "survival": [],
-                                           "recall": {"a": [], "b": [], "c": [], "fused": []}, "anchor": {}})
-        failed = [k for k in ("a", "b", "c", "fused") if k in r["errors"]] + (["s1"] if "s1" in r["errors"] else [])
+        ds = per.setdefault(r["dataset"], {"n": 0, "excluded": 0, "failed": {}, "fid_b": [], "fid_a": [],
+                                           "survival": [], "recall": {"a": [], "b": [], "c": [], "fused": []},
+                                           "anchor": None})
+        ds["n"] += 1
         if r["errors"]:
+            # Design r2 M2: a question with a failed call (encoder, Qdrant, fused) is left out of every denominator.
             for k in r["errors"]:
                 ds["failed"][k] = ds["failed"].get(k, 0) + 1
-        ds["n"] += 1
+            ds["excluded"] += 1
+            continue
         pages = {}
         for v in ("a", "b", "c"):
             if v in r:
@@ -746,10 +749,10 @@ def summarize(args):
         gold = None
         if r["qid"] in captured:
             gold = {tuple(g) for g in captured[r["qid"]]["gold"]}
-        if gold and not failed:
+        if gold:
             for v in ("a", "b", "c", "fused"):
                 ds["recall"][v].append(len(gold & set(pages[v])) / len(gold))
-        if r["qid"] == "tcm-007" and not failed:
+        if r["qid"] == "tcm-007":
             ds["anchor"] = {v: [list(a) for a in anchors if a in set(pages[v])] for v in ("a", "b", "c", "fused")}
 
     def mean(xs):
@@ -757,13 +760,13 @@ def summarize(args):
 
     summary = {}
     for name, ds in per.items():
-        summary[name] = {"questions": ds["n"], "failed_calls": ds["failed"],
+        summary[name] = {"questions": ds["n"], "excluded_failed": ds["excluded"], "failed_calls": ds["failed"],
                          "fidelity20_b_vs_c": {"mean": mean(ds["fid_b"]), "n": len(ds["fid_b"])},
                          "fidelity20_a_vs_c": {"mean": mean(ds["fid_a"]), "n": len(ds["fid_a"])},
                          "stage1_survival_by_point": {"mean": mean(ds["survival"]), "n": len(ds["survival"])},
                          "page_recall20_captured": {v: {"mean": mean(x), "n": len(x)} for v, x in ds["recall"].items()},
-                         "tcm007_anchors_found": ds["anchor"] or None}
-    (RES / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+                         "tcm007_anchors_found": ds["anchor"]}
+    (RES / (args.out or "summary.json")).write_text(json.dumps(summary, indent=1) + "\n")
     print(json.dumps(summary, indent=1))
     return 0
 
@@ -776,7 +779,11 @@ def main():
     sub.add_parser("encode")
     r = sub.add_parser("run")
     r.add_argument("--only", choices=sorted(DATASETS))
-    sub.add_parser("summarize")
+    r.add_argument("--qid", nargs="*")
+    r.add_argument("--out", help="file under res/ (default runs.jsonl)")
+    m = sub.add_parser("summarize")
+    m.add_argument("--runs", help="file under res/ (default runs.jsonl)")
+    m.add_argument("--out", help="file under res/ (default summary.json)")
     args = parser.parse_args()
     return {"preflight": preflight, "encode": encode, "run": run, "summarize": summarize}[args.cmd](args)
 
