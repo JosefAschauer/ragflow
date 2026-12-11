@@ -1,0 +1,48 @@
+## W-M1 W3 back to ee import  file=src/pages/agent/index.tsx test=src/pages/agent/__tests__/agent-page-preview-slot-lab.test.tsx rc=1
+FAIL src/pages/agent/__tests__/agent-page-preview-slot-lab.test.tsx
+    ✕ renders the lab pipeline preview on a pipeline canvas (20 ms)
+    ✓ renders the ordinary Run button on an agent canvas (10 ms)
+  ● Agent page preview slot (lab) › renders the lab pipeline preview on a pipeline canvas
+Tests:       1 failed, 1 passed, 2 total
+
+## W-M2 drop Tokenizer check  file=src/pages/agent/pipeline-preview-lab.tsx test=src/pages/agent/__tests__/pipeline-preview-lab.test.tsx rc=1
+FAIL src/pages/agent/__tests__/pipeline-preview-lab.test.tsx
+    ✕ warns flow.tokenizerRequired without a Tokenizer node (25 ms)
+    ✓ opens the run sheet with a Tokenizer node (6 ms)
+    ✓ saves without autosave, posts the preview body, reads the failure message_id (3 ms)
+    ✓ sets the message_id of a successful run (6 ms)
+  ● PipelinePreview (lab) › warns flow.tokenizerRequired without a Tokenizer node
+Tests:       1 failed, 3 passed, 4 total
+
+## W-M3 saveGraph with autosave  file=src/pages/agent/hooks/use-run-dataflow.ts test=src/pages/agent/__tests__/pipeline-preview-lab.test.tsx rc=1
+FAIL src/pages/agent/__tests__/pipeline-preview-lab.test.tsx
+    ✓ warns flow.tokenizerRequired without a Tokenizer node (24 ms)
+    ✓ opens the run sheet with a Tokenizer node (6 ms)
+    ✕ saves without autosave, posts the preview body, reads the failure message_id (3 ms)
+    ✓ sets the message_id of a successful run (5 ms)
+  ● useRunDataflow (lab) › saves without autosave, posts the preview body, reads the failure message_id
+Tests:       1 failed, 3 passed, 4 total
+
+## W-M4 drop failure message_id read  file=src/pages/agent/hooks/use-run-dataflow.ts test=src/pages/agent/__tests__/pipeline-preview-lab.test.tsx rc=1
+FAIL src/pages/agent/__tests__/pipeline-preview-lab.test.tsx
+    ✓ warns flow.tokenizerRequired without a Tokenizer node (25 ms)
+    ✓ opens the run sheet with a Tokenizer node (7 ms)
+    ✕ saves without autosave, posts the preview body, reads the failure message_id (4 ms)
+    ✓ sets the message_id of a successful run (7 ms)
+  ● useRunDataflow (lab) › saves without autosave, posts the preview body, reads the failure message_id
+Tests:       1 failed, 3 passed, 4 total
+
+## W-M5 W4 returns fallback always  file=src/pages/dataflow-result/pipeline-preview-result-lab.tsx test=src/pages/dataflow-result/__tests__/pipeline-preview-result-lab.test.tsx rc=1
+FAIL src/pages/dataflow-result/__tests__/pipeline-preview-result-lab.test.tsx
+    ✕ renders the agent result view from the END trace output (12 ms)
+    ✓ renders the fallback without agent_id (2 ms)
+    ✓ round-trips every param through the URL helper and the reader (1 ms)
+  ● PipelinePreviewResult (lab) › renders the agent result view from the END trace output
+Tests:       1 failed, 2 passed, 3 total
+
+## W-M6 drop en viewResult  file=src/locales/pipeline-preview-lab.ts test=src/locales/pipeline-preview-lab.test.ts rc=1
+FAIL src/locales/pipeline-preview-lab.test.ts
+    ✕ en holds the four preview keys (3 ms)
+    ✓ zh holds flow.viewResult (2 ms)
+  ● pipeline preview translations (lab) › en holds the four preview keys
+Tests:       1 failed, 1 passed, 2 total

@@ -1,4 +1,4 @@
-import { PipelinePreview } from '@/ee/pages/agent/pipeline-preview';
+import { PipelinePreview } from './pipeline-preview-lab';
 import EmbedDialog, {
   defaultWidgetSettings,
   type WidgetSettings,

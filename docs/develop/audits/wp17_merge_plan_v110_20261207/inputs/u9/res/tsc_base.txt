@@ -1,0 +1,118 @@
+npm notice run npx
+npm notice run 'tsc' --noEmit
+src/components/dynamic-form.tsx(307,11): error TS2740: Type '{}' is missing the following properties from type 'ZodType<any, ZodTypeDef, any>': _type, _output, _input, _def, and 34 more.
+src/components/dynamic-form.tsx(309,9): error TS2322: Type 'ZodType<any, ZodTypeDef, any>' is not assignable to type 'Record<string, ZodType<any, ZodTypeDef, any>>'.
+  Index signature for type 'string' is missing in type 'ZodType<any, ZodTypeDef, any>'.
+src/components/dynamic-form.tsx(403,52): error TS2345: Argument of type '{}' is not assignable to parameter of type 'ControllerRenderProps'.
+  Type '{}' is missing the following properties from type 'ControllerRenderProps': onChange, onBlur, value, name, ref
+src/components/dynamic-form.tsx(768,15): error TS2862: Type 'FieldErrors<T> | { [x: string]: never; }' is generic and can only be indexed for reading.
+src/components/dynamic-form.tsx(794,30): error TS6133: 'values' is declared but its value is never read.
+src/components/dynamic-form.tsx(1044,18): error TS2339: Property 'displayName' does not exist on type '<T extends FieldValues>(props: DynamicFormProps<T> & { ref?: Ref<DynamicFormRef> | undefined; }) => ReactElement<any, string | JSXElementConstructor<any>>'.
+src/components/floating-chat-widget-markdown.tsx(359,9): error TS2322: Type '((() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[])[]' is not assignable to type 'Pluggable[]'.
+  Type '(() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[]' is not assignable to type 'Pluggable'.
+    Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type 'Pluggable'.
+      Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type '[plugin: Plugin<any[], any, any>, ...parameters: any[]]'.
+        Source provides no match for required element at position 0 in target.
+src/components/highlight-markdown/index.tsx(62,9): error TS2322: Type '((() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[])[]' is not assignable to type 'Pluggable[]'.
+  Type '(() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[]' is not assignable to type 'Pluggable'.
+    Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type 'Pluggable'.
+      Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type '[plugin: Plugin<any[], any, any>, ...parameters: any[]]'.
+        Source provides no match for required element at position 0 in target.
+src/components/markdown-content/index.tsx(397,9): error TS2322: Type '((() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[])[]' is not assignable to type 'Pluggable[]'.
+  Type '(() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[]' is not assignable to type 'Pluggable'.
+    Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type 'Pluggable'.
+      Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type '[plugin: Plugin<any[], any, any>, ...parameters: any[]]'.
+        Source provides no match for required element at position 0 in target.
+src/components/next-markdown-content/index.tsx(493,9): error TS2322: Type '((() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[])[]' is not assignable to type 'Pluggable[]'.
+  Type '(() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[]' is not assignable to type 'Pluggable'.
+    Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type 'Pluggable'.
+      Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type '[plugin: Plugin<any[], any, any>, ...parameters: any[]]'.
+        Source provides no match for required element at position 0 in target.
+src/lib/editor/plugins/floating-selection-toolbar.tsx(97,9): error TS6133: 'toggleLink' is declared but its value is never read.
+src/pages/admin/utils.tsx(46,28): error TS6133: 'columnId' is declared but its value is never read.
+src/pages/agent/canvas/context-menu/index.tsx(81,13): error TS6133: 'pane' is declared but its value is never read.
+src/pages/agent/debug-content/uploader.test.tsx(3,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/agent/form/begin-form/use-edit-query.ts(19,27): error TS6133: 'item' is declared but its value is never read.
+src/pages/agent/form/begin-form/use-edit-query.ts(51,10): error TS6133: 'item' is declared but its value is never read.
+src/pages/agent/form/code-form/next-variable.tsx(86,25): error TS2322: Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to type 'SelectWithSearchFlagOptionType[]'.
+  Property 'label' is missing in type '{ options: ({ value?: string; } & Record<string, any>)[]; }' but required in type 'SelectWithSearchFlagOptionType'.
+src/pages/agent/form/components/query-variable-list.tsx(25,37): error TS2345: Argument of type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to parameter of type 'DefaultOptionType[]'.
+  Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }' is missing the following properties from type 'DefaultOptionType': label, value
+src/pages/agent/form/components/query-variable.tsx(67,9): error TS2322: Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to type 'Group[]'.
+  Property 'label' is missing in type '{ options: ({ value?: string; } & Record<string, any>)[]; }' but required in type 'Group'.
+src/pages/agent/form/components/query-variable.tsx(74,9): error TS2322: Type 'QueryVariableType[]' is not assignable to type 'JsonSchemaDataType[]'.
+  Type 'QueryVariableType' is not assignable to type 'JsonSchemaDataType'.
+    Type 'VariableType.String' is not assignable to type 'JsonSchemaDataType'.
+src/pages/agent/form/message-form/index.tsx(32,9): error TS6133: 'canvasID' is declared but its value is never read.
+src/pages/agent/form/scored-switch-form/fields-editor.tsx(172,45): error TS2322: Type 'string | number | readonly string[] | ChangeEvent<HTMLTextAreaElement>' is not assignable to type 'string | undefined'.
+  Type 'number' is not assignable to type 'string'.
+src/pages/agent/form/scored-switch-form/index.tsx(58,51): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Type 'string' is not assignable to type 'readonly ("image" | "query" | "outputs" | "items" | "escalate_enabled" | "field_mode" | "tasks" | "instructions" | "request_format" | "reference_date" | "include_quantiles" | "return_state_text" | ... 34 more ... | `reference_date.${string}`)[]'.
+src/pages/agent/form/scored-switch-form/index.tsx(66,43): error TS2339: Property 'features' does not exist on type 'IAddedModel'.
+src/pages/agent/form/scored-switch-form/tasks-editor.tsx(111,17): error TS2345: Argument of type '{ instructions: string | number | readonly string[] | ChangeEvent<HTMLTextAreaElement>; _key?: string | undefined; id: string; type: ScoredSwitchTaskType; ... 12 more ...; interval?: string | undefined; }[]' is not assignable to parameter of type 'ScoredSwitchTask[]'.
+  Type '{ instructions: string | number | readonly string[] | ChangeEvent<HTMLTextAreaElement>; _key?: string; id: string; type: ScoredSwitchTaskType; true_text?: string; ... 11 more ...; interval?: string; }' is not assignable to type 'ScoredSwitchTask'.
+    Types of property 'instructions' are incompatible.
+      Type 'string | number | readonly string[] | ChangeEvent<HTMLTextAreaElement>' is not assignable to type 'string'.
+        Type 'number' is not assignable to type 'string'.
+src/pages/agent/form/switch-form/index.tsx(107,11): error TS2322: Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to type 'Group[]'.
+  Property 'label' is missing in type '{ options: ({ value?: string; } & Record<string, any>)[]; }' but required in type 'Group'.
+src/pages/agent/hooks/use-get-begin-query.tsx(477,28): error TS2339: Property 'options' does not exist on type 'DefaultOptionType'.
+src/pages/agent/hooks/use-get-begin-query.tsx(496,24): error TS2345: Argument of type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }[]' is not assignable to parameter of type 'DefaultOptionType[]'.
+  Type '{ options: ({ value?: string | undefined; } & Record<string, any>)[]; }' is missing the following properties from type 'DefaultOptionType': label, value
+src/pages/agent/hooks/use-get-begin-query.tsx(532,19): error TS2339: Property 'parentLabel' does not exist on type 'DefaultOptionType'.
+src/pages/agent/hooks/use-get-begin-query.tsx(544,23): error TS2339: Property 'type' does not exist on type 'DefaultOptionType'.
+src/pages/agent/options.ts(2166,9): error TS6133: 'x' is declared but its value is never read.
+src/pages/agent/store.ts(265,26): error TS6133: 'event' is declared but its value is never read.
+src/pages/agent/store.ts(272,26): error TS6133: 'event' is declared but its value is never read.
+src/pages/agent/use-agent-history-manager.ts(11,11): error TS6133: 'lastSavedState' is declared but its value is never read.
+src/pages/agent/utils.ts(877,18): error TS7006: Parameter 'inputs' implicitly has an 'any' type.
+src/pages/agent/utils.ts(877,28): error TS7031: Binding element 'key' implicitly has an 'any' type.
+src/pages/dataflow-result/components/parse-editer/index.tsx(36,11): error TS2322: Type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }' is not assignable to type '{ key: "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }'.
+  Types of property 'key' are incompatible.
+    Type '"html" | "text" | "json" | "chunks"' is not assignable to type '"json" | "chunks"'.
+      Type '"html"' is not assignable to type '"json" | "chunks"'.
+src/pages/dataflow-result/components/parse-editer/index.tsx(53,11): error TS2322: Type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }' is not assignable to type '{ key: string; type: string; value: string; params: ComponentParams; }'.
+  Types of property 'value' are incompatible.
+    Type '{ [key: string]: string; }[]' is not assignable to type 'string'.
+src/pages/dataflow-result/components/parse-editer/json-parser.tsx(43,6): error TS6133: 'e' is declared but its value is never read.
+src/pages/dataflow-result/components/time-line/index.tsx(22,29): error TS6133: 'step' is declared but its value is never read.
+src/pages/dataflow-result/parser.tsx(117,15): error TS2322: Type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: never[]; params?: undefined; } | { key: "html" | "text" | "json" | "chunks"; type: any; value: any; params: ComponentParams; }' is not assignable to type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }'.
+  Type '{ key: "text" | "html" | "json" | "chunks"; type: string; value: never[]; params?: undefined; }' is not assignable to type '{ key: "html" | "text" | "json" | "chunks"; type: string; value: { [key: string]: string; }[]; params: ComponentParams; }'.
+    Types of property 'params' are incompatible.
+      Type 'undefined' is not assignable to type 'ComponentParams'.
+src/pages/dataset/dataset/use-change-document-parser.test.tsx(2,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/dataset/knowledge-graph/util.ts(11,13): error TS6133: 'x' is declared but its value is never read.
+src/pages/memory/memory-setting/hook.ts(11,11): error TS6133: 'res' is declared but its value is never read.
+src/pages/next-search/markdown-content/index.tsx(294,9): error TS2322: Type '((() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[])[]' is not assignable to type 'Pluggable[]'.
+  Type '(() => (tree: MdNode, file: SourceFile) => void) | (() => (tree: Root) => undefined) | ((options?: Readonly<ToOptions> | null | undefined) => undefined) | (((options?: Options | ... 1 more ... | undefined) => undefined) | { ...; })[]' is not assignable to type 'Pluggable'.
+    Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type 'Pluggable'.
+      Type '(((options?: Options | null | undefined) => undefined) | { singleTilde: boolean; })[]' is not assignable to type '[plugin: Plugin<any[], any, any>, ...parameters: any[]]'.
+        Source provides no match for required element at position 0 in target.
+src/pages/next-search/search-setting-hooks.test.ts(5,3): error TS2724: '"./search-setting-hooks"' has no exported member named 'buildSearchSettingFormSchema'. Did you mean 'SearchSettingFormSchema'?
+src/pages/next-search/search-setting-hooks.test.ts(49,8): error TS7006: Parameter 'key' implicitly has an 'any' type.
+src/pages/next-search/search-setting-hooks.test.ts(58,32): error TS7006: Parameter 'issue' implicitly has an 'any' type.
+src/pages/next-search/search-setting-hooks.ts(85,59): error TS2339: Property 'isFetched' does not exist on type 'never'.
+src/pages/next-searches/hooks.ts(319,17): error TS6133: 'data' is declared but its value is never read.
+src/pages/skills/types.ts(156,10): error TS1205: Re-exporting a type when 'isolatedModules' is enabled requires using 'export type'.
+src/pages/skills/types.ts(178,12): error TS2304: Cannot find name 'SkillSearchConfig'.
+src/pages/skills/types.ts(179,20): error TS2304: Cannot find name 'SkillSearchConfig'.
+src/pages/user-setting/data-source/log-summary.tsx(57,48): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.RUNNING | RunningStatus.CANCEL | RunningStatus.DONE | RunningStatus.FAIL | RunningStatus.QUEUED' and '"5"' have no overlap.
+src/pages/user-setting/data-source/log-summary.tsx(61,47): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.CANCEL | RunningStatus.DONE | RunningStatus.FAIL | RunningStatus.QUEUED' and '"1"' have no overlap.
+src/pages/user-setting/data-source/log-summary.tsx(65,44): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.CANCEL | RunningStatus.DONE | RunningStatus.QUEUED' and '"4"' have no overlap.
+src/pages/user-setting/data-source/log-summary.tsx(69,46): error TS2367: This comparison appears to be unintentional because the types 'RunningStatus.UNSTART | RunningStatus.DONE | RunningStatus.QUEUED' and '"2"' have no overlap.
+src/pages/user-setting/setting-model/instance-card/components/draft-mode-card.tsx(23,1): error TS6133: 'VerifyButton' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/draft-mode-card.tsx(38,3): error TS6133: 'handleVerify' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(26,1): error TS6133: 'LLMFactory' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(39,1): error TS6133: 'VerifyButton' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(57,3): error TS6133: 'handleVerify' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/components/saved-mode-card.tsx(103,9): error TS6133: 'startRename' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx(694,38): error TS2345: Argument of type '{ name: string; model_types: string[]; max_tokens: number; }' is not assignable to parameter of type 'SetStateAction<IProviderModelItem | null>'.
+  Property 'features' is missing in type '{ name: string; model_types: string[]; max_tokens: number; }' but required in type 'IProviderModelItem'.
+src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx(706,38): error TS2345: Argument of type '{ name: string; model_types: string[]; max_tokens: number; extra: { is_tools: boolean; }; }' is not assignable to parameter of type 'SetStateAction<IProviderModelItem | null>'.
+  Property 'features' is missing in type '{ name: string; model_types: string[]; max_tokens: number; extra: { is_tools: boolean; }; }' but required in type 'IProviderModelItem'.
+src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx(719,38): error TS2345: Argument of type '{ name: string; model_types: string[]; max_tokens: number; }' is not assignable to parameter of type 'SetStateAction<IProviderModelItem | null>'.
+  Property 'features' is missing in type '{ name: string; model_types: string[]; max_tokens: number; }' but required in type 'IProviderModelItem'.
+src/pages/user-setting/setting-model/instance-card/models-section/index.tsx(33,3): error TS6133: 'LogIn' is declared but its value is never read.
+src/pages/user-setting/setting-model/instance-card/models-section/index.tsx(34,3): error TS6133: 'LogOut' is declared but its value is never read.
+src/utils/register-server.ts(47,34): error TS2339: Property 'responseType' does not exist on type 'Record<T, { url: string; method: string; }>[Extract<T, string>]'.
