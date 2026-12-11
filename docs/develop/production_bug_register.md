@@ -11745,6 +11745,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       probably with a column and a migration step. It gets its own unit, enumeration first, after RC-644. The RC-644
       design (`audits/rc644_fix_design_20261211.md` §5) lists the deterministic failures that still loop after the
       fix.
+    - **Enumeration 2026-12-11** (`audits/rc649_enumeration_20261211.md`, Fable, not reviewed, **not lead-verified**).
+      It recommends shape (a) in four parts:
+      - a0: drop the consumer's `DeleteDocLevelForDocs` step. Both live publishers delete synchronously first.
+      - a1: fold leftover inflight back to the backlog head, in order.
+      - a2: add `claim_attempts` on `knowledge_compile_docs`, with N=3 as in prod and a fork migration step.
+      - a3: add a terminal `state=failed` that keeps `error_msg`.
+      Its ordering verdict is **real and destructive**: a failed `doc_deleted` is overtaken by the re-parse's
+      `doc_completed`, then retried with a fresh token, and its `{doc_id}` delete wipes the fresh document. If the lead
+      confirms this, the class needs a re-check, since it is engine-independent. Lab reach today is none: the queues
+      are empty. Open questions Q1-Q6 are in its §6.
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
@@ -11777,6 +11787,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         RC-649.
       - Two operator calls are open: wiki rows in fork retrieval (prod default yes; only a sidecar shape matches
         that), and the trigger (every parse, or prod's run action).
+      - **Operator 2026-12-11: shape X, trigger on every parse.** Wiki rows stay out of fork retrieval (a recorded
+        deviation from prod's default). Next: the fix-unit design after RC-644, with RC-649.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
