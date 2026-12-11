@@ -11596,6 +11596,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         (`:3421`) and of a remotely active run (`:3444`; a remote lease with an empty `UserID` is not checked). It
         touches no document state, and an inactive session is a no-op.
       - The ingestion stop (`router.go:453`, `StopIngestionTasks`) was not read for this entry.
+    - Prod enumeration r1 FINAL (relay 2026-12-11, prod `1c84cad2c0`; sol r0 REJECT, r1 applied every finding):
+      - Class A: the three cancel routes above reach `_cancel_task` without an ownership check.
+      - New class L (latent in prod): four `/api/v1` rules remove documents linked into datasets without a
+        dataset-access check. They are `POST files/link-to-datasets` in replace mode with its alias `file/convert`, and
+        `DELETE /api/v1/files` with its alias `file/rm` (`file_api_service.py` `_rm_sync:557-581` →
+        `_delete_single_file:421`). `_delete_folder_recursive:513-521` also deletes children without a permission or
+        source_type check. Shapes S1 (owner path via `link_local_file`), S2 (share path through one linked team KB)
+        and S3 (container walk). Prod census (18:05Z): 0 cross-tenant links, 0 files with more than one link, 0
+        file/parent tenant mismatches.
+      - Also observed (not investigated): legacy `PUT /v1/canvas/...` (`canvas_app.py:727`) has no access check,
+        clears `<canvas_id>-cancel` via `reset()` and returns the foreign canvas DSL; session GET/DELETE (`:757/:769`)
+        do not bind the session to its canvas.
+      - Lab twin of class L: **RC-673** (Go keeps the same per-file-only gate on both routes).
   - **RC-644 (lab Go, pre-existing; found by the U8 design review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8design_sol_r1.md`; gate lead-read): on the lab's Qdrant engine
     every dataset-structure compile (knowledge graph, mind map, and timeline once U8 restores it) fails at the
@@ -11913,8 +11926,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
             consumer), R1, R2, R8b and P0a-c are `--- PASS`. F2-F5 are folded; F7 is rebase invariant L109. The U1
             re-review r2 (sol, `audits/rc649_u1_diff_review_r2.md`): **SHIP WITH FIXES**. R2-4 (the wording) is fixed
             in `4c4c9ee052`; the RC649 docsvc unit pins rerun 20 PASS, 0 FAIL. R2-1 to R2-3 are pre-existing (RC-670 to
-            RC-672). R2-5 and R2-6 are optional test hardening, not done. **Round 2 was the last round; the operator
-            decides whether to merge U1 with these recorded gaps.**
+            RC-672). R2-5 and R2-6 are optional test hardening, not done. Round 2 was the last round. **Operator
+            decision 2026-12-11: merge U1 with these recorded gaps**; they bind U3/U4.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12159,6 +12172,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `doc_completed` after a `doc_deleted` in the same batch, last-wins drops the deletion.** The strip and the
     structure-ghost cleanup do not run for that document. The wiki contribution's fate was not traced. Lab: **C**.
     Trigger: a consumer unit (RC-649 U3/U4).
+  - **RC-673 (lab Go, pre-existing, security; Go twin of RC-643 class L, lead-read 2026-12-11): file delete and
+    link-to-datasets replace remove a file's documents from datasets without a dataset-access check.**
+    - Delete: `FileService.DeleteFiles` (`internal/service/file/file_delete.go:23-66`) gates each file with
+      `checkFileTreeAccess(..., OperationDelete)` (`access.go:74-93`): same tenant, owner, `file` write feature, and
+      every descendant of a folder (so prod's `_delete_folder_recursive` children gap is closed in Go). Then
+      `deleteSingleFileRecords` (`:163-205`) calls `RemoveDocumentKeepFile` for every linked document with no check
+      on the document's dataset.
+    - Link replace: `File2DocumentService` (`internal/service/document/file2document.go`) checks file read (same
+      tenant and owner, `:116-130`) and `OperationUpdate` on the requested datasets only (`:166-171`). The replace
+      loop in `convertFiles` (`:238-249`) removes the file's documents from every other dataset unchecked.
+    - Reach: the caller must own the file in its own tenant, and every link was made under an Update check on its
+      dataset. The removal therefore needs an owner who has since lost access to a linked dataset (S2 shape: a team KB,
+      membership revoked). Dataset-sourced files go to `linkDatasetFile` and skip the replace loop. Latent.
+    - Lab: **C**. Trigger: team/shared-dataset linking used in the lab, or the prod RC-643 class-L fix (port its
+      gate).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
