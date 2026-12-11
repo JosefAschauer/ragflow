@@ -1,0 +1,2 @@
+{"code":500,"message":"pipeline: run canvas workflow: [NodeRunError] agent: component \"Parser\" invoke: Parser: parser: \"pdf\": pdfoxide.NewEngine: pdfplumber: open from bytes: pdf_oxide: pdf_oxide: invalid PDF format (code 3)\n------------------------\nnode path: [Parser:HipSignsRhyme]","data":{"message_id":"b5e0ec64-e6b9-456d-b284-7d92328f8118"}}
+HTTP=200

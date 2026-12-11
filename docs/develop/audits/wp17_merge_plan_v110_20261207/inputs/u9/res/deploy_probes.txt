@@ -1,0 +1,103 @@
+U9 deploy and design §7 runtime probe, 2026-12-11 (lab session)
+==================================================================
+
+Deploy
+------
+- Preflight 05:58Z: 0 active ingestion_task (CREATED/SCHEDULED/RUNNING/STOPPING); task rows with 0<=progress<1:
+  only visual_graph_due x3 (idle purge markers); no artifact_enrichment.
+- Binary rebuilt from the main checkout at 9de9b1e742 (= merged tip bc7eec92b4 + docs only):
+  sha256 b781929fb5088bf318cc6e024fea9e596974bf1258afc14d72d0e7457ec4141b = build-wp17/bin-u9 (U9 evidence).
+  Linker "Ubuntu LLD 20.1.8". Help (exit with usage) for --api --ingestor --admin --migrate --syncer.
+- No --migrate (U9 touches no internal/agent/templates, internal/entity, cmd).
+- Swap 05:59:40Z: backup ragflow-go-lab/backups/ragflow_server.pre-u9-20261211T055940Z (3f0e187c…, the U8 binary);
+  .new + mv -f; compose.go-app up --force-recreate api ingestor admin.
+  sha256 inside api/ingestor/admin = b781929fb5088bf3…; RestartCount 0, running.
+- Web: vite build of bc7eec92b4 (deps-e0aeecf4) -> web/dist-bc7eec92b; top-level listing and conf.json equal to
+  dist-02c6047b6; current -> dist-bc7eec92b; served index.html md5 4d337b62… = bundle (first curl hit the container
+  during start-up; the re-read matched).
+
+§7 probe (throwaway dataflow_canvas 8d3de9d90cc0432a8dd973d8caa6578a "u9-probe-throwaway-20261211", user tcm-copy)
+---------------------------------------------------------------------------------------------------------------------
+DSL: ingestion_pipeline_general.json minus Extractor:AutoExtractDefault, GeneralChunker -> Tokenizer rewired in
+components and graph; Parser enable_vision_enhancement=false, vlm.llm_id "" (body: probe_raw/canvas_create_body.json).
+Paid-call guard (component/parser.go:486-520): a .txt upload reaches no VLM branch (PDF vision needs PDF; video,
+image, audio need their types; enhanceOn needs enable_vision_enhancement). The malformed .pdf carries parse_method
+DeepDOC, which is template-pinned (pdf_vision_dispatch.go:132), so tenant OCR/VLM cannot intercept it.
+Auth: the tcm-copy API token works on the authorized group (GET /agents code 0) and the beta group (upload reaches
+the canvas permission check, code 103 for a missing canvas).
+Setup: POST /agents (code 0, no version row), PUT /agents/:id with dsl (manual save, 1 version row), POST publish
+(code 0) -> versions=1, release=1.
+
+1. PASS chat/completions, nonce file u9nonce7f3a91.txt (upload id 9bf98c0c…): HTTP 200, code 0, message_id
+   153390d3-a67d-46d8-aae3-7f757001e125, 1 chunk carrying the nonce text (probe_raw/step1_run_ok.txt).
+2. PASS GET /agents/:id/logs/:mid (read straight after): code 0; File, Parser, GeneralChunker, Tokenizer traces
+   Started/Done, last entry END whose trace carries the merged result DSL (per-component outputs: Parser json,
+   Chunker chunks, Tokenizer chunks) and the output chunks with the nonce (probe_raw/step2_logs_ok.json).
+3. PASS malformed file u9nonce7f3a91_bad.pdf (%PDF header + 2 KiB random): HTTP 200, code 500 (= CodeServerError,
+   common/error_code.go:53), message "...pdf_oxide: invalid PDF format (code 3)...", data.message_id
+   b5e0ec64-e6b9-456d-b284-7d92328f8118; its log: Parser "[ERROR] Parser: ..." and END "[ERROR] pipeline: run canvas
+   workflow: ..." (probe_raw/step3_*).
+4. PASS control: agent_id "naive" and "general" (built-in registry refs) -> HTTP 403 {"code":403,"message":"feature
+   is not enabled by the license"}; a nonexistent id 000…0 -> HTTP 200 code 103, so the 403 comes from the built-in
+   arm, not from an unknown id.
+5. PASS negatives (with positive controls):
+   - pipeline_operation_log rows with pipeline_id = canvas or document_name LIKE %u9nonce7f3a91%: 0
+     (table holds 575 rows; control document_name LIKE %Wiki%: 3).
+   - qdrant-go (172.20.0.2), all 16 collections, exact count of points with docnm_kwd in the two nonce names or id =
+     the preview chunk id 03dadb5b52fb35a0: 0. Control, same filter shape for a known Psychology point: 8240.
+   - versions/release after the raw calls: versions=1, release=1 (unchanged: raw chat/completions never saves).
+   Browser-Run half (versions +1, release false): see step 6.
+6. BLOCKED: the U9 web bundle does not load.
+   - inputs/u9/browser_preview.py on :13000: the login form never rendered (input[name=email] timeout).
+   - Page error on load: "TypeError: Cannot read properties of undefined (reading 'Ar') at
+     chunk/js/locale-pipeline-preview-lab-OCjms_i5.js:1:61" (dist served on a scratch port 18777, same error).
+   - Cause: vite.config.ts manualChunks gives every src/locales/<name>.ts its own chunk. U9 put
+     src/locales/pipeline-preview-lab.ts there; it imports LanguageAbbreviation (@/constants/common), which rollup
+     placed in the locale-config chunk; locale-config imports the lab chunk statically -> circular chunk import ->
+     the lab chunk evaluates before locale-config has bound LanguageAbbreviation. Jest does not bundle, so the U9 web
+     suites could not see it; U9 ran no vite build or page load.
+   - Control: dist-02c6047b6 (U8) renders the login form with no page error.
+   - Action 06:1xZ: current -> dist-02c6047b6, web recreated, served index md5 8f21cc2f… = dist-02c6047b6.
+     dist-bc7eec92b kept as the failing control until the fix loads.
+   Mixed state until the fix: binary b781929f… (U9) live, web U8 (dist-02c6047b6). The U9 Go preview API works
+   (steps 1-5); the U8 web has no pipeline Run entry.
+
+Web fix (branch lab/u9-localechunk, ff-merged into spike/go-qdrant-rc1)
+------------------------------------------------------------------------
+- f9fbdd6782: src/locales/pipeline-preview-lab.ts -> src/pages/agent/pipeline-preview-locale-lab.ts (outside the
+  manualChunks locale rule, as src/ee-stub/locales/pipeline-preview.ts already is); config.ts import line.
+  2a06c17b9f: rebase guide line (sol r1 F1). No Go file changed: the binary and the step 1-5 evidence stand.
+- Gates: jest src/locales src/pages/agent = the 3 known-red suites of U9's own baseline (card, categorize-form,
+  image-form-fields), locales/pipeline-preview-lab.test.ts PASS; tsc 69 errors, sorted set identical to
+  res/tsc_after.txt; oxfmt and oxlint exit 0 on both files.
+- vite build of f9fbdd6782: no locale-pipeline-preview-lab chunk; the strings sit in locale-config (no lab import).
+  Served on scratch port 18778: 0 page errors, the app shell renders (the check U9 never ran).
+- Review: codex sol r1 SHIP WITH FIXES, one Low (F1, stale rebase-guide path) fixed in 2a06c17b9f
+  (review_u9fix_localechunk_sol_r1.md).
+- Deploy: web/dist-f9fbdd678 (listing and conf.json = dist-02c6047b6); current -> dist-f9fbdd678; served
+  index.html md5 092d945e… = bundle (polled, matched after 1 s); /login renders the form.
+  dist-bc7eec92b (the crashing bundle) removed after the fix loaded.
+
+6. PASS browser (inputs/u9/browser_preview.py, screenshots and text in res/browser/):
+   - URL /agent/<id>?category=dataflow_canvas (useIsPipeline reads the query, as the agent list navigates).
+     A first run without the query rendered the canvas as an agent: Run opened the agent chat sheet, and the page's
+     autosave set release=0 (versions unchanged 1; draft and version DSL kept all four components). That is the
+     existing autosave semantics on an agent-mode render, not U9; the canvas was republished (versions 2,
+     release 1) before the real run.
+   - Run button present (matches=1); the run sheet uploads u9nonce7f3a91b.txt; the Run PUTs the canvas (manual
+     save) and POSTs chat/completions (code 0, chunks with the nonce); the log sheet shows File, Parser, General
+     Chunker, Indexer, END at 100 %; "View result" opens /dataflow-result?id=<message_id>&...&type=dataflow and the
+     page shows the nonce text. 0 console/page errors.
+   - Version rows and release (DB checkpoints inside the script): after page load 2 / 1, after the Run 3 / 0.
+     The browser Run mints one version row and unpublishes (step 5's second half: PASS).
+7. PASS retrieval smoke (tcm-copy token, POST /api/v1/retrieval): music http 200 6.93 s code 0 chunks 30 docs 10;
+   Psychology 200 4.57 s, 30 chunks, 10 docs; TCM 200 7.21 s, 30 chunks, 25 docs (= U8).
+   Raw log scan (rtk proxy docker logs --since 05:59:40Z): api 143 / ingestor 57 / admin 196 lines,
+   byte drift|traceback|panic 0 hits each, RestartCount 0. Error-level lines: api 2, both 06:03:31 from the
+   deliberate step-3 run (Parser invalid PDF); ingestor 0, admin 0.
+   Observation (not a failure): api warn 06:03:16 "unexpected type <nil> for embedding token consumption" on the
+   step-1 preview (the empty-KB preview skips embedding, so no consumption value is set).
+
+Cleanup: DELETE /agents/8d3de9d9… code 0; user_canvas 0 rows, user_canvas_version 0 rows for it afterwards.
+Rollback: binary backups/ragflow_server.pre-u9-20261211T055940Z (3f0e187c…) by .new + mv -f and recreate api
+ingestor admin; web current -> dist-02c6047b6 and recreate web.

@@ -1,0 +1,23 @@
+Log
+View result
+File
+100.00%
+2026-12-11 06:15:23File Started0s
+2026-12-11 06:15:23File Done0.0000s
+Parser
+100.00%
+2026-12-11 06:15:23Parser Started0.0000s
+2026-12-11 06:15:23Parser Done0.0000s
+General Chunker
+100.00%
+2026-12-11 06:15:23GeneralChunker Started0.0000s
+2026-12-11 06:15:23GeneralChunker Done0.0001s
+Indexer
+100.00%
+2026-12-11 06:15:23Tokenizer Started0.0000s
+2026-12-11 06:15:23Tokenizer Done0.0005s
+END
+100.00%
+2026-12-11 06:15:230.0022s
+Export JSON
+Close

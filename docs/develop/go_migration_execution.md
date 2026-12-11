@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-11: WP17 U9 DONE (deploy, web fix, §7 probe)
+
+- **Deploy** (no `--migrate`; preflight 0 active `ingestion_task`, no enrichment):
+  - Binary rebuilt from the merged tip: sha256 `b781929f…` = the U9 build evidence, LLD 20.1.8, help for all five
+    modes. Installed 05:59:40Z in api, ingestor and admin, 0 restarts. Backup
+    `ragflow-go-lab/backups/ragflow_server.pre-u9-20261211T055940Z` (`3f0e187c…`).
+  - Web: the merged-tip bundle (`dist-bc7eec92b`) crashed at page load: `src/locales/pipeline-preview-lab.ts` fell
+    under vite's `manualChunks` locale rule, and its chunk imported `LanguageAbbreviation` back from `locale-config`,
+    which imports it (circular chunk import; "reading 'Ar'"). Jest does not bundle, and U9 ran no vite build or page
+    load. Web rolled back to `dist-02c6047b6` meanwhile.
+  - Fix `f9fbdd6782` (the file moves to `pages/agent/pipeline-preview-locale-lab.ts`, as the ee stub sits outside
+    the rule) and `2a06c17b9f` (rebase guide, sol r1 F1), ff-merged. Sol r1: SHIP WITH FIXES. Gates: jest
+    `locales` + `pages/agent` = U9's known-red set, tsc 69 = same set, oxfmt/oxlint 0, vite build without the lab
+    chunk, scratch-port load 0 page errors. `current` → `dist-f9fbdd678`; served `index.html` = bundle; the crashing
+    dist is deleted.
+- **§7 probe** (`audits/wp17_merge_plan_v110_20261207/inputs/u9/res/deploy_probes.txt`), throwaway
+  `dataflow_canvas` File → Parser → Chunker → Tokenizer, vision off, deleted afterwards: steps 1-7 PASS.
+  - API: the preview returns 200 with chunks; the logs end in END carrying the merged result; a malformed PDF
+    answers `CodeServerError` with `data.message_id` and an `[ERROR]` END; built-ins answer 403 (an unknown id
+    answers 103).
+  - No side effects: no op-log row and no qdrant-go point (controls 3 and 8240).
+  - Browser (`inputs/u9/browser_preview.py`): Run, the run sheet, the log sheet and View result work, with 0
+    console errors. The Run moved versions 2 → 3 and release 1 → 0.
+  - Retrieval 30/30/30; log scan 0 hits. The only error lines come from the deliberate step-3 run.
+  - A canvas opened without `?category=dataflow_canvas` renders as an agent, and its autosave unpublishes it
+    (existing autosave semantics, not U9).
+
 ## 2026-12-11: WP17 U9, pipeline preview kept (code merged; deploy open)
 
 - **U9** (PLAN D7; decision B): code `4141be2aff`..`9e08ba335c` on `lab/u9-preview` (worktree
