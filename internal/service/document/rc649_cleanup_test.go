@@ -607,9 +607,38 @@ func TestRC649F1aDocumentDeleteOrder(t *testing.T) {
 // engine delete, no publish, the error returns and the row stays. (ii) B2
 // fails and (iii) the final sweep fails: D is attempted once, after the failed
 // step, the error returns, the metadata delete does not run and the document
-// row stays.
+// row stays. (iv) The first sweep fails (both attempts): no bump 2, no final
+// sweep, no publish; the error returns and the row stays. (v) D fails on the
+// success path: Warn only, the metadata delete runs and the row goes.
 func TestRC649F1bDocumentDeleteFailureStates(t *testing.T) {
 	failure := errors.New("injected failure")
+	t.Run("iv sweep", func(t *testing.T) {
+		env, engine := rc649DocDeleteSetup(t)
+		engine.failSweep = func(int) error { return failure }
+		if err := env.svc.deleteDocumentFull(t.Context(), "doc-1"); !errors.Is(err, failure) {
+			t.Fatalf("deleteDocumentFull = %v, want %v", err, failure)
+		}
+		want := []string{"variants", "bump doc-1", "delete map[doc_id:doc-1]", "delete map[doc_id:doc-1]"}
+		if !slices.Equal(*env.log, want) || !rc649DocRowKept(t) {
+			t.Errorf("calls %q, document row kept %v; want %q and the row kept", *env.log, rc649DocRowKept(t), want)
+		}
+	})
+	t.Run("v publish", func(t *testing.T) {
+		env, _ := rc649DocDeleteSetup(t)
+		env.pub.err = failure
+		if err := env.svc.deleteDocumentFull(t.Context(), "doc-1"); err != nil {
+			t.Fatalf("deleteDocumentFull = %v, want nil (a failed doc_deleted is a Warn)", err)
+		}
+		want := []string{
+			"variants",
+			"bump doc-1", "delete map[doc_id:doc-1]",
+			"bump doc-1", "delete map[doc_id:doc-1]",
+			"publish doc_deleted", "metadata",
+		}
+		if !slices.Equal(*env.log, want) || rc649DocRowKept(t) {
+			t.Errorf("calls %q, document row kept %v; want %q and the row deleted", *env.log, rc649DocRowKept(t), want)
+		}
+	})
 	t.Run("i bump 1", func(t *testing.T) {
 		env, _ := rc649DocDeleteSetup(t)
 		env.bump.hook = func(int) error { return failure }
