@@ -11879,6 +11879,31 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Reach: the upstream-kind wiki path that RC-644 makes go-live.
     - Lab: **B, rides with the RC-649 unit** (the event and queue contract). Its design decides between settling the
       status first and a durable publish.
+  - **RC-644 diff review sol r2 (final round), 2026-12-11** (`audits/rc644_diff_review_sol_r2.md`): **APPROVE WITH
+    NOTES.** r1 F1/F3/F4/F5 are closed. The document-route language question is not a defect: ingestion sets
+    `lang` from `KB.Language` (`internal/ingestion/task/pipeline_executor.go:1585`, lead-read), so rows and fallback
+    use the same language. Remaining risk:
+    - N1 (LOW, a narrow regression inside an existing class) is RC-656 below.
+    - The Infinity lexer's handling of the `\-`/`\+` guard is unverified. It comes from the earlier RC-644 diff
+      (regression, low; the lab engine is Qdrant).
+    - Pre-existing: RC-657 and RC-658 below. OceanBase matches on the raw `original_query`, so the tokenized text has
+      no effect there (consistent, not a defect). CJK through the real analyzer is covered by a unit pin only.
+  - **RC-656 (lab Go, upstream-authored, pre-existing class; found by the RC-644 diff review sol r2 N1, 2026-12-11;
+    lead-read `internal/service/dataset/update.go:96-101`): changing a dataset's language does not re-tokenize its
+    rows.** `UpdateDataset` writes the new language only. Every query path tokenizes in the current KB language:
+    keyword search, main retrieval and, since RC-644, the structure fallback. So rows tokenized under the old
+    language can miss (reviewer's example: `café` under English, `cafe` after a switch to Czech). Prod: Python
+    tokenizes the same way (not re-traced). Lab: **C**. Trigger: a language-change UI or API use on a populated
+    dataset, or a re-tokenize unit.
+  - **RC-657 (upstream Go/SDK, pre-existing, SUSPECTED; found by the RC-644 diff review sol r2 Q3, 2026-12-11):
+    Infinity's `original_query` option may inject match options.** Go passes the raw user query through
+    `extraOptions["original_query"]` (`internal/engine/infinity/chunk.go:1270-1274`, lead-read). The reviewer says the
+    SDK joins options into a semicolon-separated string, so text after a `;` could set options. The SDK join and the
+    Infinity server parse were not lead-read. Lab: **C**: the lab engine is Qdrant. Trigger: any Infinity deployment
+    or a unit that touches the Infinity match path.
+  - **RC-658 (upstream Go, pre-existing, cosmetic; found by the RC-644 diff review sol r2 Q3, 2026-12-11): on the raw
+    (untokenized) fallback path, SereneDB's quote-doubled literal keeps the guard's `\` as a stray token.** Lab:
+    **C** (no SereneDB deployment). Trigger: a SereneDB deployment.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
