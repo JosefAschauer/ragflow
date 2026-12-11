@@ -1,0 +1,46 @@
+# U9 pin x mutant table (2026-12-11). Go: u9_go_mutants.txt (full lines); web: u9w_mutants.txt.
+
+| Mutant | Pin | Change | Verdict | Quoted red lines |
+|---|---|---|---|---|
+| M1 | P-H1 | revert S12 | KILLED | `=== RUN   TestAgentChatCompletions_DataFlowReturnsChunks`<br>`=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind`<br>`--- FAIL: TestAgentChatCompletions_DataFlowReturnsChunks (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/dataflow (0.00s)` |
+| M2 | P-H1 | drop R3 category check | KILLED | `=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind`<br>`--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)` |
+| M3 | P-H1 | route built-in to the lab | KILLED | `=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind`<br>`--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/builtin (0.00s)` |
+| M4 | P-H2 | revert S13 | KILLED | `=== RUN   TestGetAgentLogs_MergesSeparateResultPayload`<br>`=== RUN   TestGetAgentLogs_PreviewGateByCanvasKind`<br>`--- FAIL: TestGetAgentLogs_MergesSeparateResultPayload (0.01s)`<br>`--- FAIL: TestGetAgentLogs_PreviewGateByCanvasKind (0.01s)` |
+| M5 | P-H2 | LabPipelinePreviewEnabled always true | KILLED | `=== RUN   TestGetAgentLogs_PreviewGateByCanvasKind`<br>`--- FAIL: TestGetAgentLogs_PreviewGateByCanvasKind (0.01s)` |
+| M6 | P-H2 | revert S14 | KILLED | `=== RUN   TestGetAgentLogs_MergesSeparateResultPayload`<br>`=== RUN   TestGetAgentLogs_PreviewGateByCanvasKind`<br>`--- FAIL: TestGetAgentLogs_MergesSeparateResultPayload (0.01s)`<br>`--- FAIL: TestGetAgentLogs_PreviewGateByCanvasKind (0.01s)` |
+| M7 | P-H3 | revert S15 | KILLED | `=== RUN   TestDebugComponent_PreviewGateOpen`<br>`--- FAIL: TestDebugComponent_PreviewGateOpen (0.00s)`<br>`--- FAIL: TestDebugComponent_PreviewGateOpen/dataflow (0.00s)`<br>`--- FAIL: TestDebugComponent_PreviewGateOpen/mixed (0.00s)` |
+| M8 | P-S1 | revert S16 | KILLED | `=== RUN   TestAgentbotLogs_PreviewGateOpenForCanvasRows`<br>`--- FAIL: TestAgentbotLogs_PreviewGateOpenForCanvasRows (0.02s)` |
+| M9 | P-S2 | delete dataflow gate :1801 | KILLED | `=== RUN   TestRunAgent_RejectsIngestionCanvases`<br>`--- FAIL: TestRunAgent_RejectsIngestionCanvases (0.02s)` |
+| M10 | P-S2 | delete component gate :2067 | KILLED | `=== RUN   TestRunAgent_RejectsIngestionCanvases`<br>`--- FAIL: TestRunAgent_RejectsIngestionCanvases (0.02s)` |
+| M11 | P-H4 | drop data | KILLED | `=== RUN   TestRespondWithDebugResult_ErrorCarriesMessageID`<br>`--- FAIL: TestRespondWithDebugResult_ErrorCarriesMessageID (0.00s)` |
+| M12 | P-H4 | feature-disabled arm below | KILLED | `=== RUN   TestRespondWithDebugResult_ErrorCarriesMessageID`<br>`=== RUN   TestFeatureDisabledResponses_DebugParse`<br>`--- FAIL: TestRespondWithDebugResult_ErrorCarriesMessageID (0.00s)`<br>`--- FAIL: TestFeatureDisabledResponses_DebugParse (0.00s)` |
+| M13 | P-H5 | swap two fields | KILLED | `=== RUN   TestLabPreviewDeps_BuildsFullBundle`<br>`--- FAIL: TestLabPreviewDeps_BuildsFullBundle (0.00s)` |
+| M14 | P-H5 | drop a field | KILLED | `=== RUN   TestLabPreviewDeps_BuildsFullBundle`<br>`--- FAIL: TestLabPreviewDeps_BuildsFullBundle (0.00s)` |
+| M15 | P-H6 | drop the empty check | KILLED | `=== RUN   TestAgentChatCompletions_PreviewFileExtraction`<br>`--- FAIL: TestAgentChatCompletions_PreviewFileExtraction (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewFileExtraction/empty_download (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewFileExtraction/no_file (0.00s)` |
+| M16 | P-H6 | context without the user | KILLED | `=== RUN   TestAgentChatCompletions_PreviewFileExtraction`<br>`--- FAIL: TestAgentChatCompletions_PreviewFileExtraction (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewFileExtraction/flat (0.00s)`<br>`--- FAIL: TestAgentChatCompletions_PreviewFileExtraction/2d (0.00s)` |
+| M17 | P-T1 | invert isPreviewRun | KILLED | `=== RUN   TestNewPipelineExecutor_RejectsIncompleteTaskContext`<br>`=== RUN   TestPipelineExecutor_Run_MainFlowWithStubs`<br>`--- FAIL: TestNewPipelineExecutor_RejectsIncompleteTaskContext (0.00s)`<br>`--- FAIL: TestNewPipelineExecutor_RejectsIncompleteTaskContext/missing_kb_id (0.00s)`<br>`--- FAIL: TestPipelineExecutor_Run_MainFlowWithStubs (0.00s)` |
+| M18 | P-T2 | revert S2 | KILLED | `=== RUN   TestNewPipelineExecutor_AcceptsDebugTaskContext`<br>`=== RUN   TestExecute_PreviewSkipsResolvedPipelinePersist`<br>`--- FAIL: TestNewPipelineExecutor_AcceptsDebugTaskContext (0.00s)`<br>`--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.00s)`<br>`--- FAIL: TestLoadDSLFromCanvas_PreviewUsesLatestVersion (0.01s)` |
+| M19 | P-T2 | revert S3 | KILLED | `=== RUN   TestExecute_PreviewSkipsResolvedPipelinePersist`<br>`--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.01s)` |
+| M20 | P-T2 | revert S4 | KILLED | `=== RUN   TestExecute_PreviewSkipsResolvedPipelinePersist`<br>`=== RUN   TestExecute_DebugViaEntry`<br>`--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.01s)`<br>`--- FAIL: TestExecute_DebugViaEntry (0.00s)`<br>`--- FAIL: TestExecute_DebugViaEntryPurgesRunState (0.00s)` |
+| M21 | P-T3 | set binary for persist | KILLED | `=== RUN   TestLabPreparePreviewInputs`<br>`--- FAIL: TestLabPreparePreviewInputs (0.00s)` |
+| M22 | P-T3 | drop the page cap | KILLED | `=== RUN   TestLabPreparePreviewInputs`<br>`--- FAIL: TestLabPreparePreviewInputs (0.00s)` |
+| M23 | P-T4 | revert S7 | KILLED | `=== RUN   TestBuildLogDSL_PreviewKeepsOutputs`<br>`--- FAIL: TestBuildLogDSL_PreviewKeepsOutputs (0.00s)` |
+| M24 | P-T5 | revert S5 | KILLED | `=== RUN   TestExecute_DebugViaEntryPurgesRunState`<br>`--- FAIL: TestExecute_DebugViaEntryPurgesRunState (0.00s)` |
+| M25 | P-C1 | revert S8 :160 | KILLED | `=== RUN   TestFileComponent_PreviewBinaryReachesParser`<br>`--- FAIL: TestFileComponent_PreviewBinaryReachesParser (0.00s)` |
+| M26 | P-C1 | revert S8 :191 | KILLED | `=== RUN   TestFileComponent_PreviewBinaryReachesParser`<br>`--- FAIL: TestFileComponent_PreviewBinaryReachesParser (0.00s)` |
+| M27 | P-C2 | revert S9 :107 | KILLED | `=== RUN   TestImageUploadDecorator_DebugCapsChunks`<br>`--- FAIL: TestImageUploadDecorator_DebugCapsChunks (0.00s)` |
+| M28 | P-C2 | revert S9 :141 | KILLED | `=== RUN   TestImageUploadDecorator_DebugSkipsUpload`<br>`--- FAIL: TestImageUploadDecorator_DebugSkipsUpload (0.00s)` |
+| M29 | P-C2 | drop S10 | KILLED | `=== RUN   TestSeedIngestionGlobals_PicksUpDebugChunkCap`<br>`--- FAIL: TestSeedIngestionGlobals_PicksUpDebugChunkCap (0.00s)` |
+| M30 | P-C3 | tokenizer stub condition (component/stub.go) | KILLED | `=== RUN   TestEmbeddingRequiresKnowledgebaseScope`<br>`=== RUN   TestTokenizerComponent_DebugSkipsEmbedding`<br>`--- FAIL: TestEmbeddingRequiresKnowledgebaseScope (0.00s)`<br>`--- FAIL: TestTokenizerComponent_DebugSkipsEmbedding (0.00s)` |
+| M31 | P-C3 | wiki stub condition (wiki/stub.go) | KILLED | `=== RUN   TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset`<br>`--- FAIL: TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset (0.00s)` |
+| W-M1 | W (b) | W3 back to ee import | KILLED | `✕ renders the lab pipeline preview on a pipeline canvas (20 ms)`<br>`Tests:       1 failed, 1 passed, 2 total` |
+| W-M2 | W (a) | drop Tokenizer check | KILLED | `✕ warns flow.tokenizerRequired without a Tokenizer node (25 ms)`<br>`Tests:       1 failed, 3 passed, 4 total` |
+| W-M3 | W (c) | saveGraph with autosave | KILLED | `✕ saves without autosave, posts the preview body, reads the failure message_id (3 ms)`<br>`Tests:       1 failed, 3 passed, 4 total` |
+| W-M4 | W (c) | drop failure message_id read | KILLED | `✕ saves without autosave, posts the preview body, reads the failure message_id (4 ms)`<br>`Tests:       1 failed, 3 passed, 4 total` |
+| W-M5 | W (d) | W4 returns fallback always | KILLED | `✕ renders the agent result view from the END trace output (12 ms)`<br>`Tests:       1 failed, 2 passed, 3 total` |
+| W-M6 | W (e) | drop en viewResult | KILLED | `✕ en holds the four preview keys (3 ms)`<br>`Tests:       1 failed, 1 passed, 2 total` |
+
+- P-T6 `TestLoadDSLFromCanvas_PreviewUsesLatestVersion`: declared exception, no U9 mutant (it pins the upstream loader the preview depends on, `task/pipeline_executor.go:1478-1488`).
+- W (f) `debug-run-limits.test.ts`: restored verbatim; no mutant listed in design §5.
+- P-C3 mutants changed a stub condition in place (`component/stub.go:44`, `wiki/stub.go:23`) and restored it byte-identically (md5 checked by gomut.py); the final stub no-diff proof is in u9v_stub_nodiff.txt.
+- M9 first run SURVIVED (fixture also tripped the :2067 gate); fixture fixed, re-run KILLED (see u9_go_mutants.txt).

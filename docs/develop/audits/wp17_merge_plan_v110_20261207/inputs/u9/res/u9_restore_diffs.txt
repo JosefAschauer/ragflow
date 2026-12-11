@@ -1,0 +1,1187 @@
+=== internal/ingestion/task/debug.go (fc356f03d^) -> internal/ingestion/task/preview_lab.go : 187 changed lines
+--- fc356f03d^:internal/ingestion/task/debug.go
++++ internal/ingestion/task/preview_lab.go
+@@ -1,63 +1,65 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package task
+ 
+ import (
++	"context"
+ 	"strings"
++	"time"
+ 
+ 	"github.com/google/uuid"
+ 
+ 	"ragflow/internal/entity"
++	"ragflow/internal/ingestion/component"
++	"ragflow/internal/ingestion/component/globals"
++	pipelinepkg "ragflow/internal/ingestion/pipeline"
++	indexdoc "ragflow/internal/ingestion/task/indexdoc"
+ )
+ 
+-// DebugChunkCapDefault is the number of leading chunks a canvas-debug
+-// (dataflow dry-run) keeps for preview when the pipeline contains a chunker
+-// node. The debug run is a fast, side-effect-free check, so it surfaces only
+-// the first few chunks rather than the whole document. The cap travels via
+-// run inputs → CanvasState.Globals → the chunker decorator (globals.DebugChunkCap),
+-// and is injected by the executor only in the debug branch. An explicit
+-// caller-supplied cap is respected (see injectDebugChunkCap).
++// DebugChunkCapDefault is the number of leading chunks a pipeline preview keeps
++// when the pipeline contains a chunker node. The preview is a fast,
++// side-effect-free check, so it surfaces only the first few chunks rather than
++// the whole document. The cap travels via run inputs → CanvasState.Globals →
++// the chunker decorator (globals.DebugChunkCap), and is injected by the
++// executor only for a preview run. An explicit caller-supplied cap is
++// respected (see injectDebugChunkCap).
+ const DebugChunkCapDefault = 3
+ 
+-// NewDebugTaskContext builds an in-memory TaskContext for a canvas-debug
+-// (dataflow dry-run) request. The returned context is intentionally
+-// side-effect free:
++// debugPageCapPages is the number of leading pages a pipeline preview parses.
++// The preview must return fast, so the parser is capped to the first few
++// pages. The cap is the 1-indexed inclusive range [1, debugPageCapPages],
++// matching the ParserConfig[cpnID][filetype]["pages"] shape.
++const debugPageCapPages = 2
++
++// labPipelinePreviewResult carries the preview-only fields of PipelineResult.
++// Go does not allow promoted fields as keys of a composite literal, so callers
++// build the result first and then assign Chunks and MessageID.
++type labPipelinePreviewResult struct {
++	// Chunks is populated only for a preview run.
++	Chunks []map[string]any
++	// MessageID is the polling key for the preview-run log. The front-end
++	// reads it from the run response and polls GET /agents/:id/logs/:message_id;
++	// it is empty for persist runs.
++	MessageID string
++}
++
++// NewDebugTaskContext builds an in-memory TaskContext for a pipeline-preview
++// request. The returned context is intentionally side-effect free:
+ //
+-//   - It carries no knowledgebase: KB.ID and Doc.KbID are empty. A canvas
+-//     debug run has no KB, so kb_id == "" — this is the single debug signal
+-//     used throughout the ingestion pipeline (the tokenizer skips embedding,
+-//     the chunker skips image upload, the executor skips the persist stage).
+-//     kb_id == "" occurs ONLY in debug mode; production ingestion always
+-//     supplies a KB, so this branch is never reached in normal operation.
++//   - It carries no knowledgebase: KB.ID and Doc.KbID are empty. kb_id == "" is
++//     the single preview signal used throughout the ingestion pipeline (the
++//     tokenizer skips embedding, the chunker skips image upload, the executor
++//     skips the persist stage). Ingestion always supplies a KB
++//     (LoadFromIngestionTask), so this branch is never reached there.
+ //   - Doc.ID is a fresh uuid (a throwaway marker, not a persisted row); it
+ //     only needs to be non-empty for the executor's input validation.
+-//   - The parser page cap (debug preview only parses the first few pages)
+-//     is injected at run time by the executor via Run's override_params
+-//     channel, keyed by the Parser component's cpnID and the file's family
+-//     (see injectDebugPageCap). It deliberately does NOT live in
++//   - The parser page cap is injected at run time by the executor via Run's
++//     override_params channel, keyed by the Parser component's cpnID and the
++//     file's family (see labPreparePreviewInputs). It does NOT live in
+ //     ParserConfig as a flat key, because flat keys are dropped by
+ //     override_params merging and never reach the parser.
+ //
+-// fileData is the raw bytes of the uploaded debug document (may be nil for a
+-// file-less dry-run). It is stored on TaskContext.File and threaded into the
+-// pipeline run as the "file" / "binary" input.
+-//
+-// The caller-supplied kb_id is deliberately ignored: debug never resolves an
+-// embedder or writes to a KB, so a debug context has none.
++// fileData is the raw bytes of the uploaded document. It is stored on
++// TaskContext.File and threaded into the pipeline run as the "file" / "binary"
++// input.
+ func NewDebugTaskContext(tenantID, canvasID, fileName string, fileData []byte) *TaskContext {
+ 	doc := entity.Document{
+ 		ID:   uuid.New().String(),
+@@ -78,14 +80,13 @@
+ 	}
+ }
+ 
+-// IsDebug reports whether this context is a canvas-debug (dry-run) context.
+-// A debug context carries no knowledgebase (KB.ID == "", forced by
+-// NewDebugTaskContext) — the single debug signal used across the ingestion
+-// pipeline. Production ingestion always supplies a KB (LoadFromIngestionTask
+-// follows doc -> kb), so KB.ID == "" occurs ONLY in debug mode. A debug run
+-// must produce no persistent side effect: the executor skips the persist
+-// stage, the tokenizer skips embedding, and the chunker skips image upload.
+-func (t *TaskContext) IsDebug() bool {
++// isPreviewRun reports whether this context is a pipeline-preview context. A
++// preview context carries no knowledgebase (KB.ID == "", forced by
++// NewDebugTaskContext). Ingestion always supplies a KB (LoadFromIngestionTask
++// follows doc -> kb), so KB.ID == "" occurs only for a preview. A preview must
++// produce no persistent side effect: the executor skips the persist stage, the
++// tokenizer skips embedding, and the chunker skips image upload.
++func (t *TaskContext) isPreviewRun() bool {
+ 	return t.KB.ID == ""
+ }
+ 
+@@ -100,3 +101,89 @@
+ 	ext := strings.ToLower(fileName[dot+1:])
+ 	return "." + ext, ext
+ }
++
++// labPreviewOutput builds the PipelineResult of a preview run. It surfaces the
++// pipeline's chunks so the preview endpoint can render them, but performs no
++// DB/index writes. Run-scoped cache state is purged before the preview is
++// returned. handled is false for a persist run.
++func (s *PipelineExecutor) labPreviewOutput(ctx context.Context, pipelineOutput map[string]any, start time.Time) (*PipelineResult, bool) {
++	if !s.taskCtx.isPreviewRun() {
++		return nil, false
++	}
++	s.purgeRunState(ctx)
++	chunks := indexdoc.NormalizeChunks(pipelineOutput)
++	result := &PipelineResult{
++		DocID:            s.taskCtx.Doc.ID,
++		KbID:             s.taskCtx.Doc.KbID,
++		ChunkCount:       countOriginalChunkIDs(chunks),
++		TokenConsumption: indexdoc.GetEmbeddingTokenConsumption(pipelineOutput),
++		Duration:         time.Since(start).Seconds(),
++	}
++	result.Chunks = chunks
++	return result, true
++}
++
++// labPreviewTaskID is the run-state scope of a preview run, which has no
++// ingestion task row.
++func (s *PipelineExecutor) labPreviewTaskID() string {
++	if s.taskCtx.isPreviewRun() {
++		return "pipeline_" + s.taskCtx.Doc.ID
++	}
++	return ""
++}
++
++// labPreparePreviewInputs adds the preview-only run inputs and returns the
++// parserConfig to run with. A preview run has no DB document row, so the parser
++// cannot resolve its bytes via doc_id → storage: the uploaded bytes go in as
++// `binary` (what the parser reads) with the doc name and type so family
++// detection works. The chunk cap travels through the run inputs (seeded into
++// CanvasState.Globals, read by the chunker decorator); the page cap through
++// override_params keyed by the Parser cpnID and the file's family. A persist
++// run gets neither and parserConfig is returned unchanged.
++func (s *PipelineExecutor) labPreparePreviewInputs(dsl string, inputs map[string]any, parserConfig map[string]any) map[string]any {
++	if !s.taskCtx.isPreviewRun() {
++		return parserConfig
++	}
++	if s.taskCtx.File != nil {
++		inputs["file"] = s.taskCtx.File
++		inputs["binary"] = s.taskCtx.File
++	}
++	if s.taskCtx.Doc.Name != nil && *s.taskCtx.Doc.Name != "" {
++		inputs["name"] = *s.taskCtx.Doc.Name
++	}
++	if s.taskCtx.Doc.Type != "" {
++		inputs["file_type"] = s.taskCtx.Doc.Type
++	}
++	injectDebugChunkCap(inputs)
++	return pipelinepkg.BuildParserPageCapOverride(
++		parserConfig, []byte(dsl), s.taskCtx.Doc.Type,
++		debugPageCapPages, component.ComponentNameParser, component.ParserFileFamily)
++}
++
++// labPublishPreviewResult hands the full result DSL with business data
++// (includeOutputs=true) to a ResultSink, so the front-end "View result" page
++// renders parsed chunks from Redis. Only the preview log sink is a ResultSink;
++// persist sinks are not, so nothing is handed anywhere on the persist path and
++// the persisted log DSL stays definition-only.
++func (s *PipelineExecutor) labPublishPreviewResult(dsl string, output map[string]any) {
++	if rs, ok := s.progressSink.(ResultSink); ok {
++		if previewDSL, e := BuildDebugResultDSL(dsl, output, true); e == nil {
++			rs.SetResult(previewDSL, output)
++		}
++	}
++}
++
++// injectDebugChunkCap sets the preview chunk cap on the run inputs when not
++// already present. An existing value (a caller-supplied override) is
++// respected, mirroring BuildParserPageCapOverride's respect for an explicit
++// page cap. A nil inputs map is initialized, so callers may pass a concrete or
++// nil map.
++func injectDebugChunkCap(inputs map[string]any) map[string]any {
++	if inputs == nil {
++		inputs = map[string]any{}
++	}
++	if _, ok := inputs[globals.DebugChunkCapKey]; !ok {
++		inputs[globals.DebugChunkCapKey] = DebugChunkCapDefault
++	}
++	return inputs
++}
+=== internal/ingestion/task/debug_log_sink.go (fc356f03d^) -> internal/ingestion/task/preview_log_sink_lab.go : 35 changed lines
+--- fc356f03d^:internal/ingestion/task/debug_log_sink.go
++++ internal/ingestion/task/preview_log_sink_lab.go
+@@ -1,19 +1,3 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package task
+ 
+ import (
+@@ -22,17 +6,12 @@
+ 	"sync"
+ 	"time"
+ 
++	"ragflow/internal/agent/runlog"
+ 	"ragflow/internal/common"
+ 	"ragflow/internal/ingestion/pipeline"
+ 	"ragflow/internal/utility"
+ )
+ 
+-// DebugLogTTL is the Redis expiry for a debug-run log. It mirrors the
+-// pipeline's 30-minute update TTL ( callback: set_obj(
+-// 60*30)); the Go side writes the timeline and result payload once at the end
+-// of the synchronous run.
+-const DebugLogTTL = 30 * time.Minute
+-
+ // DebugLogStore is the minimal Redis surface the debug log sink needs. In
+ // production it is satisfied by *redis.Client (which exposes Set(key, value,
+ // ttl)); tests pass a capturing closure. Keeping it to a single method keeps the
+@@ -129,13 +108,14 @@
+ }
+ 
+ // NewDebugLogSink builds a sink that writes the operator timeline to
+-// DebugLogKey and the run-result payload to DebugResultKey.
++// runlog.Key and the run-result payload to DebugResultKey, both with runlog.TTL
++// (the 30-minute timeline retention shared with ordinary agent runs).
+ func NewDebugLogSink(canvasID, messageID string, store DebugLogStore) *DebugLogSink {
+ 	return &DebugLogSink{
+ 		canvasID:  canvasID,
+ 		messageID: messageID,
+ 		store:     store,
+-		ttl:       DebugLogTTL,
++		ttl:       runlog.TTL,
+ 	}
+ }
+ 
+@@ -300,12 +280,7 @@
+ 			common.Warn("debug log: timeline still exceeds the payload budget after trimming")
+ 		}
+ 	}
+-	s.store.Set(ctx, DebugLogKey(s.canvasID, s.messageID), string(payload), s.ttl)
+-}
+-
+-// DebugLogKey returns the Redis key holding the operator timeline for a run.
+-func DebugLogKey(canvasID, messageID string) string {
+-	return canvasID + "-" + messageID + "-logs"
++	s.store.Set(ctx, runlog.Key(s.canvasID, s.messageID), string(payload), s.ttl)
+ }
+ 
+ // DebugResultKey returns the Redis key holding the complete END output and the
+=== internal/ingestion/task/debug_result_dsl.go (fc356f03d^) -> internal/ingestion/task/preview_result_dsl_lab.go : 246 changed lines
+--- fc356f03d^:internal/ingestion/task/debug_result_dsl.go
++++ internal/ingestion/task/preview_result_dsl_lab.go
+@@ -1,44 +1,15 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-//  This file builds the run-result DSL attached to the dataflow debug-log END
+-//  marker and persisted as the pipeline operation-log DSL; the front-end "View result" page reads
+-//  `dsl.components[<id>].obj` to render each component's parsed output.
+-//  BuildDebugResultDSL combines the STATIC DSL structure (component_name /
+-//  downstream / params / graph.nodes) with the RUN output map (state.go:284
+-//  `out[<componentID>] = <outputs>`). Every non-`components` top-level key
+-//  (graph / path / task_id / …) is carried verbatim; each rebuilt obj keeps
+-//  the UI-relevant fields, so the front-end renders chunks at a smaller
+-//  payload.
+-
+ package task
+ 
+ import (
+-	"encoding/json"
+ 	"fmt"
+ 	"reflect"
+-
+-	"ragflow/internal/common"
+-	pipelinepkg "ragflow/internal/ingestion/pipeline"
+ )
+ 
+ // ResultSink is an OPTIONAL capability a ProgressSink may implement to receive
+-// the debug-run result DSL plus the raw pipeline run output (output["state"]
++// the preview-run result DSL plus the raw pipeline run output (output["state"]
+ // [<id>] is each component's outputs map). The pipeline executor probes for it
+ // via a type assertion, so the ProgressSink contract stays unchanged and
+-// non-debug (DB-backed) sinks simply ignore it — keeping the coupling
++// DB-backed (persist) sinks simply ignore it — keeping the coupling
+ // one-directional.
+ type ResultSink interface {
+ 	SetResult(dsl map[string]any, output map[string]any)
+@@ -54,149 +25,59 @@
+ // for components with no recognized payload format (e.g. File).
+ var bookkeepingKeys = []string{"_elapsed_time", "_created_time"}
+ 
+-// vectorKeys are dropped from payloads while copying: the front-end never
+-// renders raw vectors, and the serialized component obj excludes them, so
+-// stripping keeps the Redis-stored debug log compact.
+-var vectorKeys = map[string]struct{}{
+-	"vector":    {},
+-	"embedding": {},
+-	"q_vec":     {},
+-	"feature":   {},
+-}
+-
+-// IsVectorKey reports whether k is a raw embedding-vector key that must be
+-// stripped from debug payloads. It matches the fixed legacy keys
+-// (vector/embedding/feature) AND the dimension-scoped pattern q_<dim>_vec that
+-// the tokenizer actually emits (see hasEmbeddingVector, tokenizer.go:828, e.g.
+-// q_4_vec, q_1024_vec). The literal "q_vec" entry never matches those, so a
+-// bare map lookup would let real vectors leak into the Redis log.
+-//
+-// Exported so the golden-compare tool (internal/ingestion/task/tool) reuses the
+-// exact same stripping rule instead of re-implementing a weaker copy.
+-func IsVectorKey(k string) bool {
+-	if _, ok := vectorKeys[k]; ok {
+-		return true
+-	}
+-	return common.IsVectorColumn(k)
+-}
+-
+-// BuildDebugResultDSL builds the `dsl` object the debug-log END marker carries
+-// so the front-end "View result" page can render each component's output.
++// BuildDebugResultDSL builds the `dsl` object the preview-log END marker
++// carries so the front-end "View result" page can render each component's
++// output.
+ //
+ // dsl is the raw canvas DSL JSON (optionally wrapped as {"dsl": {...}}). output
+ // is the pipeline run output keyed by component id (output[<id>] is that
+ // component's outputs map, which may carry chunks/json/text/html/markdown).
++// The DSL definition is the operation-log one (buildPipelineLogDSL); with
++// includeOutputs the fresh runtime outputs wrapper is attached to every
++// component's obj.params. Without it the result carries the definition only.
+ func BuildDebugResultDSL(dsl string, output map[string]any, includeOutputs bool) (map[string]any, error) {
+-	var tpl map[string]any
+-	if err := json.Unmarshal([]byte(dsl), &tpl); err != nil {
+-		return nil, fmt.Errorf("BuildDebugResultDSL: unmarshal dsl: %w", err)
++	result, err := buildPipelineLogDSL(dsl)
++	if err != nil {
++		return nil, fmt.Errorf("BuildDebugResultDSL: %w", err)
+ 	}
+-	// Unwrap the canvas envelope via the shared helper so envelope handling
+-	// lives in exactly one place (pipeline.UnwrapCanvasDSL).
+-	root := tpl
+-	if inner, err := pipelinepkg.UnwrapCanvasDSL([]byte(dsl)); err == nil && inner != nil {
+-		root = inner
+-	}
+-
+-	components, ok := root["components"].(map[string]any)
+-	if !ok {
+-		return nil, fmt.Errorf("BuildDebugResultDSL: dsl missing components map")
++	if !includeOutputs {
++		return result, nil
+ 	}
+-
+-	built := make(map[string]any, len(components))
+-	for id, raw := range components {
++	built, _ := result["components"].(map[string]any)
++	for id, raw := range built {
+ 		comp, _ := raw.(map[string]any)
+-		if comp == nil {
+-			comp = map[string]any{}
+-		}
+-
+-		// component_name: prefer the nested obj.component_name (the per-component payload shape),
+-		// fall back to a top-level component_name.
+-		name := ""
+-		var staticParams map[string]any
+-		if obj, _ := comp["obj"].(map[string]any); obj != nil {
+-			name, _ = obj["component_name"].(string)
+-			if p, _ := obj["params"].(map[string]any); p != nil {
+-				staticParams = p
+-			}
+-		}
+-		if name == "" {
+-			name, _ = comp["component_name"].(string)
+-		}
+-
+-		down := comp["downstream"] // preserve as-is (string or []any)
+-
+-		// Build obj.params: start from a deep copy of the static DSL params
+-		// (setups/field_name/...), then inject the runtime outputs wrapper.
+-		mergedParams := map[string]any{}
+-		for k, v := range staticParams {
+-			mergedParams[k] = deepCopy(v, false)
++		obj, _ := comp["obj"].(map[string]any)
++		params, _ := obj["params"].(map[string]any)
++		if params == nil {
++			continue
+ 		}
+-		// Never forward a pre-existing outputs wrapper from the input DSL into
+-		// the rebuilt params: the input can be an output-bearing copy (e.g. a
+-		// stale pipeline_operation_log row loaded back as a canvas), and the
+-		// persisted log must carry the DSL definition ONLY. The preview path
+-		// re-attaches the fresh runtime outputs below when includeOutputs is
+-		// true, so deleting here does not affect that branch.
+-		delete(mergedParams, "outputs")
+-		if includeOutputs {
+-			// Build the runtime outputs wrapper (business data) only when the
+-			// caller needs it — the dry-run live preview (ResultSink/Redis). The
+-			// persisted pipeline operation-log DSL must carry the DSL definition
+-			// ONLY (no chunks/json/text/... business data), so the real-parse
+-			// persist path passes includeOutputs=false and this block is skipped
+-			// entirely: the outputs are never even constructed, not stripped after.
+-			runOut, _ := lookupComponentOutput(output, id).(map[string]any)
+-			outputsWrapper := map[string]any{}
+-			if format, payload := detectFormat(runOut); format != "" {
+-				value := deepCopy(payload, true)
+-				outputsWrapper[format] = map[string]any{
+-					"value": value,
+-					"type":  pythonTypeName(value),
+-				}
+-				outputsWrapper["output_format"] = map[string]any{
+-					"value": format,
+-					"type":  pythonTypeName(format),
+-				}
++		runOut, _ := lookupComponentOutput(output, id).(map[string]any)
++		outputsWrapper := map[string]any{}
++		if format, payload := detectFormat(runOut); format != "" {
++			value := deepCopy(payload, true)
++			outputsWrapper[format] = map[string]any{
++				"value": value,
++				"type":  pythonTypeName(value),
+ 			}
+-			// TrackElapsed stamps the bookkeeping pair into every component's run
+-			// output (internal/agent/canvas/node_body.go). Carry them into the
+-			// outputs wrapper as plain {value, type} entries so the front-end
+-			// timeline renders per-node elapsed times — it reads exactly
+-			// params.outputs._elapsed_time.value, the same key shape the front-end
+-			// hook (web/src/pages/dataflow-result/hooks.ts) and set_output use.
+-			for _, k := range bookkeepingKeys {
+-				if v, ok := runOut[k]; ok && v != nil {
+-					outputsWrapper[k] = map[string]any{"value": v, "type": pythonTypeName(v)}
+-				}
++			outputsWrapper["output_format"] = map[string]any{
++				"value": format,
++				"type":  pythonTypeName(format),
+ 			}
+-			if len(outputsWrapper) > 0 {
+-				mergedParams["outputs"] = outputsWrapper
++		}
++		// TrackElapsed stamps the bookkeeping pair into every component's run
++		// output (internal/agent/canvas/node_body.go). Carry them into the
++		// outputs wrapper as plain {value, type} entries so the front-end
++		// timeline renders per-node elapsed times — it reads exactly
++		// params.outputs._elapsed_time.value.
++		for _, k := range bookkeepingKeys {
++			if v, ok := runOut[k]; ok && v != nil {
++				outputsWrapper[k] = map[string]any{"value": v, "type": pythonTypeName(v)}
+ 			}
+ 		}
+-
+-		built[id] = map[string]any{
+-			"obj": map[string]any{
+-				"component_name": name,
+-				"params":         mergedParams,
+-			},
+-			"downstream":     down,
+-			"component_name": name,
++		if len(outputsWrapper) > 0 {
++			params["outputs"] = outputsWrapper
+ 		}
+ 	}
+-
+-	// Carry every non-components top-level key (graph, path, task_id,
+-	// canvas_type, ...) verbatim. The
+-	// persisted log DSL round-trips through the front-end rerun flow, so a
+-	// dropped key is lost to every consumer.
+-	result := make(map[string]any, len(root)+1)
+-	for k, v := range root {
+-		if k == "components" {
+-			continue
+-		}
+-		result[k] = deepCopy(v, false)
+-	}
+-	result["components"] = built
+ 	return result, nil
+ }
+ 
+@@ -204,18 +85,14 @@
+ // the pipeline run result.
+ //
+ // The production `pipe.Run` return value nests every component's outputs under
+-// output["state"][<componentID>] — finalizeResult (pipeline.go:636) attaches
+-// runState.Snapshot() (state.go:296, map[string]map[string]any keyed by cpn
+-// id), and statePost (scheduler.go:229) writes each component's top-level
+-// output keys there via SetVar(cpnID, k, v). So the canonical lookup is
++// output["state"][<componentID>] (finalizeResult attaches runState.Snapshot(),
++// map[string]map[string]any keyed by cpn id). So the canonical lookup is
+ // output["state"][id].
+ //
+ // A flat keyed-by-id shape (output[id] directly) is accepted as a fallback so
+ // this builder stays usable for hand-built outputs in tests and any
+ // non-Snapshot callers; it is never produced by the real pipeline.
+ func lookupComponentOutput(output map[string]any, id string) any {
+-	// The production run output nests each component under
+-	// output["state"][<id>] (finalizeResult → runState.Snapshot(), state.go:296).
+ 	// Snapshot returns map[string]map[string]any, but some callers build a
+ 	// map[string]any-shaped state, so accept BOTH concrete types — a
+ 	// single-type assertion would silently fail the real shape and fall through
+@@ -238,7 +115,7 @@
+ // detectFormat returns the output key (chunks/json/text/html/markdown) present
+ // in a component's output map, by priority, plus the raw payload under it.
+ // Returns ("", nil) when the component produced no recognized output — the
+-// front-end then renders that step empty (matching empty obj)
++// front-end then renders that step empty.
+ func detectFormat(out any) (string, any) {
+ 	m, ok := out.(map[string]any)
+ 	if !ok || m == nil {
+@@ -253,9 +130,8 @@
+ }
+ 
+ // pythonTypeName returns the type string recorded next to every output value —
+-// str(type(value)) — for the values a Go run
+-// output carries. Every sequence reports "list" and every mapping "dict",
+-// regardless of the Go element type.
++// str(type(value)) — for the values a Go run output carries. Every sequence
++// reports "list" and every mapping "dict", regardless of the Go element type.
+ func pythonTypeName(v any) string {
+ 	switch v.(type) {
+ 	case nil:
+@@ -277,35 +153,3 @@
+ 	}
+ 	return fmt.Sprintf("<class '%T'>", v)
+ }
+-
+-// deepCopy returns a JSON-compatible deep copy of v (maps/slices/primitives),
+-// preserving structure but sharing nothing mutable with the source. When
+-// stripVector is true it additionally drops vector keys (see IsVectorKey) from
+-// every map it visits, so raw embedding vectors never reach the debug log.
+-func deepCopy(v any, stripVector bool) any {
+-	switch val := v.(type) {
+-	case map[string]any:
+-		cp := make(map[string]any, len(val))
+-		for k, vv := range val {
+-			if stripVector && IsVectorKey(k) {
+-				continue
+-			}
+-			cp[k] = deepCopy(vv, stripVector)
+-		}
+-		return cp
+-	case []map[string]any:
+-		cp := make([]any, len(val))
+-		for i, vv := range val {
+-			cp[i] = deepCopy(vv, stripVector)
+-		}
+-		return cp
+-	case []any:
+-		cp := make([]any, len(val))
+-		for i, vv := range val {
+-			cp[i] = deepCopy(vv, stripVector)
+-		}
+-		return cp
+-	default:
+-		return v
+-	}
+-}
+=== internal/ingestion/pipeline/parser_page_cap.go (fc356f03d^) -> internal/ingestion/pipeline/parser_page_cap_lab.go : 49 changed lines
+--- fc356f03d^:internal/ingestion/pipeline/parser_page_cap.go
++++ internal/ingestion/pipeline/parser_page_cap_lab.go
+@@ -1,54 +1,5 @@
+ package pipeline
+ 
+-import (
+-	"encoding/json"
+-	"fmt"
+-)
+-
+-// UnwrapCanvasDSL decodes a raw pipeline DSL and strips the optional canvas
+-// envelope {"dsl": {...}}, returning the inner components-carrying map. A raw
+-// (non-enveloped) DSL is returned unchanged. It is the []byte entry point used
+-// by helpers that need the inner DSL (ExtractParserCpnID,
+-// BuildParserPageCapOverride) so envelope-handling lives in exactly one place.
+-func UnwrapCanvasDSL(raw []byte) (map[string]any, error) {
+-	var top map[string]any
+-	if err := json.Unmarshal(raw, &top); err != nil {
+-		return nil, fmt.Errorf("UnwrapCanvasDSL: decode: %w", err)
+-	}
+-	if top == nil {
+-		return nil, errNilDSL
+-	}
+-	if env, ok := top["dsl"].(map[string]any); ok && len(env) > 0 {
+-		return env, nil
+-	}
+-	return top, nil
+-}
+-
+-// ExtractParserCpnID returns the cpnID of the first component whose
+-// component_name equals parserComponentName, or "" when no such component
+-// exists or the DSL cannot be read. dsl may be enveloped; it is unwrapped
+-// first.
+-func ExtractParserCpnID(dsl []byte, parserComponentName string) string {
+-	inner, err := UnwrapCanvasDSL(dsl)
+-	if err != nil {
+-		return ""
+-	}
+-	innerJSON, err := json.Marshal(inner)
+-	if err != nil {
+-		return ""
+-	}
+-	schemas, err := ExtractAllComponentParams(innerJSON)
+-	if err != nil {
+-		return ""
+-	}
+-	for _, s := range schemas {
+-		if s.ComponentName == parserComponentName {
+-			return s.CpnID
+-		}
+-	}
+-	return ""
+-}
+-
+ // BuildParserPageCapOverride returns parserConfig with a page cap injected for
+ // the Parser component, keyed by its cpnID and the document's filetype family.
+ //
+=== internal/ingestion/task/debug_test.go (fc356f03d^) -> internal/ingestion/task/preview_lab_test.go : 18 changed lines
+--- fc356f03d^:internal/ingestion/task/debug_test.go
++++ internal/ingestion/task/preview_lab_test.go
+@@ -1,19 +1,3 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package task
+ 
+ import (
+@@ -335,7 +319,7 @@
+ // a canvas-debug (dry-run) run must NOT trigger a dataset-level
+ // knowledge-compile rebuild (no PublishCompleted / no notification), even when
+ // the pipeline contains a knowledge-compiler node that completes. The debug
+-// path returns via collectDebugOutput and never reaches processOutput (the
++// path returns via labPreviewOutput and never reaches processOutput (the
+ // only caller of knowledge_compile.PublishCompleted), so a FakeScheduler
+ // records zero publishes. The compiler component itself is structurally free
+ // of any publish call (verified by grep), so this test locks the executor's
+=== internal/ingestion/task/debug_log_sink_test.go (fc356f03d^) -> internal/ingestion/task/preview_log_sink_lab_test.go : 51 changed lines
+--- fc356f03d^:internal/ingestion/task/debug_log_sink_test.go
++++ internal/ingestion/task/preview_log_sink_lab_test.go
+@@ -1,19 +1,3 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package task
+ 
+ import (
+@@ -28,10 +12,9 @@
+ 	"time"
+ 	"unicode/utf8"
+ 
++	"ragflow/internal/agent/runlog"
+ 	"ragflow/internal/agent/runtime"
+ 	"ragflow/internal/ingestion/pipeline"
+-
+-	"gorm.io/gorm"
+ )
+ 
+ // capturedStore is a fake DebugLogStore that records every write so tests can
+@@ -259,32 +242,6 @@
+ 	}
+ }
+ 
+-// traceStubComponent is a no-op runtime.Component used to exercise the REAL
+-// pipeline → TrackProgress → DebugLogSink wiring (the enter→exit pairing) without
+-// a live DB or any real ingestion work.
+-type traceStubComponent struct{}
+-
+-func (traceStubComponent) Invoke(_ context.Context, _ *gorm.DB, _ map[string]any) (map[string]any, error) {
+-	return map[string]any{"ok": true}, nil
+-}
+-
+-// traceChunkComponent emits a real `chunks` output so the end-to-end wiring can
+-// be asserted to populate the END-marker DSL's params.outputs — the exact
+-// contract the front-end "View result" needs and the one the nested-state bug
+-// broke (empty Result tabs).
+-type traceChunkComponent struct{}
+-
+-func (traceChunkComponent) Invoke(_ context.Context, _ *gorm.DB, _ map[string]any) (map[string]any, error) {
+-	// Use the real component output shape ([]map[string]any as produced by
+-	// ChunkDocsToMaps) so the end-to-end strip/recurse path for []map[string]any
+-	// is actually exercised — a []any stub hides the deepCopy type gap.
+-	return map[string]any{
+-		"chunks": []map[string]any{
+-			{"text": "real chunk", "vector": []float64{0.5}},
+-		},
+-	}, nil
+-}
+-
+ // TestDebugLogSink_RealPipeline_EachComponentTraceHasStartedAndDone drives a
+ // REAL pipeline (not the fake runPipelineFunc used elsewhere) through the same
+ // wiring a dataflow debug run uses: NewPipelineFromDSL + WithProgressSink
+@@ -932,7 +889,7 @@
+ 	}
+ 	sink.Flush(ctx, nil)
+ 
+-	raw := store.Get(ctx, DebugLogKey("c1", "m-escaped"))
++	raw := store.Get(ctx, runlog.Key("c1", "m-escaped"))
+ 	if raw == "" {
+ 		t.Fatalf("expected debug log written")
+ 	}
+@@ -972,7 +929,7 @@
+ 		map[string]any{"state": map[string]any{"Tokenizer": map[string]any{"text": big}}})
+ 	sink.Flush(ctx, nil)
+ 
+-	timelineRaw := store.Get(ctx, DebugLogKey("c-end", "m-end"))
++	timelineRaw := store.Get(ctx, runlog.Key("c-end", "m-end"))
+ 	if timelineRaw == "" {
+ 		t.Fatalf("expected timeline written")
+ 	}
+@@ -1112,7 +1069,7 @@
+ 	}, map[string]any{"state": map[string]any{}})
+ 	sink.Flush(ctx, nil)
+ 
+-	raw := store.Get(ctx, DebugLogKey("c-big", "m-big"))
++	raw := store.Get(ctx, runlog.Key("c-big", "m-big"))
+ 	if raw == "" {
+ 		t.Fatalf("timeline not written")
+ 	}
+=== internal/ingestion/task/debug_result_dsl_test.go (fc356f03d^) -> internal/ingestion/task/preview_result_dsl_lab_test.go : 16 changed lines
+--- fc356f03d^:internal/ingestion/task/debug_result_dsl_test.go
++++ internal/ingestion/task/preview_result_dsl_lab_test.go
+@@ -1,19 +1,3 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package task
+ 
+ import (
+=== internal/ingestion/task/debug_pages_integration_test.go (fc356f03d^) -> internal/ingestion/task/preview_pages_integration_lab_test.go : 16 changed lines
+--- fc356f03d^:internal/ingestion/task/debug_pages_integration_test.go
++++ internal/ingestion/task/preview_pages_integration_lab_test.go
+@@ -1,20 +1,5 @@
+ //go:build integration
+ 
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-
+ package task
+ 
+ import (
+@@ -221,6 +206,7 @@
+ 
+ 	uncappedLen := len(joinedChunks(uncapped.Chunks))
+ 	cappedLen := len(joinedChunks(capped.Chunks))
++	t.Logf("page cap: capped text len %d, uncapped text len %d (chunks %d / %d)", cappedLen, uncappedLen, len(capped.Chunks), len(uncapped.Chunks))
+ 	if uncappedLen == 0 {
+ 		t.Fatal("uncapped baseline produced no chunks; fixture/pipeline misconfigured")
+ 	}
+=== internal/handler/agent_logs_test.go (fc356f03d^) -> internal/handler/agent_pipeline_preview_lab_test.go : 70 changed lines
+--- fc356f03d^:internal/handler/agent_logs_test.go
++++ internal/handler/agent_pipeline_preview_lab_test.go
+@@ -1,25 +1,11 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package handler
+ 
+ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
++	"fmt"
++	"net/http"
+ 	"net/http/httptest"
+ 	"strings"
+ 	"sync"
+@@ -31,11 +17,13 @@
+ 	goredis "github.com/redis/go-redis/v9"
+ 
+ 	"ragflow/internal/agent/canvas"
++	"ragflow/internal/agent/runlog"
+ 	"ragflow/internal/common"
+ 	"ragflow/internal/dao"
+ 	"ragflow/internal/entity"
+ 	pipelinepkg "ragflow/internal/ingestion/pipeline"
+ 	"ragflow/internal/ingestion/task"
++	"ragflow/internal/license"
+ 	"ragflow/internal/permission"
+ 	"ragflow/internal/permission/testsupport"
+ 	"ragflow/internal/service"
+@@ -352,7 +340,9 @@
+ 		t.Fatalf("prepare agent log permission fixture: %v", err)
+ 	}
+ 	ctx = permission.WithIdentity(ctx, "u1", "u1")
+-	db.Create(&entity.UserCanvas{ID: "c1", UserID: "u1", Title: sptr("Test")})
++	// The result merge applies to pipeline canvases (GetAgentLogs gates it on
++	// the ingestion-canvas check), so the fixture is a dataflow canvas.
++	db.Create(&entity.UserCanvas{ID: "c1", UserID: "u1", Title: sptr("Test"), CanvasCategory: "dataflow_canvas"})
+ 
+ 	mr, err := miniredis.Run()
+ 	if err != nil {
+@@ -368,7 +358,7 @@
+ 		`{"component_id":"END","trace":[{"progress":1,"message":"Debug run completed","datetime":"10:00:01","timestamp":2.0,"elapsed_time":1.0}]}` +
+ 		`]`
+ 	resultPayload := `{"message":"{\"ok\":true}","dsl":{"components":{"File":{"obj":{"component_name":"File"}}}}}`
+-	if err = rdb.Set(ctx, task.DebugLogKey("c1", messageID), timeline, 0).Err(); err != nil {
++	if err = rdb.Set(ctx, runlog.Key("c1", messageID), timeline, 0).Err(); err != nil {
+ 		t.Fatalf("seed timeline: %v", err)
+ 	}
+ 	if err := rdb.Set(ctx, task.DebugResultKey("c1", messageID), resultPayload, 0).Err(); err != nil {
+@@ -515,10 +505,7 @@
+ 	// Success with chunks: data.message_id + data.chunks both present.
+ 	w := httptest.NewRecorder()
+ 	c, _ := gin.CreateTestContext(w)
+-	respondWithDebugResult(c, &task.PipelineResult{
+-		MessageID: "m-abc",
+-		Chunks:    []map[string]any{{"content": "hello"}},
+-	}, nil)
++	labRespondWithDebugResult(c, previewResult("m-abc", []map[string]any{{"content": "hello"}}), nil)
+ 	var resp map[string]interface{}
+ 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+ 		t.Fatalf("decode: %v body=%s", err, w.Body.String())
+@@ -544,7 +531,7 @@
+ 	// Empty chunks: still an object with message_id and an empty array.
+ 	w2 := httptest.NewRecorder()
+ 	c2, _ := gin.CreateTestContext(w2)
+-	respondWithDebugResult(c2, &task.PipelineResult{MessageID: "m-empty"}, nil)
++	labRespondWithDebugResult(c2, previewResult("m-empty", nil), nil)
+ 	var resp2 map[string]interface{}
+ 	if err := json.Unmarshal(w2.Body.Bytes(), &resp2); err != nil {
+ 		t.Fatalf("decode empty: %v body=%s", err, w2.Body.String())
+@@ -567,7 +554,7 @@
+ 	// Error: must NOT be a success code.
+ 	w3 := httptest.NewRecorder()
+ 	c3, _ := gin.CreateTestContext(w3)
+-	respondWithDebugResult(c3, nil, errors.New("boom"))
++	labRespondWithDebugResult(c3, nil, errors.New("boom"))
+ 	var resp3 map[string]interface{}
+ 	if err := json.Unmarshal(w3.Body.Bytes(), &resp3); err != nil {
+ 		t.Fatalf("decode err: %v body=%s", err, w3.Body.String())
+@@ -577,12 +564,16 @@
+ 	}
+ }
+ 
+-func TestRespondWithDebugResult_ErrorOmitsData(t *testing.T) {
++// TestRespondWithDebugResult_ErrorCarriesMessageID pins R5 (P-H4): a failed
++// preview run answers CodeServerError with data.message_id, so the front-end
++// can open the failure log; a wrapped feature-disabled error still answers 403
++// before that arm.
++func TestRespondWithDebugResult_ErrorCarriesMessageID(t *testing.T) {
+ 	gin.SetMode(gin.TestMode)
+ 
+ 	w := httptest.NewRecorder()
+ 	c, _ := gin.CreateTestContext(w)
+-	respondWithDebugResult(c, &task.PipelineResult{MessageID: "m-err"}, errors.New("boom"))
++	labRespondWithDebugResult(c, previewResult("m-err", nil), errors.New("boom"))
+ 	var resp map[string]interface{}
+ 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+ 		t.Fatalf("decode: %v body=%s", err, w.Body.String())
+@@ -590,12 +581,29 @@
+ 	if code, _ := resp["code"].(float64); int(code) != int(common.CodeServerError) {
+ 		t.Fatalf("code=%v want %d", resp["code"], common.CodeServerError)
+ 	}
+-	if _, ok := resp["data"]; ok {
+-		t.Fatalf("error envelope must omit data: %v", resp)
++	data, ok := resp["data"].(map[string]interface{})
++	if !ok || data["message_id"] != "m-err" {
++		t.Fatalf("error envelope must carry data.message_id: %v", resp)
+ 	}
+ 	if resp["message"] != "boom" {
+ 		t.Fatalf("message=%v want boom", resp["message"])
+ 	}
++
++	w2 := httptest.NewRecorder()
++	c2, _ := gin.CreateTestContext(w2)
++	labRespondWithDebugResult(c2, previewResult("m-off", nil), fmt.Errorf("wrapped: %w", license.ErrFeatureDisabled))
++	if w2.Code != http.StatusForbidden {
++		t.Fatalf("feature-disabled status = %d, want 403 (body=%s)", w2.Code, w2.Body.String())
++	}
++}
++
++// previewResult builds a preview PipelineResult. The preview fields are
++// promoted from an embedded type, so a composite literal cannot key them.
++func previewResult(messageID string, chunks []map[string]any) *task.PipelineResult {
++	r := &task.PipelineResult{}
++	r.MessageID = messageID
++	r.Chunks = chunks
++	return r
+ }
+ 
+ // TestRunCanvasPipelineDebug_ErrorStillExposesMessageID asserts the full write-side
+@@ -661,9 +669,7 @@
+ 		WithRedisStore(store).
+ 		WithNewExecutor(func(taskCtx *task.TaskContext, canvasID string, docBulkSize int) (debugExecutor, error) {
+ 			return &fakeDebugExecutor{
+-				result: &task.PipelineResult{
+-					Chunks: []map[string]any{{"content": "chunk-1"}},
+-				},
++				result: previewResult("", []map[string]any{{"content": "chunk-1"}}),
+ 			}, nil
+ 		})
+ 
+@@ -762,7 +768,7 @@
+ 		}).
+ 		WithNewExecutor(func(taskCtx *task.TaskContext, canvasID string, docBulkSize int) (debugExecutor, error) {
+ 			return &fakeDebugExecutor{
+-				result: &task.PipelineResult{Chunks: []map[string]any{{"content": "chunk-1"}}},
++				result: previewResult("", []map[string]any{{"content": "chunk-1"}}),
+ 			}, nil
+ 		})
+ 
+=== internal/handler/agent_pipeline_debug_test.go (fc356f03d^) -> internal/handler/agent_pipeline_preview_chat_lab_test.go : 18 changed lines
+--- fc356f03d^:internal/handler/agent_pipeline_debug_test.go
++++ internal/handler/agent_pipeline_preview_chat_lab_test.go
+@@ -1,19 +1,3 @@
+-//
+-//  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+-//
+-//  Licensed under the Apache License, Version 2.0 (the "License");
+-//  you may not use this file except in compliance with the License.
+-//  You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-//  Unless required by applicable law or agreed to in writing, software
+-//  distributed under the License is distributed on an "AS IS" BASIS,
+-//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-//  See the License for the specific language governing permissions and
+-//  limitations under the License.
+-//
+-
+ package handler
+ 
+ import (
+@@ -59,7 +43,7 @@
+ 		fileService: &fakeAgentFileService{blob: []byte("file-bytes")},
+ 	}
+ 	h.WithNewExecutor(func(_ *task.TaskContext, _ string, _ int) (debugExecutor, error) {
+-		return &fakeDebugExecutor{result: &task.PipelineResult{Chunks: []map[string]any{{"text": "dbg-chunk"}}}}, nil
++		return &fakeDebugExecutor{result: previewResult("", []map[string]any{{"text": "dbg-chunk"}})}, nil
+ 	})
+ 	// runCanvasPipelineDebug flushes the debug log via redisStore; inject a no-op
+ 	// store so the (skipped in this test) log write does not nil-panic.
+=== web/src/pages/agent/hooks/use-run-dataflow.ts (fc356f03d^) -> web/src/pages/agent/hooks/use-run-dataflow.ts : 0 changed lines
+=== web/src/pages/agent/hooks/use-fetch-pipeline-log.ts (fc356f03d^) -> web/src/pages/agent/hooks/use-fetch-pipeline-log.ts : 0 changed lines
+=== web/src/pages/agent/hooks/use-download-output.ts (fc356f03d^) -> web/src/pages/agent/hooks/use-download-output.ts : 0 changed lines
+=== web/src/pages/agent/pipeline-run-sheet/index.tsx (fc356f03d^) -> web/src/pages/agent/pipeline-run-sheet/index.tsx : 0 changed lines
+=== web/src/pages/agent/pipeline-run-sheet/uploader.tsx (fc356f03d^) -> web/src/pages/agent/pipeline-run-sheet/uploader.tsx : 0 changed lines
+=== web/src/pages/agent/pipeline-log-sheet/index.tsx (fc356f03d^) -> web/src/pages/agent/pipeline-log-sheet/index.tsx : 77 changed lines
+--- fc356f03d^:web/src/pages/agent/pipeline-log-sheet/index.tsx
++++ web/src/pages/agent/pipeline-log-sheet/index.tsx
+@@ -6,19 +6,13 @@
+   SheetHeader,
+   SheetTitle,
+ } from '@/components/ui/sheet';
+-import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
+ import { useFetchAgent } from '@/hooks/use-agent-request';
+ import { IModalProps } from '@/interfaces/common';
+ import { cn } from '@/lib/utils';
+-import { PipelineResultSearchParams } from '@/pages/dataflow-result/constant';
+-import {
+-  ArrowUpRight,
+-  CirclePause,
+-  Logs,
+-  SquareArrowOutUpRight,
+-} from 'lucide-react';
++import { pipelinePreviewResultUrl } from '@/pages/dataflow-result/pipeline-preview-result-lab';
++import { ArrowUpRight, Logs, SquareArrowOutUpRight } from 'lucide-react';
+ import { useTranslation } from 'react-i18next';
+-import { useParams } from 'react-router';
++import { useNavigate, useParams } from 'react-router';
+ import 'react18-json-view/src/style.css';
+ import {
+   isEndOutputEmpty,
+@@ -28,18 +22,15 @@
+ import { DataflowTimeline } from './dataflow-timeline';
+ 
+ type LogSheetProps = IModalProps<any> & {
+-  handleCancel(): void;
+   uploadedFileData?: Record<string, any>;
+ } & Pick<
+     UseFetchLogReturnType,
+-    'isCompleted' | 'isLogEmpty' | 'isParsing' | 'logs' | 'messageId'
++    'isCompleted' | 'isLogEmpty' | 'logs' | 'messageId'
+   >;
+ 
+ export function PipelineLogSheet({
+   hideModal,
+-  isParsing,
+   logs,
+-  handleCancel,
+   isCompleted,
+   isLogEmpty,
+   messageId,
+@@ -48,9 +39,9 @@
+   const { t } = useTranslation();
+   const { id } = useParams();
+   const { data: agent } = useFetchAgent();
++  const navigate = useNavigate();
+ 
+   const { handleDownloadJson } = useDownloadOutput(logs);
+-  const { navigateToDataflowResult } = useNavigatePage();
+ 
+   return (
+     <Sheet open onOpenChange={hideModal} modal={false}>
+@@ -64,24 +55,21 @@
+             {isCompleted && (
+               <Button
+                 variant={'ghost'}
+-                onClick={navigateToDataflowResult({
+-                  id: messageId, // 'log_id',
+-                  [PipelineResultSearchParams.AgentId]: id, // 'agent_id',
+-                  [PipelineResultSearchParams.DocumentId]: uploadedFileData?.id, //'doc_id',
+-                  [PipelineResultSearchParams.AgentTitle]: agent.title, //'title',
+-                  [PipelineResultSearchParams.IsReadOnly]: 'true',
+-                  [PipelineResultSearchParams.Type]: 'dataflow',
+-                  [PipelineResultSearchParams.CreatedBy]:
+-                    uploadedFileData?.created_by,
+-                  [PipelineResultSearchParams.DocumentExtension]:
+-                    uploadedFileData?.extension,
+-                  [PipelineResultSearchParams.DocumentName]:
+-                    uploadedFileData?.name,
+-                  [PipelineResultSearchParams.DocumentSize]:
+-                    uploadedFileData?.size,
+-                  [PipelineResultSearchParams.DocumentCreatedAt]:
+-                    uploadedFileData?.created_at,
+-                })}
++                onClick={() =>
++                  navigate(
++                    pipelinePreviewResultUrl({
++                      messageId,
++                      agentId: id || '',
++                      documentId: uploadedFileData?.id,
++                      agentTitle: agent?.title,
++                      createdBy: uploadedFileData?.created_by,
++                      documentExtension: uploadedFileData?.extension,
++                      documentName: uploadedFileData?.name,
++                      documentSize: uploadedFileData?.size,
++                      documentCreatedAt: uploadedFileData?.created_at,
++                    }),
++                  )
++                }
+               >
+                 {t('flow.viewResult')} <ArrowUpRight />
+               </Button>
+@@ -96,23 +84,14 @@
+           )}
+         </section>
+         <div className="px-5 pb-5">
+-          {isParsing ? (
+-            <Button
+-              className="w-full mt-8 bg-state-error/10 text-state-error hover:bg-state-error hover:text-bg-base"
+-              onClick={handleCancel}
+-            >
+-              <CirclePause /> {t('flow.cancel')}
+-            </Button>
+-          ) : (
+-            <Button
+-              onClick={handleDownloadJson}
+-              disabled={isEndOutputEmpty(logs)}
+-              className="w-full mt-8 bg-accent-primary-5 text-text-secondary hover:bg-accent-primary-5  hover:text-accent-primary hover:border-accent-primary hover:border"
+-            >
+-              <SquareArrowOutUpRight />
+-              {t('flow.exportJson')}
+-            </Button>
+-          )}
++          <Button
++            onClick={handleDownloadJson}
++            disabled={isEndOutputEmpty(logs)}
++            className="w-full mt-8 bg-accent-primary-5 text-text-secondary hover:bg-accent-primary-5  hover:text-accent-primary hover:border-accent-primary hover:border"
++          >
++            <SquareArrowOutUpRight />
++            {t('flow.exportJson')}
++          </Button>
+         </div>
+       </SheetContent>
+     </Sheet>
+=== web/src/pages/agent/pipeline-log-sheet/dataflow-timeline.tsx (fc356f03d^) -> web/src/pages/agent/pipeline-log-sheet/dataflow-timeline.tsx : 0 changed lines
+=== web/src/pages/agent/utils/debug-run-limits.ts (fc356f03d^) -> web/src/pages/agent/utils/debug-run-limits.ts : 0 changed lines
+=== web/src/pages/agent/utils/debug-run-limits.test.ts (fc356f03d^) -> web/src/pages/agent/utils/debug-run-limits.test.ts : 0 changed lines

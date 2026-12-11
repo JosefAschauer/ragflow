@@ -5087,6 +5087,64 @@ Decisions (PLAN §1), one rule each:
   - `ee` build: the enterprise files define the same capability; `TaskTypeTimeline` may collide with an
     enterprise constant of the same name, and the lab maps are read instead of the enterprise vars, so an `ee`
     build uses the lab's timeline entries (check the enterprise files on the next merge).
+- D7 Pipeline preview (U9, 2026-12-11; record `audits/wp17_merge_plan_v110_20261207/inputs/u9/design_u9.md` r2):
+  upstream `fc356f03d` removed the standalone pipeline preview (a synchronous, side-effect-free run of a dataflow
+  canvas over one uploaded file, answered inline on `POST /agents/chat/completions`). The lab keeps it as production
+  has it, restored from `fc356f03d^` only.
+  - Go lab files (untagged): `ingestion/task/preview_lab.go` (G1: `NewDebugTaskContext`, `isPreviewRun` =
+    `KB.ID == ""`, `labPipelinePreviewResult`, `labPreviewOutput`, `labPreviewTaskID`, `labPreparePreviewInputs`
+    with the 3-chunk and 2-page caps, `labPublishPreviewResult`), `task/preview_log_sink_lab.go` (G2: the preview
+    log sink and the `-result` payload; keys and TTL from `runlog.Key`/`runlog.TTL`, R9),
+    `task/preview_result_dsl_lab.go` (G3: `ResultSink`, `BuildDebugResultDSL`, composed on `buildPipelineLogDSL`,
+    `detectFormat`), `ingestion/pipeline/parser_page_cap_lab.go` (G4), `component/file_preview_lab.go` (G5),
+    `component/chunker/preview_lab.go` (G6), `component/globals/debug_chunk_cap_lab.go` (G7),
+    `handler/agent_pipeline_preview_lab.go` (G8: the default executor factory over `labPreviewDeps()` with all
+    four dependencies, `labRunPipelinePreview`, `extractChatDebugFile`, `runCanvasPipelineDebug`,
+    `labRespondWithDebugResult`, `labMergePipelinePreviewResult`) and `service/pipeline_preview_lab.go` (G9:
+    `LabPipelinePreviewEnabled`, false for a built-in registry id). Sixteen one-line call-site swaps S1-S16 and the
+    `DebugChunkCapKey` entry in `GlobalMetadataKeys` (Seams below); the stubs stay byte-identical.
+  - Kept stub calls on purpose: `svc.configurePreview()` (`task/pipeline_executor.go:296`; the handler wires the
+    sink), `embeddingEnabledForRun` (`component/tokenizer.go:1096`) and `versionedMapEnabledForRun`
+    (`knowledge_compiler/wiki/wiki.go:653`), each equal to the `fc356f03d^` condition (R6), the built-in branch
+    `handler/agent.go:1166-1167` (R4) and `filterLicensedPipelines` (`handler/pipeline.go:77`).
+  - Rulings: R2 `RunAgent` keeps both upstream refusals (`service/agent.go:1801`, `:2067`); R3 the preview runs only
+    on a `dataflow_canvas` row, an agent canvas holding an ingestion component answers HTTP 403 (a wrapped
+    `license.ErrFeatureDisabled` with its own message), and the logs, component-debug and agentbot-logs gates open
+    for every canvas row; R4 a built-in pipeline id stays refused; R5 a failed run answers `CodeServerError` with
+    `data.message_id` (as production; `fc356f03d^` omitted `data`); R7 no cancel (the run is synchronous; the log
+    sheet has no cancel button, a divergence from production's file); R8 the dead `dataflow-service.ts` and
+    `/v1/dataflow/*` URLs are not restored; R9 `runlog` keys.
+  - Which DSL a preview runs (F4, all as at `fc356f03d^`): the Run button saves the graph first (`saveGraph()`
+    without `autosave`), which mints a version row; the preview runs whichever version is newest when it executes,
+    so a concurrent save can intervene. Each Run takes one `MaxCanvasVersions` slot; at the cap the save fails with
+    `ErrCanvasVersionLimitExceeded` and the run does not start. The save carries no `release`, so it writes
+    `release=false` and unpublishes a published pipeline canvas.
+  - Run button (R1, F8): the lab shows the pipeline Run button, as production does. This diverges from
+    `fc356f03d^`, where the community edition hid it (`showPipelineRunButton = false`).
+  - Tests: lab test files beside G1-G9 (upstream test files unchanged): the `fc356f03d^` debug tests restored and
+    renamed (`task/preview_*_lab_test.go`, `handler/agent_pipeline_preview_lab_test.go`,
+    `handler/agent_pipeline_preview_chat_lab_test.go`, the component and chunker lab tests), the integration
+    page-cap test `task/preview_pages_integration_lab_test.go` (tag `integration`; fixture
+    `deepdoc/parser/pdf/testdata/pdfs/03_multipage.pdf`, gitignored, copied from
+    `ingestion/forkrun/testdata/thirty-pages.pdf`), and the pins P-H1..P-H6, P-S1, P-S2, P-T1..P-T6, P-C1..P-C3
+    (`handler/agent_pipeline_preview_pins_lab_test.go`, `service/pipeline_preview_lab_test.go`,
+    `task/preview_executor_lab_test.go`, `task/preview_detect_format_lab_test.go`). Each seam swap has a mutant that
+    fails a pin (`inputs/u9/res/`); P-T6 pins the loader the preview depends on and has no U9 mutant.
+  - Web: restored at their old paths from `fc356f03d^`: `pages/agent/hooks/{use-run-dataflow,
+    use-fetch-pipeline-log,use-download-output}.ts`, `pages/agent/pipeline-run-sheet/`, `pages/agent/
+    pipeline-log-sheet/` (edited: no cancel, "View result" through the lab URL helper), `pages/agent/utils/
+    debug-run-limits{,.test}.ts`. Lab files: `pages/agent/pipeline-preview-lab.tsx` (the Run button, Tokenizer
+    check and both sheets), `pages/dataflow-result/pipeline-preview-result-lab.tsx` (the agent-run result view, its
+    param reader and `pipelinePreviewResultUrl`), `locales/pipeline-preview-lab.ts` (`flow.tokenizerRequired`,
+    `exportJson`, `viewResult` in 13 languages, `debugRunLimits` where `fc356f03d` removed it). One-line import
+    swaps: `pages/agent/index.tsx:1`, `pages/dataflow-result/index.tsx:1`, `locales/config.ts:1`;
+    `builtin-pipeline/index.tsx:1` keeps the ee import (R4). The `web/src/ee-stub/` files stay byte-identical.
+    Web pins: `pages/agent/__tests__/pipeline-preview-lab.test.tsx`, `agent-page-preview-slot-lab.test.tsx`,
+    `pages/dataflow-result/__tests__/pipeline-preview-result-lab.test.tsx`, `locales/pipeline-preview-lab.test.ts`.
+  - `ee` build: an `ee` build defines the same capability in enterprise files, and the lab call sites read the lab
+    functions there too. Exported lab names (`NewDebugTaskContext`, `DebugLogSink`, `BuildDebugResultDSL`,
+    `BuildParserPageCapOverride`, `DebugChunkCap*`, `LabPipelinePreviewEnabled`) may collide with enterprise names;
+    check the enterprise files on the next merge.
 - D8 access model: the tag's model, whole; on the upstream-profile routes a file's owner is its creator and
   auto-parse checks `run` per document (L29). M3 and the fork-rule callers (three on the tag's checker, two keep
   `IsJoinedTenant`): U4, L29.
@@ -5223,6 +5281,12 @@ Deferred refusals (refused in this merge, recorded for a later unit):
 - (c) C23: a channel turn over fork-profile datasets is refused by name before the channel session is written (L37).
 - (d) the standalone process is refused under fork mode (`cmd/ragflow_server.go:544-546`;
   `TestRunServerRefusesStandaloneUnderForkMode`, `cmd/fork_mode_wiring_test.go:412`).
+- (e) built-in pipeline preview (U9 R4): `POST /agents/chat/completions` on a built-in registry id answers the stub's
+  HTTP 403 (`handler/agent.go:1166-1167`), `GetAgentLogs` refuses built-in ids (`LabPipelinePreviewEnabled`), and
+  `web/src/pages/builtin-pipeline/index.tsx:1` keeps the ee import. The community edition never had it.
+- (f) preview and orchestrator runs of a mixed canvas (U9 R2, R3): an `agent_canvas` holding an ingestion component
+  is refused by the preview (HTTP 403, `labRunPipelinePreview`) and by `RunAgent` (`service/agent.go:2067`); a
+  `dataflow_canvas` is refused by `RunAgent` (`:1801`). No client used the orchestrator path.
 
 Seams (PLAN §1 "How kept capabilities are carried"; one line per call site). Upstream's `!ee` stubs stay
 byte-identical and are no-ops; the lab's code runs beside them in every build:
@@ -5265,6 +5329,38 @@ byte-identical and are no-ops; the lab's code runs beside them in every build:
   - `internal/service/stub.go:448` `additionalBuiltinTemplates` (still called, returns none):
     `compilation_template_service.go:306` (`loadBuiltinTemplates`); `timeline.yaml` is in the shared template
     directory.
+- Pipeline preview (D7 Pipeline preview above; `T` = `internal/ingestion/task`, `C` = `internal/ingestion/component`).
+  Each stub stays byte-identical; after U9 all but the kept calls are unread:
+  - S1 `T/pipeline_executor.go:68`: `PipelineResult` embeds `labPipelinePreviewResult` (stub type
+    `pipelinePreviewResult`, `T/stub.go:29`, unread).
+  - S2 `T/pipeline_executor.go:129` (`validateTaskContext`) and S3 `:365` (`Execute`, skips
+    `persistResolvedPipeline` and `PrepareDocumentPreview` for a preview): `isPreviewRun` (stub `IsDebug`,
+    `T/stub.go:31`, unread).
+  - S4 `T/pipeline_executor.go:375`: `labPreviewOutput` (stub `previewOutput`, `T/stub.go:32`).
+  - S5 `:588` (`purgeRunState`): `labPreviewTaskID` (stub `previewTaskID`, `T/stub.go:35`).
+  - S6 `:1591` (`runPipelineWithDSL`): `labPreparePreviewInputs` (stub `preparePreviewInputs`, `T/stub.go:36`).
+  - S7 `:1629` (`buildLogDSL`): `labPublishPreviewResult` (stub `publishPreviewResult`, `T/stub.go:39`).
+  - Kept stub call: `T/pipeline_executor.go:296` `svc.configurePreview()` (`T/stub.go:41`, configures nothing).
+  - S8 `C/file.go:160` `labPublishPreviewFile` and `:191` `labPreviewFileInputs` (stubs `publishPreviewFile`,
+    `previewFileInputs`, `C/stub.go:41-42`).
+  - S9 `C/chunker/register.go:107` `labPreviewChunks` and `:141` `labSkipPreviewMedia` (stubs `previewChunks`,
+    `skipPreviewMedia`, `C/chunker/stub.go:25-26`).
+  - S10 `C/globals/globals.go:70`: `DebugChunkCapKey` in `GlobalMetadataKeys` (lab entry; no stub).
+  - Kept stub calls (R6): `C/tokenizer.go:1096` `embeddingEnabledForRun` (`C/stub.go:44`) and
+    `C/knowledge_compiler/wiki/wiki.go:653` `versionedMapEnabledForRun` (`wiki/stub.go:23`).
+  - S11 `internal/handler/agent.go:79` embeds `labPipelinePreview` and `:108` calls `labInitPipelinePreview` (stub
+    type `pipelinePreviewHandler` and `initPipelinePreview`, `handler/stub.go:122-124`, unread).
+  - S12 `handler/agent.go:1172`: `labRunPipelinePreview(c, user, &req, cv)` (stub `runPipelinePreview`,
+    `handler/stub.go:126`). Kept stub call: `:1167`, the built-in branch (R4).
+  - S13 `handler/agent.go:1548` (`GetAgentLogs`), S15 `handler/agent_component.go:166` (`DebugComponent`) and S16
+    `internal/service/bot.go:197` (`AgentbotLogs`): `LabPipelinePreviewEnabled(id)` (stub
+    `IngestionPipelinePreviewEnabled`, `service/stub.go:450`, unread).
+  - S14 `handler/agent.go:1566`: `labMergePipelinePreviewResult` (stub `mergePipelinePreviewResult`,
+    `handler/stub.go:130`).
+  - Kept stub call: `handler/pipeline.go:77` `filterLicensedPipelines` (`handler/stub.go:132`).
+  - Web: `pages/agent/index.tsx:1`, `pages/dataflow-result/index.tsx:1` and `locales/config.ts:1` import the lab
+    files in place of `@/ee/pages/agent/pipeline-preview`, `@/ee/pages/dataflow-result/pipeline-preview-result` and
+    `@/ee/locales/pipeline-preview`.
 - Wiring: `internal/server/api/server.go:204,224` build the commit handler and the artifact handler on
   `file.NewFileCommitService()`.
 - The lab's Save and compile commit paths are covered by unit pins only; their runtime proof (a Save through the

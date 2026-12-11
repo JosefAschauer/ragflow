@@ -15,11 +15,13 @@ import (
 )
 
 func previewGateCanvases() map[string]entity.UserCanvas {
-	parser := entity.JSONMap{"components": map[string]any{"parser": map[string]any{"obj": map[string]any{"component_name": "Parser"}}}}
+	// The dataflow row carries no ingestion component, so only the category
+	// gate can refuse it; the mixed row is refused by the component gate.
+	empty := entity.JSONMap{"components": map[string]any{}}
 	file := entity.JSONMap{"components": map[string]any{"file": map[string]any{"obj": map[string]any{"component_name": "File"}}}}
 	return map[string]entity.UserCanvas{
-		"agent":    {ID: "gate-agent", UserID: "user-1", CanvasCategory: "agent_canvas", DSL: entity.JSONMap{"components": map[string]any{}}},
-		"dataflow": {ID: "gate-flow", UserID: "user-1", CanvasCategory: "dataflow_canvas", DSL: parser},
+		"agent":    {ID: "gate-agent", UserID: "user-1", CanvasCategory: "agent_canvas", DSL: empty},
+		"dataflow": {ID: "gate-flow", UserID: "user-1", CanvasCategory: "dataflow_canvas", DSL: empty},
 		"mixed":    {ID: "gate-mixed", UserID: "user-1", CanvasCategory: "agent_canvas", DSL: file},
 	}
 }

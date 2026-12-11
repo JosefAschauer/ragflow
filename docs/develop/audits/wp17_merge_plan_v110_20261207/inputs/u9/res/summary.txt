@@ -1,0 +1,34 @@
+# U9 evidence summaries (2026-12-11), worktree /home/jo/rf/ragflow_go-u9, branch lab/u9-preview, base 1f9da99bb4
+## Commits
+U9-C 4141be2aff  U9-T c88b5cb9fe  U9-H f28183c3f3  U9-W 004f7f3249  U9-V (this commit: evidence, rebase prompt, brief, P-S2 fixture, buildguard comment)
+## Cite check (cite_check.txt): 3/3 HOLD (pipeline_executor.go:1441-1443; log sheet :13,:64-84 + 7 deleted fields; parser.go:161)
+## U9-0 (detect_format.md): PASS, detectFormat unchanged (Parser json, TokenChunker chunks, Tokenizer chunks; stored type <class 'list'>, text present)
+## Go packages (wp17run.sh test <8 pkgs> -count=1; u9v_packages.txt)
+ok  ragflow/internal/ingestion/task / pipeline / component / component/chunker / component/globals / component/knowledge_compiler / handler / service
+## Integration page cap (RAGFLOW_GO_TAGS=integration; u9v_integration_pagecap.txt)
+--- PASS: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.84s)
+page cap: capped text len 102, uncapped text len 1551
+fixture 03_multipage.pdf (gitignored, not staged) <- internal/ingestion/forkrun/testdata/thirty-pages.pdf md5 473fcf510ac239fb888149736d7b9609
+(run rc=1 only from native deepdoc packages the runner adds, testdata absent; not U9)
+## Go unit tier (wp17run.sh test ./...; u9v_unit_all.txt)
+UNIT EXIT=0
+ok packages: 189; FAIL lines: 0
+## Build (u9v_go_binary.txt)
+BUILD EXIT=0; build-wp17/bin-u9/ragflow_server
+sha256 b781929fb5088bf318cc6e024fea9e596974bf1258afc14d72d0e7457ec4141b
+  [    9e]  Linker: Ubuntu LLD 20.1.8
+help --api / --admin / --ingestor / --syncer: rc=0, "Usage: /b/ragflow_server [OPTIONS]" (app image, --entrypoint, --network none)
+## Go mutants (u9_go_mutants.txt, table u9_pin_mutant_table.md)
+31/31 KILLED (M9 first SURVIVED; P-S2 dataflow fixture made component-free, re-run KILLED). P-T6: declared exception, no U9 mutant.
+## Web jest scopes (pages/agent, pages/dataflow-result, locales; u9w_jest_scope.txt)
+Test Suites: 3 failed, 81 passed, 84 total
+Tests:       15 failed, 723 passed, 738 total   (all 15 in the known-red list)
+## Web mutants (u9w_mutants.txt): 6/6 KILLED
+W-M1 W3 ee import; W-M2 Tokenizer check; W-M3 saveGraph autosave; W-M4 failure message_id; W-M5 W4 fallback; W-M6 en key
+## Web full jest (u9w_jest_full.txt)
+Test Suites: 15 failed, 351 passed, 366 total
+Tests:       32 failed, 2574 passed, 2606 total
+red set == inputs/u3/web_known_red_tag_v110.txt (32 lines): no new, none missing
+## tsc (tsc_base.txt, tsc_after.txt, tsc_compare.txt): base 69, after 69, sorted sets identical
+## oxfmt --check / oxlint on the changed web files: exit 0 / exit 0 (u9w_lint_tsc.txt)
+## Stub no-diff (u9v_stub_nodiff.txt): git diff --stat 1f9da99bb4 (worktree and HEAD) over the 6 stub.go, web/src/ee-stub, 2 empty_scope_stub_test.go: empty

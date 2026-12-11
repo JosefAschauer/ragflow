@@ -37,8 +37,7 @@ import (
 // requires response.data to be that array. The original handler unmarshalled
 // into a map[string]interface{} and silently dropped the array, leaving the
 // Log box stuck on an empty SkeletonCard. A missing/empty/corrupt payload must
-// still collapse to an empty object to mirror the Python get_agent_logs
-// missing-key contract (api/apps/restful_apis/agent_api.py:1087).
+// still collapse to an empty object: a log key that is absent answers {}.
 func TestParseAgentLogs(t *testing.T) {
 	cases := []struct {
 		name     string

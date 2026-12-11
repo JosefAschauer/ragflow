@@ -1,0 +1,25 @@
+build: WT=/home/jo/rf/ragflow_go-u9 wp17run.sh build --go -> BUILD EXIT=0; copied to build-wp17/bin-u9/ragflow_server
+✓ Go server cli built successfully: /src/bin/ragflow-cli
+✓ Go server server built successfully: /src/bin/ragflow_server
+sha256 b781929fb5088bf318cc6e024fea9e596974bf1258afc14d72d0e7457ec4141b
+  [    9e]  Linker: Ubuntu LLD 20.1.8
+help --api: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer
+help --admin: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer
+help --ingestor: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer
+help --syncer: rc=0 Usage: /b/ragflow_server [OPTIONS]
+8:  --admin            	Run only the admin server and initialize the superuser
+9:  --api              	Run only the API server
+10:  --ingestor         	Run only the ingestion worker
+11:  --syncer           	Run only the file syncer

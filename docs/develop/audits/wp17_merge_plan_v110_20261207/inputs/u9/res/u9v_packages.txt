@@ -1,0 +1,10 @@
+ok  	ragflow/internal/ingestion/task	6.964s
+ok  	ragflow/internal/ingestion/pipeline	0.247s
+ok  	ragflow/internal/ingestion/component	36.562s
+ok  	ragflow/internal/ingestion/component/chunker	2.205s
+ok  	ragflow/internal/ingestion/component/globals	0.018s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler	0.183s
+ok  	ragflow/internal/handler	5.707s
+ok  	ragflow/internal/service	23.941s
+ok  	ragflow/internal/deepdoc/native	0.003s
+ok  	ragflow/internal/deepdoc/native/croptest	0.003s
