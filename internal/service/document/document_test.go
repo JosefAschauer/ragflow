@@ -6224,8 +6224,10 @@ func TestRemoveDocumentKeepFileCleansUpEngineData(t *testing.T) {
 		t.Fatalf("RemoveDocumentKeepFile failed: %v", err)
 	}
 
-	if engine.deleteChunksCalls != 1 {
-		t.Fatalf("DeleteChunks calls = %d, want 1", engine.deleteChunksCalls)
+	// The {doc_id} sweep and its final pass after the second Wiki dirty bump
+	// (RC-649 U1 review r1 fold); the fields below are the final pass's.
+	if engine.deleteChunksCalls != 2 {
+		t.Fatalf("DeleteChunks calls = %d, want 2", engine.deleteChunksCalls)
 	}
 	if got := engine.deleteChunksIndexName; got != "ragflow_tenant-1" {
 		t.Fatalf("DeleteChunks indexName = %q, want %q", got, "ragflow_tenant-1")
@@ -6402,8 +6404,10 @@ func TestRemoveDocumentKeepFileRetriesEngineFailure(t *testing.T) {
 	if err := svc.RemoveDocumentKeepFile(t.Context(), "doc-1"); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
-	if engine.deleteChunksCalls != 2 {
-		t.Fatalf("calls=%d, want 2", engine.deleteChunksCalls)
+	// The failed sweep, its retry, and the final pass after the second Wiki
+	// dirty bump (RC-649 U1 review r1 fold).
+	if engine.deleteChunksCalls != 3 {
+		t.Fatalf("calls=%d, want 3", engine.deleteChunksCalls)
 	}
 	if _, err := dao.NewDocumentDAO().GetByID(t.Context(), db, "doc-1"); err == nil {
 		t.Fatal("document row should be removed after cleanup succeeds")

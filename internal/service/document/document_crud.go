@@ -12,7 +12,6 @@ import (
 	"ragflow/internal/forkmode"
 	"ragflow/internal/forkprofile"
 	"ragflow/internal/ingestion/forkrun"
-	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/service"
@@ -612,11 +611,65 @@ func (s *DocumentService) resolveDocAndKB(ctx context.Context, docID string) (*e
 // deleteDocEngineData removes chunks and metadata from the document engine.
 // No-op when the engine is nil. Callers pass the resolved compile variants and
 // task types so the file-delete hot path does not search for them twice.
+//
+// The document's rows are fenced against a dirty Wiki compile the way the
+// re-parse cleanup fences them (RC-649): bump 1 (B1), the {doc_id} sweep (S),
+// bump 2 (B2), the final sweep (S2), then the doc_deleted (D) and the metadata
+// delete. A compile that claimed before B1 has its product write refused, or
+// its write lands before B1 commits and S removes it; one that claimed between
+// the bumps is refused after B2, or its write lands before and S2 removes it.
+// D comes after S2, so every accepted write's doc_completed is either ahead of
+// D in the backlog (D's retraction strips what it merged) or finds no row.
+// B1 failing changes nothing in the engine. After S the rows are gone, so B2,
+// S2 and D run detached from the request under their own bounds, and D is
+// published on every path where S succeeded: the callers resolve the variants
+// from the compiled rows before this call, so a retry would find none to
+// publish. A failed B2 or S2 is returned after D and keeps the document row.
 func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenantID, kbID string, variants, taskTypes []string) error {
 	if s.docEngine == nil {
 		return nil
 	}
 	indexName := fmt.Sprintf("ragflow_%s", tenantID)
+	if err := bumpDocumentWikiDirty(ctx, docID); err != nil {
+		return fmt.Errorf("bump the Wiki dirty revision of document %s before its delete: %w", docID, err)
+	}
+	if err := s.sweepDocumentChunks(ctx, docID, indexName, kbID); err != nil {
+		return err
+	}
+	fenceCtx := context.WithoutCancel(ctx)
+	fenceErr := bumpDocumentWikiDirty(fenceCtx, docID)
+	if fenceErr != nil {
+		fenceErr = fmt.Errorf("bump the Wiki dirty revision of document %s after its delete: %w", docID, fenceErr)
+	} else if err := s.sweepDocumentChunks(fenceCtx, docID, indexName, kbID); err != nil {
+		fenceErr = fmt.Errorf("final sweep: %w", err)
+	}
+	// The chunk history is deliberately kept: a content version recorded before
+	// this delete can put the document back, and the chunks it restores are read
+	// from that history. The removed-document cleanup drops both when the owner
+	// deletes the removal row.
+	if len(variants) > 0 {
+		// Notify the dataset-level consumer (§11) that this document's rows are
+		// gone; it retracts the document from the dataset-level products and
+		// never deletes by doc_id. Warn only: a failed publish leaves the rows
+		// removed and the delete proceeds.
+		if err := publishDocumentCleanup(ctx, tenantID, kbID, docID, variants, taskTypes); err != nil {
+			common.Warn(fmt.Sprintf("deleteDocEngineData: publish doc_deleted for %s failed: %v", docID, err))
+		}
+	}
+	if fenceErr != nil {
+		return fenceErr
+	}
+	if s.metadataSvc != nil {
+		if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sweepDocumentChunks deletes every row of the document ({doc_id}), retrying
+// once under a fresh deadline.
+func (s *DocumentService) sweepDocumentChunks(ctx context.Context, docID, indexName, kbID string) error {
 	deleteCtx, cancel := context.WithTimeout(ctx, cleanupBatchTimeout)
 	_, delErr := s.docEngine.DeleteChunks(deleteCtx, map[string]interface{}{"doc_id": docID}, indexName, kbID)
 	if delErr != nil && deleteCtx.Err() == nil {
@@ -630,35 +683,6 @@ func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenant
 	if delErr != nil {
 		common.Warn(fmt.Sprintf("deleteDocEngineData: failed to delete chunks for %s: %v", docID, delErr))
 		return fmt.Errorf("delete chunks for document %s: %w", docID, delErr)
-	}
-	// The chunk history is deliberately kept: a content version recorded before
-	// this delete can put the document back, and the chunks it restores are read
-	// from that history. The removed-document cleanup drops both when the owner
-	// deletes the removal row.
-	if len(variants) == 0 {
-		if s.metadataSvc != nil {
-			if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	// Notify the dataset-level post-processing consumer (§11) that this document's
-	// source + per-doc compiled chunks are gone. The consumer removes the
-	// dataset-scoped merged products and triggers incremental re-dedup. Best-
-	// effort, non-fatal: the synchronous deletion above already removed the
-	// source/per-doc chunks, so the consumer only owns merged-product cleanup.
-	// Bound the publish with a timeout so a stalled scheduler (MySQL/NATS) can
-	// never block the document delete, which already succeeded above.
-	pubCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	if err := knowledge_compile.PublishDeleted(pubCtx, tenantID, kbID, docID, variants, taskTypes); err != nil {
-		common.Warn(fmt.Sprintf("deleteDocEngineData: publish doc_deleted for %s failed: %v", docID, err))
-	}
-	if s.metadataSvc != nil {
-		if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {
-			return err
-		}
 	}
 	return nil
 }

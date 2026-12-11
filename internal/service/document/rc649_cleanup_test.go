@@ -16,6 +16,7 @@ import (
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/knowledge_compile"
+	"ragflow/internal/service"
 	"ragflow/internal/storage"
 )
 
@@ -210,6 +211,8 @@ type rc649Bump struct {
 	calls     int
 	deadlines []time.Duration
 	hook      func(call int) error
+	// honourCtx fails a call whose context is done, as the real bump does.
+	honourCtx bool
 }
 
 func (b *rc649Bump) install(t *testing.T) {
@@ -222,6 +225,9 @@ func (b *rc649Bump) install(t *testing.T) {
 			b.deadlines = append(b.deadlines, time.Until(deadline))
 		} else {
 			b.deadlines = append(b.deadlines, 0)
+		}
+		if b.honourCtx && ctx.Err() != nil {
+			return ctx.Err()
 		}
 		if b.hook != nil {
 			return b.hook(b.calls)
@@ -482,26 +488,203 @@ func TestRC649R9LegacyRowsDeletedWithoutEvent(t *testing.T) {
 }
 
 // R7 (GUARD): document delete keeps its unfiltered {doc_id} delete, ahead of
-// the retraction.
+// the retraction; since the U1 review r1 fold it runs twice, around bump 2.
 func TestRC649R7DocumentDeleteKeepsItsDocIDDelete(t *testing.T) {
 	env := rc649Setup(t)
-	engine := &rc649DocDeleteEngine{log: env.log}
+	engine := &rc649DocDeleteEngine{rc649Store: env.store, log: env.log}
 	env.svc.docEngine = engine
 	if err := env.svc.deleteDocEngineData(t.Context(), "doc-1", "tenant-1", "kb-1", []string{"wiki"}, nil); err != nil {
 		t.Fatalf("deleteDocEngineData: %v", err)
 	}
-	if want := []string{"delete map[doc_id:doc-1]", "publish doc_deleted"}; !slices.Equal(*env.log, want) {
+	want := []string{"bump doc-1", "delete map[doc_id:doc-1]", "bump doc-1", "delete map[doc_id:doc-1]", "publish doc_deleted"}
+	if !slices.Equal(*env.log, want) {
 		t.Errorf("calls %q, want %q", *env.log, want)
 	}
 }
 
-// rc649DocDeleteEngine records the delete conditions of a document delete.
+// rc649DocDeleteEngine is the row-holding store under a document delete: its
+// {doc_id} delete removes every row of the document (hidden ones included)
+// and records the condition; failSweep fails the n-th such delete (from 1).
+// The metadata delete is recorded too. A cancelled context fails both, as a
+// real engine call does.
 type rc649DocDeleteEngine struct {
-	fakeChatDocEngine
-	log *[]string
+	*rc649Store
+	log       *[]string
+	sweeps    int
+	failSweep func(call int) error
 }
 
-func (e *rc649DocDeleteEngine) DeleteChunks(_ context.Context, condition map[string]any, _, _ string) (int64, error) {
+func (e *rc649DocDeleteEngine) DeleteChunks(ctx context.Context, condition map[string]any, _, datasetID string) (int64, error) {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
+	e.sweeps++
 	*e.log = append(*e.log, fmt.Sprintf("delete %v", condition))
-	return 1, nil
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if e.failSweep != nil {
+		if err := e.failSweep(e.sweeps); err != nil {
+			return 0, err
+		}
+	}
+	docID, ok := condition["doc_id"].(string)
+	if !ok || len(condition) != 1 || datasetID != "kb-1" {
+		return 0, fmt.Errorf("unexpected document delete %v on %s", condition, datasetID)
+	}
+	var n int64
+	for id, row := range e.rows {
+		if row["doc_id"] == docID {
+			delete(e.rows, id)
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (e *rc649DocDeleteEngine) DeleteMetadata(ctx context.Context, _ map[string]any, _ string) (int64, error) {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
+	*e.log = append(*e.log, "metadata")
+	return 1, ctx.Err()
+}
+
+// rc649DocDeleteSetup is rc649Setup with the document-delete store holding a
+// compiled tree row, a hidden Wiki staging row and a source chunk of doc-1,
+// and a metadata service on that store.
+func rc649DocDeleteSetup(t *testing.T) (*rc649Env, *rc649DocDeleteEngine) {
+	t.Helper()
+	env := rc649Setup(t, rc649Compiled(), rc649Staging(), rc649Source("s-1"))
+	engine := &rc649DocDeleteEngine{rc649Store: env.store, log: env.log}
+	env.svc.docEngine = engine
+	env.svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), engine)
+	return env, engine
+}
+
+func rc649DocRowKept(t *testing.T) bool {
+	t.Helper()
+	_, err := dao.NewDocumentDAO().GetByID(t.Context(), dao.DB, "doc-1")
+	return err == nil
+}
+
+// F1a (U1 review r1 fold, document delete): the recorded order B1 < S < B2 <
+// S2 < D < metadata. A dirty compile's accepted write that lands at bump 2
+// (between the sweeps) is removed by the final sweep, before D is published;
+// the document row goes after.
+func TestRC649F1aDocumentDeleteOrder(t *testing.T) {
+	env, _ := rc649DocDeleteSetup(t)
+	env.bump.hook = func(call int) error {
+		if call == 2 {
+			env.store.put(map[string]any{"id": "c-late", "compile_kwd": "wiki", "type_kwd": "wiki_page", "available_int": 0})
+		}
+		return nil
+	}
+	if err := env.svc.deleteDocumentFull(t.Context(), "doc-1"); err != nil {
+		t.Fatalf("deleteDocumentFull: %v", err)
+	}
+	want := []string{
+		"variants",
+		"bump doc-1", "delete map[doc_id:doc-1]",
+		"bump doc-1", "delete map[doc_id:doc-1]",
+		"publish doc_deleted", "metadata",
+	}
+	if !slices.Equal(*env.log, want) {
+		t.Errorf("delete order\n got %q\nwant %q", *env.log, want)
+	}
+	if left := env.store.ids(); len(left) != 0 || rc649DocRowKept(t) {
+		t.Errorf("rows left %v, document row kept %v; want none and the row deleted", left, rc649DocRowKept(t))
+	}
+	if !slices.Equal(env.pub.events, []string{"doc-1/doc_deleted/tree,wiki"}) {
+		t.Errorf("events %v, want one doc_deleted with the resolved variants", env.pub.events)
+	}
+	for i, left := range env.bump.deadlines {
+		if left <= 14*time.Second || left > wikiDirtyBumpTimeout {
+			t.Errorf("bump %d deadline in %v, want within (14s, 15s]", i+1, left)
+		}
+	}
+}
+
+// F1b (U1 review r1 fold, document delete failure states). (i) B1 fails: no
+// engine delete, no publish, the error returns and the row stays. (ii) B2
+// fails and (iii) the final sweep fails: D is attempted once, after the failed
+// step, the error returns, the metadata delete does not run and the document
+// row stays.
+func TestRC649F1bDocumentDeleteFailureStates(t *testing.T) {
+	failure := errors.New("injected failure")
+	t.Run("i bump 1", func(t *testing.T) {
+		env, _ := rc649DocDeleteSetup(t)
+		env.bump.hook = func(int) error { return failure }
+		if err := env.svc.deleteDocumentFull(t.Context(), "doc-1"); !errors.Is(err, failure) {
+			t.Fatalf("deleteDocumentFull = %v, want %v", err, failure)
+		}
+		if want := []string{"variants", "bump doc-1"}; !slices.Equal(*env.log, want) {
+			t.Errorf("calls %q, want %q", *env.log, want)
+		}
+		if left := env.store.ids(); len(left) != 3 || !rc649DocRowKept(t) {
+			t.Errorf("rows %v, document row kept %v; want every row and the document row kept", left, rc649DocRowKept(t))
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		bump  func(int) error
+		sweep func(int) error
+	}{
+		{name: "ii bump 2", bump: func(call int) error {
+			if call == 2 {
+				return failure
+			}
+			return nil
+		}},
+		// Sweep calls: 1 is S; 2 and 3 are S2 and its retry.
+		{name: "iii final sweep", sweep: func(call int) error {
+			if call >= 2 {
+				return failure
+			}
+			return nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, engine := rc649DocDeleteSetup(t)
+			env.bump.hook = tc.bump
+			engine.failSweep = tc.sweep
+			if err := env.svc.deleteDocumentFull(t.Context(), "doc-1"); !errors.Is(err, failure) {
+				t.Fatalf("deleteDocumentFull = %v, want %v", err, failure)
+			}
+			log := *env.log
+			if n := slices.Index(log, "publish doc_deleted"); n < 0 || slices.Contains(log[n+1:], "publish doc_deleted") ||
+				slices.Contains(log, "metadata") || len(env.pub.events) != 1 {
+				t.Errorf("calls %q, events %v; want doc_deleted attempted once and no metadata delete", log, env.pub.events)
+			}
+			if log[len(log)-1] != "publish doc_deleted" {
+				t.Errorf("last call %q, want the doc_deleted after the failed fence step", log[len(log)-1])
+			}
+			if !rc649DocRowKept(t) {
+				t.Error("document row deleted, want it kept for the retry")
+			}
+		})
+	}
+}
+
+// F1d (U1 review r1 fold): a client cancel after the sweep does not leave the
+// fence half done: bump 2, the final sweep and D run detached from the
+// request.
+func TestRC649F1dFenceRunsDetachedAfterTheSweep(t *testing.T) {
+	env, engine := rc649DocDeleteSetup(t)
+	env.svc.metadataSvc = nil
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	engine.failSweep = func(call int) error {
+		if call == 1 {
+			// The client goes away once the sweep has removed the rows.
+			cancel()
+		}
+		return nil
+	}
+	env.bump.honourCtx = true
+	if err := env.svc.deleteDocEngineData(ctx, "doc-1", "tenant-1", "kb-1", []string{"tree"}, nil); err != nil {
+		t.Fatalf("deleteDocEngineData = %v, want nil (the fence detached from the request)", err)
+	}
+	want := []string{"bump doc-1", "delete map[doc_id:doc-1]", "bump doc-1", "delete map[doc_id:doc-1]", "publish doc_deleted"}
+	if !slices.Equal(*env.log, want) || len(env.pub.events) != 1 {
+		t.Errorf("calls %q, events %v; want %q and one event", *env.log, env.pub.events, want)
+	}
 }
