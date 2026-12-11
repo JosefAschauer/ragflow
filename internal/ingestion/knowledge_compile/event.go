@@ -91,12 +91,12 @@ var defaultPublisher Publisher
 var defaultClaimer Claimer
 
 // SetScheduler installs the package-level Publisher and Claimer used for
-// publishing and consuming. The same *mysqlScheduler satisfies both interfaces.
+// publishing and consuming. The same *mysqlScheduler satisfies both interfaces;
+// a Publisher that is not a Claimer (nil included) clears the Claimer, so
+// SetScheduler(previous) restores both.
 func SetScheduler(s Publisher) {
 	defaultPublisher = s
-	if c, ok := s.(Claimer); ok {
-		defaultClaimer = c
-	}
+	defaultClaimer, _ = s.(Claimer)
 }
 
 // DefaultPublisher returns the package-level Publisher used by the producer path.

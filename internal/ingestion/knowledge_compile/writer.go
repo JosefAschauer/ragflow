@@ -43,11 +43,6 @@ import (
 type Writer interface {
 	// WriteMerged upserts the dataset-level merged products (available_int=1).
 	WriteMerged(ctx context.Context, tenant, kb string, products []kccommon.Product) error
-	// DeleteDocLevelForDocs drops every per-document (doc-level, available_int=0)
-	// product of the deleted docs in a single DocEngine call. Dataset-level
-	// merged rows are not targeted because their doc_id equals the kb, never a
-	// deleted source doc id.
-	DeleteDocLevelForDocs(ctx context.Context, tenant, kb string, deletedDocIDs []string) error
 	// StripMergedSources removes deletedDocIDs from the source_doc_ids array of
 	// every dataset-level (available_int=1) product for the dataset. It searches the
 	// merged set once, rewrites the source array of every non-empty survivor in a
@@ -1331,25 +1326,6 @@ func mergedChunkMap(tenant, kb, runID, inputHash string, now time.Time, p kccomm
 		m[common.VectorColumnName(dim)] = p.Vector
 	}
 	return m
-}
-
-// DeleteDocLevelForDocs removes the per-document (doc-level) products of every
-// deleted doc in a single DocEngine call. The table is scoped to the dataset
-// (kb), and merged rows carry doc_id == kb, so filtering on doc_id IN
-// deletedDocIDs can only match the per-document products of the deleted docs.
-func (w engineWriter) DeleteDocLevelForDocs(ctx context.Context, tenant, kb string, deletedDocIDs []string) error {
-	if len(deletedDocIDs) == 0 {
-		return nil
-	}
-	if w.eng == nil {
-		return errEngineNotConfigured
-	}
-	eng := w.eng
-	baseName := fmt.Sprintf("ragflow_%s", tenant)
-	_, err := eng.DeleteChunks(ctx, map[string]interface{}{
-		"doc_id": deletedDocIDs,
-	}, baseName, kb)
-	return err
 }
 
 // StripMergedSources removes deletedDocIDs from the source_doc_ids array of

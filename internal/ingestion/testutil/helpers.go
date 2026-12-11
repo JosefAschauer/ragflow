@@ -85,6 +85,8 @@ func SetupTestDB(t *testing.T, tables ...any) *gorm.DB {
 			&entity.UserTenant{},
 			&entity.File{},
 			&entity.File2Document{},
+			// A re-parse cleanup bumps the document's Wiki dirty revision.
+			&entity.WikiDocumentDirty{},
 		}
 	}
 

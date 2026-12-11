@@ -481,6 +481,13 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 			}
 		}
 	}
+	// Bump 1 (RC-649 U1): a dirty Wiki compile that claimed before this point
+	// has its product write refused, or its write lands before the bump
+	// commits and the compiled passes below remove it. A failure changes
+	// nothing (DIRTY-BUMP-FAILED).
+	if err := bumpDocumentWikiDirty(ctx, doc.ID); err != nil {
+		return fmt.Errorf("bump the Wiki dirty revision of document %s before its cleanup: %w", doc.ID, err)
+	}
 	if err := forkGuard.Purge(); err != nil {
 		return err
 	}
@@ -507,9 +514,21 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	if !exists {
 		return nil
 	}
+	// Publish first: the variants are read from the compiled rows, so a
+	// retry after a failed delete still finds them and retracts again (a
+	// second doc_deleted is harmless), while a delete before a failed publish
+	// would leave nothing to retract on the retry.
 	variants, taskTypes, err := s.documentKnowledgeCompileTypes(ctx, tenantID, doc.KbID, doc.ID)
 	if err != nil {
 		return fmt.Errorf("resolve generated products for document %s: %w", doc.ID, err)
+	}
+	if len(variants) == 0 {
+		common.Warn(fmt.Sprintf("skip document cleanup event for %s: existing knowledge products have no routing metadata", doc.ID))
+	} else if err := publishDocumentCleanup(ctx, tenantID, doc.KbID, doc.ID, variants, taskTypes); err != nil {
+		return err
+	}
+	if err := s.deleteDocumentCompiledChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
+		return fmt.Errorf("delete compiled products for document %s: %w", doc.ID, err)
 	}
 	if err := s.deleteDocumentGeneratedChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
 		return fmt.Errorf("delete generated products for document %s: %w", doc.ID, err)
@@ -517,17 +536,44 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	if err := s.deleteDocumentChunkImages(ctx, indexName, doc.KbID, doc.ID); err != nil {
 		return fmt.Errorf("delete chunk images for document %s: %w", doc.ID, err)
 	}
-	if err = s.deleteSourceChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
-		return err
+	if err := s.deleteSourceChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
+		return fmt.Errorf("delete source chunks for document %s: %w", doc.ID, err)
 	}
-	if len(variants) == 0 {
-		common.Warn(fmt.Sprintf("skip document cleanup event for %s: existing knowledge products have no routing metadata", doc.ID))
-		return nil
+	// Bump 2: a dirty compile that claimed between the bumps loaded the old
+	// sources; its write is refused from here on, and the final pass removes
+	// one that landed before (FINAL-BUMP-FAILED skips that pass). A compile
+	// that claims after this finds no old source.
+	if err := bumpDocumentWikiDirty(ctx, doc.ID); err != nil {
+		return fmt.Errorf("bump the Wiki dirty revision of document %s after its source delete: %w", doc.ID, err)
 	}
+	if err := s.deleteDocumentCompiledChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
+		return fmt.Errorf("final delete of compiled products for document %s: %w", doc.ID, err)
+	}
+	return nil
+}
+
+// wikiDirtyBumpTimeout bounds each Wiki dirty revision bump of a cleanup, the
+// re-parse publish bound: the bump waits on the dirty-row lock a product
+// write holds.
+const wikiDirtyBumpTimeout = 15 * time.Second
+
+// bumpWikiDirtyRevision is the bump the cleanup calls; tests replace it to
+// record the cleanup's order or to fail a bump.
+var bumpWikiDirtyRevision = knowledge_compile.BumpWikiDocumentDirtyRevision
+
+func bumpDocumentWikiDirty(ctx context.Context, documentID string) error {
+	bumpCtx, cancel := context.WithTimeout(ctx, wikiDirtyBumpTimeout)
+	defer cancel()
+	return bumpWikiDirtyRevision(bumpCtx, documentID)
+}
+
+// publishDocumentCleanup enqueues the document's doc_deleted on a detached
+// context bounded at 15 s.
+func publishDocumentCleanup(ctx context.Context, tenantID, datasetID, documentID string, variants, taskTypes []string) error {
 	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
-	if err := knowledge_compile.PublishDeleted(publishCtx, tenantID, doc.KbID, doc.ID, variants, taskTypes); err != nil {
-		return fmt.Errorf("publish document cleanup for %s: %w", doc.ID, err)
+	if err := knowledge_compile.PublishDeleted(publishCtx, tenantID, datasetID, documentID, variants, taskTypes); err != nil {
+		return fmt.Errorf("publish document cleanup for %s: %w", documentID, err)
 	}
 	return nil
 }

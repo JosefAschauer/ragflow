@@ -60,8 +60,9 @@ func WithPollInterval(d time.Duration) Option {
 	}
 }
 
-// WithSweepInterval sets how often the worker tick calls TryClaim, which
-// reclaims inflight left by crashed workers before claiming any ready batch.
+// WithSweepInterval sets how often the worker tick calls TryClaim, which also
+// takes datasets whose crashed workers left inflight entries and retries them
+// first.
 func WithSweepInterval(d time.Duration) Option {
 	return func(c *Consumer) {
 		if d > 0 {

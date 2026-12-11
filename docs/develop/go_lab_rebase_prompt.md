@@ -5495,3 +5495,37 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   (`internal/engine/qdrant/docengine.go:230-231`). The sixth sends an accepted `{id, kb_id}` shape, but a
   fork-profile document never reaches the pipeline executor (`internal/ingestion/service/ingestion_service.go:1520-1526`).
   Each returns its delete error.
+
+## L109 — A doc_deleted retracts dataset-level products only; its publisher owns the document's rows (register RC-649 U1, RC-662; 2026-12-11)
+
+- The consumer's retraction of a `doc_deleted` strips the document from dataset-level merged products, runs the
+  structure ghost cleanup and removes it from navigation (`knowledge_compile/consumer.go` `processBatch`). It never
+  deletes by `doc_id`, so a replayed or late `doc_deleted` cannot remove a re-parsed document's fresh rows. The
+  contract is stated on the `Publisher` interface (`knowledge_compile/scheduler.go:110-111`).
+- Every publisher deletes the document's own rows (source chunks and compiled rows) itself and fences the dirty Wiki
+  compile with the two revision bumps (`bumpDocumentWikiDirty`, 15 s each), so a compile that loaded the old sources
+  has its product write refused (`replaceDirtyWikiProducts` checks revision, state and owner under the dirty-row
+  lock, `task/knowledge_compiler_wiring.go:420`), or its write lands before a bump and a later pass removes it:
+  - re-parse, `clearParseResults` (`service/document/document_parse.go:441`): bump 1, `doc_deleted` first, compiled
+    pass with verify, the `available_int` 0 delete, chunk images, source delete with verify, bump 2, final compiled
+    pass;
+  - document delete, `deleteDocEngineData` (`service/document/document_crud.go:628`): bump 1, the `{doc_id}` sweep,
+    bump 2, the final sweep, then `doc_deleted` and the metadata delete. After the first sweep, bump 2, the final
+    sweep and the publish run detached from the request, and the `doc_deleted` is published on every path where the
+    first sweep succeeded, provided the callers' variant snapshot (taken before bump 1) is non-empty; an empty
+    snapshot publishes none (register RC-670).
+- Why: base's consumer swept `{doc_id}` on every `doc_deleted`; a replayed one removed fresh rows (RC-649 P0). With
+  the sweep gone, the publisher's fence is the only thing that removes a late dirty write (U1 review r1 F1).
+- A rebase must keep both halves. A new or enterprise `doc_deleted` publisher (none exists in this tree; X14) must
+  delete the document's rows and fence the dirty writer the same way; a consumer change must not bring the
+  `doc_id` delete back. A nil `Publish` error means enqueued, or deliberately not enqueued (no database, no
+  publisher, no variants).
+- Pins: `service/document` `TestRC649R8dCleanupOrder`, `TestRC649R1bSourceOnlyDocumentLosesItsChunks`,
+  `TestRC649R3CompiledDeleteFailureAfterPublishThenRetry`, `TestRC649R7DocumentDeleteKeepsItsDocIDDelete`,
+  `TestRC649F1aDocumentDeleteOrder`, `TestRC649F1bDocumentDeleteFailureStates`,
+  `TestRC649F1dFenceRunsDetachedAfterTheSweep`; integration (`integration` tag, MySQL and qdrant-go):
+  `TestRC649R1CleanupOnTheUpstreamChunkStore`, `TestRC649R8bCleanupWaitsForTheHeldProductWrite`,
+  `TestRC649F1cDocumentDeleteFenceOnTheRealConsumer`, `TestRC649R2CleanupOnTheBoundedEngine`;
+  `ingestion/knowledge_compile` `TestRC649R6RetractionDeletesNoDocumentRows` and the P0 pins
+  (`rc649_p0_integration_test.go`). Design `audits/rc649_fix_design_20261211.md` §2.1 and its "Fold of the U1 diff
+  review r1".

@@ -68,7 +68,8 @@ func TestDirtyWikiProductsVectorlessRefusalReachesTheTask(t *testing.T) {
 	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&entity.WikiDocumentDirty{DocumentID: "d1", DatasetID: "kb1", TenantID: "t1", Revision: 3}).Error; err != nil {
+	if err := db.Create(&entity.WikiDocumentDirty{DocumentID: "d1", DatasetID: "kb1", TenantID: "t1", Revision: 3,
+		State: entity.WikiDirtyStateRunning, ClaimOwner: "worker"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	previous := kcWiringDeps
@@ -80,7 +81,7 @@ func TestDirtyWikiProductsVectorlessRefusalReachesTheTask(t *testing.T) {
 	// An incremental compile carries the complete active plan for its scope.
 	states := []kc.WikiMapActiveState{{Key: "wiki-map-active", TenantID: "t1", DatasetID: "kb1", DocumentID: "d1",
 		Payload: []byte(`{"plan":[{"slug":"alpha","page_type":"entity"}]}`)}}
-	err = replaceDirtyWikiProducts(t.Context(), knowledge_compile.WikiDirtyRequest{TenantID: "t1", DatasetID: "kb1", DocumentID: "d1", Revision: 3},
+	err = replaceDirtyWikiProducts(t.Context(), knowledge_compile.WikiDirtyRequest{TenantID: "t1", DatasetID: "kb1", DocumentID: "d1", Revision: 3, Owner: "worker"},
 		rows, []string{"entity/alpha"}, nil, states, false)
 	if !errors.Is(err, qdrant.ErrStoreMissing) {
 		t.Fatalf("err = %v; want ErrStoreMissing", err)

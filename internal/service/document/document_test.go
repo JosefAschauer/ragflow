@@ -27,6 +27,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -285,6 +286,9 @@ type failingDeleteMetadataEngine struct {
 	updateCalled bool
 }
 
+// rerunDeleteDocEngine holds a source row, a hidden parent row and a compiled
+// wiki row of doc-1; deletes remove them, so the cleanup's rescans see the
+// store as it is.
 type rerunDeleteDocEngine struct {
 	fakeChatDocEngine
 	deleteCalls int
@@ -292,6 +296,7 @@ type rerunDeleteDocEngine struct {
 	indexName   string
 	datasetID   string
 	search      *types.SearchRequest
+	deleted     map[string]bool
 }
 
 type failingDeleteDocEngine struct {
@@ -304,6 +309,7 @@ type generatedCleanupDocEngine struct {
 	deleteCalls      int
 	generatedDeleted bool
 	generatedCond    map[string]interface{}
+	sourceDeleted    bool
 }
 
 func (e *generatedCleanupDocEngine) ChunkStoreExists(context.Context, string, string) (bool, error) {
@@ -311,7 +317,7 @@ func (e *generatedCleanupDocEngine) ChunkStoreExists(context.Context, string, st
 }
 
 func (e *generatedCleanupDocEngine) Search(_ context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
-	if req.Offset > 0 {
+	if req.Offset > 0 || e.sourceDeleted {
 		return &types.SearchResult{Chunks: nil, Total: 1}, nil
 	}
 	return &types.SearchResult{Chunks: []map[string]interface{}{{"id": "source-1", "img_id": "kb-1-image-001"}}, Total: 1}, nil
@@ -323,6 +329,9 @@ func (e *generatedCleanupDocEngine) DeleteChunks(_ context.Context, condition ma
 		e.generatedDeleted = true
 		e.generatedCond = condition
 	}
+	if ids, ok := condition["id"].([]string); ok && slices.Contains(ids, "source-1") {
+		e.sourceDeleted = true
+	}
 	return 1, nil
 }
 
@@ -332,11 +341,17 @@ func (e *rerunDeleteDocEngine) ChunkStoreExists(context.Context, string, string)
 
 func (e *rerunDeleteDocEngine) Search(_ context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
 	e.search = req
-	return &types.SearchResult{Chunks: []map[string]interface{}{
+	var rows []map[string]interface{}
+	for _, row := range []map[string]interface{}{
 		{"id": "source-1"},
 		{"id": "parent-1", "available_int": 0},
 		{"id": "wiki-1", "compile_kwd": "wiki_page"},
-	}, Total: 3}, nil
+	} {
+		if !e.deleted[row["id"].(string)] {
+			rows = append(rows, row)
+		}
+	}
+	return &types.SearchResult{Chunks: rows, Total: int64(len(rows))}, nil
 }
 
 func (e *rerunDeleteDocEngine) DeleteChunks(_ context.Context, condition map[string]interface{}, indexName string, datasetID string) (int64, error) {
@@ -344,7 +359,17 @@ func (e *rerunDeleteDocEngine) DeleteChunks(_ context.Context, condition map[str
 	e.condition = condition
 	e.indexName = indexName
 	e.datasetID = datasetID
-	return 3, nil
+	if e.deleted == nil {
+		e.deleted = map[string]bool{}
+	}
+	ids, _ := condition["id"].([]string)
+	if available, ok := condition["available_int"].(int); ok && available == 0 {
+		ids = append(ids, "parent-1")
+	}
+	for _, id := range ids {
+		e.deleted[id] = true
+	}
+	return int64(len(ids)), nil
 }
 
 func (e *failingDeleteDocEngine) DeleteChunks(context.Context, map[string]interface{}, string, string) (int64, error) {
@@ -588,6 +613,8 @@ func setupServiceTestDBWithDSN(t *testing.T, dsn string) *gorm.DB {
 		&entity.TenantModel{},
 		&entity.UserCanvas{},
 		&entity.API4Conversation{},
+		// The re-parse cleanup bumps the document's Wiki dirty revision.
+		&entity.WikiDocumentDirty{},
 	}
 	if err = db.AutoMigrate(models...); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
@@ -3783,10 +3810,10 @@ func TestClearDocumentParseResultsClearsCountersTasksAndChunks(t *testing.T) {
 	if remainingTask != nil {
 		t.Fatalf("ingestion task should be deleted, status was %q", remainingTask.Status)
 	}
-	if engine.deleteCalls != 2 {
-		t.Fatalf("deleteCalls = %d, want 2 (generated and source chunks)", engine.deleteCalls)
+	if engine.deleteCalls != 3 {
+		t.Fatalf("deleteCalls = %d, want 3 (compiled, hidden generated and source rows)", engine.deleteCalls)
 	}
-	if engine.indexName != "ragflow_tenant-1" || engine.datasetID != "kb-1" || !reflect.DeepEqual(engine.condition["id"], []string{"source-1", "parent-1"}) {
+	if engine.indexName != "ragflow_tenant-1" || engine.datasetID != "kb-1" || !reflect.DeepEqual(engine.condition["id"], []string{"source-1"}) {
 		t.Fatalf("unexpected delete call: index=%s dataset=%s condition=%v", engine.indexName, engine.datasetID, engine.condition)
 	}
 	if engine.search == nil || !engine.search.IncludeUnavailable {
@@ -6197,8 +6224,10 @@ func TestRemoveDocumentKeepFileCleansUpEngineData(t *testing.T) {
 		t.Fatalf("RemoveDocumentKeepFile failed: %v", err)
 	}
 
-	if engine.deleteChunksCalls != 1 {
-		t.Fatalf("DeleteChunks calls = %d, want 1", engine.deleteChunksCalls)
+	// The {doc_id} sweep and its final pass after the second Wiki dirty bump
+	// (RC-649 U1 review r1 fold); the fields below are the final pass's.
+	if engine.deleteChunksCalls != 2 {
+		t.Fatalf("DeleteChunks calls = %d, want 2", engine.deleteChunksCalls)
 	}
 	if got := engine.deleteChunksIndexName; got != "ragflow_tenant-1" {
 		t.Fatalf("DeleteChunks indexName = %q, want %q", got, "ragflow_tenant-1")
@@ -6375,8 +6404,10 @@ func TestRemoveDocumentKeepFileRetriesEngineFailure(t *testing.T) {
 	if err := svc.RemoveDocumentKeepFile(t.Context(), "doc-1"); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
-	if engine.deleteChunksCalls != 2 {
-		t.Fatalf("calls=%d, want 2", engine.deleteChunksCalls)
+	// The failed sweep, its retry, and the final pass after the second Wiki
+	// dirty bump (RC-649 U1 review r1 fold).
+	if engine.deleteChunksCalls != 3 {
+		t.Fatalf("calls=%d, want 3", engine.deleteChunksCalls)
 	}
 	if _, err := dao.NewDocumentDAO().GetByID(t.Context(), db, "doc-1"); err == nil {
 		t.Fatal("document row should be removed after cleanup succeeds")

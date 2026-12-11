@@ -137,7 +137,8 @@ func dirtyWikiReconcileSetup(t *testing.T, fileDB ...bool) (*dirtyWikiReconcileE
 	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}, &entity.Knowledgebase{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&entity.WikiDocumentDirty{DocumentID: "document", DatasetID: "dataset", TenantID: "tenant", Revision: 2}).Error; err != nil {
+	if err := db.Create(&entity.WikiDocumentDirty{DocumentID: "document", DatasetID: "dataset", TenantID: "tenant", Revision: 2,
+		State: entity.WikiDirtyStateRunning, ClaimOwner: "worker"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	valid := string(entity.StatusValid)
@@ -153,7 +154,7 @@ func dirtyWikiReconcileSetup(t *testing.T, fileDB ...bool) (*dirtyWikiReconcileE
 	InitKnowledgeCompilerDeps(db, eng)
 	knowledge_compile.SetScheduler(publisher)
 	t.Cleanup(func() { kcWiringDeps = previous; knowledge_compile.SetScheduler(previousPublisher) })
-	return eng, publisher, knowledge_compile.WikiDirtyRequest{TenantID: "tenant", DatasetID: "dataset", DocumentID: "document", Revision: 2}
+	return eng, publisher, knowledge_compile.WikiDirtyRequest{TenantID: "tenant", DatasetID: "dataset", DocumentID: "document", Revision: 2, Owner: "worker"}
 }
 
 func dirtyWikiReconcilePage(id, slug string) map[string]any {

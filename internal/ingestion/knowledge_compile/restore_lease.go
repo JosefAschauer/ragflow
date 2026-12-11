@@ -23,9 +23,11 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 )
@@ -76,11 +78,11 @@ const RestoreLeaseTTL = 30 * time.Minute
 // BeginRestoreLease takes the dataset's compile lease for a restore and returns
 // the token End and Touch check.
 //
-// The batch a worker had in flight is requeued first, whichever lease it held:
-// that worker's merge must not write after the restore starts, and requeuing is
-// what keeps its documents from being lost when the lease changes hands. No
-// inflight row is created, so reclaimOne - which only acts on a dataset that has
-// one - cannot mistake the restore for a crashed worker.
+// The batch a worker had in flight returns to the head of the backlog first,
+// whichever lease it held: that worker's merge must not write after the restore
+// starts, and requeuing is what keeps its documents from being lost when the
+// lease changes hands; at the head they are retried before anything published
+// after them. No inflight row is created.
 //
 // The row lock is held only for this transaction. The exclusion itself lives in
 // claim_expires_at, not in a long-lived row lock, because the content phase that
@@ -96,6 +98,7 @@ func BeginRestoreLease(ctx context.Context, datasetID string, ttl time.Duration)
 	}
 	token := generateHolder()
 	expires := time.Now().Add(ttl)
+	var folded int64
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row entity.KnowledgeCompileDataset
 		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -120,7 +123,8 @@ func BeginRestoreLease(ctx context.Context, datasetID string, ttl time.Duration)
 				return fmt.Errorf("knowledge_compile: take the restore lease of %s: the scheduling row disappeared", datasetID)
 			}
 		}
-		if _, err := requeueInflight(tx, datasetID); err != nil {
+		var err error
+		if folded, err = foldInflightToHead(tx, datasetID); err != nil {
 			return err
 		}
 		row.ClaimOwner = RestoreLeaseOwnerPrefix + token
@@ -133,6 +137,11 @@ func BeginRestoreLease(ctx context.Context, datasetID string, ttl time.Duration)
 			return "", fmt.Errorf("%w: %s: %v", ErrRestoreLeaseBusy, datasetID, err)
 		}
 		return "", fmt.Errorf("knowledge_compile: take the restore lease of %s: %w", datasetID, err)
+	}
+	if folded > 0 {
+		common.Info("knowledge_compile: restore lease folded inflight entries to the backlog head",
+			zap.String("dataset_id", datasetID),
+			zap.Int64("folded_entries", folded))
 	}
 	return token, nil
 }

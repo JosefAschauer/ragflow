@@ -436,7 +436,11 @@ func replaceDirtyWikiProducts(ctx context.Context, request knowledge_compile.Wik
 		if dirty.TenantID != request.TenantID || dirty.DatasetID != request.DatasetID {
 			return fmt.Errorf("Wiki dirty compile: request does not match dirty document scope")
 		}
-		if dirty.Revision != request.Revision {
+		// Only the claim that is still current writes: the same revision,
+		// running, under the requesting worker's owner. A row the cleanup bumped,
+		// a reclaimed row, or one deleted and marked again (revision 1, pending)
+		// fails one of the three, and the write and its publish are skipped.
+		if dirty.Revision != request.Revision || dirty.State != entity.WikiDirtyStateRunning || dirty.ClaimOwner != request.Owner {
 			return nil
 		}
 		current = true
