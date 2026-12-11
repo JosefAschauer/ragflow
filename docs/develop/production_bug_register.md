@@ -11720,12 +11720,27 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       every locked row, writes CANCEL and zeroes the counters, but wipes no store.
     - Why nothing else cleans up: the settle query that purges CANCEL documents excludes VIRTUAL
       (`document_service.py:~1265`). No later step wipes that document's text, vision, metadata or nav stores.
-    - Trigger: any raise inside the invariant-320 span before the first wipe completes, on a DONE VIRTUAL document.
-      Today that is three cases: the E5/E6 `index_exist_strict` probe, the E6 nav call, or the E3/E1/E4 helper
-      failing on its first store. RC-634 (branch `rc634/store-tenant`, not live) adds a fourth: the owner read
-      `get_tenant_id` returns None or raises.
-    - Prod reach: VIRTUAL documents exist (the C16/C1 fixtures model them). No live count was taken, and the trigger
-      frequency was not measured.
+    - Trigger (corrected by prod enumeration r1 FINAL, prod `ce165a33a7`, relay 2026-12-11; supersedes the first
+      relay's list): any raise inside a cleanup span of the 8 compensation sites, on a VIRTUAL document with no
+      ingestion row in [0,1).
+      - Not only DONE: FAIL or CANCEL without rows, UNSTART or NULL at W1/E1, and RUNNING or CANCEL with terminal rows
+        at the stop sites also take B2.
+      - Not only before the first wipe: a vision, metadata, progress_msg or W2 failure after the text delete also
+        takes B2.
+      - E6 nav is not a raise site: its wrapper catches Exception (`dataset_nav.py:1961-1974`, also at prod
+        `7be749fdfa`). The RC-634 owner read is a raise site inside the span only at W4, S2, W5 and W6.
+    - Recovery: none automatic, and a restart replays nothing. Replay and the reaper drop and ack the message whose
+      row B2 deleted (`task_executor.py:389-451`, `:3677-3726`). User actions clear part of it: a document delete
+      clears everything; a wiping re-parse clears its own span's set; a parser reset leaves the images (RC-642, P14);
+      `rm_chunk` delete_all clears images, vision and non-compilation text.
+    - The "will be purged" messages (`document_api.py:1737`, `:2052`) are false on B2.
+    - Rebase invariant 320 (`rebase_prompt` `:5654-5655`) is wrong: "VIRTUAL standard-parser documents never settle"
+      is false. A standard VIRTUAL parse reaches `update_progress_immediately` through the pipeline log in
+      `handle_task`'s outer finally (`pipeline_operation_log_service.py:190`), and the DONE gate has no type filter.
+      Wrong since `f406f540085`. Prod fixes the sentence with the RC-647 unit (enumeration §4.1).
+    - Side findings (not B2-specific): the E1/W7 pre-zeroed ledger is RC-674; parser reset leaving image objects
+      (`document_api_service.py:268-296`) is RC-642.
+    - Prod reach: latent; 0 VIRTUAL documents (r0 snapshot).
     - Prod owner: its own unit after RC-634. Fix shape (not designed): the B2 branch or its caller purges the
       VIRTUAL document's stores, or routes the document to a purge that includes VIRTUAL. Pin with R8-style VIRTUAL
       cells (None and raise) plus a first-wipe raise on VIRTUAL.
@@ -12160,6 +12175,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     between the engine sweeps and the row delete leaves an orphan source row and a dirty mark. A worker can then compile
     it after the final sweep and publish `doc_completed` after the `doc_deleted`. This is the residual of RC-662.
     Lab: **C**. Trigger: a chunk-API unit, or go-live wiki use.
+    - Prod twin (prod manual-add guard enumeration r1 FINAL, prod `b7661e979e`, relay 2026-12-11): the H1 outcome of
+      K7 (an add after the purge's text delete, before the row delete) and K11 (an insert after the row delete); K4, K6
+      and K27 end in the same state. The lab tail (dirty mark → compile → `doc_completed` after `doc_deleted`) has no
+      traced prod counterpart. The K8/K9 SDK-stop variants are unreachable in prod's current deployment (one API process;
+      `add_chunk` spans are loop-synchronous). W7 metadata does take the Redis lock `doc_metadata_<id>`
+      (`doc_metadata_service.py:531`), so r0's "no lock" was wrong. Side findings: RC-675 to RC-677.
+  - **RC-675 (prod, pre-existing; side finding of the manual-add guard enumeration r1, prod `b7661e979e`): chunk token
+    accounting drifts.** `rm_chunk` takes a literal 1 off the tokens per delete call, a re-add credits +1 each time,
+    and `update_chunk` leaves `token_num` unchanged. Lab: **D** for the vendored routes, which the lab does not serve; Go owns the chunk
+    routes. Go twin not read: light treatment.
+  - **RC-676 (prod, pre-existing; same source): a manual chunk add can replace an ingested point.** The manual chunk
+    id uses the same formula as ingestion (`task_handler.py:1453`). Lab: **D** for the vendored routes; Go
+    `AddChunk` (`internal/service/chunk/chunk.go`) id formula not read. Re-check trigger: the RC-669 chunk-API unit.
+  - **RC-677 (prod, pre-existing; same source): the purge-commit H3 FAIL write can match 0 rows while the counter
+    reset commits** (`document_service.py:2746-2749`, `:2779-2780`). Lab: **D**; the vendored purge commit is not on a
+    lab route (Go owns document delete and purge). Go twin not read: light treatment.
   - **RC-670 (lab Go, pre-existing; RC-649 U1 review r2 R2-1, 2026-12-11; reviewer-verified, `document_crud.go:650`,
     `:401`, `:453`): a document delete with an empty variant snapshot publishes no `doc_deleted`.** A dirty write
     accepted between the first sweep and bump 2 is merged by its `doc_completed`, and nothing retracts it. The U1 fold
@@ -12187,6 +12218,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       membership revoked). Dataset-sourced files go to `linkDatasetFile` and skip the replace loop. Latent.
     - Lab: **C**. Trigger: team/shared-dataset linking used in the lab, or the prod RC-643 class-L fix (port its
       gate).
+  - **RC-674 (prod, pre-existing; side finding of prod's RC-647 enumeration r1, prod `ce165a33a7`, relay 2026-12-11,
+    not lead-validated by the lab): the E1/W7 paths pre-zero the document ledger** (`document_api.py:1644-1648`,
+    `:1704-1714`) before their cleanup runs. Details: prod enumeration. Prod owner: with the RC-647 unit or its own.
+    Lab: **D.** `document_api.py` is a vendored REST app that the lab does not serve; Go owns the document routes
+    (RC-637 entry). Go twin not read: light treatment.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
