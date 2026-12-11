@@ -11766,6 +11766,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       first: the fork run's compile step and variants, the compile store for a fork-profile dataset (the bounded
       engine refuses writes and most reads), the retraction events, and prod's dataflow compile path as the reference.
       The RC-644 fix stays scoped to upstream-kind datasets.
+    - **Enumeration 2026-12-11** (`audits/rc650_enumeration_20261211.md`, Fable, not yet reviewed). **Premise
+      corrected:** a bound fork-profile document is not silently ignored. The sidecar plan refuses `structure_compile`
+      for any `compilation_template_group_id` (`canonical_plan.py:419-423`), and Go fails the run and the re-parse
+      admission (`forkrun/runner.go:388-389`, `admit.go:292-293`). The bullet above that says "no error is shown" is
+      superseded. Dataset create and update still store the key with no check, and uploads copy it to new documents,
+      which then fail their first parse.
+      - Recommended shape X: the upstream Go Compiler and consumer run for fork datasets, and compile rows go into the
+        dataset's own upstream ChunkStore collection, next to the fork store. It is sequenced after RC-644 and with
+        RC-649.
+      - Two operator calls are open: wiki rows in fork retrieval (prod default yes; only a sidecar shape matches
+        that), and the trigger (every parse, or prod's run action).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
