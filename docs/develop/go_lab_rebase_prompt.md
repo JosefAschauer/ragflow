@@ -5142,9 +5142,11 @@ Decisions (PLAN §1), one rule each:
     the message_id, so they always belong to the same run), `pages/agent/utils/debug-run-limits{,.test}.ts`. Lab files:
     `pages/agent/pipeline-preview-lab.tsx` (the Run button, Tokenizer check and both sheets), `pages/dataflow-result/pipeline-preview-result-lab.tsx` (the agent-run result view),
     `pages/dataflow-result/pipeline-preview-url-lab.ts` (`pipelinePreviewResultUrl` and the param reader, free of the
-    view stack, so the agent page's log sheet does not import the result view), `locales/pipeline-preview-lab.ts`
+    view stack, so the agent page's log sheet does not import the result view), `pages/agent/pipeline-preview-locale-lab.ts`
     (`flow.tokenizerRequired`, `exportJson`, `viewResult` in 13 languages, `debugRunLimits` where `fc356f03d`
-    removed it). One-line import
+    removed it). It must stay outside `src/locales/`: vite's `manualChunks` gives each `src/locales/<name>.ts` its
+    own chunk, and that chunk imports `LanguageAbbreviation` back from `locale-config`, which imports it, so the
+    bundle crashes at page load (`f9fbdd6782`). One-line import
     swaps: `pages/agent/index.tsx:1`, `pages/dataflow-result/index.tsx:1`, `locales/config.ts:1`;
     `builtin-pipeline/index.tsx:1` keeps the ee import (R4). The `web/src/ee-stub/` files stay byte-identical.
     Web pins: `pages/agent/__tests__/pipeline-preview-lab.test.tsx`, `agent-page-preview-slot-lab.test.tsx`,
