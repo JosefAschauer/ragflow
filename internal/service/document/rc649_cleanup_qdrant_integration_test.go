@@ -77,10 +77,9 @@ func rc649CleanupFixture(t *testing.T, tenant, kb string) (*DocumentService, *rc
 // The document holds two source chunks, a visible tree row, a hidden wiki
 // staging row, a legacy row (type_kwd only), a TOC row and a navigation row in
 // the shape the nav service writes; another document holds a source chunk.
-// After the cleanup no source, compiled or TOC row of the document is left,
-// the other document is untouched, and one doc_deleted carries the variants
-// of the seeded rows. The navigation row is reported, not asserted (its
-// expected fate is open, see the U1 report).
+// After the cleanup no row of the document is left (the hidden navigation row
+// goes with the available_int 0 delete), the other document is untouched, and
+// one doc_deleted carries the variants of the seeded rows.
 func TestRC649R1CleanupOnTheUpstreamChunkStore(t *testing.T) {
 	endpoint, run := os.Getenv("U7IT_QDRANT_URL"), os.Getenv("U7IT_RUN")
 	if endpoint == "" && run == "" {
@@ -144,13 +143,9 @@ func TestRC649R1CleanupOnTheUpstreamChunkStore(t *testing.T) {
 	if err := svc.clearParseResults(ctx, doc, tenant, taskTerminalMessageSuperseded, nil); err != nil {
 		t.Fatalf("clearParseResults: %v", err)
 	}
-	left := rc649QdrantDocIDs(t, eng, base, kb, "doc-1")
-	for _, id := range []string{"rc649_s1", "rc649_s2", "rc649_tree", "rc649_wiki", "rc649_legacy", "rc649_toc"} {
-		if slices.Contains(left, id) {
-			t.Errorf("doc-1 row %s survived the cleanup (left %v)", id, left)
-		}
+	if left := rc649QdrantDocIDs(t, eng, base, kb, "doc-1"); len(left) != 0 {
+		t.Errorf("doc-1 rows after the cleanup = %v, want none (the hidden navigation row included)", left)
 	}
-	t.Logf("navigation row after the cleanup: present=%v (doc-1 rows left %v)", slices.Contains(left, "rc649_nav"), left)
 	if other := rc649QdrantDocIDs(t, eng, base, kb, "doc-2"); !slices.Equal(other, []string{"rc649_other"}) {
 		t.Errorf("doc-2 rows = %v, want [rc649_other] untouched", other)
 	}

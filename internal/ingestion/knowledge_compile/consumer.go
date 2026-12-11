@@ -729,9 +729,8 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 
 	// --- Retraction (sequential DocEngine calls, no in-memory load) ---
 	// Deleted and disabled docs are handled before completion merges. Their
-	// dataset-level contributions are removed without loading document products:
-	//   - deleted docs also lose their document-level compiled products;
-	//   - disabled docs retain document-level products for a later re-enable.
+	// dataset-level contributions are removed without loading document products;
+	// disabled docs keep their document-level products for a later re-enable.
 	// A retraction touches dataset-level products only. The document's own
 	// rows (source chunks and compiled rows) belong to whoever published the
 	// doc_deleted: re-parse and document delete remove them before or after

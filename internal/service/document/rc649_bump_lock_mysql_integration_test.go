@@ -19,8 +19,10 @@ import (
 // no-op revision update, knowledge_compiler_wiring.go replaceDirtyWikiProducts)
 // with an insert pending. A re-parse cleanup started meanwhile does not pass
 // bump 1 (the real helper, on dao.DB) until that transaction commits: no store
-// call is made while the lock is held. A compiled pass then removes the row
-// the compile inserted before its commit.
+// call is made while the lock is held. The cleanup then removes the row the
+// compile inserted before its commit: the row is hidden, as a dirty compile
+// writes it, so the available_int 0 delete removes it as well as a compiled
+// pass.
 func TestRC649R8bCleanupWaitsForTheHeldProductWrite(t *testing.T) {
 	db := mysqltest.Open(t, "rc649_r8b_it", "")
 	if err := db.AutoMigrate(&entity.Document{}, &entity.Knowledgebase{}, &entity.ForkDatasetProfile{},
@@ -81,7 +83,7 @@ func TestRC649R8bCleanupWaitsForTheHeldProductWrite(t *testing.T) {
 		t.Fatalf("clearParseResults: %v", clearErr)
 	}
 	if left := store.ids(); len(left) != 0 {
-		t.Errorf("rows left %v, want none (the held write's row removed by a compiled pass)", left)
+		t.Errorf("rows left %v, want none (the held write's row removed by the cleanup)", left)
 	}
 	var row entity.WikiDocumentDirty
 	if err := db.Where("document_id = ?", "doc-1").First(&row).Error; err != nil || row.Revision != 5 ||

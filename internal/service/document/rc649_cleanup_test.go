@@ -291,7 +291,7 @@ func rc649Source(id string) map[string]any {
 	return map[string]any{"id": id, "img_id": "kb-1-" + id}
 }
 func rc649Nav() map[string]any {
-	return map[string]any{"id": "nav", "compile_kwd": "wiki", "type_kwd": "nav_doc", "available_int": 1}
+	return map[string]any{"id": "nav", "compile_kwd": "wiki", "type_kwd": "nav_doc", "available_int": 0}
 }
 
 // R8d (+ R8e on the same fixture): the recorded order of one cleanup. The bump
@@ -303,8 +303,8 @@ func TestRC649R8dCleanupOrder(t *testing.T) {
 		// A legacy compiled row (type_kwd only) goes with the compiled pass,
 		// not with the sources.
 		map[string]any{"id": "c-legacy", "type_kwd": "wiki_section", "available_int": 1})
-	// A visible navigation row stays through every compiled pass; it is
-	// never among the compiled-pass delete ids.
+	// The navigation row in the shape the nav service writes (hidden): never
+	// among the compiled-pass delete ids, removed by the available_int 0 delete.
 	env.store.put(rc649Nav())
 	imageStore := newFakeUploadStorage()
 	factory := storage.GetStorageFactory()
@@ -333,8 +333,8 @@ func TestRC649R8dCleanupOrder(t *testing.T) {
 	if !slices.Equal(*env.log, want) {
 		t.Errorf("cleanup order\n got %q\nwant %q", *env.log, want)
 	}
-	if got := env.store.ids(); !slices.Equal(got, []string{"nav"}) {
-		t.Errorf("rows left = %v, want only the navigation row", got)
+	if got := env.store.ids(); len(got) != 0 {
+		t.Errorf("rows left = %v, want none (the navigation row included)", got)
 	}
 	for i, left := range env.bump.deadlines {
 		if left <= 14*time.Second || left > wikiDirtyBumpTimeout {

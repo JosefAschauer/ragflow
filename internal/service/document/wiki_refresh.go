@@ -239,10 +239,12 @@ func (s *DocumentService) deleteSourceChunks(ctx context.Context, tenantID, data
 }
 
 // deleteDocumentCompiledChunks removes every compiled row of the document
-// (wiki, tree, mind map, graph rows, hidden or visible, in every stored shape;
-// navigation rows stay) and verifies that none is left (ROWS-REMAIN). The
-// re-parse cleanup owns these rows: the consumer's doc_deleted retracts only
-// dataset-level products.
+// (wiki, tree, mind map, graph rows, hidden or visible, in every stored shape)
+// and verifies that none is left (ROWS-REMAIN). Navigation rows are not among
+// them; the document's nav_doc row is hidden, so the cleanup's available_int 0
+// delete removes it, and no row of the document is left after a re-parse
+// cleanup. The re-parse cleanup owns these rows: the consumer's doc_deleted
+// retracts only dataset-level products.
 func (s *DocumentService) deleteDocumentCompiledChunks(ctx context.Context, tenantID, datasetID, documentID string) error {
 	return s.deleteDocumentRows(ctx, tenantID, datasetID, documentID, isCompiledChunkRow, errCompiledRowsRemain)
 }
