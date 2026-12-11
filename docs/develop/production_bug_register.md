@@ -11856,6 +11856,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - **Operator decision (2026-12-11):** every recommended answer is accepted (design §0). OQ14 (a): one narrow
         review round 3 on §2.1 step 0 and §2.5, and U1 and U5 wait for it. OQ12 (a), so RC-662 stays C. OQ11 is
         still open, so U7 stays blocked.
+      - **Round 3 (sol, 2026-12-11, `audits/rc649_design_review_r3.md`):** 3 MAJOR and 9 MINOR findings. The lead fold
+        r3 is in design commit 817081f71c and the follow-up.
+        - F1 is fixed by an owner check at the dirty product write. Its writer list: one request constructor, four calls,
+          all reached from `processWikiDirty`.
+        - F2-F10 and F12 are folded. The source delete gets a verify, with the new failure state `SOURCES-REMAIN`.
+        - F11 is open as OQ16 (the corrective event routes the merge by stale variants), so U5 is blocked. OQ15 asks
+          whether U1 proceeds with the unreviewed owner check, carried by its diff review.
+      - **Build (`rc649/build`, worktree `/home/jo/rf/ragflow_go-rc649`):**
+        - U0 (593be807c6): P0a, P0b and P0c were red on base, each on its named assertion, against lab MySQL and
+          qdrant-go.
+        - U8 (8cbcbbd398): pins N1a-c, every mutant killed.
+        - The U0+U8 diff review (sol, `audits/rc649_u0_u8_diff_review_r1.md`) says SHIP WITH FIXES, with 5 test or
+          comment MINORs.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12013,7 +12026,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     lead-read `internal/ingestion/knowledge_compile/wiki_dirty.go:97-208`): a wiki dirty row survives a re-parse and
     compiles from whatever source chunks exist when it fires.** That can be a partial new parse. A related case: a dirty
     row deleted after a successful compile and created again at revision 1 by a later edit accepts a still-running
-    worker that holds revision 1 of the old row. Effect on the final pages SUSPECTED (RC-649 design D11). With RC-649
+    worker that holds revision 1 of the old row. RC-649 r3 F1 showed that the re-parse bumps make this reachable at any
+    revision. The RC-649 U1 owner check (the write needs the row `running` under the worker's own owner) closes it, in
+    the r3 fold and not yet reviewed. Effect on the final pages SUSPECTED (RC-649 design D11). With RC-649
     OQ12 (a) in its r2 shape, no old-snapshot row survives the cleanup and only this remains. Lab: **C**. Trigger: a
     wiki unit that touches the dirty compiler.
   - **RC-664 (lab Go, pre-existing; found by RC-649 design review sol r1 F3, candidate C3, 2026-12-11; design-read
