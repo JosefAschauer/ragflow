@@ -20,6 +20,7 @@ sha256 b781929fb5088bf318cc6e024fea9e596974bf1258afc14d72d0e7457ec4141b
 help --api / --admin / --ingestor / --syncer: rc=0, "Usage: /b/ragflow_server [OPTIONS]" (app image, --entrypoint, --network none)
 ## Go mutants (u9_go_mutants.txt, table u9_pin_mutant_table.md)
 31/31 KILLED (M9 first SURVIVED; P-S2 dataflow fixture made component-free, re-run KILLED). P-T6: declared exception, no U9 mutant.
+M32 revert S6: unit tier SURVIVED, integration page-cap test KILLED (--- FAIL: TestExecute_DebugViaEntry_HonorsPagesCap_Integration). M33 revert S1, M34 revert S11 (embeds): BUILD-FAIL.
 ## Web jest scopes (pages/agent, pages/dataflow-result, locales; u9w_jest_scope.txt)
 Test Suites: 3 failed, 81 passed, 84 total
 Tests:       15 failed, 723 passed, 738 total   (all 15 in the known-red list)

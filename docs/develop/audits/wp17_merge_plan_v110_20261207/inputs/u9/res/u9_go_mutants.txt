@@ -213,3 +213,24 @@ file=internal/ingestion/component/stub.go pkg=./internal/ingestion/component/ rc
 file=internal/ingestion/component/knowledge_compiler/wiki/stub.go pkg=./internal/ingestion/component/knowledge_compiler/ rc=1 verdict=KILLED
 === RUN   TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset
 --- FAIL: TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset (0.00s)
+
+## M32 P-T3: revert S6 (unit tier SURVIVED; integration pin below KILLED)
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=0 verdict=SURVIVED
+
+
+## M33 compile: revert S1 (embed)
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=BUILD-FAIL
+
+
+## M34 compile: revert S11 (embed)
+file=internal/handler/agent.go pkg=./internal/handler/ rc=1 verdict=BUILD-FAIL
+
+M32 integration tier (BUILDER_EXTRA=-e RAGFLOW_GO_TAGS=integration, -run HonorsPagesCap, file restored md5-checked):
+=== RUN   TestExecute_DebugViaEntry_HonorsPagesCap_Integration
+    preview_pages_integration_lab_test.go:185: Execute (uncapped): pipeline: run canvas workflow: [NodeRunError] agent: component "File" invoke: File: file: resolve doc_id "debug-run-1": record not found
+--- FAIL: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.08s)
+M33/M34 build errors (first lines):
+internal/ingestion/task/preview_lab.go:122:9: result.Chunks undefined (type *PipelineResult has no field or method Chunks)
+internal/ingestion/task/preview_executor_lab_test.go:125:33: result.Chunks undefined (type *PipelineResult has no field or method Chunks)
+internal/handler/agent_pipeline_preview_lab.go:63:4: h.newExecutor undefined (type *AgentHandler has no field or method newExecutor)
+internal/handler/agent_pipeline_preview_lab.go:72:4: h.newExecutor undefined (type *AgentHandler has no field or method newExecutor)

@@ -5128,8 +5128,10 @@ Decisions (PLAN §1), one rule each:
     `deepdoc/parser/pdf/testdata/pdfs/03_multipage.pdf`, gitignored, copied from
     `ingestion/forkrun/testdata/thirty-pages.pdf`), and the pins P-H1..P-H6, P-S1, P-S2, P-T1..P-T6, P-C1..P-C3
     (`handler/agent_pipeline_preview_pins_lab_test.go`, `service/pipeline_preview_lab_test.go`,
-    `task/preview_executor_lab_test.go`, `task/preview_detect_format_lab_test.go`). Each seam swap has a mutant that
-    fails a pin (`inputs/u9/res/`); P-T6 pins the loader the preview depends on and has no U9 mutant.
+    `task/preview_executor_lab_test.go`, `task/preview_detect_format_lab_test.go`). Each behavioural seam swap has a
+    killed mutant (`inputs/u9/res/`); the revert of S6 (`runPipelineWithDSL`) is killed only by the integration
+    page-cap test, because the unit `Execute` tests inject the run function. S1 and S11 are type embeds whose revert
+    fails the build. P-T6 pins the loader the preview depends on and has no U9 mutant.
   - Web: restored at their old paths from `fc356f03d^`: `pages/agent/hooks/{use-run-dataflow,
     use-fetch-pipeline-log,use-download-output}.ts`, `pages/agent/pipeline-run-sheet/`, `pages/agent/
     pipeline-log-sheet/` (edited: no cancel, "View result" through the lab URL helper), `pages/agent/utils/

@@ -33,6 +33,9 @@
 | M29 | P-C2 | drop S10 | KILLED | `=== RUN   TestSeedIngestionGlobals_PicksUpDebugChunkCap`<br>`--- FAIL: TestSeedIngestionGlobals_PicksUpDebugChunkCap (0.00s)` |
 | M30 | P-C3 | tokenizer stub condition (component/stub.go) | KILLED | `=== RUN   TestEmbeddingRequiresKnowledgebaseScope`<br>`=== RUN   TestTokenizerComponent_DebugSkipsEmbedding`<br>`--- FAIL: TestEmbeddingRequiresKnowledgebaseScope (0.00s)`<br>`--- FAIL: TestTokenizerComponent_DebugSkipsEmbedding (0.00s)` |
 | M31 | P-C3 | wiki stub condition (wiki/stub.go) | KILLED | `=== RUN   TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset`<br>`--- FAIL: TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset (0.00s)` |
+| M32 | P-T3 / integration page cap | revert S6 (call site) | unit tier SURVIVED; integration KILLED | `=== RUN   TestExecute_DebugViaEntry_HonorsPagesCap_Integration`<br>`--- FAIL: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.08s)` (File: resolve doc_id "debug-run-1": record not found) |
+| M33 | compile | revert S1 (embed) | BUILD-FAIL | `preview_lab.go:122:9: result.Chunks undefined` |
+| M34 | compile | revert S11 (embed) | BUILD-FAIL | `agent_pipeline_preview_lab.go:63:4: h.newExecutor undefined` |
 | W-M1 | W (b) | W3 back to ee import | KILLED | `✕ renders the lab pipeline preview on a pipeline canvas (20 ms)`<br>`Tests:       1 failed, 1 passed, 2 total` |
 | W-M2 | W (a) | drop Tokenizer check | KILLED | `✕ warns flow.tokenizerRequired without a Tokenizer node (25 ms)`<br>`Tests:       1 failed, 3 passed, 4 total` |
 | W-M3 | W (c) | saveGraph with autosave | KILLED | `✕ saves without autosave, posts the preview body, reads the failure message_id (3 ms)`<br>`Tests:       1 failed, 3 passed, 4 total` |
@@ -44,3 +47,5 @@
 - W (f) `debug-run-limits.test.ts`: restored verbatim; no mutant listed in design §5.
 - P-C3 mutants changed a stub condition in place (`component/stub.go:44`, `wiki/stub.go:23`) and restored it byte-identically (md5 checked by gomut.py); the final stub no-diff proof is in u9v_stub_nodiff.txt.
 - M9 first run SURVIVED (fixture also tripped the :2067 gate); fixture fixed, re-run KILLED (see u9_go_mutants.txt).
+- S6 (`runPipelineWithDSL` call site) has no unit-tier pin: the unit Execute tests inject `WithRunPipelineFunc` and bypass it; only the integration page-cap test runs the real pipeline and kills the revert. P-T3 pins the function body.
+- S1 and S11 are type embeds; reverting either fails the build (M33, M34).
