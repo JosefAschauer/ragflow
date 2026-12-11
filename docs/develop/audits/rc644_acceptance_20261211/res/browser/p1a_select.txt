@@ -1,0 +1,28 @@
+J
+orvanta.txt
+Preview
+rc644acc-graph
+Graph
+Search entity
+7 / 7 entities
+location
+org
+product
+1 location
+1 org
+1 product
+2 Links
+1 Chunks
+Select page
+Text
+Orvanta Foundry is an engineering firm in Tartu. On 2019-03-01 Orvanta Foundry opened its first plant.
+
+On 2021-06-15 Orvanta Foundry shipped the Lumen Pump. The Lumen Pump has a zorblax-veneer coating, a -quixel seal and 热循环冷却.
+
+Total 1
+1
+50 / Page
+rc644acc-graph
+Graph
+rc644acc-timeline
+Timeline

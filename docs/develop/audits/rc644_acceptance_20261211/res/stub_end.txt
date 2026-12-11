@@ -1,0 +1,1 @@
+{"run": "rc644acc", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc644acc.bodies.jsonl", "requests": 10, "hits": 10, "misses": 0, "statuses": {"200": 10}, "kinds": {"batch": 10}, "distinct_hashes": 10, "multiset_sha256": "3b5a00b3874f9ecd7c329ce53b7a5d7f9167eb23a1ea1c7c6115eef3a6e31373", "seconds": 387.2}

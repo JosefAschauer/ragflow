@@ -1,0 +1,8 @@
+kcd	COUNT(*)
+kcd	3
+backlog	0
+inflight	0
+dirty	0
+running_tasks	3
+groups	3
+canvas	0

@@ -294,7 +294,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   Qdrant is a go-live requirement, so RC-644's G2 path is an A-candidate (the fix unit settles it). RC-648 moves C → B
   in that unit. **Prod relay 2026-12-11:** RC-634 is FIXED and LIVE in prod (invariant 326, main `8dc4efeacb`).
   Not counted. **RC-644 fix design (2026-12-11):** RC-649 C → B (its own unit, after RC-644). RC-650 (UNSETTLED; a
-  fork-profile document never compiles) is new. Not counted.
+  fork-profile document never compiles) is new. Not counted. **RC-644 §4 acceptance (2026-12-11, PASS):** RC-644,
+  RC-648 and G2 are FIXED (DONE in the lab). RC-659, RC-660 and RC-661 (all C) are new. RC-645 was re-checked and
+  stays C. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11658,6 +11660,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       result, so that an earlier layout cannot repaint after a later empty result. Add a jest pin for both.
     - Lab: **C.** Nothing renders today: RC-644 stops every structure graph on Qdrant, and no lab dataset is bound to
       a timeline template. Re-check trigger: RC-644's, or a timeline template bound to a lab dataset.
+    - **Re-check 2026-12-11 (RC-644 acceptance step 3, `audits/rc644_acceptance_20261211/README.md`):** a timeline
+      template bound in the lab, and the view populated with 4 nodes. A no-match keyword search did **not** leave a
+      stale graph. The handler drops the empty shells (`templates: []`), so `RepresentationContent` unmounts the
+      renderer and shows the "not configured" message (RC-660). The hook defect is still in the source, and its
+      state is not reached through this route in the lab. Stays **C**. New trigger: a change that keeps the shells
+      (for example an RC-660 fix), which makes this route reach the hook.
     - Same review, F2 (no entry; record only): `ja.ts` lacks `structureTimeline` and `noStructureTimeline`, both in
       the source and in prod. i18next falls back to `en` (`web/.env:3`), so raw keys show only in a ja-default build.
   - **RC-646 (lab Go and prod Go, pre-existing; found by the U9 design review sol r1 F9, 2026-12-10,
@@ -11723,6 +11731,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       kind's last entity, then assert the marker is gone, with a mutant that restores the early return.
       Re-check trigger: RC-644's work order (it rides as class B in that unit), or any reader of `kg_build_meta`.
     - **Operator 2026-12-11: B.** It rides in the RC-644 fix unit.
+    - **FIXED 2026-12-11 (DONE in the lab):** RC-644's C2 with pins P16-P16d, deployed as `214c2c5d`. Runtime: the
+      RC-644 acceptance removed both kinds' markers with the last document (`audits/rc644_acceptance_20261211/`).
   - **RC-649 (lab Go, upstream-authored `90f46b0b4d`, pre-existing and engine-independent; found by the RC-644
     enumeration review sol r1 F7, 2026-12-11; lead-read `consumer.go:287-311`, `scheduler.go:352-390,636-733`): a
     knowledge-compile batch that fails deterministically retries without end, and its error is visible only until
@@ -11915,6 +11925,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       covers the smoke: api 59 lines and ingestor 57 lines, 0 error/panic/drift hits, and the 3 retrieval requests
       are visible (positive control). **§4 acceptance and the keyword cases are pending**; RC-644, RC-648
       and G2 stay open until then.
+    - **§4 acceptance PASS, 2026-12-11 11:05-11:12Z, on binary `214c2c5d`** (`audits/rc644_acceptance_20261211/README.md`).
+      Throwaway upstream datasets: wiki W, English S (group [knowledge_graph, timeline]) and Chinese C. The chat stub ran
+      in script mode: 10 requests, 10 hits, 0 misses.
+      - Step 1: S's structure read answers code 0, with graph 3/2 and timeline 4/3.
+      - Step 2 (G2): deleting W's only document completes and acks its batch within 1 s. The api, ingestor and admin
+        logs have 0 `unsupported on doc engine` lines; the positive control is 4 `Knowledge compilation completed`
+        lines.
+      - Keyword cases K1-K8: `foo-bar`, `-foo`, CJK, the uppercase operator and the Chinese-KB cell all answer code 0
+        with the expected seed, on both routes. The Chinese cell shows that the fallback query was tokenized, but not
+        which analyzer did it (both segment CJK).
+      - RC-648 at runtime: deleting S's only document removes both kinds' `kg_build_meta` markers (0 points left).
+      - Log scan: 0 drift, traceback, panic or error lines. Smoke: 200 with 30 chunks on all three test datasets.
+      - **RC-644, RC-648 and G2 are FIXED, DONE in the lab.** Not counted (the tally lags these moves, see the
+        change paragraph).
+      - New from the run: RC-659, RC-660 and RC-661 below. RC-645 was re-checked (see its entry).
   - **RC-656 (lab Go, upstream-authored, pre-existing class; found by the RC-644 diff review sol r2 N1, 2026-12-11;
     lead-read `internal/service/dataset/update.go:96-101`): changing a dataset's language does not re-tokenize its
     rows.** `UpdateDataset` writes the new language only. Every query path tokenizes in the current KB language:
@@ -11932,6 +11957,31 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (untokenized) fallback path, SereneDB's quote-doubled literal keeps the guard's `\` as a stray token.**
     Reviewer-reported, not lead-read. Lab:
     **C** (no SereneDB deployment). Trigger: a SereneDB deployment.
+  - **RC-659 (lab Go, pre-existing, engine-independent; found by the RC-644 acceptance, 2026-12-11,
+    `audits/rc644_acceptance_20261211/res/rows_W_after_delete.json`): a deleted document's wiki MAP rows stay in the
+    store.** After W's `doc_deleted` batch completed, two `available_int=0` rows were still there:
+    `doc_id` `wiki_map_active:<doc>` (`wiki_map_store.go:85`) and `wiki_map_cache:<doc>` (`:272,295`), both with
+    `source_doc_ids [<doc>]`. A re-upload gets a new document id, so nothing reads them again. They are orphans until
+    the dataset is deleted (the collection is dropped then). No deleter of either namespace was found (grep), and
+    whether one is intended was not traced. Prod: NOT READ. Lab: **C** (no census wiki use; invisible rows). Trigger:
+    the first lab or prod wiki use with document deletes, or a unit that touches the wiki MAP store.
+  - **RC-660 (lab Go and web, origin not traced; found by the RC-644 acceptance step 3, 2026-12-11,
+    `audits/rc644_acceptance_20261211/res/browser/p2_nomatch.png`): a document structure search with no match says
+    "The pipeline compiler is not configured, or no artifact was extracted" and hides the template selector.**
+    - `GetDocumentGraph` builds empty template shells for a no-match keyword search
+      (`internal/service/datasetartifact/structure_graph.go:757-763`).
+    - The handler's `filterDocumentStructureSources` (`internal/handler/dataset_artifact.go:179-191`) drops them.
+      The response is `templates: []` with `total_entities: 0`, although the document has 7 entities.
+    - `RepresentationContent` then takes its `templates.length === 0` branch. The user sees a wrong cause and loses
+      the template selector; only the search box is left.
+    - Lead-read except the inside of `filterStructureSources`, which was inferred from the observed response.
+    - Prod: not traced. Lab: **C** (no census structure use). Trigger: a structure template in go-live use, or RC-645's
+      fix (the same no-match state).
+  - **RC-661 (lab Go, origin not traced, cosmetic; found by the RC-644 acceptance step 1, 2026-12-11,
+    `audits/rc644_acceptance_20261211/res/step1_S_*.json`): the dataset structure route returns the template id as
+    `template_name`.** `GET /datasets/:id/artifacts/structure` answered `template_name` equal to `template_id` for
+    both templates. The document route, on the same rows, shows the real names (`rc644acc-graph`). The cause was not
+    traced. Lab: **C**, cosmetic. Trigger: a structure template in go-live use.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

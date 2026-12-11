@@ -1,0 +1,4 @@
+backlog	COUNT(*)
+backlog	0
+inflight	0
+dirty	0

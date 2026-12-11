@@ -1,0 +1,9 @@
+kcd	COUNT(*)
+kcd	6
+kcd_mine	3
+backlog	0
+inflight	0
+dirty	0
+kb_mine	0
+groups	0
+canvas	0

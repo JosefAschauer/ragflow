@@ -1,0 +1,13 @@
+Keyword cases (written before the run). Each runs on GET /datasets/:kb/artifacts/structure?kind=knowledge_graph&keywords=
+and GET /datasets/:kb/documents/:doc/structure/graph?keywords= . No keyword is a substring of any entity name, so the
+name scan finds nothing and the content fallback (keywordSubgraph, fields_cover_rows) serves it.
+S (English KB):
+  K1 zorblax-veneer  (foo-bar) -> code 0, entity "Orvanta Foundry"
+  K2 -quixel         (-foo)    -> code 0, entity "Lumen Pump"   (pre-RC-644: Qdrant refused a leading '-')
+  K3 冷却            (CJK on an English KB) -> code 0; result recorded (English analyzer on CJK: not asserted)
+  K4 Lumen           (control: name scan)   -> code 0, entity "Lumen Pump"
+  K5 nonexistentzq   (no match)             -> code 0, no entities
+  K6 ORVANTA AND tartu (uppercase operator) -> code 0, no error (lower-cased literal terms)
+C (Chinese KB, language read back from MySQL = Chinese):
+  K7 冷却技术  -> code 0, entity "云帆水泵" (content 热循环冷却技术; a raw single term would not match the tokenized row)
+  K8 杭州      -> code 0, entity "青松研究所" (description only)
