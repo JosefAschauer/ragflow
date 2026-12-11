@@ -185,11 +185,14 @@ func sameLexicalFieldSet(fields []string) bool {
 	return len(want) == 0
 }
 
-// lexicalFieldSubset reports whether a MatchTextExpr field list names only
-// indexed fields, each once. The boosts must parse but are not served: the
-// stored sparse vector carries the index's own boosts.
+// lexicalFieldSubset reports whether a MatchTextExpr field list is a strict
+// subset of the indexed fields, each named once. The boosts must parse but are
+// not served: the stored sparse vector carries the index's own boosts. The full
+// set is never a subset: with boosts other than the index's it is the request
+// sameLexicalFieldSet refuses, and the fields_cover_rows claim says nothing
+// about weights.
 func lexicalFieldSubset(fields []string) bool {
-	if len(fields) == 0 {
+	if len(fields) == 0 || len(fields) >= len(lexicalFields) {
 		return false
 	}
 	seen := map[string]bool{}

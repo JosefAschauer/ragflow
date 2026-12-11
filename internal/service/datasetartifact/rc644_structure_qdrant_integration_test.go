@@ -17,9 +17,11 @@ import (
 	"gorm.io/gorm"
 
 	"ragflow/internal/engine"
+	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode"
 	"ragflow/internal/ingestion/knowledge_compile"
+	"ragflow/internal/tokenizer"
 )
 
 // The dataset-structure read routes on the lab's qdrant-go (RC-644 fix unit,
@@ -68,7 +70,16 @@ func rc644Setup(t *testing.T) *rc644Env {
 		t.Fatal(err)
 	}
 	pushServiceDB(t, db)
-	forkmode.Init("qdrant")
+	t.Cleanup(forkmode.Set(true))
+	// The rag analyzer pool, as --api and --ingestor run it: the writer then
+	// stores tokenized content and the keyword fallback tokenizes its query
+	// (RC-644 review F1), so the content pins hold on the indexed terms.
+	if !tokenizer.IsInitialized() {
+		if err := tokenizer.Init(&tokenizer.PoolConfig{MinSize: 1, MaxSize: 2}); err != nil {
+			t.Fatalf("tokenizer pool: %v", err)
+		}
+		t.Cleanup(tokenizer.Close)
+	}
 	eng, err := engine.NewQdrantEngineForIntegration(endpoint, func() *gorm.DB { return db })
 	if err != nil {
 		t.Fatal(err)
@@ -213,25 +224,57 @@ func TestRC644P11KeywordFallbackServed(t *testing.T) {
 	}
 }
 
-// P11b (C4): an upper-case operator word is a literal term on Qdrant.
+// P11b (C4): an upper-case operator word is a literal term on Qdrant, kept as
+// a term: Delta shares only `and` with the query, so dropping the word loses it.
 func TestRC644P11bOperatorWordIsATerm(t *testing.T) {
 	env := rc644Setup(t)
 	kb := env.dataset("rc644p11b")
 	env.rc644Graph(kb)
+	env.write(kb, rc644Entity("tpl-a", "Delta", "salt and pepper"))
 	resp, err := env.structure(kb, "zephyr AND quokka")
-	if err != nil || !matched(resp.Templates, "Alpha") || !matched(resp.Templates, "Beta") {
-		t.Fatalf("keyword 'zephyr AND quokka': %+v, %v; want Alpha and Beta matched", resp, err)
+	if err != nil || !matched(resp.Templates, "Alpha") || !matched(resp.Templates, "Beta") || !matched(resp.Templates, "Delta") {
+		t.Fatalf("keyword 'zephyr AND quokka': %+v, %v; want Alpha, Beta and Delta matched", resp, err)
 	}
 }
 
-// P11c (C4): a leading minus is the literal term, not a prohibition.
-func TestRC644P11cLeadingMinusIsALiteralTerm(t *testing.T) {
+// contentTerms reads the content_ltks terms the writer stored for an entity.
+func (e *rc644Env) contentTerms(kb, name string) []string {
+	e.t.Helper()
+	res, err := e.eng.Search(context.Background(), &types.SearchRequest{
+		IndexNames: []string{e.base}, KbIDs: []string{kb}, SelectFields: []string{"id", "content_ltks"},
+		Filter: map[string]interface{}{"kb_id": kb, "name_kwd": strings.ToLower(name)}, Limit: 10,
+	})
+	if err != nil || len(res.Chunks) != 1 {
+		e.t.Fatalf("read back %s: %+v, %v; want one row", name, res, err)
+	}
+	ltks, _ := res.Chunks[0]["content_ltks"].(string)
+	return strings.Fields(ltks)
+}
+
+// P11c (C4 + review F1): a leading minus is no prohibition, and the keyword
+// meets the tokenized content: the writer stored `-foo` as the term `foo`.
+func TestRC644P11cLeadingMinusMeetsTokenizedContent(t *testing.T) {
 	env := rc644Setup(t)
 	kb := env.dataset("rc644p11c")
 	env.rc644Graph(kb)
+	if terms := env.contentTerms(kb, "Gamma"); !slices.Contains(terms, "foo") || slices.Contains(terms, "-foo") {
+		t.Fatalf("Gamma content_ltks = %q; want the tokenized term foo and no -foo", terms)
+	}
 	resp, err := env.structure(kb, "-foo")
 	if err != nil || !matched(resp.Templates, "Gamma") {
 		t.Fatalf("keyword -foo: %+v, %v; want Gamma matched", resp, err)
+	}
+}
+
+// P11g (review F1): a hyphenated keyword is searched as its tokens; the
+// untokenized `foo-bar` is no stored term.
+func TestRC644P11gHyphenatedKeywordMeetsTokenizedContent(t *testing.T) {
+	env := rc644Setup(t)
+	kb := env.dataset("rc644p11g")
+	env.rc644Graph(kb)
+	resp, err := env.structure(kb, "foo-bar")
+	if err != nil || !matched(resp.Templates, "Gamma") {
+		t.Fatalf("keyword foo-bar: %+v, %v; want Gamma matched", resp, err)
 	}
 }
 
@@ -249,23 +292,32 @@ func TestRC644P11fIdeographicSpaceSeparatesTerms(t *testing.T) {
 // P11d (O13 on both routes): the document graph's keyword fallback is served
 // too. The document-level rows are the compiled document products
 // (productsToChunkDocs' shape), which the compile writer does not write, so
-// they are inserted here. Their content columns hold the description as the
-// writer's rows hold it in this runner, which has no tokenizer pool (the
-// writer then stores the text untokenized, tokenizeWikiGraphContent).
+// they are inserted here. Their content columns are tokenized as
+// productsToChunkDocs tokenizes them (tokenizer.New(language).Tokenize, then
+// FineGrainedTokenize), with the pool the fixture opened.
 func TestRC644P11dKeywordFallbackOnBothRoutes(t *testing.T) {
 	env := rc644Setup(t)
 	kb := env.dataset("rc644p11d")
 	env.rc644Graph(kb)
+	tok := tokenizer.New("")
 	var rows []map[string]interface{}
 	for _, e := range []struct{ id, name, description string }{
 		{"rc644_doc_alpha", "Alpha", "zephyr winds over the plain"},
 		{"rc644_doc_beta", "Beta", "quokka colony near the river"},
 	} {
 		payload, _ := json.Marshal(map[string]string{"name": e.name, "type": "concept", "description": e.description})
+		ltks, err := tok.Tokenize(e.description)
+		if err != nil {
+			t.Fatalf("tokenize %q: %v", e.description, err)
+		}
+		smLtks, err := tok.FineGrainedTokenize(ltks)
+		if err != nil {
+			t.Fatalf("fine-grained tokenize %q: %v", ltks, err)
+		}
 		rows = append(rows, map[string]interface{}{
 			"id": e.id, "doc_id": "doc1", "kb_id": kb, "available_int": 0, "compile_kwd": "graph", "scope_kwd": "doc",
 			"type_kwd": "entity", "name_kwd": strings.ToLower(e.name), "compilation_template_ids": []string{"tpl-a"},
-			"content_with_weight": string(payload), "content_ltks": e.description, "content_sm_ltks": e.description,
+			"content_with_weight": string(payload), "content_ltks": ltks, "content_sm_ltks": smLtks,
 			"source_doc_ids": []string{"doc1"},
 		})
 	}

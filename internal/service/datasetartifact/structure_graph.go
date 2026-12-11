@@ -19,10 +19,13 @@ import (
 	"strings"
 	"unicode"
 
+	"go.uber.org/zap"
+
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/tokenizer"
 )
 
 // Structure-graph query constants.
@@ -1169,9 +1172,28 @@ func toRelationSlice(in []interface{}) []StructureGraphRelation {
 
 var graphTextQueryRE = regexp.MustCompile(`[ :|\r\n\t,，。？?/\x60!！&^%()\[\]{}<>*~'"\\=]+`)
 
-// graphFallbackMatchText turns the stripped keyword text into literal query
-// terms for the content fallback: keyword text is user input, never query
-// syntax. graphTextQueryRE leaves three shapes a query parser reads as syntax:
+// graphFallbackMatchText turns the stripped keyword text into the content
+// fallback's MatchingText.
+//
+// The text is first tokenized like the content it is matched against: the
+// structure writer (tokenizeWikiGraphContent) and the compiled document rows
+// (productsToChunkDocs) fill content_ltks/content_sm_ltks through
+// tokenizer.New(language).Tokenize, which splits on non-word characters,
+// lower-cases and stems. So `-foo` and `foo-bar` are searched as the indexed
+// terms `foo` and `foo bar`, not as the untokenized `-foo` / `foo-bar` no row
+// holds. tokenize is that function in the dataset's language.
+//
+// Without a tokenizer pool (a process that never ran tokenizer.Init; --api,
+// --ingestor and standalone always do) Tokenize fails with "tokenizer pool not
+// initialized"; on engine infinity it returns the text unchanged. On an error
+// or an empty result the text itself is used, mirroring the structure writer,
+// which stores the raw text in the same two cases, and an error is logged (a
+// process without a pool is misconfigured; the compiled document rows are then
+// stored with empty content fields and nothing matches them).
+//
+// Keyword text is user input, never query syntax, so every term then passes a
+// literal-term guard, whichever way it was produced. The tokenizer output
+// carries none of these shapes; the raw text can:
 //   - a bare upper-case AND/NOT/OR: lower-casing makes it a term (the engines
 //     lower-case terms anyway);
 //   - a leading + or - (required/prohibited): it is escaped with a backslash;
@@ -1181,8 +1203,17 @@ var graphTextQueryRE = regexp.MustCompile(`[ :|\r\n\t,，。？?/\x60!！&^%()\[
 //
 // It applies to the fallback's MatchingText only; the name scan reads the
 // stripped text as it is.
-func graphFallbackMatchText(text string) string {
-	words := strings.FieldsFunc(strings.ToLower(text), unicode.IsSpace)
+func graphFallbackMatchText(text string, tokenize func(string) (string, error)) string {
+	terms := text
+	tokenized, err := tokenize(text)
+	switch {
+	case err != nil:
+		common.Warn("structure keyword fallback: tokenizer failed, searching the untokenized keyword text",
+			zap.Error(err))
+	case strings.TrimSpace(tokenized) != "":
+		terms = tokenized
+	}
+	words := strings.FieldsFunc(strings.ToLower(terms), unicode.IsSpace)
 	for i, word := range words {
 		if strings.HasPrefix(word, "+") || strings.HasPrefix(word, "-") {
 			words[i] = `\` + word
@@ -1327,9 +1358,18 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 		// Structure rows carry no lexical field besides these two (the producer
 		// rule pinned by the fields_cover_rows tests), so the request declares
 		// it and an engine indexing all lexical fields together serves it.
+		// The rows were tokenized in the dataset language, so the query is too.
+		kb, err := dao.NewKnowledgebaseDAO().GetByID(ctx, dao.DB, datasetID)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		language := ""
+		if kb.Language != nil {
+			language = *kb.Language
+		}
 		textExpr := &types.MatchTextExpr{
 			Fields:       []string{"content_ltks^10", "content_sm_ltks"},
-			MatchingText: graphFallbackMatchText(textQuery),
+			MatchingText: graphFallbackMatchText(textQuery, tokenizer.New(language).Tokenize),
 			TopN:         graphKeywordCandidates,
 			ExtraOptions: map[string]interface{}{"original_query": keywords, types.MatchTextFieldsCoverRows: true},
 		}

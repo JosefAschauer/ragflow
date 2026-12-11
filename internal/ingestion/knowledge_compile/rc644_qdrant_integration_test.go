@@ -78,7 +78,7 @@ func rc644Setup(t *testing.T, kb string) *rc644Env {
 		ParserConfig: entity.JSONMap{}, Status: &valid}).Error; err != nil {
 		t.Fatal(err)
 	}
-	forkmode.Init("qdrant")
+	t.Cleanup(forkmode.Set(true))
 	eng, err := engine.NewQdrantEngineForIntegration(endpoint, func() *gorm.DB { return db })
 	if err != nil {
 		t.Fatal(err)

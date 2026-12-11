@@ -1112,11 +1112,12 @@ func (w engineWriter) DeleteStructureForDocs(ctx context.Context, tenant, kb str
 	// removes a kind's last row itself, and a retry after a failed batch finds
 	// nothing left to strip. Reading the store holds on the first run and on
 	// every retry.
-	markerKinds, err := structureMarkerKinds(ctx, eng, baseName, kb)
+	markers, err := structureMarkers(ctx, eng, baseName, kb)
 	if err != nil {
 		return err
 	}
-	for _, ckwd := range markerKinds {
+	for _, marker := range markers {
+		ckwd := marker.kind
 		res, err := eng.Search(ctx, &types.SearchRequest{
 			IndexNames:   []string{baseName},
 			KbIDs:        []string{kb},
@@ -1141,27 +1142,36 @@ func (w engineWriter) DeleteStructureForDocs(ctx context.Context, tenant, kb str
 			"compile_kwd":         ckwd,
 			"knowledge_graph_kwd": "kg_build_meta",
 		}
-		// The marker is a dataset-level row too: name it before it goes.
-		markerIDs := w.datasetArtifactIDs(ctx, tenant, kb, markerFilter)
+		// The marker is a dataset-level row too: the history names the ids the
+		// strict scan read, so a removal is never recorded from a partial read.
 		if _, err := eng.DeleteChunks(ctx, markerFilter, baseName, kb); err != nil {
 			return fmt.Errorf("structure meta cleanup (kind %s): %w", ckwd, err)
 		}
-		w.recordArtifactRemovals(ctx, kb, markerIDs)
+		w.recordArtifactRemovals(ctx, kb, marker.ids)
 	}
 	return nil
 }
 
-// structureMarkerKinds reads the compile kinds of every kg_build_meta build
-// marker of the dataset, sorted and canonical. The filter carries no
+// structureMarkerKind is one compile kind's kg_build_meta build markers: the
+// canonical kind and the ids of every marker stamped with it or an alias of it
+// (the kind's delete filter expands the aliases too).
+type structureMarkerKind struct {
+	kind string
+	ids  []string
+}
+
+// structureMarkers reads every kg_build_meta build marker of the dataset,
+// grouped by canonical compile kind and sorted by it. The filter carries no
 // available_int key, so the available_int=0 markers are read on every engine.
 //
 // The read fails the call instead of returning what it collected: a kind missed
 // here keeps a marker for a kind with no rows left, and nothing reads the
 // marker set again until the next retraction. So a failed or incomplete scan
 // fails the batch and the retry runs it again (unlike datasetArtifactRows, whose
-// best-effort history reads keep a partial set).
-func structureMarkerKinds(ctx context.Context, eng engine.DocEngine, baseName, kb string) ([]string, error) {
-	kinds := map[string]bool{}
+// best-effort history reads keep a partial set). The ids are what the removal
+// history records, for the same reason.
+func structureMarkers(ctx context.Context, eng engine.DocEngine, baseName, kb string) ([]structureMarkerKind, error) {
+	kinds := map[string][]string{}
 	err := engine.WalkRows(ctx, eng, &types.SearchRequest{
 		IndexNames:   []string{baseName},
 		KbIDs:        []string{kb},
@@ -1176,20 +1186,27 @@ func structureMarkerKinds(ctx context.Context, eng engine.DocEngine, baseName, k
 		for _, row := range page {
 			// A marker without a kind cannot be scoped: its delete filter would
 			// name every kind's marker.
-			if kind := structureString(row["compile_kwd"]); kind != "" {
-				kinds[types.CanonicalCompilationKind(kind)] = true
+			kind := structureString(row["compile_kwd"])
+			if kind == "" {
+				continue
 			}
+			kind = types.CanonicalCompilationKind(kind)
+			ids := kinds[kind]
+			if id := structureString(row["id"]); id != "" {
+				ids = append(ids, id)
+			}
+			kinds[kind] = ids
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("structure marker scan: %w", err)
 	}
-	out := make([]string, 0, len(kinds))
-	for kind := range kinds {
-		out = append(out, kind)
+	out := make([]structureMarkerKind, 0, len(kinds))
+	for kind, ids := range kinds {
+		out = append(out, structureMarkerKind{kind: kind, ids: ids})
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].kind < out[j].kind })
 	return out, nil
 }
 

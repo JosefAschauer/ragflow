@@ -18,6 +18,8 @@ package knowledge_compile
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"sort"
 	"testing"
 
@@ -361,8 +363,7 @@ func TestDeleteMergedForVariantRecordsStructureAndNavRemovals(t *testing.T) {
 
 // structureCleanupEngine answers the scans DeleteStructureForDocs makes: the
 // ghost scan (one row whose only source document is being deleted), the marker
-// scan and the marker read-back that names the build marker before it goes (one
-// timeline marker), and the marker-survives check (none left).
+// scan (one timeline marker), and the marker-survives check (none left).
 type structureCleanupEngine struct {
 	*fakeEngine
 	kgScans int
@@ -400,6 +401,52 @@ func TestDeleteStructureForDocsRecordsGhostAndMarkerRemovals(t *testing.T) {
 	sort.Strings(got)
 	if len(got) != 2 || got[0] != "entity-1" || got[1] != "marker-1" {
 		t.Fatalf("removals at version 5 = %v, want the ghost row and the build marker", got)
+	}
+}
+
+// strictMarkerScanEngine answers the dataset-wide marker scan (no compile_kwd
+// key) with a graph marker and a mind-map marker stamped with the raw alias,
+// and fails every per-kind kg_build_meta read: the best-effort history read the
+// removals must no longer depend on (RC-644 review F3).
+type strictMarkerScanEngine struct {
+	*structureCleanupEngine
+	perKindMarkerReads int
+}
+
+func (e *strictMarkerScanEngine) Search(ctx context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
+	if marker, ok := req.Filter["knowledge_graph_kwd"].(string); ok && marker == "kg_build_meta" {
+		if _, perKind := req.Filter["compile_kwd"]; perKind {
+			e.perKindMarkerReads++
+			return nil, errors.New("injected: per-kind marker read failed")
+		}
+		return &types.SearchResult{Chunks: []map[string]interface{}{
+			{"id": "marker-graph", "compile_kwd": "graph"},
+			{"id": "marker-mindmap", "compile_kwd": "mindmap"},
+		}}, nil
+	}
+	return e.structureCleanupEngine.Search(ctx, req)
+}
+
+// TestDeleteStructureForDocsRecordsMarkerIDsFromTheStrictScan pins F3: the
+// marker removals are recorded with the ids the strict marker scan read, grouped
+// by canonical kind (the raw-alias stamp included), not re-read through the
+// best-effort history read, which here fails and would record nothing.
+func TestDeleteStructureForDocsRecordsMarkerIDsFromTheStrictScan(t *testing.T) {
+	stub := installArtifactHistory(t, 9)
+	engine := &strictMarkerScanEngine{structureCleanupEngine: &structureCleanupEngine{fakeEngine: &fakeEngine{engineType: "infinity"}}}
+	writer := engineWriter{eng: engine, artifactRemovalRecorder: stub.recordRemovals, artifactVersionRecorder: stub.recordVersions}
+
+	if err := writer.DeleteStructureForDocs(WithArtifactVersion(context.Background(), 5), "tenant-1", "kb-1", []string{"doc-1"}); err != nil {
+		t.Fatalf("DeleteStructureForDocs: %v", err)
+	}
+	got := append([]string(nil), stub.removals[5]...)
+	sort.Strings(got)
+	want := []string{"entity-1", "marker-graph", "marker-mindmap"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("removals at version 5 = %v, want %v (the marker ids from the strict scan)", got, want)
+	}
+	if engine.perKindMarkerReads != 0 {
+		t.Fatalf("%d per-kind marker read(s); the ids come from the scan", engine.perKindMarkerReads)
 	}
 }
 

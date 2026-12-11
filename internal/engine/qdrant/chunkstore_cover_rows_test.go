@@ -2,6 +2,7 @@ package qdrant
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"ragflow/internal/engine/types"
@@ -53,5 +54,38 @@ func TestCoverRowsNonBoolClaimRefused(t *testing.T) {
 func TestCoverRowsFalseClaimRefused(t *testing.T) {
 	if err := coverRowsPlan(structureFallbackFields, map[string]any{types.MatchTextFieldsCoverRows: false}); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("subset with a false claim: err = %v, want ErrUnsupported", err)
+	}
+}
+
+// indexedFieldList names every indexed field with its index boost; boost
+// overrides one field's.
+func indexedFieldList(override map[string]float64) []string {
+	fields := make([]string, 0, len(lexicalFields))
+	for _, f := range lexicalFields {
+		boost := f.boost
+		if b, ok := override[f.name]; ok {
+			boost = b
+		}
+		fields = append(fields, fmt.Sprintf("%s^%g", f.name, boost))
+	}
+	return fields
+}
+
+// F4 (RC-644 review): the claim admits a strict subset only. The full field set
+// with a boost other than the index's is refused with the claim as without it.
+func TestCoverRowsFullSetForeignBoostRefused(t *testing.T) {
+	fields := indexedFieldList(map[string]float64{"title_tks": 99})
+	if err := coverRowsPlan(fields, map[string]any{types.MatchTextFieldsCoverRows: true}); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("full set with a foreign boost and the claim: err = %v, want ErrUnsupported", err)
+	}
+}
+
+// F4 control: the full set at the index's boosts is the indexed set and is
+// served, with the claim or without it.
+func TestCoverRowsFullSetIndexBoostsServed(t *testing.T) {
+	for _, options := range []map[string]any{nil, {types.MatchTextFieldsCoverRows: true}} {
+		if err := coverRowsPlan(indexedFieldList(nil), options); err != nil {
+			t.Fatalf("full set at the index boosts, options %v: err = %v, want served", options, err)
+		}
 	}
 }
