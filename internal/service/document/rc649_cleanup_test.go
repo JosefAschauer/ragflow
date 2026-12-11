@@ -269,7 +269,10 @@ func rc649Nav() map[string]any {
 // between-bumps worker's accepted write); the final pass removes it. Each
 // bump runs on its own 15 s deadline.
 func TestRC649R8dCleanupOrder(t *testing.T) {
-	env := rc649Setup(t, rc649Compiled(), rc649Staging(), rc649TOC(), rc649Source("s-1"), rc649Source("s-2"))
+	env := rc649Setup(t, rc649Compiled(), rc649Staging(), rc649TOC(), rc649Source("s-1"), rc649Source("s-2"),
+		// A legacy compiled row (type_kwd only) goes with the compiled pass,
+		// not with the sources.
+		map[string]any{"id": "c-legacy", "type_kwd": "wiki_section", "available_int": 1})
 	// A visible navigation row stays through every compiled pass; it is
 	// never among the compiled-pass delete ids.
 	env.store.put(rc649Nav())
@@ -290,7 +293,7 @@ func TestRC649R8dCleanupOrder(t *testing.T) {
 	want := []string{
 		"bump doc-1",
 		"variants", "publish doc_deleted",
-		"scan", "delete c-tree,c-wiki", "scan",
+		"scan", "delete c-legacy,c-tree,c-wiki", "scan",
 		"delete hidden",
 		"images",
 		"scan", "delete s-1,s-2", "scan",
