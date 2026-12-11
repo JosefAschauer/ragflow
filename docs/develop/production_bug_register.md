@@ -11888,6 +11888,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (regression, low; the lab engine is Qdrant).
     - Pre-existing: RC-657 and RC-658 below. OceanBase matches on the raw `original_query`, so the tokenized text has
       no effect there (consistent, not a defect). CJK through the real analyzer is covered by a unit pin only.
+    - **Merged and deployed 2026-12-11 10:41Z:** main `7feba83043` (ff), binary sha256 `214c2c5d6b96108a` (built at
+      `560a46e5c5`; the later commits are comment, test and docs only) in api, ingestor and admin, 0 restarts. No
+      migration. DB dump `ragflow-go-lab/backups/ragflow_go.pre-rc644-20261211T104113Z.sql.gz`, old binary
+      `ragflow_server.pre-rc644-20261211T104113Z` (sha `b781929fb5088bf3`). Log scan clean; retrieval smoke 200 on
+      music, Psychology and TCM (30 chunks each). **§4 acceptance and the keyword cases are pending**; RC-644, RC-648
+      and G2 stay open until then.
   - **RC-656 (lab Go, upstream-authored, pre-existing class; found by the RC-644 diff review sol r2 N1, 2026-12-11;
     lead-read `internal/service/dataset/update.go:96-101`): changing a dataset's language does not re-tokenize its
     rows.** `UpdateDataset` writes the new language only. Every query path tokenizes in the current KB language:
