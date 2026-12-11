@@ -1176,12 +1176,13 @@ var graphTextQueryRE = regexp.MustCompile(`[ :|\r\n\t,，。？?/\x60!！&^%()\[
 // fallback's MatchingText.
 //
 // The text is first tokenized like the content it is matched against: the
-// structure writer (tokenizeWikiGraphContent) and the compiled document rows
-// (productsToChunkDocs) fill content_ltks/content_sm_ltks through
-// tokenizer.New(language).Tokenize, which splits on non-word characters,
-// lower-cases and stems. So `-foo` and `foo-bar` are searched as the indexed
-// terms `foo` and `foo bar`, not as the untokenized `-foo` / `foo-bar` no row
-// holds. tokenize is that function in the dataset's language.
+// structure writer (tokenizeWikiGraphContent, in the dataset's language) and
+// the compiled document rows (productsToChunkDocs, in the pipeline's lang)
+// fill content_ltks/content_sm_ltks through tokenizer.New(language).Tokenize,
+// which splits on non-word characters, lower-cases and stems. So `-foo` and
+// `foo-bar` are searched as the indexed terms `foo` and `foo bar`, not as the
+// untokenized `-foo` / `foo-bar` no row holds. tokenize is that function in
+// the dataset's language.
 //
 // Without a tokenizer pool (a process that never ran tokenizer.Init; --api,
 // --ingestor and standalone always do) Tokenize fails with "tokenizer pool not

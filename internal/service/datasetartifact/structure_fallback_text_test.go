@@ -47,7 +47,7 @@ func TestGraphFallbackMatchTextShapesFromTokenizer(t *testing.T) {
 		{"-foo", "foo", "foo"},
 		{"foo-bar", "foo bar", "foo bar"},
 		{"+x AND y", "x and y", "x and y"},
-		{"西湖　龙井", "西湖 龙井", "西湖 龙井"},
+		{"西湖龙井　好茶", "西湖 龙井 好 茶", "西湖 龙井 好 茶"},
 	}
 	for _, c := range cases {
 		tok := &cannedTokenizer{out: map[string]string{c.in: c.tokenized}}
