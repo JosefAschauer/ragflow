@@ -5512,7 +5512,8 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   - document delete, `deleteDocEngineData` (`service/document/document_crud.go:628`): bump 1, the `{doc_id}` sweep,
     bump 2, the final sweep, then `doc_deleted` and the metadata delete. After the first sweep, bump 2, the final
     sweep and the publish run detached from the request, and the `doc_deleted` is published on every path where the
-    first sweep succeeded.
+    first sweep succeeded, provided the callers' variant snapshot (taken before bump 1) is non-empty; an empty
+    snapshot publishes none (register RC-670).
 - Why: base's consumer swept `{doc_id}` on every `doc_deleted`; a replayed one removed fresh rows (RC-649 P0). With
   the sweep gone, the publisher's fence is the only thing that removes a late dirty write (U1 review r1 F1).
 - A rebase must keep both halves. A new or enterprise `doc_deleted` publisher (none exists in this tree; X14) must

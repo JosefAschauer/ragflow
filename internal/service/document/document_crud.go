@@ -621,10 +621,11 @@ func (s *DocumentService) resolveDocAndKB(ctx context.Context, docID string) (*e
 // D comes after S2, so every accepted write's doc_completed is either ahead of
 // D in the backlog (D's retraction strips what it merged) or finds no row.
 // B1 failing changes nothing in the engine. After S the rows are gone, so B2,
-// S2 and D run detached from the request under their own bounds, and D is
-// published on every path where S succeeded: the callers resolve the variants
-// from the compiled rows before this call, so a retry would find none to
-// publish. A failed B2 or S2 is returned after D and keeps the document row.
+// S2 and D run detached from the request under their own bounds. D is
+// published on every path where S succeeded, provided the callers' variant
+// snapshot (resolved from the compiled rows before this call) is non-empty:
+// a retry after S would resolve none. An empty snapshot publishes no D
+// (RC-670). A failed B2 or S2 is returned after D and keeps the document row.
 func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenantID, kbID string, variants, taskTypes []string) error {
 	if s.docEngine == nil {
 		return nil
