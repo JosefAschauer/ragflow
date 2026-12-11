@@ -290,7 +290,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   stays C, with a wider reach (wiki datasets with a deleted or disabled compiled document) and a proposal waiting on
   the operator's work order. RC-648 (C; the structure build marker outlives its last entity, engine-independent) and
   RC-649 (C; a deterministically failing compile batch retries without end, with `error_msg` cleared at each claim)
-  are new. Not counted.
+  are new. Not counted. **Operator work order (2026-12-11):** RC-644 shape (a) is ordered, and wiki compilation on
+  Qdrant is a go-live requirement, so RC-644's G2 path is an A-candidate (the fix unit settles it). RC-648 moves C → B
+  in that unit. **Prod relay 2026-12-11:** RC-634 is FIXED and LIVE in prod (invariant 326, main `8dc4efeacb`).
+  Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11448,6 +11451,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         `pipeline_operation_log` DSL (4,998 rows) and no `user_canvas` DSL (6 rows) names it or the
         `compilation_template_group` key. The positive control matched.
       - Class unchanged (D for the lab).
+    - **Production status: FIXED and LIVE in prod** (prod relay 2026-12-11). Invariant 326, main `8dc4efeacb`,
+      record commit `05aa96fafb`. The full worktree gate on the merged tip passed: EXIT=0, 146 steps, PINS OK.
+      Cutover: stop 07:46:14Z, ff-merge, start 07:46:26Z. The md5s of the 5 changed files equal HEAD, and there has
+      been 0 ERROR and 0 Traceback since the restart. An owner-equal re-parse ran clean. The team-member cell has not
+      been observed live; the operator smoke is pending. RC-647 stays open with prod. Lab class unchanged (D).
   - **RC-635 (prod, pre-existing; relayed 2026-12-10, session 36, not investigated): a code-exec contract unit test
     fails on prod main and on `combine/rc575-578` alike.**
     - The test: `test/testcases/test_web_api/test_canvas_app/test_code_exec_contract_unit.py::
@@ -11622,6 +11630,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab stays **C**. The proposal recommends shape (a), with a per-cell pin table (P0-P15) and the U8 runtime
       compile as acceptance. **It waits for the operator's work order.** If wiki on Qdrant is a go-live
       requirement, the G2 path alone becomes an A-candidate.
+    - **Operator work order (2026-12-11):** shape (a) is ordered, with pins P0-P15 (enumeration §7), and RC-648 rides
+      as B. Wiki compilation on Qdrant **is a go-live requirement**, so the G2 path is an **A-candidate**; the fix-unit
+      design settles the final class. Next is the fix-unit design (O13; F8, F10 and F12; F5 in part, and F6), then a
+      review with the pin table, then the build in its own worktree. Acceptance is U8's runtime compile plus the P0
+      runtime scenario, which also re-checks RC-645. The design also decides whether RC-649 rides: a permanent G2
+      error loops without end today.
   - **RC-645 (web, inherited; found by the U8 diff review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8diff_sol_r1.md`; lab chain lead-read): a timeline view keeps its
     old graph after the data turns empty.**
@@ -11707,6 +11721,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       run the marker check for every compile kind the strip touched, not only for ghost-scan hits. Pin: strip a
       kind's last entity, then assert the marker is gone, with a mutant that restores the early return.
       Re-check trigger: RC-644's work order (it rides as class B in that unit), or any reader of `kg_build_meta`.
+    - **Operator 2026-12-11: B.** It rides in the RC-644 fix unit.
   - **RC-649 (lab Go, upstream-authored `90f46b0b4d`, pre-existing and engine-independent; found by the RC-644
     enumeration review sol r1 F7, 2026-12-11; lead-read `consumer.go:287-311`, `scheduler.go:352-390,636-733`): a
     knowledge-compile batch that fails deterministically retries without end, and its error is visible only until
