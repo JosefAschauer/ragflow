@@ -286,7 +286,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   empty data, inherited from upstream and prod) is new. Not counted. **U9 design review (sol r1):** RC-646 (C; a
   non-empty shared-agent log read fails to decode, lab and prod Go) is new. Not counted. **Prod relay 2026-12-11:**
   RC-646 prod reach is none (Python serves the route). RC-647 (D; a failed re-parse cleanup on a VIRTUAL document
-  compensates to CANCEL with no store wipe) is new. Not counted.
+  compensates to CANCEL with no store wipe) is new. Not counted. **RC-644 enumeration (2026-12-11, sol r1):** RC-644
+  stays C, with a wider reach (wiki datasets with a deleted or disabled compiled document) and a proposal waiting on
+  the operator's work order. RC-648 (C; the structure build marker outlives its last entity, engine-independent) is
+  new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11598,6 +11601,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **C.** No census use. Re-check trigger: a lab dataset bound to a structure template, or a go-live
       requirement for structure compiles. Then either implement the dataset-structure writes for the Qdrant
       connector or refuse the binding up front, so no batch fails and retries. Each needs a pin.
+    - **Enumeration 2026-12-11** (`audits/rc644_enumeration_20261211.md`, sol r1 REVISE folded,
+      `audits/rc644_review_sol_r1.md`; explorer sweep `audits/rc644_sweep_explorer_20261211.md`). It records three
+      things:
+      - **Wider reach:** the ghost cleanup guard (`DeleteStructureForDocs`, `writer.go:1041`) runs for every compile
+        batch that retracts a deleted or disabled document with compile variants, wiki-only datasets included
+        (`consumer.go:743-786`). On an upstream Qdrant dataset, such a wiki batch fails after `StripMergedSources`
+        and retries without end: no Ack, no attempt cap, and `error_msg` is cleared on the next claim (r1 F7).
+        Lead-read; not probed at runtime.
+      - **Scope:** a fix serves the upstream `ChunkStore` only. A fork-profile dataset is refused by the bounded
+        engine, for wiki too.
+      - **Gaps beyond the guards:** five guard sites, of which G3 and G4 have no caller. The structure keyword
+        fallback (`structure_graph.go:1309-1318`) is refused by the store's fixed lexical field set.
+      - Prod (`DOC_ENGINE=qdrant`) compiles structures with no engine gate, so shape (a) is parity.
+      - Trigger re-queried at every nesting level (parser_config of datasets, documents and fork profiles; canvas
+        DSL): 0 bindings.
+    - Lab stays **C**. The proposal recommends shape (a), with a per-cell pin table (P0-P15) and the U8 runtime
+      compile as acceptance. **It waits for the operator's work order.** If wiki on Qdrant is a go-live
+      requirement, the G2 path alone becomes an A-candidate.
   - **RC-645 (web, inherited; found by the U8 diff review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8diff_sol_r1.md`; lab chain lead-read): a timeline view keeps its
     old graph after the data turns empty.**
@@ -11663,6 +11684,26 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       compensat -- internal`: only the forkindex attempt compensation). The Go re-parse failure path for a virtual
       document was not traced. Re-check trigger: a Go re-parse unit that adds cleanup compensation, or a census
       showing virtual-document re-parse on a go-live route.
+  - **RC-648 (lab Go and prod Go, upstream-authored `c677e9af36` (#18161), pre-existing and engine-independent; found
+    by the RC-644 enumeration review sol r1 F3, 2026-12-11, `audits/rc644_review_sol_r1.md`; lead-read
+    `writer.go:1080-1153,1327-1418`): a structure kind's `kg_build_meta` build marker outlives its last entity.**
+    - `processBatch` runs `StripMergedSources` (`consumer.go:765`) before `DeleteStructureForDocs` (`:776`).
+      - The strip deletes every `available_int=1` row whose `source_doc_ids` are all deleted (`writer.go:1406-1416`).
+        That includes structure entity and relation rows.
+      - The ghost scan then finds no ghost and returns at `len(ghostIDs) == 0` (`:1111-1113`). It never reaches the
+        marker loop (`:1123-1153`), which is the only code that drops a kind's marker once no entity or relation is
+        left.
+      - The marker is `available_int=0` (`:828`), so the strip does not remove it either.
+    - Effect: an orphaned marker row per structure kind, on every engine. Per the writer comment at `:812-813`, the
+      structure GET does not read markers, so nothing visible is shown. The full clear (G3/G4) would remove it, but
+      neither has a caller.
+    - Prod: the prod Go tree has the same early return (`ragflow_p1/internal/ingestion/knowledge_compile/writer.go:562`).
+      The strip ordering there and the Python merger's marker handling were not traced. Prod census: structure kinds
+      on 0 datasets.
+    - Lab: **C.** No census use, no lab binding (RC-644 §0), and no visible effect found. Fix shape (not designed):
+      run the marker check for every compile kind the strip touched, not only for ghost-scan hits. Pin: strip a
+      kind's last entity, then assert the marker is gone, with a mutant that restores the early return.
+      Re-check trigger: RC-644's work order (it rides as class B in that unit), or any reader of `kg_build_meta`.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
