@@ -11911,7 +11911,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
             where S succeeded. Built on `rc649/build` as `d88d3c6215..2efe4b781e`; implementer report
             `/home/jo/rf/rc649_u1_fold_report.md`. F1a-d and the R-set are red on M1-M10. F1c (MySQL, qdrant-go, real
             consumer), R1, R2, R8b and P0a-c are `--- PASS`. F2-F5 are folded; F7 is rebase invariant L109. The U1
-            re-review r2 (sol) is in flight: `audits/rc649_u1_diff_review_r2.md`.
+            re-review r2 (sol, `audits/rc649_u1_diff_review_r2.md`): **SHIP WITH FIXES**. R2-4 (the wording) is fixed
+            in `4c4c9ee052`; the RC649 docsvc unit pins rerun 20 PASS, 0 FAIL. R2-1 to R2-3 are pre-existing (RC-670 to
+            RC-672). R2-5 and R2-6 are optional test hardening, not done. **Round 2 was the last round; the operator
+            decides whether to merge U1 with these recorded gaps.**
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12144,6 +12147,18 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     between the engine sweeps and the row delete leaves an orphan source row and a dirty mark. A worker can then compile
     it after the final sweep and publish `doc_completed` after the `doc_deleted`. This is the residual of RC-662.
     Lab: **C**. Trigger: a chunk-API unit, or go-live wiki use.
+  - **RC-670 (lab Go, pre-existing; RC-649 U1 review r2 R2-1, 2026-12-11; reviewer-verified, `document_crud.go:650`,
+    `:401`, `:453`): a document delete with an empty variant snapshot publishes no `doc_deleted`.** A dirty write
+    accepted between the first sweep and bump 2 is merged by its `doc_completed`, and nothing retracts it. The U1 fold
+    narrows the window to [S, B2]. Closing option: resolve the variants again after B1 and after B2 and publish on the
+    union (two more scans per delete). Lab: **C**.
+  - **RC-671 (lab Go, pre-existing class; U1 review r2 R2-2): a retry after DELETE-BUMP2-FAILED misses the `doc_deleted`
+    for a write that commits between the retry's variant scan and its B1.** The window is narrow, wider in
+    `RemoveDocumentKeepFile`. The same closing option as RC-670 covers it. Lab: **C**.
+  - **RC-672 (lab Go, pre-existing; U1 review r2 R2-3, `knowledge_compile/consumer.go:633-643`): with a
+    `doc_completed` after a `doc_deleted` in the same batch, last-wins drops the deletion.** The strip and the
+    structure-ghost cleanup do not run for that document. The wiki contribution's fate was not traced. Lab: **C**.
+    Trigger: a consumer unit (RC-649 U3/U4).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
