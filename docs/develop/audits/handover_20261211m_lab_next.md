@@ -5,7 +5,9 @@ Supersedes 11l. 11k's budget rules, state and "Next" items 3-5 still hold. Next 
 ## Budget
 
 - Fable credits may be used up to 03:00 on 2026-12-12, for work worth doing only. The LIMIT RULE binds. Implementation
-  on Opus; reviews on codex sol (Neon out until ~12-12 23:00Z). Weekly was ~86 % at the end of this session.
+  on Opus. **Reviews (operator, 12-11 ~18:15Z, both sessions): Codex Terra `gpt-6.1-terra` (high/max) by default**;
+  Sol/Astra/Neon only after the credits reset and only for complex or high-stakes work (memory
+  `feedback_terra_default_reviewer.md`; the OpenAI subscription is burning ~50 % too fast). Weekly was ~86 % at the end of this session.
 
 ## State
 
