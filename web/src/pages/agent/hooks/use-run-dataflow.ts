@@ -3,7 +3,7 @@ import { useSendMessageBySSE } from '@/hooks/use-send-message';
 import i18n from '@/locales/config';
 import api from '@/utils/api';
 import { get } from 'lodash';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { UseFetchLogReturnType } from './use-fetch-pipeline-log';
 import { useSaveGraph } from './use-save-graph';
@@ -19,12 +19,17 @@ export function useRunDataflow({
   const { saveGraph, loading } = useSaveGraph();
   const [uploadedFileData, setUploadedFileData] =
     useState<Record<string, any>>();
+  // Each run takes a sequence number. Only the latest run may publish its
+  // upload and message_id, so the log sheet never pairs one run's trace with
+  // another run's document when runs overlap.
+  const runSeq = useRef(0);
 
   const run = useCallback(
     async (fileResponseData: Record<string, any>) => {
+      const seq = ++runSeq.current;
       const saveRet = await saveGraph();
       const success = saveRet?.code === 0;
-      if (!success) return;
+      if (!success || seq !== runSeq.current) return;
 
       // The Go backend runs the dataflow debug synchronously, so the new
       // message_id only arrives with the run response (seconds later).
@@ -45,6 +50,10 @@ export function useRunDataflow({
         session_id: null,
         files: [fileResponseData.file],
       });
+
+      // A newer run started while this one was in flight: its upload is
+      // already shown, so this response sets nothing.
+      if (seq !== runSeq.current) return;
 
       if (!res) {
         // send() swallowed a network/parse failure; without a new message_id

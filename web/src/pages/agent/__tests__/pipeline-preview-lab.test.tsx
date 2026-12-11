@@ -160,4 +160,64 @@ describe('useRunDataflow (lab)', () => {
     expect(returned).toBe('m-ok');
     expect(setMessageId).toHaveBeenLastCalledWith('m-ok');
   });
+
+  // Overlapping runs: run A is still in flight when run B is submitted. The
+  // final message_id and upload must both be run B's, whatever order the
+  // responses arrive in.
+  describe('overlapping runs', () => {
+    const fileA = { file: [{ id: 'fa', name: 'a.pdf' }] };
+    const fileB = { file: [{ id: 'fb', name: 'b.pdf' }] };
+    const ok = (id: string) => ({
+      response: { status: 200 },
+      data: { code: 0, data: { message_id: id, chunks: [] } },
+    });
+
+    async function overlap(order: 'B-then-A' | 'A-late-B-lost') {
+      mockSaveGraph.mockResolvedValue({ code: 0 });
+      const resolvers: Array<(v: unknown) => void> = [];
+      mockSend.mockImplementation(
+        () => new Promise((resolve) => resolvers.push(resolve)),
+      );
+      const ctx = setup();
+      let runA: Promise<unknown> = Promise.resolve();
+      let runB: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        runA = ctx.result.current.run(fileA);
+        await Promise.resolve();
+      });
+      await act(async () => {
+        runB = ctx.result.current.run(fileB);
+        await Promise.resolve();
+      });
+      expect(resolvers).toHaveLength(2);
+      await act(async () => {
+        if (order === 'B-then-A') {
+          resolvers[1](ok('m-B'));
+          await runB;
+          resolvers[0](ok('m-A'));
+          await runA;
+        } else {
+          resolvers[0](ok('m-A'));
+          await runA;
+          resolvers[1](undefined);
+          await runB;
+        }
+      });
+      return ctx;
+    }
+
+    it('B resolves first, A late: message_id and upload are both B', async () => {
+      const { result, setMessageId } = await overlap('B-then-A');
+      expect(setMessageId).not.toHaveBeenCalledWith('m-A');
+      expect(setMessageId).toHaveBeenLastCalledWith('m-B');
+      expect(result.current.uploadedFileData).toEqual(fileB.file[0]);
+    });
+
+    it('A resolves while B is in flight and B is lost: A publishes nothing', async () => {
+      const { result, setMessageId } = await overlap('A-late-B-lost');
+      expect(setMessageId).not.toHaveBeenCalledWith('m-A');
+      expect(setMessageId).toHaveBeenLastCalledWith('');
+      expect(result.current.uploadedFileData).toEqual(fileB.file[0]);
+    });
+  });
 });

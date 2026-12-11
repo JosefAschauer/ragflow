@@ -81,3 +81,13 @@ F5 (the log sheet imported `pipelinePreviewResultUrl` from the W4 file, which im
 - F4: `use-run-dataflow.ts` stores the upload before `send`; W pin (c) asserts `uploadedFileData` after a failed run.
 - F5: helpers moved to `pages/dataflow-result/pipeline-preview-url-lab.ts` (imports only `@/routes`); the W4 file and
   the log sheet import from it.
+
+## Round 3 (sol r2 finding 1: overlapping preview runs, 2026-12-11)
+
+`use-run-dataflow.ts` gives each run a sequence number (`useRef` counter). A run returns without setting anything
+when a newer run started while it awaited the save or `send`, so the upload (set at submit) and the message_id
+always come from the latest run; a failed run's upload is still its own (F4).
+
+| Mutant | Pin | Change | Verdict | Quoted red lines |
+|---|---|---|---|---|
+| W-M8 | W (c) overlapping runs | remove the stale-response guard after `await send` | KILLED | `✕ B resolves first, A late: message_id and upload are both B`<br>`✕ A resolves while B is in flight and B is lost: A publishes nothing` (`Expected: not "m-A"`) |

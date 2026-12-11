@@ -5138,7 +5138,8 @@ Decisions (PLAN §1), one rule each:
     use-fetch-pipeline-log,use-download-output}.ts`, `pages/agent/pipeline-run-sheet/`, `pages/agent/
     pipeline-log-sheet/` (edited: no cancel, "View result" through the lab URL helper), `use-run-dataflow.ts`
     (edited: the upload is stored before the run, so a failed run's "View result" carries its own document; R5
-    makes that branch reachable), `pages/agent/utils/debug-run-limits{,.test}.ts`. Lab files:
+    makes that branch reachable; a run-sequence ref lets only the latest of overlapping runs set the upload and
+    the message_id, so they always belong to the same run), `pages/agent/utils/debug-run-limits{,.test}.ts`. Lab files:
     `pages/agent/pipeline-preview-lab.tsx` (the Run button, Tokenizer check and both sheets), `pages/dataflow-result/pipeline-preview-result-lab.tsx` (the agent-run result view),
     `pages/dataflow-result/pipeline-preview-url-lab.ts` (`pipelinePreviewResultUrl` and the param reader, free of the
     view stack, so the agent page's log sheet does not import the result view), `locales/pipeline-preview-lab.ts`

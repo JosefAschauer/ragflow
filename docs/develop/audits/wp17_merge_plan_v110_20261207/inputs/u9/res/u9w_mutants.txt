@@ -105,3 +105,12 @@ FAIL src/pages/agent/__tests__/pipeline-preview-lab.test.tsx
     ✓ sets the message_id of a successful run (5 ms)
   ● useRunDataflow (lab) › saves without autosave, posts the preview body, reads the failure message_id
 Tests:       1 failed, 3 passed, 4 total
+
+# Round 3 (sol r2 finding 1): W-M8 remove the stale-response guard in use-run-dataflow.ts (after await send), restored md5-checked
+    ✓ warns flow.tokenizerRequired without a Tokenizer node (21 ms)
+    ✓ opens the run sheet with a Tokenizer node (5 ms)
+    ✓ saves without autosave, posts the preview body, reads the failure message_id (3 ms)
+    ✓ sets the message_id of a successful run (5 ms)
+      ✕ B resolves first, A late: message_id and upload are both B (2 ms)
+      ✕ A resolves while B is in flight and B is lost: A publishes nothing (1 ms)
+Tests:       2 failed, 4 passed, 6 total
