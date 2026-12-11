@@ -38,12 +38,12 @@ The next free register number is **RC-668**.
   "Build note U1" section: R4 is dropped, and R1, A1, case-table row 5 and the set arithmetic are reworded.
 - U1 diff review r1 (sol): `audits/rc649_u1_diff_review_r1.md`, **BLOCK on F1**.
 - Register: RC-649 build state (U2, U1, the BLOCK). RC-667 prod fix LIVE relay recorded. Prod's Go question is
-  answered in the entry (the Go stores probe `CollectionExists` first; S1 does not apply). **The SendMessage reply
+  answered in the entry (the Go stores probe `CollectionExists` first; S1 does not apply). The SendMessage reply
   to prod is still owed**: one line saying the register is updated, plus the Go answer.
 
 ## Next, in order
 
-1. **Reply to prod** (SendMessage to "Ragflow Prod fixes"): RC-667 recorded, and the Go answer above.
+1. (Done: the RC-667 reply was sent to prod after the commit 9ed9e88201.)
 2. **F1 fold of the U1 review.** This is round 2, the last; after it the operator decides. The advisor checked
    these steps:
    - Read three facts first:
