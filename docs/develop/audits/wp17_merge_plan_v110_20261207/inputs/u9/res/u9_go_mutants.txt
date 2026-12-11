@@ -1,0 +1,266 @@
+# U9 Go mutants (gomut.py): each mutant applied in the worktree, full package run with -v -count=1 via wp17run.sh, file restored and md5-checked
+## M1 P-H1: revert S12
+file=internal/handler/agent.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_DataFlowReturnsChunks
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+=== RUN   TestAgentChatCompletions_PreviewFileExtraction
+--- FAIL: TestAgentChatCompletions_DataFlowReturnsChunks (0.00s)
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/dataflow (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)
+--- FAIL: TestAgentChatCompletions_PreviewFileExtraction (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/2d (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/flat (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/empty_download (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/no_file (0.00s)
+
+## M2 P-H1: drop R3 category check
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)
+
+## M3 P-H1: route built-in to the lab
+file=internal/handler/agent.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/builtin (0.00s)
+
+## M4 P-H2: revert S13
+file=internal/handler/agent.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestGetAgentLogs_MergesSeparateResultPayload
+=== RUN   TestGetAgentLogs_PreviewGateByCanvasKind
+--- FAIL: TestGetAgentLogs_MergesSeparateResultPayload (0.01s)
+--- FAIL: TestGetAgentLogs_PreviewGateByCanvasKind (0.01s)
+
+## M5 P-H2: LabPipelinePreviewEnabled always true
+file=internal/service/pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestGetAgentLogs_PreviewGateByCanvasKind
+--- FAIL: TestGetAgentLogs_PreviewGateByCanvasKind (0.01s)
+
+## M6 P-H2: revert S14
+file=internal/handler/agent.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestGetAgentLogs_MergesSeparateResultPayload
+=== RUN   TestGetAgentLogs_PreviewGateByCanvasKind
+--- FAIL: TestGetAgentLogs_MergesSeparateResultPayload (0.01s)
+--- FAIL: TestGetAgentLogs_PreviewGateByCanvasKind (0.01s)
+
+## M7 P-H3: revert S15
+file=internal/handler/agent_component.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestDebugComponent_PreviewGateOpen
+--- FAIL: TestDebugComponent_PreviewGateOpen (0.00s)
+    --- FAIL: TestDebugComponent_PreviewGateOpen/dataflow (0.00s)
+    --- FAIL: TestDebugComponent_PreviewGateOpen/mixed (0.00s)
+
+## M8 P-S1: revert S16
+file=internal/service/bot.go pkg=./internal/service/ rc=1 verdict=KILLED
+=== RUN   TestAgentbotLogs_PreviewGateOpenForCanvasRows
+--- FAIL: TestAgentbotLogs_PreviewGateOpenForCanvasRows (0.02s)
+
+## M9 P-S2: delete dataflow gate :1801
+file=internal/service/agent.go pkg=./internal/service/ rc=1 verdict=KILLED
+=== RUN   TestRunAgent_RejectsIngestionCanvases
+--- FAIL: TestRunAgent_RejectsIngestionCanvases (0.02s)
+(first run SURVIVED: the dataflow fixture held a Parser component, so the :2067 gate also refused it; fixture changed to a component-free dataflow row, pins re-run green, M8-M10 re-run)
+
+## M10 P-S2: delete component gate :2067
+file=internal/service/agent.go pkg=./internal/service/ rc=1 verdict=KILLED
+=== RUN   TestRunAgent_RejectsIngestionCanvases
+--- FAIL: TestRunAgent_RejectsIngestionCanvases (0.02s)
+
+## M11 P-H4: drop data
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestRespondWithDebugResult_ErrorCarriesMessageID
+--- FAIL: TestRespondWithDebugResult_ErrorCarriesMessageID (0.00s)
+
+## M12 P-H4: feature-disabled arm below
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestRespondWithDebugResult_ErrorCarriesMessageID
+=== RUN   TestFeatureDisabledResponses_DebugParse
+--- FAIL: TestRespondWithDebugResult_ErrorCarriesMessageID (0.00s)
+--- FAIL: TestFeatureDisabledResponses_DebugParse (0.00s)
+
+## M13 P-H5: swap two fields
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestLabPreviewDeps_BuildsFullBundle
+--- FAIL: TestLabPreviewDeps_BuildsFullBundle (0.00s)
+
+## M14 P-H5: drop a field
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestLabPreviewDeps_BuildsFullBundle
+--- FAIL: TestLabPreviewDeps_BuildsFullBundle (0.00s)
+
+## M15 P-H6: drop the empty check
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewFileExtraction
+--- FAIL: TestAgentChatCompletions_PreviewFileExtraction (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/empty_download (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/no_file (0.00s)
+
+## M16 P-H6: context without the user
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewFileExtraction
+--- FAIL: TestAgentChatCompletions_PreviewFileExtraction (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/flat (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewFileExtraction/2d (0.00s)
+
+## M17 P-T1: invert isPreviewRun
+file=internal/ingestion/task/preview_lab.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestNewPipelineExecutor_RejectsIncompleteTaskContext
+=== RUN   TestPipelineExecutor_Run_MainFlowWithStubs
+=== RUN   TestPipelineExecutor_Execute_EmptyOutputRecordsTerminalDuration
+=== RUN   TestExecutePersistsResolvedVersionBeforeRun
+=== RUN   TestExecuteClearsStaleBindingForBuiltinRun
+=== RUN   TestPipelineExecutor_Run_RealCanvasDSL_UsesGeneralPipeline
+--- FAIL: TestNewPipelineExecutor_RejectsIncompleteTaskContext (0.00s)
+    --- FAIL: TestNewPipelineExecutor_RejectsIncompleteTaskContext/missing_kb_id (0.00s)
+--- FAIL: TestPipelineExecutor_Run_MainFlowWithStubs (0.00s)
+--- FAIL: TestPipelineExecutor_Execute_EmptyOutputRecordsTerminalDuration (0.01s)
+--- FAIL: TestExecutePersistsResolvedVersionBeforeRun (0.01s)
+--- FAIL: TestExecuteClearsStaleBindingForBuiltinRun (0.00s)
+--- FAIL: TestPipelineExecutor_Run_RealCanvasDSL_UsesGeneralPipeline (0.11s)
+--- FAIL: TestNewPipelineExecutor_AcceptsDebugTaskContext (0.00s)
+--- FAIL: TestIsPreviewRun_KnowledgebaseSignal (0.00s)
+--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.00s)
+
+## M18 P-T2: revert S2
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestNewPipelineExecutor_AcceptsDebugTaskContext
+=== RUN   TestExecute_PreviewSkipsResolvedPipelinePersist
+=== RUN   TestLoadDSLFromCanvas_PreviewUsesLatestVersion
+=== RUN   TestExecute_DebugViaEntry
+=== RUN   TestExecute_DebugViaEntryPurgesRunState
+=== RUN   TestExecute_DebugViaEntry_NoKnowledgeCompilePublish
+--- FAIL: TestNewPipelineExecutor_AcceptsDebugTaskContext (0.00s)
+--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.00s)
+--- FAIL: TestLoadDSLFromCanvas_PreviewUsesLatestVersion (0.01s)
+--- FAIL: TestExecute_DebugViaEntry (0.00s)
+--- FAIL: TestExecute_DebugViaEntryPurgesRunState (0.00s)
+--- FAIL: TestExecute_DebugViaEntry_NoKnowledgeCompilePublish (0.00s)
+--- FAIL: TestPipelineExecutor_DebugRunWritesLogViaSink (0.00s)
+--- FAIL: TestExecute_DebugSkipsPipelineLog (0.00s)
+--- FAIL: TestExecute_DebugReturnsChunks (0.00s)
+
+## M19 P-T2: revert S3
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestExecute_PreviewSkipsResolvedPipelinePersist
+--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.01s)
+
+## M20 P-T2: revert S4
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestExecute_PreviewSkipsResolvedPipelinePersist
+=== RUN   TestExecute_DebugViaEntry
+=== RUN   TestExecute_DebugViaEntryPurgesRunState
+=== RUN   TestExecute_DebugViaEntry_NoKnowledgeCompilePublish
+--- FAIL: TestExecute_PreviewSkipsResolvedPipelinePersist (0.01s)
+--- FAIL: TestExecute_DebugViaEntry (0.00s)
+--- FAIL: TestExecute_DebugViaEntryPurgesRunState (0.00s)
+--- FAIL: TestExecute_DebugViaEntry_NoKnowledgeCompilePublish (0.00s)
+
+## M21 P-T3: set binary for persist
+file=internal/ingestion/task/preview_lab.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestLabPreparePreviewInputs
+--- FAIL: TestLabPreparePreviewInputs (0.00s)
+
+## M22 P-T3: drop the page cap
+file=internal/ingestion/task/preview_lab.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestLabPreparePreviewInputs
+--- FAIL: TestLabPreparePreviewInputs (0.00s)
+
+## M23 P-T4: revert S7
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestBuildLogDSL_PreviewKeepsOutputs
+--- FAIL: TestBuildLogDSL_PreviewKeepsOutputs (0.00s)
+
+## M24 P-T5: revert S5
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestExecute_DebugViaEntryPurgesRunState
+--- FAIL: TestExecute_DebugViaEntryPurgesRunState (0.00s)
+
+## M25 P-C1: revert S8 :160
+file=internal/ingestion/component/file.go pkg=./internal/ingestion/component/ rc=1 verdict=KILLED
+=== RUN   TestFileComponent_PreviewBinaryReachesParser
+--- FAIL: TestFileComponent_PreviewBinaryReachesParser (0.00s)
+
+## M26 P-C1: revert S8 :191
+file=internal/ingestion/component/file.go pkg=./internal/ingestion/component/ rc=1 verdict=KILLED
+=== RUN   TestFileComponent_PreviewBinaryReachesParser
+--- FAIL: TestFileComponent_PreviewBinaryReachesParser (0.00s)
+
+## M27 P-C2: revert S9 :107
+file=internal/ingestion/component/chunker/register.go pkg=./internal/ingestion/component/chunker/ rc=1 verdict=KILLED
+=== RUN   TestImageUploadDecorator_DebugCapsChunks
+--- FAIL: TestImageUploadDecorator_DebugCapsChunks (0.00s)
+
+## M28 P-C2: revert S9 :141
+file=internal/ingestion/component/chunker/register.go pkg=./internal/ingestion/component/chunker/ rc=1 verdict=KILLED
+=== RUN   TestImageUploadDecorator_DebugSkipsUpload
+--- FAIL: TestImageUploadDecorator_DebugSkipsUpload (0.00s)
+
+## M29 P-C2: drop S10
+file=internal/ingestion/component/globals/globals.go pkg=./internal/ingestion/component/globals/ rc=1 verdict=KILLED
+=== RUN   TestSeedIngestionGlobals_PicksUpDebugChunkCap
+--- FAIL: TestSeedIngestionGlobals_PicksUpDebugChunkCap (0.00s)
+
+## M30 P-C3: tokenizer stub condition (component/stub.go)
+file=internal/ingestion/component/stub.go pkg=./internal/ingestion/component/ rc=1 verdict=KILLED
+=== RUN   TestEmbeddingRequiresKnowledgebaseScope
+=== RUN   TestTokenizerComponent_DebugSkipsEmbedding
+--- FAIL: TestEmbeddingRequiresKnowledgebaseScope (0.00s)
+--- FAIL: TestTokenizerComponent_DebugSkipsEmbedding (0.00s)
+
+## M31 P-C3: wiki stub condition (wiki/stub.go)
+file=internal/ingestion/component/knowledge_compiler/wiki/stub.go pkg=./internal/ingestion/component/knowledge_compiler/ rc=1 verdict=KILLED
+=== RUN   TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset
+--- FAIL: TestKnowledgeCompiler_Wiki_DebugRunWithoutDataset (0.00s)
+
+## M32 P-T3: revert S6 (unit tier SURVIVED; integration pin below KILLED)
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=0 verdict=SURVIVED
+
+
+## M33 compile: revert S1 (embed)
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=BUILD-FAIL
+
+
+## M34 compile: revert S11 (embed)
+file=internal/handler/agent.go pkg=./internal/handler/ rc=1 verdict=BUILD-FAIL
+
+M32 integration tier (BUILDER_EXTRA=-e RAGFLOW_GO_TAGS=integration, -run HonorsPagesCap, file restored md5-checked):
+=== RUN   TestExecute_DebugViaEntry_HonorsPagesCap_Integration
+    preview_pages_integration_lab_test.go:185: Execute (uncapped): pipeline: run canvas workflow: [NodeRunError] agent: component "File" invoke: File: file: resolve doc_id "debug-run-1": record not found
+--- FAIL: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.08s)
+M33/M34 build errors (first lines):
+internal/ingestion/task/preview_lab.go:122:9: result.Chunks undefined (type *PipelineResult has no field or method Chunks)
+internal/ingestion/task/preview_executor_lab_test.go:125:33: result.Chunks undefined (type *PipelineResult has no field or method Chunks)
+internal/handler/agent_pipeline_preview_lab.go:63:4: h.newExecutor undefined (type *AgentHandler has no field or method newExecutor)
+internal/handler/agent_pipeline_preview_lab.go:72:4: h.newExecutor undefined (type *AgentHandler has no field or method newExecutor)
+
+# Round 2 (sol r1 F1-F5): re-run M2, M7, M8, M32 and new M35 after the pin changes
+## M2 P-H1: drop R3 category check
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)
+
+## M7 P-H3: revert S15
+file=internal/handler/agent_component.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestDebugComponent_PreviewGateOpen
+--- FAIL: TestDebugComponent_PreviewGateOpen (0.00s)
+    --- FAIL: TestDebugComponent_PreviewGateOpen/dataflow (0.00s)
+    --- FAIL: TestDebugComponent_PreviewGateOpen/mixed (0.00s)
+
+## M8 P-S1: revert S16
+file=internal/service/bot.go pkg=./internal/service/ rc=1 verdict=KILLED
+=== RUN   TestAgentbotLogs_PreviewGateOpenForCanvasRows
+--- FAIL: TestAgentbotLogs_PreviewGateOpenForCanvasRows (0.02s)
+
+## M32 P-T3: revert S6
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestRunPipelineWithDSL_PreviewInputsReachTheRun
+--- FAIL: TestRunPipelineWithDSL_PreviewInputsReachTheRun (0.00s)
+
+## M35 P-H1 (F3): move R3 after extraction
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)

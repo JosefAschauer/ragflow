@@ -1,0 +1,7 @@
+# /usr/bin/git diff --stat 1f9da99bb4 -- <stub paths> (working tree incl. uncommitted) and HEAD
+paths: internal/handler/stub.go internal/service/stub.go internal/ingestion/task/stub.go internal/ingestion/component/stub.go internal/ingestion/component/chunker/stub.go internal/ingestion/component/knowledge_compiler/wiki/stub.go web/src/ee-stub internal/ingestion/component/empty_scope_stub_test.go internal/ingestion/component/knowledge_compiler/wiki/empty_scope_stub_test.go
+worktree diff exit=0 (empty output = no diff)
+HEAD diff exit=0
+
+# Round 2
+worktree diff exit=0 (empty = no diff)

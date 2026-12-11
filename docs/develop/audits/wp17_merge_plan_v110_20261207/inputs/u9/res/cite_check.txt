@@ -1,0 +1,21 @@
+# U9 cite check (brief step 2), read with /usr/bin/git and Read at 1f9da99bb4
+
+1. task/pipeline_executor.go:1441-1443 (P-T2 fixture premise, sol r1 F3): HOLDS.
+   persistResolvedPipeline returns when IngestionTask == nil || PipelineLogID nil/empty || s.deps == nil || s.deps.DB == nil.
+   Note: the DB half also returns, so P-T2's fixture needs a real (SQLite) DB plus a seeded IngestionTask with a
+   PipelineLogID; otherwise the revert-S3 mutant cannot go red.
+
+2. fc356f03d^:web/src/pages/agent/pipeline-log-sheet/index.tsx :13 and :64-84 (W1, W8): HOLDS.
+   :13 imports PipelineResultSearchParams from '@/pages/dataflow-result/constant'; :64-84 is the isCompleted "View result"
+   button calling navigateToDataflowResult({id: messageId, AgentId, DocumentId, AgentTitle, IsReadOnly, Type,
+   CreatedBy, DocumentExtension, DocumentName, DocumentSize, DocumentCreatedAt}).
+   Deleted by fc356f03d (/usr/bin/git show fc356f03d -- constant.ts interface.ts): constant.ts AgentId='agent_id',
+   AgentTitle='agent_title', CreatedBy='created_by', DocumentExtension='extension', DocumentName='doc_name',
+   DocumentSize='doc_size', DocumentCreatedAt='doc_created_at'; interface.ts the same 7 optional fields of
+   NavigateToDataflowResultProps. HEAD constant.ts keeps DocumentId, KnowledgeId, Type, IsReadOnly only.
+   Cancel button :99-104 (isParsing ? cancel : download) confirmed (R7).
+
+3. component/parser.go:161 (§7 no-VLM premise, F7): HOLDS.
+   :161-167 parses "enable_vision_enhancement" (default false); :179 vision.modelID. Consumed at :486 (enhanceOn),
+   :508 maybeDispatchImage, :541 maybeDispatchVisionEnhancement -> vision_enhancement.go:268,457 resolveModelConfig /
+   visionChatWithFailover (a VLM call). With the flag off and no OCR image setup, no VLM call.

@@ -1,0 +1,21 @@
+=== RUN   TestExecute_DebugViaEntry_HonorsPagesCap_Integration
+    preview_pages_integration_lab_test.go:209: page cap: capped text len 102, uncapped text len 1551 (chunks 1 / 1)
+--- PASS: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.81s)
+PASS
+ok  	ragflow/internal/ingestion/task	0.838s
+--- FAIL: TestDLARealEnPaperMatchesGolden (0.02s)
+--- FAIL: TestPreUnclipMatchesDeepdoc (0.00s)
+--- FAIL: TestModelFileDetWiredToPipeline (0.00s)
+--- FAIL: TestDLAIntegration (0.00s)
+--- FAIL: TestTSRIntegration (0.00s)
+--- FAIL: TestTSRExtremeAspect (0.00s)
+--- FAIL: TestOCRRecIntegration (0.00s)
+--- FAIL: TestOCRRecBatchIntegration (0.00s)
+--- FAIL: TestDLASessionReuse (0.00s)
+--- FAIL: TestTSRSessionReuse (0.00s)
+--- FAIL: TestOCRRecSessionReuse (0.00s)
+--- FAIL: TestInferenceConcurrencyConsistent (0.00s)
+--- FAIL: TestInferenceConcurrencyMixedStress (0.00s)
+FAIL	ragflow/internal/deepdoc/native	0.359s
+ok  	ragflow/internal/deepdoc/native/croptest	0.003s
+FAIL

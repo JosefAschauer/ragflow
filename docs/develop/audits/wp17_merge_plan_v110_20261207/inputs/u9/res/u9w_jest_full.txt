@@ -1,0 +1,24 @@
+Test Suites: 15 failed, 351 passed, 366 total
+Tests:       32 failed, 2574 passed, 2606 total
+red set (suite › test headers) vs inputs/u3/web_known_red_tag_v110.txt (32 lines): 32 red, no new, none missing; 0 suites failed to run
+FAIL src/components/document-preview/doc-preview.test.tsx
+FAIL src/components/layout-recognize-form-field.test.tsx
+FAIL src/components/ui/__tests__/multi-select.test.tsx
+FAIL src/hooks/use-unavailable-value-validation.test.tsx
+FAIL src/layouts/components/app-sidebar/help-menu.test.tsx
+FAIL src/pages/agent/canvas/node/card.test.tsx
+FAIL src/pages/agent/form/categorize-form/index.test.tsx
+FAIL src/pages/agent/form/parser-form/image-form-fields.test.tsx
+FAIL src/pages/dataset/dataset/dataset-table.test.tsx
+FAIL src/pages/dataset/testing/testing-form.test.tsx
+FAIL src/pages/next-search/search-setting-hooks.test.ts
+FAIL src/pages/user-setting/preferences/hooks/use-preferences.test.tsx
+FAIL src/pages/user-setting/setting-model/instance-card/gpustack-instance-card.test.tsx
+FAIL src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx
+FAIL src/services/knowledge-parser-config.test.ts
+
+# Round 2
+Test Suites: 15 failed, 351 passed, 366 total
+Tests:       32 failed, 2574 passed, 2606 total
+red set: 32, no new, none missing, 0 failed to run
+scopes: Tests:       15 failed, 723 passed, 738 total

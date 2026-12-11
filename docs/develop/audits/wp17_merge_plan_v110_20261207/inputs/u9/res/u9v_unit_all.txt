@@ -1,0 +1,7 @@
+# wp17run.sh test ./... (after the buildguard comment fix; first run: 186 ok, 1 FAIL tools/buildguard TestNoStalePythonTreeReferencesInGoComments on a restored lab-test comment, fixed)
+UNIT EXIT=0
+ok packages: 189; FAIL lines: 0
+
+# Round 2
+UNIT EXIT=0
+ok packages: 189; FAIL lines: 0

@@ -1,4 +1,4 @@
-import { PipelinePreviewResult } from '@/ee/pages/dataflow-result/pipeline-preview-result';
+import { PipelinePreviewResult } from './pipeline-preview-result-lab';
 import { useFetchNextChunkList } from '@/hooks/use-chunk-request';
 import { useGetDocumentUrl } from '@/components/document-preview/hooks';
 import { Routes } from '@/routes';

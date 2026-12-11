@@ -1,0 +1,22 @@
+ok  	ragflow/internal/ingestion/task	6.964s
+ok  	ragflow/internal/ingestion/pipeline	0.247s
+ok  	ragflow/internal/ingestion/component	36.562s
+ok  	ragflow/internal/ingestion/component/chunker	2.205s
+ok  	ragflow/internal/ingestion/component/globals	0.018s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler	0.183s
+ok  	ragflow/internal/handler	5.707s
+ok  	ragflow/internal/service	23.941s
+ok  	ragflow/internal/deepdoc/native	0.003s
+ok  	ragflow/internal/deepdoc/native/croptest	0.003s
+
+# Round 2 (sol r1 F1-F5)
+ok  	ragflow/internal/ingestion/task	7.416s
+ok  	ragflow/internal/ingestion/pipeline	0.215s
+ok  	ragflow/internal/ingestion/component	37.909s
+ok  	ragflow/internal/ingestion/component/chunker	2.251s
+ok  	ragflow/internal/ingestion/component/globals	0.014s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler	0.159s
+ok  	ragflow/internal/handler	7.212s
+ok  	ragflow/internal/service	29.557s
+ok  	ragflow/internal/deepdoc/native	0.003s
+ok  	ragflow/internal/deepdoc/native/croptest	0.003s
