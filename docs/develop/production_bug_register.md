@@ -12277,6 +12277,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       unit, U3, split out of manual-add.
   - Prod cross-design decisions relayed the same day (record): RC-647 owns the acknowledged-add wipe in the B2 gap.
     Invariant numbers: RC-647 = 328, manual-add = 329.
+  - Prod relay 2026-12-11 (session 48; pre-existing, source-read only while prod wrote the r1 designs: manual-add r1
+    prod `085fc259a8`, inv 329; RC-647 r1 prod `a8955a632a`, inv 328; both unreviewed). Not lead-validated by the
+    lab. Light treatment. Prod decision (record): RC-647's lease acquire uses inv 329's bounded retry-free Redis client
+    (`make_keeper_client` or an equivalent constructor).
+    - **RC-690 (prod B; RC-647 r1 §4.1/4.2): a lost settle.** A `SettleGateLockError` leaves `handle_task` before the
+      ack, and nothing in the process retries that settle. The un-acked message is read again only when the same
+      consumer next starts, so the purge's error text "the executor-side settle retries" promises a retry that does
+      not exist. Lab: **D**. The lab's ingestion queue is consumed by the Go ingestor (RC-608 entry, INFERRED). Go twin
+      not read.
+    - **RC-691 (prod B; manual-add r1): `add_chunk` runs its embedding synchronously on the API event loop** (latency
+      on every request). The r1 gate moves only the lock, upsert and credit to a thread. Lab: **D**. The vendored
+      chunk route is not served, and Go owns the chunk routes (RC-675 entry).
+    - **RC-692 (prod D-adjacent/B; manual-add r1 §5.3): an upsert's outcome is unknown after a client timeout.** An
+      upsert that Qdrant applied after the client timed out leaves a point that is not counted and whose image was
+      restored away. This happens today (2 attempts) and gets more frequent with r1's single attempt. Lab: **D** for
+      the vendored route. Go `AddChunk` (`internal/service/chunk/chunk.go`) timeout handling not read. Re-check
+      trigger: the RC-669 chunk-API unit.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

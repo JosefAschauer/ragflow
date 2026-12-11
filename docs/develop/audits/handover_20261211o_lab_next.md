@@ -1,6 +1,6 @@
 # Handover 2026-12-11o (lab session): U3 implementer brief written; implementer not spawned (budget)
 
-Supersedes 11n. 11n's "State" still holds; its register facts are unchanged. Next free register number: **RC-690** (RC-678 to RC-689 registered after 11o from prod relay session 47; the U3
+Supersedes 11n. 11n's "State" still holds; its register facts are unchanged. Next free register number: **RC-693** (RC-678 to RC-692 registered after 11o from prod relay sessions 47-48; the U3
 implementer spawn is still pending, and a relay wake is armed for after the 5h reset).
 
 ## Budget
