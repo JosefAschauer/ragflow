@@ -11888,7 +11888,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
           - A false premise was found and lead-verified: the `nav_doc` row (`available_int: 0`) is deleted at
             re-parse by the unchanged step-2 delete, on base too. The design's build note U1 drops R4 and rewords
             R1 and A1.
-          - The U1 diff review (sol r1) is running: `audits/rc649_u1_diff_review_r1.md`.
+          - **The U1 diff review (sol r1, `audits/rc649_u1_diff_review_r1.md`) is BLOCK on F1 (MAJOR, regression,
+            lead-verified in part).** Document delete (`deleteDocEngineData`, `document_crud.go:~614-656`) sweeps
+            `{doc_id}` but never touches `wiki_document_dirty`. A dirty compile that loaded the document before the
+            delete can write staging rows after the sweep and then publish `doc_completed`, which the consumer takes as
+            a re-ingest (`consumer.go:660-667`). On base, the consumer's `DeleteDocLevelForDocs` sweep was the backstop
+            for that path, and U1 removed it. So F1 goes into the U1 fold, not into C1. F2-F5 are MINOR or NIT; F6 and
+            F7 are NIT. The fold is U1 review round 2, the last round.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12094,6 +12100,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Not read: whether enrich or visual-graph mode deletes on a collection that may be absent.
       - Trigger: the next re-vendor of `qdrant_conn.py` (it carries prod's fix), or a sidecar mode found deleting before
         a create.
+    - **Prod fix LIVE (relay 2026-12-11; prod main 98c031fa73, cutover 17:23:46-17:24:12Z, operator OK):**
+      `QdrantConnection.delete` answers 0 for a REST 404 or `not_found` text only when `_collection_exists_strict`
+      confirms the collection is absent. A 404 on an existing collection re-raises (sol r1 S1: a proxy 404 would
+      otherwise let the settle purge drop retry-marker rows). A failed probe raises.
+      - Evidence: `test/unit_test/rag/utils/test_qdrant_delete_absent_rc667.py` (9 cells, 3 mutants killed); invariant
+        226 "Qdrant amendment"; gate EXIT=0 on bb583508eb; sol r2 APPROVE WITH CHANGES. Live: the first settle logged
+        `clean` at 17:24:13Z and the store_failed loop (722 retries) stopped.
+      - Audit: `vision_rag_phase1_audit.md`, "RC-667 (N1) build / invariant 226 Qdrant amendment".
+      - Pre-existing, recorded by prod and not changed: `count_points_exact` and `_is_missing_collection` read any
+        404 as absent.
+      - Lab answer to prod's Go question (lead-read): the Go stores already confirm absence first. They return 0 only
+        when `CollectionExists` says false (`chunkstore_update.go:34-37`, `docengine.go:327-330`). A 404 from the delete
+        itself propagates as an error. S1 does not apply to Go. Lab stays **C**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
