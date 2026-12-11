@@ -44,7 +44,15 @@ So the reach question reduces to three entries: `upsert_dataset_nav_doc`, `_remo
 
 Process boundary (`docker ps`, 2026-12-11): the lab runs the Go binary in api, ingestor and admin, plus the chat
 stub, egress proxies and web. No container runs the vendored `api/ragflow_server.py` or `rag/svr/task_executor.py`
-as a server or worker, and the lab compose files name neither.
+as a server or worker, and the lab app compose files (`compose.go-app.yml`, `compose.go-lab.yml`,
+`compose.go-stack.yml`) name neither. The one exception is `docker/compose.gate-v-oracle.yml`: its own project
+(`ragflow-go-oracle`) with anonymous volumes runs `harness/oracle_run.py`, which calls
+`TaskManager.run_refactored_task` against throwaway MySQL, Redis, Qdrant and MinIO (header `oracle_run.py:1-17`).
+It is an acceptance oracle, not a deployed path, so a swallow there affects only the oracle's own run ("not run",
+class D). A sweep of non-vendor Python (`vision_sidecar`, `tools`) for the chain tops (`run_refactored_task`,
+`dry_run_task`, `handle_task`, `Pipeline(`, `remove_document`, `.update_progress`, `_run_standard_chunking`,
+`TaskHandler(`) finds only this harness, the named-method `TaskHandler` constructions in index, vg and enrich, and
+comments (`canonical_bootstrap.py:675`, `canonical_index.py:4`).
 
 ## 4. Go twin
 
@@ -61,7 +69,12 @@ removal read back rows through `navSearch` / `de.Search`, where `_store_get` sit
 
 The only fallbacks are the tokenizer (`:951`, `:955`, `:1106`, `:1110`, `:1500`, `:1504`: empty or failed
 tokenization falls back to the raw text) and the LLM description merge, which keeps the stored text with a warning
-(`:1662`). Neither is a store read. The Go twin does not carry the silent swallow.
+(`:1662`). Neither is a store read. The helpers pass errors up too: `navSearch` (`:186-227`) returns `docEngine()`
+and `de.Search` errors (a nil result is empty rows, not an error), and `navScan` (`:758`) returns `navSearch`'s
+error. The other ignored-error forms in `:921-1950` are a stored-payload JSON parse (about `:983`, `:1617`) and the
+merge's tokenize/embed fallbacks (about `:1634-1641`), none a store read. The Go twin does not carry the silent
+swallow. Not read: whether an engine's `Search` turns a missing collection or index into empty rows (engine level,
+outside this entry). §4 is a lead read after sol r1; no reviewer has checked it.
 `internal/service/nav/` is read-only routing (`ChunkAggRouter.Route`, `NavServiceRouter.Route`).
 
 ## 5. Verdict
@@ -69,7 +82,7 @@ tokenization falls back to the raw text) and the LLM description merge, which ke
 RC-641's widened part stays **D**. Every caller chain of the vendored `_store_get` ends at a vendored route, process
 or pipeline the lab does not serve or run (C3-C7), or at a canonical-mode guard (C1, C2: no `TaskHandler` in
 bootstrap, `Closed()` doc store, plan refusal `structure_compile`). No canonical mode reaches it; the only
-non-canonical lab caller is the Gate V oracle harness on throwaway stores (C1). The Go twin (§4) returns every store
+non-canonical lab caller is the Gate V oracle harness on throwaway stores (C1, §3 process boundary). The Go twin (§4) returns every store
 read error. No prod relay change: the prod fix stays with the RC-634 fix unit.
 
 Review: sol r1 (`codex-code-reviewer`, `rc641_review_sol_r1.md`) REVISE, conclusion held; F1-F7 folded in
