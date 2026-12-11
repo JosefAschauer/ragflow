@@ -11853,6 +11853,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Candidates registered: RC-662 to RC-666; C5 noted in RC-653.
       - The two mechanism changes are unreviewed. **OQ14 asks the operator** whether to merge with that gap or run
         one narrow round 3 on those two sections. U0 and U8 do not depend on it.
+      - **Operator decision (2026-12-11):** every recommended answer is accepted (design §0). OQ14 (a): one narrow
+        review round 3 on §2.1 step 0 and §2.5, and U1 and U5 wait for it. OQ12 (a), so RC-662 stays C. OQ11 is
+        still open, so U7 stays blocked.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
