@@ -76,11 +76,11 @@ const RestoreLeaseTTL = 30 * time.Minute
 // BeginRestoreLease takes the dataset's compile lease for a restore and returns
 // the token End and Touch check.
 //
-// The batch a worker had in flight is requeued first, whichever lease it held:
-// that worker's merge must not write after the restore starts, and requeuing is
-// what keeps its documents from being lost when the lease changes hands. No
-// inflight row is created, so reclaimOne - which only acts on a dataset that has
-// one - cannot mistake the restore for a crashed worker.
+// The batch a worker had in flight returns to the head of the backlog first,
+// whichever lease it held: that worker's merge must not write after the restore
+// starts, and requeuing is what keeps its documents from being lost when the
+// lease changes hands; at the head they are retried before anything published
+// after them. No inflight row is created.
 //
 // The row lock is held only for this transaction. The exclusion itself lives in
 // claim_expires_at, not in a long-lived row lock, because the content phase that
@@ -120,7 +120,7 @@ func BeginRestoreLease(ctx context.Context, datasetID string, ttl time.Duration)
 				return fmt.Errorf("knowledge_compile: take the restore lease of %s: the scheduling row disappeared", datasetID)
 			}
 		}
-		if _, err := requeueInflight(tx, datasetID); err != nil {
+		if _, err := foldInflightToHead(tx, datasetID); err != nil {
 			return err
 		}
 		row.ClaimOwner = RestoreLeaseOwnerPrefix + token

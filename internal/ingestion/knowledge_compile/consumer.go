@@ -187,8 +187,8 @@ func (c *Consumer) Run(ctx context.Context) {
 		case <-poll.C:
 			c.tryClaimAndProcess(ctx)
 		case <-sweep.C:
-			// Crash recovery: TryClaim reclaims expired inflight leases
-			// (§11.5) before claiming any ready batch.
+			// Crash recovery: TryClaim also takes a dataset whose expired
+			// lease left inflight entries, and retries them first (§11.5).
 			c.tryClaimAndProcess(ctx)
 		}
 	}

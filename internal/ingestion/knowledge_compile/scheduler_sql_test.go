@@ -116,8 +116,9 @@ func TestSQLSchedulerCancellationAndExpiredLeaseRecovery(t *testing.T) {
 	}
 	assertSQLQueueCounts(t, s, "kb", 2, 0)
 	second, ok, err := s.TryClaim(t.Context())
-	if err != nil || !ok || len(second.Entries) != 2 || second.Entries[0].DocID != "new" || second.Entries[1].DocID != "first" {
-		t.Fatalf("cancel must append inflight after backlog: claim=%+v ok=%v err=%v", second, ok, err)
+	// O11 (RC-649 U2): the cancelled batch returns to the head of the backlog.
+	if err != nil || !ok || len(second.Entries) != 2 || second.Entries[0].DocID != "first" || second.Entries[1].DocID != "new" {
+		t.Fatalf("cancel must return the inflight batch to the head of the backlog: claim=%+v ok=%v err=%v", second, ok, err)
 	}
 	if err := s.db.Model(&entity.KnowledgeCompileDataset{}).Where("dataset_id = ?", "kb").
 		Update("claim_expires_at", time.Now().Add(-time.Minute)).Error; err != nil {

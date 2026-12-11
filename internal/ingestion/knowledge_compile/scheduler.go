@@ -38,6 +38,11 @@ import (
 // sweeper reclaimed it). The caller must abort without writing.
 var ErrClaimTokenMismatch = errors.New("knowledge_compile: claim token mismatch")
 
+// ErrAckIncomplete is returned by Ack when the acknowledged batch would leave
+// inflight entries behind (an ack of a strict subset of the claimed batch).
+// Nothing changes: the batch stays claimed and is retried from the head.
+var ErrAckIncomplete = errors.New("knowledge_compile: inflight not empty after ack")
+
 // notifySubject is the Option E wake-up channel (§11.4): publishers push a
 // {dataset_id} payload here after appending to a KB's backlog; workers
 // subscribe to wake promptly. It carries no routing payload — MySQL is the
@@ -107,19 +112,22 @@ type Publisher interface {
 // dataset, keeps the lease alive while processing, and acks when done. The claim
 // is per-KB, so the same dataset is serialized by its single live lease.
 type Claimer interface {
-	// TryClaim finds a dataset with ready backlog and no live lease, or reclaims
-	// an expired lease, claims it atomically, and returns the closed batch.
-	// ok is false when there is nothing to claim or reclaim.
+	// TryClaim finds a dataset with no live lease and queued work (backlog, or
+	// inflight entries an expired lease left behind), claims it atomically, and
+	// returns the closed batch. ok is false when there is nothing to claim.
 	TryClaim(ctx context.Context) (ClaimResult, bool, error)
 	// Claim claims datasetID directly (no batch-size argument; the implementation
-	// decides the batch boundary). acquired=false when a live lease already holds
-	// the row (the race was lost) or the backlog is empty.
+	// decides the batch boundary). Leftover inflight entries return to the head
+	// of the backlog first, so they are the prefix of the batch, in order.
+	// acquired=false when a live lease already holds the row (the race was lost)
+	// or no entry is queued.
 	Claim(ctx context.Context, datasetID string) (ClaimResult, bool, error)
 	// TouchClaim extends the lease while processing (heartbeat). Returns false
-	// when the lease is gone (taken over / reclaimed) so the worker must abort.
+	// when the lease is gone (taken over) so the worker must abort.
 	TouchClaim(ctx context.Context, datasetID, token string, ttl time.Duration) (bool, error)
-	// Ack removes the claimed batch from inflight; clears the claim metadata
-	// only when backlog is also empty.
+	// Ack removes the claimed batch from inflight and clears the claim metadata.
+	// An Ack that would leave inflight entries behind returns ErrAckIncomplete
+	// and changes nothing.
 	Ack(ctx context.Context, datasetID, token string, batch []BacklogEntry) (backlogRemaining int, err error)
 
 	// SetError records a diagnostic message for a failed batch without changing
@@ -139,7 +147,7 @@ type Claimer interface {
 	// claim token inside the dataset write lock before every destructive write, so
 	// a cancelled worker cannot write after the rebuild clears storage. It is a safe no-op when
 	// there is no live lease (the dataset is idle or already drained). The dropped
-	// batch is re-marked pending (not deleted) so it is reclaimed and re-checked
+	// batch returns to the head of the backlog (not deleted) and is claimed first.
 	CancelInflight(ctx context.Context, datasetID, token string) error
 
 	// WithDatasetLock executes fn while holding an exclusive per-dataset lock
@@ -201,22 +209,36 @@ func appendQueueEntries(tx *gorm.DB, table, datasetID string, entries []entity.K
 	return tx.Table(table).CreateInBatches(&entries, defaultClaimBatch).Error
 }
 
-// requeueInflight appends the inflight queue after the existing backlog, as
-// cancellation and lease recovery do. The caller holds the dataset row lock.
-func requeueInflight(tx *gorm.DB, datasetID string) (int64, error) {
+// foldInflightToHead moves the dataset's inflight entries to the head of the
+// backlog, in their order, ahead of every backlog entry: with P the largest
+// inflight position and m the smallest backlog position (1 for an empty
+// backlog), position p becomes p - P + m - 1. Positions may become zero or
+// negative; appendQueueEntries still allocates MAX + 1. Claim, cancel and
+// restore all fold, so unacked entries are always retried first. The caller
+// holds the dataset row lock, which every queue writer takes, so the bounds
+// read here are stable.
+func foldInflightToHead(tx *gorm.DB, datasetID string) (int64, error) {
 	backlogTable := (entity.KnowledgeCompileBacklog{}).TableName()
 	inflightTable := (entity.KnowledgeCompileInflight{}).TableName()
-	var lastPosition int64
+	var last sql.NullInt64
+	if err := tx.Table(inflightTable).Where("dataset_id = ?", datasetID).
+		Select("MAX(queue_position)").Row().Scan(&last); err != nil {
+		return 0, err
+	}
+	if !last.Valid {
+		return 0, nil
+	}
+	var head int64
 	if err := tx.Table(backlogTable).Where("dataset_id = ?", datasetID).
-		Select("COALESCE(MAX(queue_position), 0)").Scan(&lastPosition).Error; err != nil {
+		Select("COALESCE(MIN(queue_position), 1)").Scan(&head).Error; err != nil {
 		return 0, err
 	}
 	// Both table names are fixed entity names. Copying within SQL also bounds
-	// memory when recovering an unusually large inflight queue.
+	// memory for an unusually large inflight queue.
 	res := tx.Exec("INSERT INTO "+backlogTable+
 		" (dataset_id, doc_id, queue_position, event_type, variants, task_types) "+
 		"SELECT dataset_id, doc_id, queue_position + ?, event_type, variants, task_types FROM "+inflightTable+
-		" WHERE dataset_id = ?", lastPosition, datasetID)
+		" WHERE dataset_id = ?", head-1-last.Int64, datasetID)
 	if res.Error != nil {
 		return 0, res.Error
 	}
@@ -245,10 +267,6 @@ func (s *mysqlScheduler) loadRow(ctx context.Context, datasetID string) (*entity
 		return nil, err
 	}
 	return &row, nil
-}
-
-func (s *mysqlScheduler) publish(ctx context.Context, tenantID, datasetID, docID, eventType string, variants, taskTypes []string) error {
-	return s.publishEntry(ctx, tenantID, datasetID, BacklogEntry{DocID: docID, EventType: eventType, Variants: variants, TaskTypes: taskTypes})
 }
 
 func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID string, entry BacklogEntry) error {
@@ -337,8 +355,9 @@ func (s *mysqlScheduler) WithDatasetLock(ctx context.Context, datasetID string, 
 }
 
 // claimRow atomically claims the closed batch from the row identified by
-// datasetID: it takes a FOR UPDATE row lock, refuses a live lease, moves up to
-// claimBatchSize entries from backlog to inflight, and stamps the lease. The
+// datasetID: it takes a FOR UPDATE row lock, refuses a live lease, folds the
+// entries an expired claim left in inflight to the head of the backlog, moves up
+// to claimBatchSize entries from backlog to inflight, and stamps the lease. The
 // callers (Claim and TryClaim) differ only in how they pick the datasetID; the
 // claim itself is identical so both share this helper and stay race-free.
 func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID string) (ClaimResult, bool, error) {
@@ -354,6 +373,9 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 	liveLease := row.ClaimOwner != "" && row.ClaimExpiresAt != nil && row.ClaimExpiresAt.After(now)
 	if liveLease {
 		return ClaimResult{}, false, nil // a live lease means some worker is already processing this KB
+	}
+	if _, err := foldInflightToHead(tx, datasetID); err != nil {
+		return ClaimResult{}, false, err
 	}
 	var backlog []entity.KnowledgeCompileEntry
 	if err := tx.Table((entity.KnowledgeCompileBacklog{}).TableName()).
@@ -451,11 +473,19 @@ func (s *mysqlScheduler) Ack(ctx context.Context, datasetID, token string, batch
 		if err := tx.Model(&entity.KnowledgeCompileInflight{}).Where("dataset_id = ?", datasetID).Count(&inflight).Error; err != nil {
 			return err
 		}
-		if inflight == 0 {
-			row.ClaimOwner = ""
-			row.ClaimToken = ""
-			row.ClaimExpiresAt = nil
+		// The fold leaves exactly the claimed batch in inflight, so an Ack of the
+		// whole batch empties it. Anything left is an Ack of a strict subset: roll
+		// back, so the batch stays claimed and is retried from the head.
+		if inflight != 0 {
+			common.Error("knowledge_compile: inflight not empty after ack", ErrAckIncomplete,
+				zap.String("dataset_id", datasetID),
+				zap.Int64("inflight_left", inflight),
+				zap.Int("batch_size", len(batch)))
+			return ErrAckIncomplete
 		}
+		row.ClaimOwner = ""
+		row.ClaimToken = ""
+		row.ClaimExpiresAt = nil
 		var backlog int64
 		if err := tx.Model(&entity.KnowledgeCompileBacklog{}).Where("dataset_id = ?", datasetID).Count(&backlog).Error; err != nil {
 			return err
@@ -574,8 +604,8 @@ func (s *mysqlScheduler) UpdateProgress(ctx context.Context, datasetID, token st
 
 // CancelInflight drops the live claim for a dataset back into the backlog so a
 // rewrite can start from a clean index. It is a no-op when there is no live
-// lease. The dropped batch is re-marked pending and is reprocessed after the
-// rebuild republishes the dataset documents.
+// lease. The dropped batch returns to the head of the backlog, is re-marked
+// pending and is claimed first after the rebuild republishes the documents.
 func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token string) error {
 	if s.db == nil {
 		return nil
@@ -595,7 +625,7 @@ func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token st
 		if !liveLease {
 			return nil
 		}
-		if _, err := requeueInflight(tx, datasetID); err != nil {
+		if _, err := foldInflightToHead(tx, datasetID); err != nil {
 			return err
 		}
 		row.ClaimOwner = ""
@@ -627,14 +657,16 @@ func (s *mysqlScheduler) TouchClaim(ctx context.Context, datasetID, token string
 	return res.RowsAffected > 0, nil
 }
 
-// TryClaim finds a dataset with ready backlog and no live lease, or reclaims an
-// expired lease, claims it atomically within a single transaction, and returns
-// the closed batch. ok is false when there is nothing to claim or reclaim.
+// TryClaim finds a dataset with no live lease and queued work (backlog, or
+// inflight entries an expired claim left behind), claims it atomically within a
+// single transaction, and returns the closed batch. claimRow folds the leftover
+// inflight entries to the head of the backlog first, so a crashed or interrupted
+// batch is retried before anything published after it. ok is false when there
+// is nothing to claim.
 //
 // The find and the claim run inside one locked transaction so there is no race
 // window between picking a dataset and taking its lease: a concurrent worker
-// cannot claim the same row out from under us. Reclaim is inlined here so the
-// sweeper and the poller share one entry point (no separate ReclaimExpired).
+// cannot claim the same row out from under us.
 func (s *mysqlScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error) {
 	if s.db == nil {
 		return ClaimResult{}, false, nil
@@ -644,29 +676,15 @@ func (s *mysqlScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error
 	// Candidate reads precede the dataset lock. Read committed ensures the
 	// queue reads after that lock see events committed while it was acquired.
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now()
-		// 1) a ready dataset (backlog, no live lease) — claim it directly.
-		if id, ok, err := s.findClaimableID(ctx, tx, now); err != nil {
+		id, ok, err := s.findClaimableID(ctx, tx, time.Now())
+		if err != nil || !ok {
 			return err
-		} else if ok {
-			cr, ok, e := s.claimRow(ctx, tx, id)
-			if e != nil {
-				return e
-			}
-			res, acquired = cr, ok
-			return nil
 		}
-		// 2) reclaim an expired lease back into backlog, then claim it.
-		if id, ok, e := s.reclaimOne(ctx, tx, now); e != nil {
-			return e
-		} else if ok {
-			cr, ok, e := s.claimRow(ctx, tx, id)
-			if e != nil {
-				return e
-			}
-			res, acquired = cr, ok
-			return nil
+		cr, ok, err := s.claimRow(ctx, tx, id)
+		if err != nil {
+			return err
 		}
+		res, acquired = cr, ok
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
@@ -675,67 +693,21 @@ func (s *mysqlScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error
 	return res, acquired, nil
 }
 
-// findClaimableID returns one dataset id with non-empty backlog and no live
-// lease, or ok=false when none exists. claimRow locks and rechecks the selected
-// dataset before moving any queue entries.
+// findClaimableID returns one dataset id with no live lease and a non-empty
+// backlog or inflight queue, or ok=false when none exists. claimRow locks and
+// rechecks the selected dataset before moving any queue entries.
 func (s *mysqlScheduler) findClaimableID(ctx context.Context, tx *gorm.DB, now time.Time) (string, bool, error) {
 	var id string
 	backlog := tx.Model(&entity.KnowledgeCompileBacklog{}).Select("1").
 		Where("dataset_id = knowledge_compile_docs.dataset_id")
+	inflight := tx.Model(&entity.KnowledgeCompileInflight{}).Select("1").
+		Where("dataset_id = knowledge_compile_docs.dataset_id")
 	err := tx.Model(&entity.KnowledgeCompileDataset{}).
-		Where("(claim_expires_at IS NULL OR claim_expires_at <= ?) AND EXISTS (?)", now, backlog).
+		Where("(claim_expires_at IS NULL OR claim_expires_at <= ?) AND (EXISTS (?) OR EXISTS (?))", now, backlog, inflight).
 		Order("priority DESC, updated_at ASC").
 		Limit(1).
 		Pluck("dataset_id", &id).Error
 	return id, id != "", err
-}
-
-// reclaimOne moves one expired inflight batch back to backlog (crash recovery)
-// and returns that dataset id, or ok=false when nothing is expired. It runs
-// inside caller's transaction so the reclaimed row remains locked when the
-// caller claims it.
-func (s *mysqlScheduler) reclaimOne(ctx context.Context, tx *gorm.DB, now time.Time) (string, bool, error) {
-	var rows []entity.KnowledgeCompileDataset
-	inflight := tx.Model(&entity.KnowledgeCompileInflight{}).Select("1").
-		Where("dataset_id = knowledge_compile_docs.dataset_id")
-	if err := tx.Model(&entity.KnowledgeCompileDataset{}).
-		Where("claim_expires_at IS NOT NULL AND claim_expires_at <= ? AND EXISTS (?)", now, inflight).
-		Find(&rows).Error; err != nil {
-		return "", false, err
-	}
-	for _, row := range rows {
-		var cur entity.KnowledgeCompileDataset
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("dataset_id = ?", row.DatasetID).First(&cur).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				continue
-			}
-			return "", false, err
-		}
-		if cur.ClaimExpiresAt != nil && cur.ClaimExpiresAt.After(now) {
-			continue
-		}
-		reclaimed, err := requeueInflight(tx, cur.DatasetID)
-		if err != nil {
-			return "", false, err
-		}
-		if reclaimed == 0 {
-			continue
-		}
-		cur.ClaimOwner = ""
-		cur.ClaimToken = ""
-		cur.ClaimExpiresAt = nil
-		cur.State = DatasetStatePending
-		if err := tx.Save(&cur).Error; err != nil {
-			return "", false, err
-		}
-		common.Warn("knowledge_compile: reclaimed expired inflight lease",
-			zap.String("dataset_id", cur.DatasetID),
-			zap.String("tenant_id", cur.TenantID),
-			zap.Int64("reclaimed_entries", reclaimed))
-		return cur.DatasetID, true, nil
-	}
-	return "", false, nil
 }
 
 // notify is the best-effort wake-up published after a successful Publish. It is
@@ -881,6 +853,9 @@ func (f *FakeScheduler) Claim(_ context.Context, datasetID string) (ClaimResult,
 	if live {
 		return ClaimResult{}, false, nil
 	}
+	// Mirror foldInflightToHead: leftover inflight entries go to the head.
+	r.backlog = append(r.inflight, r.backlog...)
+	r.inflight = nil
 	if len(r.backlog) == 0 {
 		return ClaimResult{}, false, nil
 	}
@@ -910,10 +885,13 @@ func (f *FakeScheduler) Ack(_ context.Context, datasetID, token string, batch []
 	if r.token != token {
 		return 0, ErrClaimTokenMismatch
 	}
-	r.inflight = removeEntries(r.inflight, batch)
-	if len(r.inflight) == 0 {
-		r.owner, r.token, r.expires = "", "", nil
+	// Mirror the MySQL scheduler: an Ack that would leave inflight entries
+	// behind changes nothing.
+	if len(removeEntries(r.inflight, batch)) > 0 {
+		return 0, ErrAckIncomplete
 	}
+	r.inflight = nil
+	r.owner, r.token, r.expires = "", "", nil
 	// Mirror the MySQL scheduler: backlog still has work -> pending; drained -> completed.
 	if len(r.backlog) > 0 {
 		r.state = DatasetStatePending
@@ -999,58 +977,31 @@ func (f *FakeScheduler) CancelInflight(_ context.Context, datasetID, _ string) e
 	if !live {
 		return nil
 	}
-	r.backlog = append(r.backlog, r.inflight...)
+	r.backlog = append(r.inflight, r.backlog...)
 	r.inflight = nil
 	r.owner, r.token, r.expires = "", "", nil
 	r.state = DatasetStatePending
 	return nil
 }
 
-// fakeReclaimExpired finds one dataset with an expired lease and non-empty
-// inflight, moves the inflight batch back to backlog, clears the lease, and
-// marks the row pending — mirroring the MySQL scheduler's reclaimOne. It returns
-// the reclaimed dataset id, or "" when nothing is expired. The lock must already
-// be held by the caller.
-func (f *FakeScheduler) fakeReclaimExpired(now time.Time) string {
-	for id, r := range f.rows {
-		if r.owner != "" && r.expires != nil && r.expires.After(now) {
-			continue
-		}
-		if len(r.inflight) > 0 {
-			r.backlog = append(r.backlog, r.inflight...)
-			r.inflight = nil
-			r.owner, r.token, r.expires = "", "", nil
-			// reclaimOne: inflight -> backlog, lease cleared -> pending.
-			r.state = DatasetStatePending
-			return id
-		}
-	}
-	return ""
-}
-
-// TryClaim mirrors the production flow: claim a ready dataset, otherwise reclaim
-// an expired lease and claim it.
+// TryClaim mirrors the production flow: claim a dataset with no live lease and
+// queued work (backlog, or inflight an expired claim left behind); Claim folds
+// the leftover to the head.
 func (f *FakeScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error) {
 	f.mu.Lock()
 	now := time.Now()
-	var readyID, expiredID string
+	var readyID string
 	for id, r := range f.rows {
-		if len(r.backlog) > 0 && (r.owner == "" || r.expires == nil || !r.expires.After(now)) {
+		if (len(r.backlog) > 0 || len(r.inflight) > 0) && (r.owner == "" || r.expires == nil || !r.expires.After(now)) {
 			readyID = id
 			break
 		}
 	}
-	if readyID == "" {
-		expiredID = f.fakeReclaimExpired(now)
-	}
 	f.mu.Unlock()
-	if readyID != "" {
-		return f.Claim(ctx, readyID)
+	if readyID == "" {
+		return ClaimResult{}, false, nil
 	}
-	if expiredID != "" {
-		return f.Claim(ctx, expiredID)
-	}
-	return ClaimResult{}, false, nil
+	return f.Claim(ctx, readyID)
 }
 
 func (f *FakeScheduler) SubscribeNotify(_ context.Context) (<-chan string, error) {

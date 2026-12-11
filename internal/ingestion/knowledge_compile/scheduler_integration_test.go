@@ -7,46 +7,24 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
 
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
+// The database comes from mysqltest.Open (the FORKQUERY_TEST_MYSQL_* variables
+// docker/go-lab-mysql-it.sh exports); it drops every table of that database
+// first, so the scheduling tables start empty.
 func TestMySQLSchedulerQueues_Integration(t *testing.T) {
-	dsn := os.Getenv("RAGFLOW_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("RAGFLOW_TEST_MYSQL_DSN unset: requires an empty MySQL test database")
-	}
-	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pool.Close() })
+	db := mysqltest.Open(t, "kc_scheduler_it", "")
 	models := []interface{}{&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}}
-	for _, model := range models {
-		if db.Migrator().HasTable(model) {
-			t.Fatalf("%T already exists; this test requires an empty database", model)
-		}
-	}
-	t.Cleanup(func() {
-		for _, model := range models {
-			if err := db.Migrator().DropTable(model); err != nil {
-				t.Errorf("drop %T: %v", model, err)
-			}
-		}
-	})
 	s := newScheduler(db, nil, "worker1", time.Minute)
 	if err := db.AutoMigrate(models...); err != nil {
 		t.Fatal(err)
