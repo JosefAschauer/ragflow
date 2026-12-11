@@ -11869,6 +11869,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         - U8 (8cbcbbd398): pins N1a-c, every mutant killed.
         - The U0+U8 diff review (sol, `audits/rc649_u0_u8_diff_review_r1.md`) says SHIP WITH FIXES, with 5 test or
           comment MINORs.
+        - U2 (93853ee221) and the U0+U8 fold (35a4b9dc77). Run on 2026-12-11 against lab MySQL and qdrant-go: the
+          unit tier is `ok`; the MySQL tier has 224 PASS. P0a, P0b, O4, O9 and O10 pass. P0c fails only on (ii), as
+          expected until U1.
+        - The U2 diff review (sol, `audits/rc649_u2_diff_review_r1.md`) says SHIP WITH FIXES, with no MAJOR:
+          - F1 (MINOR, regression): the fold dropped the expired-takeover log line.
+          - F3 (NIT): N1c never reaches the append.
+          - Both are folded by the U1 implementer as its step A.
+          - F2: O13b (the consumer's handling of `ErrAckIncomplete`) is not built; it waits for U3, as designed. O14
+            is built as subtests running both implementations.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
