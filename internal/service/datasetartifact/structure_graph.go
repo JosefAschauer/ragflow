@@ -17,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -1168,6 +1169,28 @@ func toRelationSlice(in []interface{}) []StructureGraphRelation {
 
 var graphTextQueryRE = regexp.MustCompile(`[ :|\r\n\t,，。？?/\x60!！&^%()\[\]{}<>*~'"\\=]+`)
 
+// graphFallbackMatchText turns the stripped keyword text into literal query
+// terms for the content fallback: keyword text is user input, never query
+// syntax. graphTextQueryRE leaves three shapes a query parser reads as syntax:
+//   - a bare upper-case AND/NOT/OR: lower-casing makes it a term (the engines
+//     lower-case terms anyway);
+//   - a leading + or - (required/prohibited): it is escaped with a backslash;
+//   - a Unicode space other than ASCII (an ideographic space U+3000): Lucene
+//     splits on it, Qdrant's parser does not; every word break becomes an ASCII
+//     space.
+//
+// It applies to the fallback's MatchingText only; the name scan reads the
+// stripped text as it is.
+func graphFallbackMatchText(text string) string {
+	words := strings.FieldsFunc(strings.ToLower(text), unicode.IsSpace)
+	for i, word := range words {
+		if strings.HasPrefix(word, "+") || strings.HasPrefix(word, "-") {
+			words[i] = `\` + word
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 func nameMatchesQuery(node StructureGraphNode, query string) bool {
 	name := strings.ToLower(strings.TrimSpace(graphStr(node["name"])))
 	q := strings.ToLower(query)
@@ -1301,11 +1324,14 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 	if len(candidates) == 0 && textQuery != "" {
 		// If no entity name matches, fall back to BM25 over the serialized
 		// entity content (including descriptions and other payload fields).
+		// Structure rows carry no lexical field besides these two (the producer
+		// rule pinned by the fields_cover_rows tests), so the request declares
+		// it and an engine indexing all lexical fields together serves it.
 		textExpr := &types.MatchTextExpr{
 			Fields:       []string{"content_ltks^10", "content_sm_ltks"},
-			MatchingText: textQuery,
+			MatchingText: graphFallbackMatchText(textQuery),
 			TopN:         graphKeywordCandidates,
-			ExtraOptions: map[string]interface{}{"original_query": keywords},
+			ExtraOptions: map[string]interface{}{"original_query": keywords, types.MatchTextFieldsCoverRows: true},
 		}
 		topMap, _, err := graphRowSearch(ctx, tenantID, datasetID, topFields, baseEntityCond, nil, 0, graphKeywordCandidates, []interface{}{textExpr})
 		if err != nil {

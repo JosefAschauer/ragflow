@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"ragflow/internal/engine/types"
 )
 
 // The lexical spec of a dataset collection: what ChunkStore indexes so that a
@@ -181,4 +183,41 @@ func sameLexicalFieldSet(fields []string) bool {
 		delete(want, name)
 	}
 	return len(want) == 0
+}
+
+// lexicalFieldSubset reports whether a MatchTextExpr field list names only
+// indexed fields, each once. The boosts must parse but are not served: the
+// stored sparse vector carries the index's own boosts.
+func lexicalFieldSubset(fields []string) bool {
+	if len(fields) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, field := range fields {
+		name, boostText, hasBoost := strings.Cut(field, "^")
+		if hasBoost {
+			if _, err := strconv.ParseFloat(boostText, 64); err != nil {
+				return false
+			}
+		}
+		if !isLexicalSource(name) || seen[name] {
+			return false
+		}
+		seen[name] = true
+	}
+	return true
+}
+
+// fieldsCoverRows reads the caller's claim types.MatchTextFieldsCoverRows: absent
+// is no claim, a bool is the claim, any other value is refused.
+func fieldsCoverRows(options map[string]any) (bool, error) {
+	value, ok := options[types.MatchTextFieldsCoverRows]
+	if !ok {
+		return false, nil
+	}
+	claim, ok := value.(bool)
+	if !ok {
+		return false, unsupported(fmt.Sprintf("%s=%T", types.MatchTextFieldsCoverRows, value))
+	}
+	return claim, nil
 }

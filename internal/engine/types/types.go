@@ -150,6 +150,19 @@ type MatchTextExpr struct {
 	ExtraOptions map[string]interface{} // Additional options (e.g., minimum_should_match, filter)
 }
 
+// MatchTextFieldsCoverRows is the MatchTextExpr.ExtraOptions key (value true)
+// by which a caller declares that every row the request can match carries no
+// lexical field outside Fields. An engine that indexes all lexical fields
+// together (Qdrant's one sparse vector) may then serve a subset of its field
+// set from the whole index: the match set is the same, only the weighting is
+// the index's own. The claim is the caller's; the engine cannot check it. The
+// structure keyword fallback makes it for the dataset-structure rows, whose
+// producer rule is pinned (knowledge_compile
+// TestRC644P11eStructureRowsCarryOnlyContentLexicalFields and knowledge_compiler
+// TestStructureChunkDocsCarryOnlyContentLexicalFields). Engines that send Fields
+// as given (Elasticsearch, OpenSearch) ignore it.
+const MatchTextFieldsCoverRows = "fields_cover_rows"
+
 // MatchDenseExpr represents a dense vector match expression
 type MatchDenseExpr struct {
 	VectorColumnName  string

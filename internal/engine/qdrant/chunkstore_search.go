@@ -85,12 +85,20 @@ func planSearch(req *types.SearchRequest) (searchPlan, error) {
 		return p, unsupported("a scored match together with OrderBy")
 	}
 	if p.text != nil {
-		if !sameLexicalFieldSet(p.text.Fields) {
+		// A strict subset of the indexed set is served only when the caller
+		// declares the rows carry no other lexical field (fields_cover_rows):
+		// the one sparse vector then matches the same rows, weighted by the
+		// index's own boosts. Without the claim a subset is refused.
+		coverRows, err := fieldsCoverRows(p.text.ExtraOptions)
+		if err != nil {
+			return p, err
+		}
+		if !sameLexicalFieldSet(p.text.Fields) && !(coverRows && lexicalFieldSubset(p.text.Fields)) {
 			return p, unsupported(fmt.Sprintf("text match over fields %v; only the indexed set is served", p.text.Fields))
 		}
 		for key, value := range p.text.ExtraOptions {
 			switch key {
-			case "original_query", "boost":
+			case "original_query", "boost", types.MatchTextFieldsCoverRows:
 			case "minimum_should_match":
 				f, ok := value.(float64)
 				if !ok {
