@@ -31,9 +31,6 @@ func (f *fakeWriter) DeleteStructureForDocs(context.Context, string, string, []s
 	return nil
 }
 func (f *fakeWriter) DeleteMerged(context.Context, string, string) error { return nil }
-func (f *fakeWriter) DeleteDocLevelForDocs(context.Context, string, string, []string) error {
-	return nil
-}
 func (f *fakeWriter) StripMergedSources(context.Context, string, string, []string) error {
 	return nil
 }

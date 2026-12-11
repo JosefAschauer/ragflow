@@ -87,8 +87,8 @@ func TestRC649N1bClearParseResultsSucceedsWhenOnlyNotifyFails(t *testing.T) {
 	if err != nil {
 		t.Errorf("clearParseResults with a failing notify = %v, want nil (the cleanup event is enqueued)", err)
 	}
-	if eng.deleteCalls != 2 {
-		t.Errorf("engine deletes = %d, want 2 (generated and source rows)", eng.deleteCalls)
+	if eng.deleteCalls != 3 {
+		t.Errorf("engine deletes = %d, want 3 (compiled, hidden generated and source rows)", eng.deleteCalls)
 	}
 	if task, terr := svc.ingestionTaskDAO.GetByDocumentID(ctx, db, "doc-1"); terr != nil || task != nil {
 		t.Errorf("ingestion task after the clear = %+v (err %v), want it reset", task, terr)

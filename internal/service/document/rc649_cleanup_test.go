@@ -1,0 +1,480 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"ragflow/internal/common"
+	"ragflow/internal/dao"
+	"ragflow/internal/engine/types"
+	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/knowledge_compile"
+	"ragflow/internal/storage"
+)
+
+// U1 (RC-649 a0, rc649_fix_design_20261211.md §2.1): the re-parse cleanup
+// owns the document's rows. Its order: bump 1, resolve variants, publish
+// doc_deleted, compiled pass (delete + verify), the available_int 0 delete,
+// chunk images, source delete (+ verify), bump 2, final compiled pass.
+
+// rc649Store is a row-holding store double: Search honours the doc_id filter
+// and the availability default (hidden rows only with IncludeUnavailable),
+// pages by offset in id order, and DeleteChunks removes what its condition
+// names ({id, kb_id}, or every hidden row of {doc_id, kb_id, available_int:
+// 0}). Every call lands in log, the order the pins read.
+type rc649Store struct {
+	fakeChatDocEngine
+	rows map[string]map[string]any
+	log  *[]string
+	// stuck maps an id to the number of deletes it survives (-1: every one).
+	stuck map[string]int
+	// failDelete fails a delete whose condition it returns an error for.
+	failDelete func(map[string]any) error
+}
+
+func newRC649Store(log *[]string, rows ...map[string]any) *rc649Store {
+	s := &rc649Store{rows: map[string]map[string]any{}, log: log, stuck: map[string]int{}}
+	for _, row := range rows {
+		s.put(row)
+	}
+	return s
+}
+
+func (s *rc649Store) put(row map[string]any) {
+	if row["doc_id"] == nil {
+		row["doc_id"] = "doc-1"
+	}
+	row["kb_id"] = "kb-1"
+	s.rows[row["id"].(string)] = row
+}
+
+func rc649Available(row map[string]any) int {
+	if v, ok := row["available_int"].(int); ok {
+		return v
+	}
+	return 1
+}
+
+func rc649DocIDs(v any) []string {
+	switch v := v.(type) {
+	case string:
+		return []string{v}
+	case []string:
+		return v
+	}
+	return nil
+}
+
+func (s *rc649Store) ChunkStoreExists(context.Context, string, string) (bool, error) { return true, nil }
+
+func (s *rc649Store) Search(_ context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
+	kind := "scan"
+	switch {
+	case slices.Contains(req.SelectFields, "img_id"):
+		kind = "images"
+	case slices.Contains(req.SelectFields, "compilation_template_kind_kwd"):
+		kind = "variants"
+	}
+	if req.Offset == 0 {
+		*s.log = append(*s.log, kind)
+	}
+	docIDs := rc649DocIDs(req.Filter["doc_id"])
+	var ids []string
+	for id, row := range s.rows {
+		if !slices.Contains(docIDs, row["doc_id"].(string)) {
+			continue
+		}
+		if !req.IncludeUnavailable && rc649Available(row) == 0 {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	total := int64(len(ids))
+	start := min(req.Offset, len(ids))
+	end := len(ids)
+	if req.Limit > 0 {
+		end = min(start+req.Limit, len(ids))
+	}
+	chunks := make([]map[string]any, 0, end-start)
+	for _, id := range ids[start:end] {
+		row := make(map[string]any, len(s.rows[id]))
+		for k, v := range s.rows[id] {
+			row[k] = v
+		}
+		chunks = append(chunks, row)
+	}
+	return &types.SearchResult{Chunks: chunks, Total: total}, nil
+}
+
+func (s *rc649Store) DeleteChunks(_ context.Context, condition map[string]any, _, datasetID string) (int64, error) {
+	if datasetID != "kb-1" || condition["kb_id"] != "kb-1" {
+		return 0, fmt.Errorf("unscoped delete %v on %s", condition, datasetID)
+	}
+	if s.failDelete != nil {
+		if err := s.failDelete(condition); err != nil {
+			*s.log = append(*s.log, "delete failed")
+			return 0, err
+		}
+	}
+	if ids, ok := condition["id"].([]string); ok {
+		*s.log = append(*s.log, "delete "+strings.Join(ids, ","))
+		var n int64
+		for _, id := range ids {
+			if left := s.stuck[id]; left != 0 {
+				if left > 0 {
+					s.stuck[id] = left - 1
+				}
+				continue
+			}
+			if _, ok := s.rows[id]; ok {
+				delete(s.rows, id)
+				n++
+			}
+		}
+		return n, nil
+	}
+	if condition["available_int"] == 0 && condition["doc_id"] != nil && len(condition) == 3 {
+		*s.log = append(*s.log, "delete hidden")
+		var n int64
+		for id, row := range s.rows {
+			if row["doc_id"] == condition["doc_id"] && rc649Available(row) == 0 {
+				delete(s.rows, id)
+				n++
+			}
+		}
+		return n, nil
+	}
+	return 0, fmt.Errorf("unexpected delete condition %v", condition)
+}
+
+func (s *rc649Store) ids() []string {
+	var out []string
+	for id := range s.rows {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// rc649Publisher records the published events in the shared log.
+type rc649Publisher struct {
+	log    *[]string
+	events []string
+	err    error
+}
+
+func (p *rc649Publisher) Publish(_ context.Context, _, _, docID, eventType string, variants, _ []string) error {
+	*p.log = append(*p.log, "publish "+eventType)
+	if p.err != nil {
+		return p.err
+	}
+	p.events = append(p.events, docID+"/"+eventType+"/"+strings.Join(variants, ","))
+	return nil
+}
+
+// rc649Bump replaces the cleanup's bump: it records the call, its deadline,
+// and runs hook (the n-th call, from 1) when set.
+type rc649Bump struct {
+	log       *[]string
+	calls     int
+	deadlines []time.Duration
+	hook      func(call int) error
+}
+
+func (b *rc649Bump) install(t *testing.T) {
+	t.Helper()
+	previous := bumpWikiDirtyRevision
+	bumpWikiDirtyRevision = func(ctx context.Context, documentID string) error {
+		b.calls++
+		*b.log = append(*b.log, "bump "+documentID)
+		if deadline, ok := ctx.Deadline(); ok {
+			b.deadlines = append(b.deadlines, time.Until(deadline))
+		} else {
+			b.deadlines = append(b.deadlines, 0)
+		}
+		if b.hook != nil {
+			return b.hook(b.calls)
+		}
+		return nil
+	}
+	t.Cleanup(func() { bumpWikiDirtyRevision = previous })
+}
+
+type rc649Env struct {
+	svc   *DocumentService
+	doc   *entity.Document
+	store *rc649Store
+	pub   *rc649Publisher
+	bump  *rc649Bump
+	log   *[]string
+}
+
+// rc649Setup prepares doc-1 in kb-1 with a completed task, the store double
+// holding rows, a recording publisher and a recording bump.
+func rc649Setup(t *testing.T, rows ...map[string]any) *rc649Env {
+	t.Helper()
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+	insertTestKB(t, "kb-1", "tenant-1", 1, 10, 5)
+	insertTestDoc(t, "doc-1", "kb-1", 10, 5)
+	insertTestIngestionTaskWithStatus(t, "task-1", "user-1", "doc-1", "kb-1", common.COMPLETED)
+	log := &[]string{}
+	env := &rc649Env{log: log, store: newRC649Store(log, rows...), pub: &rc649Publisher{log: log}, bump: &rc649Bump{log: log}}
+	previous := knowledge_compile.DefaultPublisher()
+	knowledge_compile.SetScheduler(env.pub)
+	t.Cleanup(func() { knowledge_compile.SetScheduler(previous) })
+	env.bump.install(t)
+	env.svc = testDocumentService(t)
+	env.svc.docEngine = env.store
+	doc, err := dao.NewDocumentDAO().GetByID(t.Context(), db, "doc-1")
+	if err != nil {
+		t.Fatalf("get doc: %v", err)
+	}
+	env.doc = doc
+	return env
+}
+
+func (e *rc649Env) clear(t *testing.T) error {
+	t.Helper()
+	return e.svc.clearParseResults(t.Context(), e.doc, "tenant-1", taskTerminalMessageSuperseded, nil)
+}
+
+// The rows of a compiled document: a visible tree row, a hidden wiki staging
+// row, a TOC row, two source chunks (one with an image).
+func rc649Compiled() map[string]any {
+	return map[string]any{"id": "c-tree", "compile_kwd": "tree", "available_int": 1}
+}
+func rc649Staging() map[string]any {
+	return map[string]any{"id": "c-wiki", "compile_kwd": "wiki", "type_kwd": "wiki_page", "available_int": 0}
+}
+func rc649TOC() map[string]any {
+	return map[string]any{"id": "toc", "toc_kwd": "toc", "available_int": 0}
+}
+func rc649Source(id string) map[string]any {
+	return map[string]any{"id": id, "img_id": "kb-1-" + id}
+}
+func rc649Nav() map[string]any {
+	return map[string]any{"id": "nav", "compile_kwd": "wiki", "type_kwd": "nav_doc", "available_int": 1}
+}
+
+// R8d (+ R8e on the same fixture): the recorded order of one cleanup. The bump
+// seam inserts a compiled row of the document when bump 2 is called (the
+// between-bumps worker's accepted write); the final pass removes it. Each
+// bump runs on its own 15 s deadline.
+func TestRC649R8dCleanupOrder(t *testing.T) {
+	env := rc649Setup(t, rc649Compiled(), rc649Staging(), rc649TOC(), rc649Source("s-1"), rc649Source("s-2"))
+	// A visible navigation row stays through every compiled pass; it is
+	// never among the compiled-pass delete ids.
+	env.store.put(rc649Nav())
+	imageStore := newFakeUploadStorage()
+	factory := storage.GetStorageFactory()
+	previousStore := factory.GetStorage()
+	factory.SetStorage(imageStore)
+	t.Cleanup(func() { factory.SetStorage(previousStore) })
+	env.bump.hook = func(call int) error {
+		if call == 2 {
+			env.store.put(map[string]any{"id": "c-late", "compile_kwd": "wiki", "type_kwd": "wiki_page", "available_int": 0})
+		}
+		return nil
+	}
+	if err := env.clear(t); err != nil {
+		t.Fatalf("clearParseResults: %v", err)
+	}
+	want := []string{
+		"bump doc-1",
+		"variants", "publish doc_deleted",
+		"scan", "delete c-tree,c-wiki", "scan",
+		"delete hidden",
+		"images",
+		"scan", "delete s-1,s-2", "scan",
+		"bump doc-1",
+		"scan", "delete c-late", "scan",
+	}
+	if !slices.Equal(*env.log, want) {
+		t.Errorf("cleanup order\n got %q\nwant %q", *env.log, want)
+	}
+	if got := env.store.ids(); !slices.Equal(got, []string{"nav"}) {
+		t.Errorf("rows left = %v, want only the navigation row", got)
+	}
+	for i, left := range env.bump.deadlines {
+		if left <= 14*time.Second || left > wikiDirtyBumpTimeout {
+			t.Errorf("bump %d deadline in %v, want within (14s, 15s]", i+1, left)
+		}
+	}
+}
+
+// R1b: a source-only document (no variants) publishes nothing and still
+// loses every row.
+func TestRC649R1bSourceOnlyDocumentLosesItsChunks(t *testing.T) {
+	env := rc649Setup(t, rc649Source("s-1"), rc649Source("s-2"), rc649TOC())
+	if err := env.clear(t); err != nil {
+		t.Fatalf("clearParseResults: %v", err)
+	}
+	if left := env.store.ids(); len(left) != 0 || len(env.pub.events) != 0 || slices.Contains(*env.log, "publish doc_deleted") {
+		t.Errorf("rows left %v, events %v; want none and no publish", left, env.pub.events)
+	}
+}
+
+// R3 + R3b: the compiled-row delete fails; the error returns after the
+// retraction was enqueued and before the sources were touched. The retry
+// publishes again and removes every row.
+func TestRC649R3CompiledDeleteFailureAfterPublishThenRetry(t *testing.T) {
+	env := rc649Setup(t, rc649Compiled(), rc649Source("s-1"))
+	failure := errors.New("injected compiled delete failure")
+	env.store.failDelete = func(condition map[string]any) error {
+		if ids, ok := condition["id"].([]string); ok && slices.Contains(ids, "c-tree") {
+			return failure
+		}
+		return nil
+	}
+	err := env.clear(t)
+	if !errors.Is(err, failure) {
+		t.Fatalf("clearParseResults = %v, want %v", err, failure)
+	}
+	if !slices.Equal(env.pub.events, []string{"doc-1/doc_deleted/tree"}) || env.store.rows["s-1"] == nil || env.store.rows["c-tree"] == nil {
+		t.Errorf("after the failure: events %v, rows %v; want one doc_deleted and every row kept", env.pub.events, env.store.ids())
+	}
+	env.store.failDelete = nil
+	if err := env.clear(t); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if !slices.Equal(env.pub.events, []string{"doc-1/doc_deleted/tree", "doc-1/doc_deleted/tree"}) || len(env.store.ids()) != 0 {
+		t.Errorf("after the retry: events %v, rows %v; want two doc_deleted and no row", env.pub.events, env.store.ids())
+	}
+}
+
+// R5: a compiled row survives every delete pass; the error names the
+// document and is ROWS-REMAIN, and the source chunks are untouched.
+func TestRC649R5CompiledVerifyFails(t *testing.T) {
+	env := rc649Setup(t, rc649Compiled(), rc649Source("s-1"))
+	env.store.stuck["c-tree"] = -1
+	err := env.clear(t)
+	if !errors.Is(err, errCompiledRowsRemain) || !strings.Contains(err.Error(), "doc-1") {
+		t.Fatalf("clearParseResults = %v, want ROWS-REMAIN naming doc-1", err)
+	}
+	if env.store.rows["s-1"] == nil || env.bump.calls != 1 {
+		t.Errorf("source row kept %v, bumps %d; want the source untouched and no second bump", env.store.rows["s-1"] != nil, env.bump.calls)
+	}
+}
+
+// R8c: bump 1 fails; nothing reached the store or the publisher.
+func TestRC649R8cFirstBumpFailureChangesNothing(t *testing.T) {
+	env := rc649Setup(t, rc649Compiled(), rc649Source("s-1"))
+	failure := errors.New("injected bump failure")
+	env.bump.hook = func(int) error { return failure }
+	if err := env.clear(t); !errors.Is(err, failure) {
+		t.Fatalf("clearParseResults = %v, want %v", err, failure)
+	}
+	if !slices.Equal(*env.log, []string{"bump doc-1"}) || len(env.store.ids()) != 2 {
+		t.Errorf("calls %q, rows %v; want only the bump and every row kept", *env.log, env.store.ids())
+	}
+	if task, err := env.svc.ingestionTaskDAO.GetByDocumentID(t.Context(), dao.DB, "doc-1"); err != nil || task == nil {
+		t.Errorf("ingestion task after a refused clear = %+v (err %v), want it kept", task, err)
+	}
+}
+
+// R8f: bump 2 fails (FINAL-BUMP-FAILED): the error returns after the source
+// delete, the retraction is enqueued, the final pass did not run; a retry
+// completes and no compiled row is left.
+func TestRC649R8fFinalBumpFailure(t *testing.T) {
+	env := rc649Setup(t, rc649Compiled(), rc649Source("s-1"))
+	failure := errors.New("injected final bump failure")
+	env.bump.hook = func(call int) error {
+		if call == 2 {
+			// A between-bumps worker's write lands, then the bump fails.
+			env.store.put(map[string]any{"id": "c-late", "compile_kwd": "wiki", "type_kwd": "wiki_page", "available_int": 0})
+			return failure
+		}
+		return nil
+	}
+	if err := env.clear(t); !errors.Is(err, failure) {
+		t.Fatalf("clearParseResults = %v, want %v", err, failure)
+	}
+	if env.store.rows["s-1"] != nil || env.store.rows["c-late"] == nil || len(env.pub.events) == 0 {
+		t.Errorf("rows %v, events %v; want the source gone, the late row kept (no final pass) and doc_deleted enqueued",
+			env.store.ids(), env.pub.events)
+	}
+	if last := (*env.log)[len(*env.log)-1]; last != "bump doc-1" {
+		t.Errorf("last call = %q, want the failed bump", last)
+	}
+	env.bump.hook = nil
+	if err := env.clear(t); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if left := env.store.ids(); len(left) != 0 {
+		t.Errorf("rows after the retry = %v, want none", left)
+	}
+}
+
+// R8i: (i) a source row survives the first source-delete pass; the next pass
+// removes it and bump 2 runs. (ii) it survives every pass: SOURCES-REMAIN,
+// bump 2 not called.
+func TestRC649R8iSourceVerify(t *testing.T) {
+	t.Run("i one pass skipped", func(t *testing.T) {
+		env := rc649Setup(t, rc649Compiled(), rc649Source("s-1"), rc649Source("s-2"))
+		env.store.stuck["s-2"] = 1
+		if err := env.clear(t); err != nil {
+			t.Fatalf("clearParseResults: %v", err)
+		}
+		if left := env.store.ids(); len(left) != 0 || env.bump.calls != 2 {
+			t.Errorf("rows %v, bumps %d; want none and two bumps", left, env.bump.calls)
+		}
+	})
+	t.Run("ii every pass", func(t *testing.T) {
+		env := rc649Setup(t, rc649Compiled(), rc649Source("s-1"))
+		env.store.stuck["s-1"] = -1
+		err := env.clear(t)
+		if !errors.Is(err, errSourceRowsRemain) || !strings.Contains(err.Error(), "doc-1") {
+			t.Fatalf("clearParseResults = %v, want SOURCES-REMAIN naming doc-1", err)
+		}
+		if env.bump.calls != 1 {
+			t.Errorf("bumps = %d, want 1 (bump 2 not called after a failed source verify)", env.bump.calls)
+		}
+	})
+}
+
+// R9 (GUARD, behaviour record of candidate C3): a document whose only
+// products are legacy rows (type_kwd only) loses them, and no doc_deleted is
+// published, since no variant resolves from them. The assertion flips when
+// C3 is fixed.
+func TestRC649R9LegacyRowsDeletedWithoutEvent(t *testing.T) {
+	env := rc649Setup(t, map[string]any{"id": "legacy", "type_kwd": "wiki_page", "available_int": 1}, rc649Source("s-1"))
+	if err := env.clear(t); err != nil {
+		t.Fatalf("clearParseResults: %v", err)
+	}
+	if left := env.store.ids(); len(left) != 0 || len(env.pub.events) != 0 {
+		t.Errorf("rows %v, events %v; want none and no event", left, env.pub.events)
+	}
+}
+
+// R7 (GUARD): document delete keeps its unfiltered {doc_id} delete, ahead of
+// the retraction.
+func TestRC649R7DocumentDeleteKeepsItsDocIDDelete(t *testing.T) {
+	env := rc649Setup(t)
+	engine := &rc649DocDeleteEngine{log: env.log}
+	env.svc.docEngine = engine
+	if err := env.svc.deleteDocEngineData(t.Context(), "doc-1", "tenant-1", "kb-1", []string{"wiki"}, nil); err != nil {
+		t.Fatalf("deleteDocEngineData: %v", err)
+	}
+	if want := []string{"delete map[doc_id:doc-1]", "publish doc_deleted"}; !slices.Equal(*env.log, want) {
+		t.Errorf("calls %q, want %q", *env.log, want)
+	}
+}
+
+// rc649DocDeleteEngine records the delete conditions of a document delete.
+type rc649DocDeleteEngine struct {
+	fakeChatDocEngine
+	log *[]string
+}
+
+func (e *rc649DocDeleteEngine) DeleteChunks(_ context.Context, condition map[string]any, _, _ string) (int64, error) {
+	*e.log = append(*e.log, fmt.Sprintf("delete %v", condition))
+	return 1, nil
+}

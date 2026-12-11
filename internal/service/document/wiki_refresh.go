@@ -17,6 +17,7 @@ package document
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -130,7 +131,36 @@ func isTOCRow(row map[string]any) bool {
 	return false
 }
 
-func (s *DocumentService) loadSourceChunkIDs(ctx context.Context, indexName, datasetID, documentID string, includeUnavailable bool) ([]string, error) {
+// cleanupDeletePasses bounds the delete-and-rescan passes of a re-parse
+// cleanup step: an offset scan does not guarantee its page order on every
+// engine, so a row a pass skipped is found by the next scan.
+const cleanupDeletePasses = 3
+
+var (
+	// errCompiledRowsRemain is ROWS-REMAIN: compiled rows of the document are
+	// still in the store after every delete pass.
+	errCompiledRowsRemain = errors.New("compiled rows remain after the delete passes")
+	// errSourceRowsRemain is SOURCES-REMAIN: source chunks of the document are
+	// still in the store after every delete pass.
+	errSourceRowsRemain = errors.New("source chunks remain after the delete passes")
+)
+
+// isSourceChunkRow selects the document's source chunks: rows without a
+// compile_kwd, navigation rows excepted.
+func isSourceChunkRow(row map[string]any) bool {
+	return !enginetypes.IsNavigationRow(row) && strings.TrimSpace(documentStoreString(row["compile_kwd"])) == ""
+}
+
+// isCompiledChunkRow selects the document's compiled rows in every stored
+// shape (IsCompilationRow), navigation rows excepted.
+func isCompiledChunkRow(row map[string]any) bool {
+	return !enginetypes.IsNavigationRow(row) && enginetypes.IsCompilationRow(row)
+}
+
+// loadDocumentRowIDs scans the document's rows by doc_id, hidden rows
+// included, and returns the ids of the rows keep selects. Every id is
+// collected before the caller deletes any.
+func (s *DocumentService) loadDocumentRowIDs(ctx context.Context, indexName, datasetID, documentID string, keep func(map[string]any) bool) ([]string, error) {
 	ids := make([]string, 0)
 	for offset := 0; ; offset += sourceChunkAvailabilityBatchSize {
 		searchCtx, cancel := context.WithTimeout(ctx, cleanupBatchTimeout)
@@ -141,7 +171,7 @@ func (s *DocumentService) loadSourceChunkIDs(ctx context.Context, indexName, dat
 			Limit:              sourceChunkAvailabilityBatchSize,
 			SelectFields:       []string{"id", "compile_kwd", "type_kwd"},
 			Filter:             map[string]any{"doc_id": []string{documentID}},
-			IncludeUnavailable: includeUnavailable,
+			IncludeUnavailable: true,
 		})
 		cancel()
 		if err != nil {
@@ -151,10 +181,7 @@ func (s *DocumentService) loadSourceChunkIDs(ctx context.Context, indexName, dat
 			break
 		}
 		for _, row := range result.Chunks {
-			if enginetypes.IsNavigationRow(row) {
-				continue
-			}
-			if strings.TrimSpace(documentStoreString(row["compile_kwd"])) != "" {
+			if !keep(row) {
 				continue
 			}
 			if id := strings.TrimSpace(documentStoreString(row["id"])); id != "" {
@@ -168,31 +195,56 @@ func (s *DocumentService) loadSourceChunkIDs(ctx context.Context, indexName, dat
 	return ids, nil
 }
 
-func (s *DocumentService) deleteSourceChunks(ctx context.Context, tenantID, datasetID, documentID string) error {
+// deleteDocumentRows deletes the document's rows keep selects by {id, kb_id}
+// in batches, rescans, and repeats up to cleanupDeletePasses times; rows
+// still found after the last pass return remain.
+func (s *DocumentService) deleteDocumentRows(ctx context.Context, tenantID, datasetID, documentID string, keep func(map[string]any) bool, remain error) error {
 	if s.docEngine == nil {
 		return nil
 	}
 	indexName := fmt.Sprintf("ragflow_%s", tenantID)
-	// Reparse is the migration boundary for parent-child IDs. Include hidden
-	// parent rows so old hash(mom) rows are removed with their children before
-	// new document-scoped rows are written.
-	ids, err := s.loadSourceChunkIDs(ctx, indexName, datasetID, documentID, true)
-	if err != nil || len(ids) == 0 {
-		return err
-	}
-	for start := 0; start < len(ids); start += sourceChunkAvailabilityBatchSize {
-		end := min(start+sourceChunkAvailabilityBatchSize, len(ids))
-		batchCtx, cancel := context.WithTimeout(ctx, cleanupBatchTimeout)
-		_, err = s.docEngine.DeleteChunks(batchCtx, map[string]any{
-			"id":    ids[start:end],
-			"kb_id": datasetID,
-		}, indexName, datasetID)
-		cancel()
+	for pass := 0; ; pass++ {
+		ids, err := s.loadDocumentRowIDs(ctx, indexName, datasetID, documentID, keep)
 		if err != nil {
 			return err
 		}
+		if len(ids) == 0 {
+			return nil
+		}
+		if pass == cleanupDeletePasses {
+			return fmt.Errorf("document %s: %d rows: %w", documentID, len(ids), remain)
+		}
+		for start := 0; start < len(ids); start += sourceChunkAvailabilityBatchSize {
+			end := min(start+sourceChunkAvailabilityBatchSize, len(ids))
+			batchCtx, cancel := context.WithTimeout(ctx, cleanupBatchTimeout)
+			_, err = s.docEngine.DeleteChunks(batchCtx, map[string]any{
+				"id":    ids[start:end],
+				"kb_id": datasetID,
+			}, indexName, datasetID)
+			cancel()
+			if err != nil {
+				return err
+			}
+		}
 	}
-	return nil
+}
+
+// deleteSourceChunks removes the document's source chunks and verifies that
+// none is left (SOURCES-REMAIN). Reparse is the migration boundary for
+// parent-child IDs: the scan includes hidden parent rows so old hash(mom)
+// rows are removed with their children before new document-scoped rows are
+// written.
+func (s *DocumentService) deleteSourceChunks(ctx context.Context, tenantID, datasetID, documentID string) error {
+	return s.deleteDocumentRows(ctx, tenantID, datasetID, documentID, isSourceChunkRow, errSourceRowsRemain)
+}
+
+// deleteDocumentCompiledChunks removes every compiled row of the document
+// (wiki, tree, mind map, graph rows, hidden or visible, in every stored shape;
+// navigation rows stay) and verifies that none is left (ROWS-REMAIN). The
+// re-parse cleanup owns these rows: the consumer's doc_deleted retracts only
+// dataset-level products.
+func (s *DocumentService) deleteDocumentCompiledChunks(ctx context.Context, tenantID, datasetID, documentID string) error {
+	return s.deleteDocumentRows(ctx, tenantID, datasetID, documentID, isCompiledChunkRow, errCompiledRowsRemain)
 }
 
 // deleteDocumentGeneratedChunks removes document-scoped compiler products

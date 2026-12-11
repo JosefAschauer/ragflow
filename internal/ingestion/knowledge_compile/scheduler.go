@@ -107,6 +107,8 @@ type Publisher interface {
 	// without a database, and the package helpers with no publisher installed
 	// or for an unscoped delete (PublishDeleted without variants), return nil
 	// without enqueuing.
+	// A doc_deleted retracts dataset-level products only: whoever publishes it
+	// deletes the document's own rows (source chunks and compiled rows) itself.
 	Publish(ctx context.Context, tenantID, datasetID, docID, eventType string, variants, taskTypes []string) error
 }
 

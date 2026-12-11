@@ -56,9 +56,10 @@ import (
 // The nav service is the production type (nlp.NewNavService), reaching the
 // store through engine.Get(), which InstallForIntegration sets.
 //
-// Status: all three were red on the post-RC-644 base. P0a passes since U2; P0c
-// stays red on its row-id set until U1. P0b is base-only evidence (§2.0): it
-// passes since U2 without exercising the consumer.
+// Status: all three were red on the post-RC-644 base. P0a passes since U2,
+// P0c since U1 (the consumer no longer deletes document rows). P0b is
+// base-only evidence (§2.0): it passes since U2 without exercising the
+// consumer.
 
 const (
 	rc649Lease = time.Second

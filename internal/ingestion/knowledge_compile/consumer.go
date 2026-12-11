@@ -732,14 +732,15 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// dataset-level contributions are removed without loading document products:
 	//   - deleted docs also lose their document-level compiled products;
 	//   - disabled docs retain document-level products for a later re-enable.
-	// The DocEngine does the dataset-level work in two calls:
-	//   1. DeleteDocLevelForDocs drops every per-document (doc-level) product of
-	//      deleted docs in a single engine call.
-	//   2. StripMergedSources removes the deleted doc ids from the source_doc_ids
-	//      array of every dataset-level merged product and deletes any product
-	//      whose array became empty.
-	// A merged product referencing several deleted docs is pruned in one pass,
-	// and an emptied product is removed exactly once.
+	// A retraction touches dataset-level products only. The document's own
+	// rows (source chunks and compiled rows) belong to whoever published the
+	// doc_deleted: re-parse and document delete remove them before or after
+	// they publish, and the consumer never deletes by doc_id, so a replayed or
+	// late retraction cannot remove a document's fresh rows.
+	// StripMergedSources removes the retracted doc ids from the source_doc_ids
+	// array of every dataset-level merged product and deletes any product whose
+	// array became empty: a merged product referencing several retracted docs is
+	// pruned in one pass, and an emptied product is removed exactly once.
 	if len(deleted) > 0 || len(disabled) > 0 {
 		delIDs := retractedDocIDs
 		// Each destructive write runs under the scheduler's per-dataset
@@ -748,20 +749,9 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		// interleave with the write itself (it must wait for this lock). This
 		// closes the TOCTOU window where a worker past its fence could repopulate
 		// storage the rebuild just cleared.
-		if len(deleted) > 0 {
-			if err := c.withWriteLock(ctx, kb, token, func() error {
-				return c.writer.DeleteDocLevelForDocs(ctx, tenant, kb, deleted)
-			}); err != nil {
-				if errors.Is(err, errClaimSuperseded) {
-					common.Info("knowledge_compile: batch stale before delete, aborting (rewrite barrier)",
-						zap.String("dataset_id", kb))
-				}
-				return err
-			}
-		}
-		// The second destructive call is its own locked section: a rewrite can
-		// land between the two, in which case the stale batch must not apply its
-		// second side effect under the new generation.
+		// Each destructive call is its own locked section: a rewrite can land
+		// between two of them, in which case the stale batch must not apply its
+		// next side effect under the new generation.
 		if err := c.withWriteLock(ctx, kb, token, func() error {
 			return c.writer.StripMergedSources(ctx, tenant, kb, delIDs)
 		}); err != nil {

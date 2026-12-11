@@ -112,9 +112,6 @@ func TestEngineWriterWithoutEngineFailsFast(t *testing.T) {
 		{"DeleteStructureForDocs", func() error {
 			return w.DeleteStructureForDocs(ctx, "tenant-1", "kb-1", oneDoc)
 		}},
-		{"DeleteDocLevelForDocs", func() error {
-			return w.DeleteDocLevelForDocs(ctx, "tenant-1", "kb-1", oneDoc)
-		}},
 		{"StripMergedSources", func() error {
 			return w.StripMergedSources(ctx, "tenant-1", "kb-1", oneDoc)
 		}},

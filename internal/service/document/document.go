@@ -277,8 +277,9 @@ type StartParseOptions struct {
 	Admission *forkrun.Admission
 	// BeforePurge runs inside the clear (RerunWithDelete only), under the fork
 	// lease, after the RUNNING/STOPPING refusal, the guard and the admission,
-	// immediately before the first purge or task supersede. An error returns
-	// with nothing purged. Nil for every caller but the connector sync.
+	// before the Wiki dirty revision bump and the first purge or task
+	// supersede. An error returns with nothing purged. Nil for every caller
+	// but the connector sync.
 	BeforePurge func(ctx context.Context) error
 	// Publish runs after the clear (when RerunWithDelete) and before the
 	// enqueue, under the document's parse lock. An error returns before the
