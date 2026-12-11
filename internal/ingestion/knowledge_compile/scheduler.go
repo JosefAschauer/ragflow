@@ -97,6 +97,8 @@ type Publisher interface {
 	// variants carries the doc-level compile types (tree/structure/wiki/mindmap)
 	// for completed events; taskTypes carries the frontend-facing categories for
 	// those templates, including the products removed by deleted events.
+	// A nil error means the event is enqueued; a failed wake-up is logged, not
+	// returned.
 	Publish(ctx context.Context, tenantID, datasetID, docID, eventType string, variants, taskTypes []string) error
 }
 
@@ -296,7 +298,11 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 		zap.String("tenant_id", tenantID),
 		zap.String("doc_id", entry.DocID),
 		zap.String("event_type", entry.EventType))
-	return s.notify(ctx, datasetID)
+	// The append has committed, so the event is enqueued: a failed wake-up is
+	// not a failed publish. notify logs it, and workers find the backlog by
+	// polling (Consumer.Run).
+	_ = s.notify(ctx, datasetID)
+	return nil
 }
 
 // WithDatasetLock executes fn under an exclusive per-dataset row lock. It locks
