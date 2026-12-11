@@ -470,9 +470,30 @@ func TestRC644P16dFailedMarkerScanFailsTheBatch(t *testing.T) {
 
 // --- compile_kwd per kind (P17) ---
 
-// P17: each kind's existing-row load finds its own rows, and a row stamped
-// with a raw alias compile_kwd ("mindmap", an alias compilationKindFilter
-// expands for mind_map) is found by its kind's load.
+// loadRecordingEngine is the router; it keeps the ids each existing-row load
+// of WriteMergedStructure (mergeExistingStructureBuckets) returned.
+type loadRecordingEngine struct {
+	engine.DocEngine
+	loads [][]string
+}
+
+func (e *loadRecordingEngine) Search(ctx context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
+	res, err := e.DocEngine.Search(ctx, req)
+	if err == nil && slices.Contains(req.SelectFields, "compilation_template_kind_kwd") && slices.Contains(req.SelectFields, "content_with_weight") {
+		var ids []string
+		for _, c := range res.Chunks {
+			ids = append(ids, structureString(c["id"]))
+		}
+		sort.Strings(ids)
+		e.loads = append(e.loads, ids)
+	}
+	return res, err
+}
+
+// P17: each kind's existing-row load finds its own rows and only those, and a
+// row stamped with a raw alias compile_kwd ("mindmap", an alias
+// compilationKindFilter expands for mind_map) is found by its kind's load. The
+// second pass writes one kind per call, so each load is one kind's.
 func TestRC644P17ExistingLoadPerKindWithAlias(t *testing.T) {
 	env := rc644Setup(t, "rc644p17")
 	kinds := []string{"graph", "mind_map", "timeline", "session_graph"}
@@ -491,21 +512,17 @@ func TestRC644P17ExistingLoadPerKindWithAlias(t *testing.T) {
 	}}, env.base, env.kb, ""); err != nil {
 		t.Fatalf("seed alias row: %v", err)
 	}
-	var again []StructureBucket
-	for _, k := range kinds {
-		again = append(again, entityBucket("Hub", k, "dn-"+k))
-	}
-	env.writeStructure(env.writer(), again...)
-	rows := env.entities()
-	for _, b := range again {
-		k := b.CompileKwd
-		want := []string{"d-" + k, "dn-" + k}
+	for i, k := range kinds {
+		b := entityBucket("Hub", k, "dn-"+k)
+		rec := &loadRecordingEngine{DocEngine: env.eng}
+		env.writeStructure(env.writerOn(rec), b)
+		wantLoad := []string{env.bucketID(first[i])}
 		if k == "mind_map" {
-			want = append(want, "d-alias")
+			wantLoad = append(wantLoad, "rc644_alias_row")
 		}
-		sort.Strings(want)
-		if got := sortedStrings(rows[env.bucketID(b)]["source_doc_ids"]); !slices.Equal(got, want) {
-			t.Errorf("kind %s: source_doc_ids = %v, want %v", k, got, want)
+		sort.Strings(wantLoad)
+		if len(rec.loads) != 1 || !slices.Equal(rec.loads[0], wantLoad) {
+			t.Errorf("kind %s: existing-row loads = %v, want one load of %v", k, rec.loads, wantLoad)
 		}
 	}
 }
