@@ -11895,6 +11895,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
             a re-ingest (`consumer.go:660-667`). On base, the consumer's `DeleteDocLevelForDocs` sweep was the backstop
             for that path, and U1 removed it. So F1 goes into the U1 fold, not into C1. F2-F5 are MINOR or NIT; F6 and
             F7 are NIT. The fold is U1 review round 2, the last round.
+          - **U1 fold (2026-12-11):** design addendum "Fold of the U1 diff review r1" (commit 5b1b7e708d). This is
+            OQ12 (b), chosen because the review showed a0 widens C1. `deleteDocEngineData` now runs B1, S, B2, S2, then
+            D and the metadata delete. B2, S2 and D are detached from the request, and D is published on every path
+            where S succeeded. Built on `rc649/build` as `d88d3c6215..2efe4b781e`; implementer report
+            `/home/jo/rf/rc649_u1_fold_report.md`. F1a-d and the R-set are red on M1-M10. F1c (MySQL, qdrant-go, real
+            consumer), R1, R2, R8b and P0a-c are `--- PASS`. F2-F5 are folded; F7 is rebase invariant L109. The U1
+            re-review r2 (sol) is in flight: `audits/rc649_u1_diff_review_r2.md`.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12048,6 +12055,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     with that `doc_completed` was not read (SUSPECTED: it can merge content of a deleted document). Lab: **C**, unless
     the operator picks RC-649 OQ12 (b), which closes it with U1's bump helper at document delete and makes it B in
     RC-649. Trigger: RC-649 OQ12, or the first go-live wiki use with document deletes.
+    **Update 2026-12-11:** the RC-649 U1 fold takes OQ12 (b) (review r1 F1), which closes this for in-flight writers
+    (built `d88d3c6215`, re-review r2 pending). The residual is RC-669.
   - **RC-663 (lab Go, pre-existing; found by RC-649 design review sol r1 F2 and r2 R2-1, candidate C2, 2026-12-11;
     lead-read `internal/ingestion/knowledge_compile/wiki_dirty.go:97-208`): a wiki dirty row survives a re-parse and
     compiles from whatever source chunks exist when it fires.** That can be a partial new parse. A related case: a dirty
@@ -12113,6 +12122,18 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Lab answer to prod's Go question (lead-read): the Go stores already confirm absence first. They return 0 only
         when `CollectionExists` says false (`chunkstore_update.go:34-37`, `docengine.go:327-330`). A 404 from the delete
         itself propagates as an error. S1 does not apply to Go. Lab stays **C**.
+  - **RC-668 (lab Go, pre-existing; found by the RC-649 U1 fold, candidate C7, 2026-12-11; lead-read
+    `internal/service/dataset/crud.go:574`, `:878`, the `PublishDeleted` grep with three sites): dataset delete
+    neither fences nor sweeps the wiki dirty compiler.** A dirty compile that loaded its document before the dataset
+    delete can write staging rows into the deleted dataset's store. No `doc_deleted` is published, and there never was
+    a consumer sweep for this path, so a0 does not widen it. Not read: whether the write fails on the dropped store or
+    recreates it. Lab: **C**. Trigger: go-live wiki use with dataset deletes.
+  - **RC-669 (lab Go, pre-existing; found by the RC-649 U1 fold, candidate C8, 2026-12-11; lead-read
+    `internal/service/chunk/chunk.go:2130-2133`, `:2275`): a chunk added while its document is being deleted outlives
+    the delete.** `AddChunk` resolves the document row and does not take `lockDocumentParse`. A chunk that lands
+    between the engine sweeps and the row delete leaves an orphan source row and a dirty mark. A worker can then compile
+    it after the final sweep and publish `doc_completed` after the `doc_deleted`. This is the residual of RC-662.
+    Lab: **C**. Trigger: a chunk-API unit, or go-live wiki use.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
