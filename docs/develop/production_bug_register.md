@@ -11878,6 +11878,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
           - Both are folded by the U1 implementer as its step A.
           - F2: O13b (the consumer's handling of `ErrAckIncomplete`) is not built; it waits for U3, as designed. O14
             is built as subtests running both implementations.
+        - U1 and the U2 r1 fold (`000e12d8f1..c2a8051ebd`): re-parse now deletes the document's compiled rows
+          (publish first, two dirty-revision bumps, the owner check, the source verify), and the consumer's
+          `DeleteDocLevelForDocs` step is gone. Lead-read run logs:
+          - P0a, P0b and P0c all PASS on lab MySQL and qdrant-go. P0c (ii) is green for the first time.
+          - The knowledge_compile and document packages are `ok`. The only FAILs are the native deepdoc tests (missing
+            testdata), which are unrelated.
+          - The mutant sweep is all red; MD17 is killed only at unit tier, by R8d.
+          - A false premise was found and lead-verified: the `nav_doc` row (`available_int: 0`) is deleted at
+            re-parse by the unchanged step-2 delete, on base too. The design's build note U1 drops R4 and rewords
+            R1 and A1.
+          - The U1 diff review (sol r1) is running: `audits/rc649_u1_diff_review_r1.md`.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
