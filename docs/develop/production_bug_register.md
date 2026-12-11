@@ -293,7 +293,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   are new. Not counted. **Operator work order (2026-12-11):** RC-644 shape (a) is ordered, and wiki compilation on
   Qdrant is a go-live requirement, so RC-644's G2 path is an A-candidate (the fix unit settles it). RC-648 moves C → B
   in that unit. **Prod relay 2026-12-11:** RC-634 is FIXED and LIVE in prod (invariant 326, main `8dc4efeacb`).
-  Not counted.
+  Not counted. **RC-644 fix design (2026-12-11):** RC-649 C → B (its own unit, after RC-644). RC-650 (UNSETTLED; a
+  fork-profile document never compiles) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11739,6 +11740,28 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       lab dataset bound to a compile template. Fix shape (not designed): an attempt cap with a terminal FAILED state
       that keeps `error_msg`. Whether running later events ahead of the failed ones can reorder a delete against a
       re-add was not analysed.
+    - **Re-classed B (2026-12-11, lead):** its trigger, RC-644's work order, has fired, and wiki on Qdrant is
+      go-live. It does not ride in the RC-644 unit: the cap and the terminal state are a scheduler state change,
+      probably with a column and a migration step. It gets its own unit, enumeration first, after RC-644. The RC-644
+      design (`audits/rc644_fix_design_20261211.md` §5) lists the deterministic failures that still loop after the
+      fix.
+  - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
+    fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
+    in the lab.**
+    - `runForkDocument` stages its compile event from `forkPipelineResult`
+      (`internal/ingestion/service/fork_document.go:296-297`). That result sets no `CompiledVariants` (`:309-319`), so
+      `stagePendingCompileEvent` (`ingestion_service.go:1641-1655`) stages nothing.
+    - The sidecar has no compile mode: `canonical_index.py` has no compile or wiki reference.
+    - A document's delete and status variants are read from its compiled rows (`knowledge_compile_status.go:59-110`).
+      A fork-profile document has none, so no retraction event fires either.
+    - The fork binding entries still accept a template (`forksettings/normalise.go:36`, `apply_dataset.go:46`), so a
+      fork-profile dataset can be bound and never compiles. No error is shown.
+    - Prod: wiki compiles run inside a dataflow `Pipeline` (Compiler component). Which lab dataset kind a prod pipeline
+      dataset maps to was not traced. Prod census: wiki and every structure kind on 0 datasets.
+    - Lab: **UNSETTLED, operator question.** The 2026-12-11 go-live requirement, "wiki compilation on Qdrant", is met
+      by RC-644 shape (a) for upstream-kind datasets only. If it covers prod-shaped datasets too, this gap is an
+      A-candidate with its own enumeration (the fork run's compile step, and its store, which the bounded engine
+      refuses for writes). If not, it is C, and the binding should be refused up front instead of silently ignored.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
