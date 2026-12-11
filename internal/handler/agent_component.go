@@ -163,7 +163,7 @@ func (h *AgentHandler) DebugComponent(c *gin.Context) {
 		return
 	}
 
-	if service.IsIngestionCanvas(cv) && !service.IngestionPipelinePreviewEnabled() {
+	if service.IsIngestionCanvas(cv) && !service.LabPipelinePreviewEnabled(cv.ID) {
 		respondFeatureDisabled(c, license.ErrFeatureDisabled)
 		return
 	}

@@ -76,7 +76,7 @@ type agentLogStore interface {
 
 // AgentHandler agent handler
 type AgentHandler struct {
-	pipelinePreviewHandler
+	labPipelinePreview
 	agentService       *service.AgentService
 	chatRunner         chatAgentService
 	fileService        agentFileService
@@ -105,7 +105,7 @@ func NewAgentHandler(ctx context.Context, agentService *service.AgentService, fi
 		redisGet:     func(ctx context.Context, key string) (string, error) { return kvrocks.Get().Get(ctx, key) },
 		redisStore:   kvrocks.Get(),
 	}
-	h.initPipelinePreview()
+	h.labInitPipelinePreview()
 	return h
 }
 
@@ -1169,7 +1169,7 @@ func (h *AgentHandler) AgentChatCompletions(c *gin.Context) {
 		}
 		if h.loader != nil {
 			if cv, err := h.loader.LoadCanvasByID(c.Request.Context(), req.AgentID); err == nil && cv != nil && service.IsIngestionCanvas(cv) {
-				h.runPipelinePreview(c, user, &req)
+				h.labRunPipelinePreview(c, user, &req, cv)
 				return
 			}
 		}
@@ -1545,7 +1545,7 @@ func (h *AgentHandler) GetAgentLogs(c *gin.Context) {
 		}
 		isPipeline = service.IsIngestionCanvas(cv)
 	}
-	if isPipeline && !service.IngestionPipelinePreviewEnabled() {
+	if isPipeline && !service.LabPipelinePreviewEnabled(canvasID) {
 		respondFeatureDisabled(c, license.ErrFeatureDisabled)
 		return
 	}
@@ -1563,7 +1563,7 @@ func (h *AgentHandler) GetAgentLogs(c *gin.Context) {
 	if rerr == nil {
 		data = parseAgentLogs(payload)
 		if isPipeline {
-			h.mergePipelinePreviewResult(c.Request.Context(), logCanvasID, messageID, data)
+			h.labMergePipelinePreviewResult(c.Request.Context(), logCanvasID, messageID, data)
 		}
 	}
 	common.RespondSuccess(c, data, "success")

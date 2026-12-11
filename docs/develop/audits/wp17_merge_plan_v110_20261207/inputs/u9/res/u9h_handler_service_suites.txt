@@ -1,0 +1,4 @@
+ok  	ragflow/internal/handler	5.449s
+ok  	ragflow/internal/service	23.382s
+ok  	ragflow/internal/deepdoc/native	0.004s
+ok  	ragflow/internal/deepdoc/native/croptest	0.004s

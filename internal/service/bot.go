@@ -194,7 +194,7 @@ func (s *BotService) AgentbotLogs(ctx context.Context, agentID, messageID string
 	if err != nil {
 		return nil, common.CodeDataError, err
 	}
-	if IsIngestionCanvas(cv) && !IngestionPipelinePreviewEnabled() {
+	if IsIngestionCanvas(cv) && !LabPipelinePreviewEnabled(agentID) {
 		return nil, common.CodeForbidden, license.ErrFeatureDisabled
 	}
 	payload, err := kvrocks.Get().Get(ctx, runlog.Key(agentID, messageID))
