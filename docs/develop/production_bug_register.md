@@ -11762,6 +11762,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       by RC-644 shape (a) for upstream-kind datasets only. If it covers prod-shaped datasets too, this gap is an
       A-candidate with its own enumeration (the fork run's compile step, and its store, which the bounded engine
       refuses for writes). If not, it is C, and the binding should be refused up front instead of silently ignored.
+    - **Operator 2026-12-11: fork-profile too.** So **A-candidate**. It gets its own unit after RC-644, enumeration
+      first: the fork run's compile step and variants, the compile store for a fork-profile dataset (the bounded
+      engine refuses writes and most reads), the retraction events, and prod's dataflow compile path as the reference.
+      The RC-644 fix stays scoped to upstream-kind datasets.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
