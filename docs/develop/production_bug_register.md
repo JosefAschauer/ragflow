@@ -11836,6 +11836,29 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         that), and the trigger (every parse, or prod's run action).
       - **Operator 2026-12-11: shape X, trigger on every parse.** Wiki rows stay out of fork retrieval (a recorded
         deviation from prod's default). Next: the fix-unit design after RC-644, with RC-649.
+    - **Enumeration review sol r1: REVISE** (`audits/rc650_enumeration_review_sol_r1.md`). It has 4 BLOCKER, 5 MAJOR and
+      1 MINOR units. The H13 premise correction and the §4 interim claim hold.
+      - **U1 BLOCKER, lead-verified.** `loadWikiCompilerParams` reads `doc.ParserConfig`
+        (`internal/ingestion/task/knowledge_compiler_wiring.go:276-294`), never `fork_document_config`.
+      - U3 is RC-654 (below).
+      - **U5 BLOCKER.** `clearParseResults` publishes `doc_deleted` on every re-parse, which contradicts the
+        enumeration's T4/X15.
+      - **U7 BLOCKER.** RC-649 is a hard prerequisite of shape X, not a companion: every re-parse under X emits
+        `doc_deleted` and then `doc_completed`. The order is therefore **RC-644 → RC-649 → RC-650.**
+      - MAJOR units: U2 (B2's parser-config apply writes the key with no admission), U4 (source-chunk order and
+        filter parity), U6 (deletion paths), U8 (selector scopes do not all fail closed; nav `RemoveDoc` is refused
+        by the bounded engine), U10 (chunk switch and remove mark wiki dirty on fork datasets, `chunk.go:1427`,
+        `:1875`).
+      - Next: the shape X design folds U1-U10, after RC-649's design.
+  - **RC-654 (lab Go, upstream-authored, pre-existing; found by the RC-650 enumeration review sol r1 U3, 2026-12-11;
+    lead-read `internal/ingestion/service/ingestion_service.go:1101-1117`, `:1664-1678`): the compile completion
+    event is published for a task that settled STOPPED, and a failed publish is lost.**
+    - `completeTask` may settle a concurrently stopped task to STOPPED. `publishPendingCompileEvent` runs anyway and
+      publishes `doc_completed` for a partly written document.
+    - The pending event exists only in memory, and a publish error is only logged.
+    - Reach: the upstream-kind wiki path that RC-644 makes go-live.
+    - Lab: **B, rides with the RC-649 unit** (the event and queue contract). Its design decides between settling the
+      status first and a durable publish.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
