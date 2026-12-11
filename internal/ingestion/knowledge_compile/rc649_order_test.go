@@ -469,3 +469,111 @@ func TestRC649FoldAbortRollsBackTheClaim(t *testing.T) {
 		t.Errorf("after the failed claim backlog %v, inflight %v, row %+v (err %v); want both untouched and the old token", backlog, inflight, row, err)
 	}
 }
+
+// observeLogs replaces common.Logger with an observer at Info level for the
+// test; the previous logger is restored in cleanup.
+func observeLogs(t *testing.T) *observer.ObservedLogs {
+	t.Helper()
+	previous := common.Logger
+	core, logs := observer.New(zapcore.InfoLevel)
+	common.Logger = zap.New(core)
+	t.Cleanup(func() { common.Logger = previous })
+	return logs
+}
+
+// foldLog asserts exactly one line with msg at level, carrying the dataset and
+// the folded count in countKey, and returns its fields.
+func foldLog(t *testing.T, logs *observer.ObservedLogs, msg string, level zapcore.Level, countKey string, count int64) map[string]any {
+	t.Helper()
+	lines := logs.FilterMessage(msg).All()
+	if len(lines) != 1 {
+		t.Fatalf("log lines %q = %d, want 1 (%v)", msg, len(lines), logs.All())
+	}
+	fields := lines[0].ContextMap()
+	if lines[0].Level != level || fields["dataset_id"] != orderKB || fields[countKey] != count {
+		t.Errorf("log %q = level %v, fields %v; want level %v, dataset_id %q, %s %d", msg, lines[0].Level, fields, level, orderKB, countKey, count)
+	}
+	return fields
+}
+
+// F1 (U2 diff review r1): each path that folds leftover inflight entries logs
+// the folded count once, and a fold that moved nothing logs nothing.
+func TestRC649FoldLogsTheFoldedCount(t *testing.T) {
+	const (
+		claimMsg   = "knowledge_compile: reclaimed expired inflight lease"
+		cancelMsg  = "knowledge_compile: cancel folded inflight entries to the backlog head"
+		restoreMsg = "knowledge_compile: restore lease folded inflight entries to the backlog head"
+	)
+	t.Run("claim takes over an expired lease", func(t *testing.T) {
+		o := sqlOrderImpl(t)
+		logs := observeLogs(t)
+		o.leftoverDelete(t)
+		o.publish(t, "d1", EventTypeCompleted)
+		o.claim(t)
+		fields := foldLog(t, logs, claimMsg, zapcore.WarnLevel, "reclaimed_entries", 1)
+		if fields["tenant_id"] != "tenant" {
+			t.Errorf("tenant_id = %v, want %q", fields["tenant_id"], "tenant")
+		}
+	})
+	t.Run("cancel folds the live batch", func(t *testing.T) {
+		s := newSQLTestScheduler(t)
+		logs := observeLogs(t)
+		for _, d := range []string{"a", "b"} {
+			if err := s.Publish(t.Context(), "tenant", orderKB, d, string(EventTypeCompleted), []string{"wiki"}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cr, ok, err := s.Claim(t.Context(), orderKB)
+		if err != nil || !ok {
+			t.Fatalf("fixture: Claim ok %v err %v", ok, err)
+		}
+		if err := s.CancelInflight(t.Context(), orderKB, cr.Token); err != nil {
+			t.Fatalf("CancelInflight: %v", err)
+		}
+		foldLog(t, logs, cancelMsg, zapcore.InfoLevel, "folded_entries", 2)
+		// A second cancel finds no live lease and folds nothing.
+		if err := s.CancelInflight(t.Context(), orderKB, cr.Token); err != nil {
+			t.Fatalf("second CancelInflight: %v", err)
+		}
+		if n := logs.FilterMessage(cancelMsg).Len(); n != 1 {
+			t.Errorf("log lines %q after a cancel without a lease = %d, want still 1", cancelMsg, n)
+		}
+	})
+	t.Run("restore takes over the inflight batch", func(t *testing.T) {
+		db := openLeaseTestDB(t)
+		s := newScheduler(db, nil, "worker", time.Minute)
+		logs := observeLogs(t)
+		if err := s.Publish(t.Context(), "tenant", orderKB, "d1", string(EventTypeDeleted), []string{"wiki"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := s.Claim(t.Context(), orderKB); err != nil || !ok {
+			t.Fatalf("fixture: Claim ok %v err %v", ok, err)
+		}
+		token, err := BeginRestoreLease(t.Context(), orderKB, time.Minute)
+		if err != nil {
+			t.Fatalf("BeginRestoreLease: %v", err)
+		}
+		foldLog(t, logs, restoreMsg, zapcore.InfoLevel, "folded_entries", 1)
+		if err := EndRestoreLease(t.Context(), orderKB, token); err != nil {
+			t.Fatalf("EndRestoreLease: %v", err)
+		}
+		// A second restore finds no inflight entries and logs nothing more.
+		token, err = BeginRestoreLease(t.Context(), orderKB, time.Minute)
+		if err != nil {
+			t.Fatalf("second BeginRestoreLease: %v", err)
+		}
+		if err := EndRestoreLease(t.Context(), orderKB, token); err != nil {
+			t.Fatalf("second EndRestoreLease: %v", err)
+		}
+		if n := logs.FilterMessage(restoreMsg).Len(); n != 1 {
+			t.Errorf("log lines %q after a restore with nothing in flight = %d, want still 1", restoreMsg, n)
+		}
+		// The claim of the folded batch is not a takeover of an expired lease.
+		if _, ok, err := s.Claim(t.Context(), orderKB); err != nil || !ok {
+			t.Fatalf("Claim after the restore ok %v err %v", ok, err)
+		}
+		if n := logs.FilterMessage(claimMsg).Len(); n != 0 {
+			t.Errorf("log lines %q for a claim without leftover inflight = %d, want 0", claimMsg, n)
+		}
+	})
+}

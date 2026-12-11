@@ -377,8 +377,15 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 	if liveLease {
 		return ClaimResult{}, false, nil // a live lease means some worker is already processing this KB
 	}
-	if _, err := foldInflightToHead(tx, datasetID); err != nil {
+	folded, err := foldInflightToHead(tx, datasetID)
+	if err != nil {
 		return ClaimResult{}, false, err
+	}
+	if folded > 0 {
+		common.Warn("knowledge_compile: reclaimed expired inflight lease",
+			zap.String("dataset_id", datasetID),
+			zap.String("tenant_id", row.TenantID),
+			zap.Int64("reclaimed_entries", folded))
 	}
 	var backlog []entity.KnowledgeCompileEntry
 	if err := tx.Table((entity.KnowledgeCompileBacklog{}).TableName()).
@@ -613,6 +620,7 @@ func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token st
 	if s.db == nil {
 		return nil
 	}
+	var folded int64
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row entity.KnowledgeCompileDataset
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -628,7 +636,8 @@ func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token st
 		if !liveLease {
 			return nil
 		}
-		if _, err := foldInflightToHead(tx, datasetID); err != nil {
+		var err error
+		if folded, err = foldInflightToHead(tx, datasetID); err != nil {
 			return err
 		}
 		row.ClaimOwner = ""
@@ -639,6 +648,11 @@ func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token st
 	})
 	if err != nil {
 		return fmt.Errorf("knowledge_compile: cancel inflight %s: %w", datasetID, err)
+	}
+	if folded > 0 {
+		common.Info("knowledge_compile: cancel folded inflight entries to the backlog head",
+			zap.String("dataset_id", datasetID),
+			zap.Int64("folded_entries", folded))
 	}
 	return nil
 }

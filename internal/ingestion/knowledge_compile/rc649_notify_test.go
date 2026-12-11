@@ -2,11 +2,8 @@ package knowledge_compile
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
 	"ragflow/internal/engine"
@@ -48,44 +45,35 @@ func TestRC649N1aPublishIgnoresNotifyFailureAfterAppend(t *testing.T) {
 	}
 }
 
-// N1c: the append fails (closed database); Publish returns the error and no
-// backlog row exists.
+// N1c: the backlog insert itself fails; Publish returns the error, the
+// transaction rolls back (no backlog row, no dataset row) and no wake-up is
+// sent, also not from inside the transaction after the failed append.
 func TestRC649N1cPublishReturnsAppendFailure(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sched.db")
-	open := func() *gorm.DB {
-		db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return db
-	}
-	db := open()
-	if err := db.AutoMigrate(&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}); err != nil {
-		t.Fatal(err)
-	}
-	pool, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newSQLTestScheduler(t)
 	queue := &failingNotifyQueue{}
-	s := newScheduler(db, queue, "worker", time.Minute)
-	if err := pool.Close(); err != nil {
+	s.mq = queue
+	failure := errors.New("injected backlog insert failure")
+	attempts := 0
+	if err := s.db.Callback().Create().Before("gorm:create").Register("rc649_fail_backlog_insert", func(tx *gorm.DB) {
+		if tx.Statement.Table == (entity.KnowledgeCompileBacklog{}).TableName() {
+			attempts++
+			tx.AddError(failure)
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Publish(t.Context(), "tenant", "kb", "d1", string(EventTypeCompleted), []string{"wiki"}, nil); err == nil {
-		t.Errorf("Publish on a closed database = nil, want the append error")
+	err := s.Publish(t.Context(), "tenant", "kb", "d1", string(EventTypeCompleted), []string{"wiki"}, nil)
+	if attempts != 1 {
+		t.Fatalf("fixture: backlog insert attempts = %d, want 1 (the append was not reached)", attempts)
+	}
+	if !errors.Is(err, failure) {
+		t.Errorf("Publish with a failing append = %v, want %v", err, failure)
 	}
 	if queue.calls != 0 {
 		t.Errorf("notify calls after a failed append = %d, want 0", queue.calls)
 	}
-	check := open()
-	checkPool, err := check.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { checkPool.Close() })
-	var backlog int64
-	if err := check.Model(&entity.KnowledgeCompileBacklog{}).Count(&backlog).Error; err != nil || backlog != 0 {
-		t.Errorf("backlog rows = %d (err %v), want 0", backlog, err)
+	assertSQLQueueCounts(t, s, "kb", 0, 0)
+	if row, rerr := s.loadRow(t.Context(), "kb"); rerr != nil || row != nil {
+		t.Errorf("dataset row after the rolled-back publish = %+v (err %v), want none", row, rerr)
 	}
 }
