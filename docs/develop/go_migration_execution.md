@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-11: WP17 U9, pipeline preview kept (code merged; deploy open)
+
+- **U9** (PLAN D7; decision B): code `4141be2aff`..`9e08ba335c` on `lab/u9-preview` (worktree
+  `/home/jo/rf/ragflow_go-u9`), merged into `spike/go-qdrant-rc1` as `bc7eec92b4`. Record:
+  `audits/wp17_merge_plan_v110_20261207/inputs/u9/design_u9.md` r2. Brief: `inputs/u9/brief_u9_impl.md`. Evidence:
+  `inputs/u9/res/summary.txt` and `res/report_impl.md`.
+  - Go: G1-G9 are untagged lab files. They are read at the S1-S16 call sites in place of the `!ee` seams, and the
+    stubs are byte-identical. Restored from `fc356f03d^`; R1-R10 as designed.
+  - Web: the run and log sheets and hooks come back at their old paths. The Run button, the result view, the URL
+    helper and the locales are lab files. `use-run-dataflow.ts` now differs from `fc356f03d^` and production: it
+    stores the upload before the run (F4) and drops superseded runs (r2 finding 1).
+  - Checks:
+    - Unit tier 189 ok / 0 FAIL.
+    - Integration page cap: PASS on the tracked `thirty-pages.pdf`, failing rather than skipping when it is absent.
+    - Go M1-M35 and W-M1..W-M8 red. S6 now has a unit-tier pin.
+    - Full web suite: the red set equals the 32 known. tsc 69 = base set. oxfmt and oxlint exit 0.
+    - Build `b781929f…`, LLD 20.1.8; help rc=0 for `--api`, `--admin`, `--ingestor` and `--syncer`.
+- **Reviews:**
+  - Sol diff r1: APPROVE WITH CHANGES. F1-F5 fixed in `6f7c74152a`.
+  - Sol r2, the capped final round: finding 1 (overlapping preview runs) fixed in `9e08ba335c` by operator decision.
+    That fix had no third review; its pin and the W-M8 mutant verify it.
+- **Register:**
+  - RC-646 (C; the agentbot log decoder): prod reach none, because Python serves the route.
+  - RC-647 (D; prod relay): a VIRTUAL re-parse cleanup that wipes no store.
+- **Open:** the deploy (binary `b781929f…` from `build-wp17/bin-u9`, which equals the merged tip's Go; the web
+  bundle from the merged tip; no `--migrate`), then the design §7 probe steps 1-7.
+
 ## 2026-12-10: WP17 U8 DONE (deploy, probes)
 
 - **Deploy 23:09Z** (no `--migrate`: the U8 diff does not touch `internal/agent/templates`):
