@@ -11768,6 +11768,40 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - **Class: A-candidate** (data loss: source chunks of a re-parsed document; same basis as RC-644 G2, the operator's
         go-live call on wiki). It stays its own unit, after RC-644. Next: a sol review of the enumeration, then the
         design.
+    - **Enumeration review sol r1: REVISE** (`audits/rc649_enumeration_review_sol_r1.md`). It has 1 BLOCKER, 4 MAJOR
+      and 3 MINOR findings. §2.3 and the inventories of exits, publishers and queue writers hold.
+      - **F1 BLOCKER, lead-verified.** a0's claim that the step is redundant is false for re-parse.
+        `deleteDocumentGeneratedChunks` deletes only `available_int: 0` (`wiki_refresh.go:200-212`), and the
+        source-chunk loader skips rows that carry `compile_kwd` (`:153-159`). The final compiled rows of an enabled
+        document (tree, structure, mindmap; `available_int=1` after a toggle, `:34-58`) therefore survive the
+        re-parse cleanup, and today only the consumer's `DeleteDocLevelForDocs` removes them. a0 needs re-parse to
+        delete every compiled row of the document synchronously first; that is the design's call.
+      - F2 is RC-652 and F3 is RC-653 (below).
+      - F4: a failed row can leave `failed` through the restore lease and cancel, enterprise only.
+      - F5: Q3 is incomplete. A heartbeat error keeps the token, a failed Ack never calls `SetError`, and automatic
+        publishes re-arm a failed dataset.
+      - F6: `StripMergedSources` commits before a later step fails, so the merged products are partly retracted.
+      - F7, F8: inventory and parity notes.
+      - Four new operator questions are in the review. They join Q1-Q6 at design time.
+  - **RC-652 (lab Go, upstream-authored, pre-existing; found by the RC-649 enumeration review sol r1 F2, 2026-12-11;
+    sites lead-read, runtime interleaving SUSPECTED): wiki contribution commits are not fenced by the claim token.**
+    `commitWikiContributions` runs outside `withWriteLock` (`consumer.go:794`, `:1207`). The heartbeat treats any
+    `TouchClaim` error as lost (`:251-252`), but `processClaim` lets the batch run to its end. A worker whose lease
+    expired can then overwrite contributions after a new owner has applied later events.
+    Lab: **B, rides with the RC-649 unit** (same consumer, same fence model). The design decides whether it is
+    fixed there.
+  - **RC-653 (lab Go, upstream-authored, pre-existing; found by the RC-649 enumeration review sol r1 F3, 2026-12-11;
+    sites lead-read, runtime race SUSPECTED): two opposite status toggles can publish in the reverse order of their
+    commits.** The status write (`document_dataset_update.go:125`) and `publishKnowledgeCompileStatusChange` (`:177`)
+    are separate steps with no lock over both. A stale `doc_enabled`/`doc_disabled` inversion then needs no failed
+    batch, and RC-649's in-order retry cannot close it. Lab: **B, rides with the RC-649 unit** (its §2.6 claim must
+    narrow); the design decides the fix or a split.
+  - **RC-651 (upstream Go, pre-existing; found by the RC-644 diff review sol r1 F2, 2026-12-11; lead-read
+    `internal/engine/elasticsearch/scroll.go:217-236`): the Elasticsearch scroll reader accepts a partial page.**
+    `decodeScrollPage` ignores `timed_out` and `_shards.failed` in a 200 response. Every `WalkRows` caller (RC-644's
+    strict marker scan among them) can treat an incomplete scan as complete. Prod has no Go scroll reader (Python
+    serves). Lab: **C**: the lab engine is Qdrant; no census use of a Go ES deployment. Trigger: any lab or go-live
+    deployment on Elasticsearch/OpenSearch, or the next unit that touches `scroll.go`.
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
