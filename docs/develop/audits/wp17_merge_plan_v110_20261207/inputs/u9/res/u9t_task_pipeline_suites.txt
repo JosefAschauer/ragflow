@@ -1,0 +1,6 @@
+ok  	ragflow/internal/ingestion/task	6.038s
+ok  	ragflow/internal/ingestion/task/indexdoc	0.022s
+ok  	ragflow/internal/ingestion/task/tool	0.032s
+ok  	ragflow/internal/ingestion/pipeline	0.166s
+ok  	ragflow/internal/deepdoc/native	0.004s
+ok  	ragflow/internal/deepdoc/native/croptest	0.003s

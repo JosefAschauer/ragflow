@@ -65,7 +65,7 @@ type PipelineResult struct {
 	// (e.g. Resume mode). On re-parse, any key in this set absent from Metadata
 	// is removed while user-maintained keys outside this set stay untouched.
 	ManagedMetadataKeys []string
-	pipelinePreviewResult
+	labPipelinePreviewResult
 	ChunkCount int
 	// OriginalChunkIDs is the set of source chunk ids this run wrote. It drives
 	// the document's chunk counter, so parent rows and compiled products are
@@ -126,7 +126,7 @@ func validateTaskContext(taskCtx *TaskContext) error {
 	if taskCtx.Doc.ID == "" {
 		return fmt.Errorf("pipeline executor: empty document id")
 	}
-	if taskCtx.Doc.KbID == "" && !taskCtx.IsDebug() {
+	if taskCtx.Doc.KbID == "" && !taskCtx.isPreviewRun() {
 		return fmt.Errorf("pipeline executor: empty document knowledgebase id")
 	}
 	if taskCtx.Doc.Name == nil || *taskCtx.Doc.Name == "" {
@@ -362,7 +362,7 @@ func (s *PipelineExecutor) Execute(ctx context.Context) (*PipelineResult, error)
 		s.canvasID = correctedID
 	}
 	var savePreview func(context.Context)
-	if !s.taskCtx.IsDebug() {
+	if !s.taskCtx.isPreviewRun() {
 		s.persistResolvedPipeline(context.WithoutCancel(ctx))
 		ctx, savePreview = component.PrepareDocumentPreview(ctx, s.deps.DB, s.taskCtx.Doc)
 	}
@@ -372,7 +372,7 @@ func (s *PipelineExecutor) Execute(ctx context.Context) (*PipelineResult, error)
 		return nil, err
 	}
 
-	if result, handled := s.previewOutput(ctx, pipelineOutput, start); handled {
+	if result, handled := s.labPreviewOutput(ctx, pipelineOutput, start); handled {
 		return result, nil
 	}
 
@@ -585,7 +585,7 @@ func (s *PipelineExecutor) purgeRunState(ctx context.Context) {
 		taskID = s.taskCtx.IngestionTask.ID
 	}
 	if taskID == "" {
-		taskID = s.previewTaskID()
+		taskID = s.labPreviewTaskID()
 	}
 	if taskID == "" {
 		return
@@ -1588,7 +1588,7 @@ func (s *PipelineExecutor) runPipelineWithDSL(ctx context.Context, dsl string) (
 	if s.taskCtx.File != nil {
 		inputs["file"] = s.taskCtx.File
 	}
-	parserConfig = s.preparePreviewInputs(dsl, inputs, parserConfig)
+	parserConfig = s.labPreparePreviewInputs(dsl, inputs, parserConfig)
 
 	// Component params from Doc.ParserConfig — including the tenant LLM id
 	// injected into Extractor components above — are passed to Run as
@@ -1626,7 +1626,7 @@ func (s *PipelineExecutor) buildLogDSL(dsl string, output map[string]any) string
 	} else {
 		common.Warn(fmt.Sprintf("build run-result dsl for pipeline log: %v", e))
 	}
-	s.publishPreviewResult(dsl, output)
+	s.labPublishPreviewResult(dsl, output)
 	return logDSL
 }
 
