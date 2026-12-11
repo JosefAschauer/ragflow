@@ -3,7 +3,9 @@
 Status: **enumeration only, for review.** RC-644 is class C, and its trigger has not fired (§0). No fix code is
 written until the operator issues a work order (`feedback_fix_all_branch_bugs.md`: a C entry needs one before a
 fix unit). Every cell is **lead-read** with file:line unless it says *not read* or *explorer* (the explorer sweep,
-`rc644_sweep_explorer_20261211.md`, which the lead re-checked only where it says so).
+`rc644_sweep_explorer_20261211.md`, which the lead re-checked only where it says so) or *r1* (a sol r1 finding: lead
+re-read for F1-F4, F7 and S2; taken from the reviewer's citation, *not lead-read*, for F5 except `:1910`/`:1966`, F6,
+F8, F10's docengine cite and F12).
 
 ## 0. Trigger state (re-queried 2026-12-11, lab MySQL `ragflow_go`)
 
@@ -156,8 +158,11 @@ Full tables: `rc644_sweep_explorer_20261211.md` §TASK B.
   `settings.docStoreConn.search` with the condition as given, after `index_exist_strict`.
 - Prod's `qdrant_conn._build_filter` walks condition keys generically (`rag/utils/qdrant_conn.py:575` onward). Whether
   it accepts every structure filter, and whether prod's keyword fallback serves the two-field set: *not read.*
-- So implementing the writes on the lab's upstream store is **parity with prod**, not a new feature. Prod has no
+- So implementing the writes on the lab's upstream store is **parity at engine level**, not a new feature. Prod has no
   matching fix to carry over (the guard is Go-only, upstream-authored).
+- Qualifier: prod's own datasets correspond to the lab's **fork-profile** kind (a plain create is fork-profile;
+  `reference_lab_dataset_kind_upstream.md`). Under (a) those stay refused by the bounded engine, so a prod-shaped
+  dataset gets no structure compile in the lab, and no wiki compile either. Shape (a) still wins on cost (§7).
 
 ## 7. Proposal (for the operator's work order; revised after sol r1)
 
@@ -178,7 +183,7 @@ Two shapes were named in the register line. Costed against §2-§5:
   - Open points (r1 F12): the query parser rejects bare uppercase `AND`/`NOT` (`chunkstore_query.go:91-92`), and
     whether `textQuery` can carry them is SUSPECTED. Prod's Qdrant fallback scores fields differently (cited by r1 as
     `ragflow_p1 qdrant_conn.py:428-444,1771-1789`, *not lead-read*).
-- Fixes the G2 failure on wiki datasets in the same change. Parity with prod (§6).
+- Fixes the G2 failure on wiki datasets in the same change. Engine-level parity with prod (§6, with its qualifier).
 - Pins (integration tier, real Qdrant `ChunkStore`, no mocks). One assertion and one killed mutant per cell:
 
   | Pin | Cell | Input | Expected |
@@ -230,6 +235,13 @@ that is the operator's call.
 
 - Sol r1 (`rc644_review_sol_r1.md`, final report only): REVISE, F1-F13. All are folded above.
   - F3 is registered separately as RC-648.
-  - Round 2 is not run: the folds are corrections against code the reviewer cited, which the lead re-read
-    (F1, F2, F3, F4, F7 and S2). The remaining risk is listed as open: O13's design and the SUSPECTED cells (F8,
-    F10 reach, F12).
+  - Round 2 is not run. The folds are corrections against code the reviewer cited, which the lead re-read for F1,
+    F2 (including the strip loop body `writer.go:1327-1395`: no type skip), F3, F4, F7 (`scheduler.go:352-390,
+    636-733`) and S2. The remaining risk is listed as open: O13's design, and the SUSPECTED or not-lead-read cells
+    (F5 in part, F6, F8, F10 reach, F12). The pin table is reviewed with the fix-unit design.
+- Runtime check 2026-12-11 (advisor): `knowledge_compile_docs_backlog` and `_inflight` both hold 0 rows. The raw
+  ingestor log (`rtk proxy docker logs --since 72h`) has 57 lines and 0 hits for `dataset structure graph
+  unsupported|batch processing failed`. The container is younger than the U13 fixtures, and those deleted
+  datasets, not compiled documents. So there is **no runtime evidence either way**, and the G2 wiki reach stays
+  lead-read.
+- Register sweep: the uncapped compile retry (F7) is engine-independent, and no entry covers it. Registered as RC-649.

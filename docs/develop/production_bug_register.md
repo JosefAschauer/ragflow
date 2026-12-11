@@ -288,8 +288,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   RC-646 prod reach is none (Python serves the route). RC-647 (D; a failed re-parse cleanup on a VIRTUAL document
   compensates to CANCEL with no store wipe) is new. Not counted. **RC-644 enumeration (2026-12-11, sol r1):** RC-644
   stays C, with a wider reach (wiki datasets with a deleted or disabled compiled document) and a proposal waiting on
-  the operator's work order. RC-648 (C; the structure build marker outlives its last entity, engine-independent) is
-  new. Not counted.
+  the operator's work order. RC-648 (C; the structure build marker outlives its last entity, engine-independent) and
+  RC-649 (C; a deterministically failing compile batch retries without end, with `error_msg` cleared at each claim)
+  are new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11613,7 +11614,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         engine, for wiki too.
       - **Gaps beyond the guards:** five guard sites, of which G3 and G4 have no caller. The structure keyword
         fallback (`structure_graph.go:1309-1318`) is refused by the store's fixed lexical field set.
-      - Prod (`DOC_ENGINE=qdrant`) compiles structures with no engine gate, so shape (a) is parity.
+      - Prod (`DOC_ENGINE=qdrant`) compiles structures with no engine gate, so shape (a) is parity at engine level
+        only. Prod-shaped (fork-profile) lab datasets stay refused by the bounded engine.
+      - Runtime: the compile queues are empty and the ingestor log has 0 hits. That is no evidence either way.
       - Trigger re-queried at every nesting level (parser_config of datasets, documents and fork profiles; canvas
         DSL): 0 bindings.
     - Lab stays **C**. The proposal recommends shape (a), with a per-cell pin table (P0-P15) and the U8 runtime
@@ -11704,6 +11707,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       run the marker check for every compile kind the strip touched, not only for ghost-scan hits. Pin: strip a
       kind's last entity, then assert the marker is gone, with a mutant that restores the early return.
       Re-check trigger: RC-644's work order (it rides as class B in that unit), or any reader of `kg_build_meta`.
+  - **RC-649 (lab Go, upstream-authored `90f46b0b4d`, pre-existing and engine-independent; found by the RC-644
+    enumeration review sol r1 F7, 2026-12-11; lead-read `consumer.go:287-311`, `scheduler.go:352-390,636-733`): a
+    knowledge-compile batch that fails deterministically retries without end, and its error is visible only until
+    the next claim.**
+    - `processClaim` leaves a failed batch un-acked in inflight (`consumer.go:291-311`). `TryClaim` step 1 claims
+      the same dataset again from its remaining backlog once the lease has expired (`scheduler.go:643-652`).
+      `reclaimOne` moves the failed entries back to the backlog only when nothing else anywhere is claimable
+      (`:655-663`, `:691-733`).
+    - There is no attempt counter and no terminal state. `claimRow` writes `ErrorMsg = ""` on every claim (`:384`),
+      so a permanent error (RC-644's guard is one) loops with its message erased. Later events run ahead of the
+      failed ones.
+    - Prod Go has the same scheduler file (`ragflow_p1/internal/ingestion/knowledge_compile/scheduler.go`, not
+      diffed). Prod serves compiles from Python, which was not read. Prod census: wiki and structure on 0 datasets.
+    - Lab: **C.** No census use. Re-check trigger: RC-644's work order (its acceptance watches the retry path), or a
+      lab dataset bound to a compile template. Fix shape (not designed): an attempt cap with a terminal FAILED state
+      that keeps `error_msg`. Whether running later events ahead of the failed ones can reorder a delete against a
+      re-add was not analysed.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
