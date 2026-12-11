@@ -11745,6 +11745,82 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       probably with a column and a migration step. It gets its own unit, enumeration first, after RC-644. The RC-644
       design (`audits/rc644_fix_design_20261211.md` §5) lists the deterministic failures that still loop after the
       fix.
+    - **Enumeration 2026-12-11** (`audits/rc649_enumeration_20261211.md`, Fable, not reviewed, **not lead-verified**).
+      It recommends shape (a) in four parts:
+      - a0: drop the consumer's `DeleteDocLevelForDocs` step. Both live publishers delete synchronously first.
+      - a1: fold leftover inflight back to the backlog head, in order.
+      - a2: add `claim_attempts` on `knowledge_compile_docs`, with N=3 as in prod and a fork migration step.
+      - a3: add a terminal `state=failed` that keeps `error_msg`.
+      Its ordering verdict is **real and destructive**: a failed `doc_deleted` is overtaken by the re-parse's
+      `doc_completed`, then retried with a fresh token, and its `{doc_id}` delete wipes the fresh document. If the lead
+      confirms this, the class needs a re-check, since it is engine-independent. Lab reach today is none: the queues
+      are empty. Open questions Q1-Q6 are in its §6.
+    - **Ordering verdict lead-verified (2026-12-11, lead-read; not run).**
+      - `findClaimableID` selects a dataset with backlog and an expired lease without looking at inflight
+        (`scheduler.go:675-689`). `claimRow` then claims only the new backlog (`:352-389`).
+      - `Ack` deletes by `(doc_id, event_type)` pair and keeps the lease while stale inflight remains (`:437-452`).
+      - `reclaimOne` and `requeueInflight` later append the stale entries after the backlog (`:691-733`, `:204-227`).
+      - `DeleteDocLevelForDocs` filters on `{"doc_id": ids}` only (`writer.go:1285-1298`), so the stale `doc_deleted`
+        also matches the re-parsed document's source chunks.
+      - Re-parse deletes synchronously before it publishes (`document_parse.go:514-529`).
+      - The enumeration's §2.3 interleaving holds hop by hop. Its §2.4 "busy dataset" variant needs no failure (a0
+        closes it too).
+      - **Class: A-candidate** (data loss: source chunks of a re-parsed document; same basis as RC-644 G2, the operator's
+        go-live call on wiki). It stays its own unit, after RC-644. Next: a sol review of the enumeration, then the
+        design.
+    - **Enumeration review sol r1: REVISE** (`audits/rc649_enumeration_review_sol_r1.md`). It has 1 BLOCKER, 4 MAJOR
+      and 3 MINOR findings. §2.3 and the inventories of exits, publishers and queue writers hold.
+      - **F1 BLOCKER, lead-verified.** a0's claim that the step is redundant is false for re-parse.
+        `deleteDocumentGeneratedChunks` deletes only `available_int: 0` (`wiki_refresh.go:200-212`), and the
+        source-chunk loader skips rows that carry `compile_kwd` (`:153-159`). The final compiled rows of an enabled
+        document (tree, structure, mindmap; `available_int=1` after a toggle, `:34-58`) therefore survive the
+        re-parse cleanup, and today only the consumer's `DeleteDocLevelForDocs` removes them. a0 needs re-parse to
+        delete every compiled row of the document synchronously first; that is the design's call.
+      - F2 is RC-652 and F3 is RC-653 (below).
+      - F4: a failed row can leave `failed` through the restore lease and cancel, enterprise only.
+      - F5: Q3 is incomplete. A heartbeat error keeps the token, a failed Ack never calls `SetError`, and automatic
+        publishes re-arm a failed dataset.
+      - F6: `StripMergedSources` commits before a later step fails, so the merged products are partly retracted.
+      - F7, F8: inventory and parity notes.
+      - Four new operator questions are in the review. They join Q1-Q6 at design time.
+  - **RC-652 (lab Go, upstream-authored, pre-existing; found by the RC-649 enumeration review sol r1 F2, 2026-12-11;
+    sites lead-read, runtime interleaving SUSPECTED): wiki contribution commits are not fenced by the claim token.**
+    `commitWikiContributions` runs outside `withWriteLock` (`consumer.go:794`, `:1207`). The heartbeat treats any
+    `TouchClaim` error as lost (`:251-252`), but `processClaim` lets the batch run to its end. A worker whose lease
+    expired can then overwrite contributions after a new owner has applied later events.
+    Lab: **B, rides with the RC-649 unit** (same consumer, same fence model). The design decides whether it is
+    fixed there.
+  - **RC-653 (lab Go, upstream-authored, pre-existing; found by the RC-649 enumeration review sol r1 F3, 2026-12-11;
+    sites lead-read, runtime race SUSPECTED): two opposite status toggles can publish in the reverse order of their
+    commits.** The status write (`document_dataset_update.go:125`) and `publishKnowledgeCompileStatusChange` (`:177`)
+    are separate steps with no lock over both. A stale `doc_enabled`/`doc_disabled` inversion then needs no failed
+    batch, and RC-649's in-order retry cannot close it. Lab: **B, rides with the RC-649 unit** (its §2.6 claim must
+    narrow); the design decides the fix or a split.
+  - **RC-651 (upstream Go, pre-existing; found by the RC-644 diff review sol r1 F2, 2026-12-11; lead-read
+    `internal/engine/elasticsearch/scroll.go:217-236`): the Elasticsearch scroll reader accepts a partial page.**
+    `decodeScrollPage` ignores `timed_out` and `_shards.failed` in a 200 response. Every `WalkRows` caller (RC-644's
+    strict marker scan among them) can treat an incomplete scan as complete. Prod has no Go scroll reader (Python
+    serves). Lab: **C**: the lab engine is Qdrant; no census use of a Go ES deployment. Trigger: any lab or go-live
+    deployment on Elasticsearch/OpenSearch, or the next unit that touches `scroll.go`.
+  - **RC-649 fix design 2026-12-11** (`audits/rc649_fix_design_20261211.md`; Fable; neither reviewed nor run). It
+    has eight units:
+    - U0 is the P0 reproduction and gates the rest.
+    - U1 (a0) makes re-parse delete the document's full compiled rows and publish first.
+    - U2 (a1) folds leftover inflight to the backlog head.
+    - U3 adds the attempt counter, the terminal state and the migration.
+    - U4 is RC-652 and U5 is RC-653 (consumer reconcile).
+    - U6 and U7 are RC-654, as their own units, not riding.
+
+    Blocked on the operator: U7 (OQ11), U3's re-arm and retry control (OQ1, OQ8), and U2's cancel/restore change
+    (OQ2). The design has eleven operator questions in §3. New findings: N1 is RC-655 below. N2 (a `doc_completed`
+    for a disabled document merges it) is SUSPECTED and is the design's D9. N3 (delete and toggle only log a failed
+    publish) is folded into U7. N4 is closed inside U1.
+  - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
+    `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
+    NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
+    durable enqueue as a failed publish: re-parse returns "publish document cleanup" (`document_parse.go:527-529`).
+    Lab: **B, rides with the RC-649 U7 unit** (publish contract). The fix is to log the notify failure and return nil,
+    since the sweeper finds the backlog anyway (SUSPECTED; to be checked in U7).
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
@@ -11766,6 +11842,68 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       first: the fork run's compile step and variants, the compile store for a fork-profile dataset (the bounded
       engine refuses writes and most reads), the retraction events, and prod's dataflow compile path as the reference.
       The RC-644 fix stays scoped to upstream-kind datasets.
+    - **Enumeration 2026-12-11** (`audits/rc650_enumeration_20261211.md`, Fable, not yet reviewed). **Premise
+      corrected:** a bound fork-profile document is not silently ignored. The sidecar plan refuses `structure_compile`
+      for any `compilation_template_group_id` (`canonical_plan.py:419-423`), and Go fails the run and the re-parse
+      admission (`forkrun/runner.go:388-389`, `admit.go:292-293`). The bullet above that says "no error is shown" is
+      superseded. Dataset create and update still store the key with no check, and uploads copy it to new documents,
+      which then fail their first parse.
+      - Recommended shape X: the upstream Go Compiler and consumer run for fork datasets, and compile rows go into the
+        dataset's own upstream ChunkStore collection, next to the fork store. It is sequenced after RC-644 and with
+        RC-649.
+      - Two operator calls are open: wiki rows in fork retrieval (prod default yes; only a sidecar shape matches
+        that), and the trigger (every parse, or prod's run action).
+      - **Operator 2026-12-11: shape X, trigger on every parse.** Wiki rows stay out of fork retrieval (a recorded
+        deviation from prod's default). Next: the fix-unit design after RC-644, with RC-649.
+    - **Enumeration review sol r1: REVISE** (`audits/rc650_enumeration_review_sol_r1.md`). It has 4 BLOCKER, 5 MAJOR and
+      1 MINOR units. The H13 premise correction and the §4 interim claim hold.
+      - **U1 BLOCKER, lead-verified.** `loadWikiCompilerParams` reads `doc.ParserConfig`
+        (`internal/ingestion/task/knowledge_compiler_wiring.go:276-294`), never `fork_document_config`.
+      - U3 is RC-654 (below).
+      - **U5 BLOCKER.** `clearParseResults` publishes `doc_deleted` on every re-parse, which contradicts the
+        enumeration's T4/X15.
+      - **U7 BLOCKER.** RC-649 is a hard prerequisite of shape X, not a companion: every re-parse under X emits
+        `doc_deleted` and then `doc_completed`. The order is therefore **RC-644 → RC-649 → RC-650.**
+      - MAJOR units: U2 (B2's parser-config apply writes the key with no admission), U4 (source-chunk order and
+        filter parity), U6 (deletion paths), U8 (selector scopes do not all fail closed; nav `RemoveDoc` is refused
+        by the bounded engine), U10 (chunk switch and remove mark wiki dirty on fork datasets, `chunk.go:1427`,
+        `:1875`).
+      - Next: the shape X design folds U1-U10, after RC-649's design.
+  - **RC-654 (lab Go, upstream-authored, pre-existing; found by the RC-650 enumeration review sol r1 U3, 2026-12-11;
+    lead-read `internal/ingestion/service/ingestion_service.go:1101-1117`, `:1664-1678`): the compile completion
+    event is published for a task that settled STOPPED, and a failed publish is lost.**
+    - `completeTask` may settle a concurrently stopped task to STOPPED. `publishPendingCompileEvent` runs anyway and
+      publishes `doc_completed` after a STOPPED settle. What the store holds for the document at that point was not
+      traced, so the effect (a compile over partial rows) is SUSPECTED.
+    - The pending event exists only in memory, and a publish error is only logged.
+    - Reach: the upstream-kind wiki path that RC-644 makes go-live.
+    - Lab: **B, rides with the RC-649 unit** (the event and queue contract). Its design decides between settling the
+      status first and a durable publish.
+  - **RC-644 diff review sol r2 (final round), 2026-12-11** (`audits/rc644_diff_review_sol_r2.md`): **APPROVE WITH
+    NOTES.** r1 F1/F3/F4/F5 are closed. The document-route language question is not a defect: ingestion sets
+    `lang` from `KB.Language` (`internal/ingestion/task/pipeline_executor.go:1585`, lead-read), so rows and fallback
+    use the same language. Remaining risk:
+    - N1 (LOW, a narrow regression inside an existing class) is RC-656 below.
+    - The Infinity lexer's handling of the `\-`/`\+` guard is unverified. It comes from the earlier RC-644 diff
+      (regression, low; the lab engine is Qdrant).
+    - Pre-existing: RC-657 and RC-658 below. OceanBase matches on the raw `original_query`, so the tokenized text has
+      no effect there (consistent, not a defect). CJK through the real analyzer is covered by a unit pin only.
+  - **RC-656 (lab Go, upstream-authored, pre-existing class; found by the RC-644 diff review sol r2 N1, 2026-12-11;
+    lead-read `internal/service/dataset/update.go:96-101`): changing a dataset's language does not re-tokenize its
+    rows.** `UpdateDataset` writes the new language only. Every query path tokenizes in the current KB language:
+    keyword search, main retrieval and, since RC-644, the structure fallback. So rows tokenized under the old
+    language can miss (reviewer's example: `café` under English, `cafe` after a switch to Czech). Prod: Python
+    tokenizes the same way (not re-traced). Lab: **C**. Trigger: a language-change UI or API use on a populated
+    dataset, or a re-tokenize unit.
+  - **RC-657 (upstream Go/SDK, pre-existing, SUSPECTED; found by the RC-644 diff review sol r2 Q3, 2026-12-11):
+    Infinity's `original_query` option may inject match options.** Go passes the raw user query through
+    `extraOptions["original_query"]` (`internal/engine/infinity/chunk.go:1270-1274`, lead-read). The reviewer says the
+    SDK joins options into a semicolon-separated string, so text after a `;` could set options. The SDK join and the
+    Infinity server parse were not lead-read. Lab: **C**: the lab engine is Qdrant. Trigger: any Infinity deployment
+    or a unit that touches the Infinity match path.
+  - **RC-658 (upstream Go, pre-existing, cosmetic; found by the RC-644 diff review sol r2 Q3, 2026-12-11): on the raw
+    (untokenized) fallback path, SereneDB's quote-doubled literal keeps the guard's `\` as a stray token.** Lab:
+    **C** (no SereneDB deployment). Trigger: a SereneDB deployment.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
