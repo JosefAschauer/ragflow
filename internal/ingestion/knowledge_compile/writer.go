@@ -353,14 +353,13 @@ const (
 )
 
 // datasetStructureSupported reports whether the running doc engine can filter
-// the dataset-structure fields (type_kwd + scope_kwd + raw
-// compile_kwd) this feature writes/deletes. Infinity, Elasticsearch, and
-// OpenSearch support them today; OceanBase/SeekDB/SereneDB have explicit schemas that lack
-// these filter keys and would reject the query or silently drop unknown fields.
-// The guard is checked at every dataset-structure write/delete/rebuild entry so
-// those engines never leave partial state or hit an unknown-filter error (plan §5).
-// It reads the engine injected via engineWriter.eng rather than the process
-// global, so the dependency is explicit.
+// the dataset-structure fields (type_kwd + scope_kwd + raw compile_kwd) this
+// feature writes/deletes: the engine set types.DatasetStructureSupported, which
+// the structure read route reads too. The guard is checked at every
+// dataset-structure write/delete/rebuild entry so the other engines never leave
+// partial state or hit an unknown-filter error (plan §5). It reads the engine
+// injected via engineWriter.eng rather than the process global, so the
+// dependency is explicit.
 func (w engineWriter) datasetStructureSupported() bool {
 	if w.eng == nil {
 		// Engine not initialized (unit tests inject a fake engine directly via
@@ -368,12 +367,7 @@ func (w engineWriter) datasetStructureSupported() bool {
 		// type, so an empty type is treated as supported.
 		return true
 	}
-	switch w.eng.GetType() {
-	case "infinity", "elasticsearch", "opensearch", "":
-		return true
-	default:
-		return false
-	}
+	return types.DatasetStructureSupported(w.eng.GetType())
 }
 
 // errDatasetStructureUnsupported returns an error (not a silent no-op) naming
@@ -1055,9 +1049,6 @@ func (w engineWriter) DeleteStructureForDocs(ctx context.Context, tenant, kb str
 	// surviving silently (review Minor).
 	const pageSize = 500
 	var ghostIDs []string
-	// Raw compile kinds whose entity/relation rows were declared ghosts; used to
-	// drop a now-empty kind's kg_build_meta build marker after cleanup.
-	affectedKinds := map[string]bool{}
 	for offset := 0; ; offset += pageSize {
 		res, err := eng.Search(ctx, &types.SearchRequest{
 			IndexNames:   []string{baseName},
@@ -1099,28 +1090,33 @@ func (w engineWriter) DeleteStructureForDocs(ctx context.Context, tenant, kb str
 			}
 			if allGone {
 				ghostIDs = append(ghostIDs, id)
-				if ckwd, _ := c["compile_kwd"].(string); ckwd != "" {
-					affectedKinds[ckwd] = true
-				}
 			}
 		}
 		if len(res.Chunks) < pageSize {
 			break
 		}
 	}
-	if len(ghostIDs) == 0 {
-		return nil
+	if len(ghostIDs) > 0 {
+		if _, err := eng.DeleteChunks(ctx, map[string]interface{}{"id": ghostIDs, "kb_id": kb}, baseName, kb); err != nil {
+			return fmt.Errorf("structure ghost cleanup: %w", err)
+		}
+		// The ghost rows are dataset-level artifacts: nothing in a document's chunk
+		// history records them, so the retraction is stamped here or a restore
+		// brings them back.
+		w.recordArtifactRemovals(ctx, kb, ghostIDs)
 	}
-	if _, err := eng.DeleteChunks(ctx, map[string]interface{}{"id": ghostIDs, "kb_id": kb}, baseName, kb); err != nil {
-		return fmt.Errorf("structure ghost cleanup: %w", err)
+	// Drop the kg_build_meta build marker for any kind that no longer has an
+	// entity/relation row (plan §3.1.1 step 4). The kinds come from the markers
+	// in the store, not from this run's ghosts (RC-648): the strip
+	// (StripMergedSources) runs first, in its own locked section, and usually
+	// removes a kind's last row itself, and a retry after a failed batch finds
+	// nothing left to strip. Reading the store holds on the first run and on
+	// every retry.
+	markerKinds, err := structureMarkerKinds(ctx, eng, baseName, kb)
+	if err != nil {
+		return err
 	}
-	// The ghost rows are dataset-level artifacts: nothing in a document's chunk
-	// history records them, so the retraction is stamped here or a restore brings
-	// them back.
-	w.recordArtifactRemovals(ctx, kb, ghostIDs)
-	// Drop the kg_build_meta build marker for any raw kind that no longer has an
-	// entity/relation row (plan §3.1.1 step 4).
-	for ckwd := range affectedKinds {
+	for _, ckwd := range markerKinds {
 		res, err := eng.Search(ctx, &types.SearchRequest{
 			IndexNames:   []string{baseName},
 			KbIDs:        []string{kb},
@@ -1153,6 +1149,48 @@ func (w engineWriter) DeleteStructureForDocs(ctx context.Context, tenant, kb str
 		w.recordArtifactRemovals(ctx, kb, markerIDs)
 	}
 	return nil
+}
+
+// structureMarkerKinds reads the compile kinds of every kg_build_meta build
+// marker of the dataset, sorted and canonical. The filter carries no
+// available_int key, so the available_int=0 markers are read on every engine.
+//
+// The read fails the call instead of returning what it collected: a kind missed
+// here keeps a marker for a kind with no rows left, and nothing reads the
+// marker set again until the next retraction. So a failed or incomplete scan
+// fails the batch and the retry runs it again (unlike datasetArtifactRows, whose
+// best-effort history reads keep a partial set).
+func structureMarkerKinds(ctx context.Context, eng engine.DocEngine, baseName, kb string) ([]string, error) {
+	kinds := map[string]bool{}
+	err := engine.WalkRows(ctx, eng, &types.SearchRequest{
+		IndexNames:   []string{baseName},
+		KbIDs:        []string{kb},
+		SelectFields: []string{"id", "compile_kwd"},
+		Filter: map[string]interface{}{
+			"kb_id":               kb,
+			"scope_kwd":           "dataset",
+			"knowledge_graph_kwd": "kg_build_meta",
+		},
+		Limit: 1000,
+	}, func(page []map[string]interface{}) error {
+		for _, row := range page {
+			// A marker without a kind cannot be scoped: its delete filter would
+			// name every kind's marker.
+			if kind := structureString(row["compile_kwd"]); kind != "" {
+				kinds[types.CanonicalCompilationKind(kind)] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("structure marker scan: %w", err)
+	}
+	out := make([]string, 0, len(kinds))
+	for kind := range kinds {
+		out = append(out, kind)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // datasetLevelStructureID builds the stable dataset-level id for a structure

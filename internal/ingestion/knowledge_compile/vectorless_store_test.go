@@ -69,8 +69,9 @@ func newStoreEngine(t *testing.T) (storeEngine, *emptyQdrant) {
 
 // U5a: each vectorless compile writer, run on qdrant before the dataset has a
 // collection, returns the store's named refusal to its caller (the compile
-// task) and creates no collection. The structure rows (kg_build_meta) are
-// refused earlier by the engine allow-list (gap 3), also by name.
+// task) and creates no collection. The structure rows include the vector-less
+// kg_build_meta marker, so a structure write into a missing collection is
+// refused the same way (RC-644: qdrant is in the structure engine set).
 func TestVectorlessCompileWritesReachTheTaskAsRefusals(t *testing.T) {
 	t.Run("wiki contribution state", func(t *testing.T) {
 		eng, q := newStoreEngine(t)
@@ -93,8 +94,8 @@ func TestVectorlessCompileWritesReachTheTaskAsRefusals(t *testing.T) {
 	t.Run("structure rows (kg_build_meta)", func(t *testing.T) {
 		eng, q := newStoreEngine(t)
 		err := engineWriter{eng: eng}.WriteMergedStructure(t.Context(), "t1", "kb1", []StructureBucket{{Name: "engine", Type: "component"}})
-		if err == nil || !strings.Contains(err.Error(), "qdrant") || len(q.creates()) != 0 || len(eng.insertedChunks) != 0 {
-			t.Fatalf("err = %v, creates %v; want the named engine refusal and no write", err, q.creates())
+		if !errors.Is(err, qdrant.ErrStoreMissing) || len(q.creates()) != 0 {
+			t.Fatalf("err = %v, creates %v; want ErrStoreMissing and none", err, q.creates())
 		}
 	})
 }
