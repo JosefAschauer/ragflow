@@ -11550,8 +11550,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         None`, no log), which breaches the no-silent-except contract.
       - Effect: the nav cluster's `doc_ids_kwd` can keep a re-parsed document.
       - Prod owner: with the RC-634 fix unit.
-      - Lab: **D, unchanged**, on the route reach above (no Go navigation DELETE). The vendored `_store_get`'s other
-        callers were not traced this session.
+      - Lab: **D, unchanged**, on the route reach above (no Go navigation DELETE).
+      - **Traced 2026-12-11** (`audits/rc641_store_get_trace_20261211.md`, sol r1 REVISE folded, conclusion held):
+        every caller chain of the vendored `_store_get` ends at a vendored route, the vendored executor or server
+        `main`, or a canonical guard (no `TaskHandler.handle` in any mode; bootstrap `Closed()` doc store; plan
+        refusal `structure_compile`, `canonical_plan.py:419-423`). The only lab caller outside a mode is the Gate V
+        oracle harness on throwaway stores. Go twin `NavService` (`internal/service/nlp/datasetnav.go`) returns every
+        store-read error. Lab stays **D**.
   - **RC-642 (prod, pre-existing; relayed 2026-12-10, outside RC-634, not lead-validated by prod): a document PATCH
     reset orphans the document's images.**
     - Where (prod): the reset deletes the text and vision chunks (`document_api_service.py:270`, `:276`) before
