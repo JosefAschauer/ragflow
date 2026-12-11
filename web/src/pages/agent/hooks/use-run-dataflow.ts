@@ -33,6 +33,10 @@ export function useRunDataflow({
       // still within its Redis TTL and would otherwise look like the current
       // result.
       setMessageId('');
+      // Store the upload before the run, so "View result" opens the run's own
+      // document on a failed run too (the failure answer carries a
+      // message_id whose END marker the log sheet can show).
+      setUploadedFileData(fileResponseData.file[0]);
       showLogSheet();
       const res = await send({
         agent_id: id,
@@ -50,8 +54,6 @@ export function useRunDataflow({
       }
 
       if (res?.response.status === 200 && get(res, 'data.code') === 0) {
-        // fetch canvas
-        setUploadedFileData(fileResponseData.file[0]);
         const msgId = get(res, 'data.data.message_id');
         if (msgId) {
           setMessageId(msgId);

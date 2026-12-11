@@ -234,3 +234,33 @@ internal/ingestion/task/preview_lab.go:122:9: result.Chunks undefined (type *Pip
 internal/ingestion/task/preview_executor_lab_test.go:125:33: result.Chunks undefined (type *PipelineResult has no field or method Chunks)
 internal/handler/agent_pipeline_preview_lab.go:63:4: h.newExecutor undefined (type *AgentHandler has no field or method newExecutor)
 internal/handler/agent_pipeline_preview_lab.go:72:4: h.newExecutor undefined (type *AgentHandler has no field or method newExecutor)
+
+# Round 2 (sol r1 F1-F5): re-run M2, M7, M8, M32 and new M35 after the pin changes
+## M2 P-H1: drop R3 category check
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)
+
+## M7 P-H3: revert S15
+file=internal/handler/agent_component.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestDebugComponent_PreviewGateOpen
+--- FAIL: TestDebugComponent_PreviewGateOpen (0.00s)
+    --- FAIL: TestDebugComponent_PreviewGateOpen/dataflow (0.00s)
+    --- FAIL: TestDebugComponent_PreviewGateOpen/mixed (0.00s)
+
+## M8 P-S1: revert S16
+file=internal/service/bot.go pkg=./internal/service/ rc=1 verdict=KILLED
+=== RUN   TestAgentbotLogs_PreviewGateOpenForCanvasRows
+--- FAIL: TestAgentbotLogs_PreviewGateOpenForCanvasRows (0.02s)
+
+## M32 P-T3: revert S6
+file=internal/ingestion/task/pipeline_executor.go pkg=./internal/ingestion/task/ rc=1 verdict=KILLED
+=== RUN   TestRunPipelineWithDSL_PreviewInputsReachTheRun
+--- FAIL: TestRunPipelineWithDSL_PreviewInputsReachTheRun (0.00s)
+
+## M35 P-H1 (F3): move R3 after extraction
+file=internal/handler/agent_pipeline_preview_lab.go pkg=./internal/handler/ rc=1 verdict=KILLED
+=== RUN   TestAgentChatCompletions_PreviewRouteByCanvasKind
+--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind (0.00s)
+    --- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)

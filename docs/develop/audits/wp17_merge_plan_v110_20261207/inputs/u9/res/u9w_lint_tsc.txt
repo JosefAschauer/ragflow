@@ -2,3 +2,5 @@ changed web files: src/locales/config.ts src/pages/agent/index.tsx src/pages/dat
 oxfmt --check exit=0
 oxlint exit=0
 tsc: base (before first web edit) 69 errors; after 69 errors; sorted sets identical (tsc_compare.txt empty)
+
+# Round 2: oxfmt --check exit 0, oxlint exit 0 (changed files + pipeline-preview-url-lab.ts); tsc 69 errors, sorted set identical to tsc_base.txt

@@ -46,7 +46,9 @@ func seedPreviewGateCanvases(t *testing.T) context.Context {
 // agentbotLogsGate calls AgentbotLogs and reports whether the call passed the
 // preview gate. The unit tier has no Kvrocks client, so a call that passes the
 // gate panics in the Kvrocks read that follows it; that panic, located in the
-// kvrocks package, is the "passed" signal. A refusal returns CodeForbidden.
+// kvrocks package, is the "passed" signal, and so is CodeSuccess. Any other
+// return (CodeForbidden from the gate, CodeDataError from a canvas that did not
+// load) did not pass.
 func agentbotLogsGate(t *testing.T, ctx context.Context, agentID string) (code common.ErrorCode, passed bool) {
 	t.Helper()
 	defer func() {
@@ -59,7 +61,7 @@ func agentbotLogsGate(t *testing.T, ctx context.Context, agentID string) (code c
 		}
 	}()
 	_, code, _ = NewBotService(nil).AgentbotLogs(ctx, agentID, "m1")
-	return code, code != common.CodeForbidden
+	return code, code == common.CodeSuccess
 }
 
 // TestAgentbotLogs_PreviewGateOpenForCanvasRows pins P-S1 (gate parity only;

@@ -60,10 +60,6 @@ jest.mock('../store', () => ({
     selector({ findNodeByName: mockFindNodeByName }),
 }));
 
-jest.mock('@/pages/dataflow-result/pipeline-preview-result-lab', () => ({
-  pipelinePreviewResultUrl: () => '/dataflow-result',
-}));
-
 jest.mock('../pipeline-run-sheet', () => ({
   __esModule: true,
   default: () => <div data-testid="pipeline-run-sheet" />,
@@ -146,6 +142,8 @@ describe('useRunDataflow (lab)', () => {
     expect(setMessageId).toHaveBeenNthCalledWith(1, '');
     expect(setMessageId).toHaveBeenLastCalledWith('m-fail');
     expect(mockError).toHaveBeenCalledWith('run failed');
+    // "View result" of the failed run carries this run's upload.
+    expect(result.current.uploadedFileData).toEqual(file.file[0]);
   });
 
   it('sets the message_id of a successful run', async () => {

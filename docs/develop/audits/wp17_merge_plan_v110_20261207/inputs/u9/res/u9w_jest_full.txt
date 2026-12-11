@@ -16,3 +16,9 @@ FAIL src/pages/user-setting/preferences/hooks/use-preferences.test.tsx
 FAIL src/pages/user-setting/setting-model/instance-card/gpustack-instance-card.test.tsx
 FAIL src/pages/user-setting/setting-model/instance-card/models-section/hooks.test.tsx
 FAIL src/services/knowledge-parser-config.test.ts
+
+# Round 2
+Test Suites: 15 failed, 351 passed, 366 total
+Tests:       32 failed, 2574 passed, 2606 total
+red set: 32, no new, none missing, 0 failed to run
+scopes: Tests:       15 failed, 723 passed, 738 total

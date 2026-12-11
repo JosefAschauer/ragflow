@@ -62,11 +62,13 @@ func (l *countingLoader) LoadCanvasByID(ctx context.Context, id string) (*entity
 // recordingFileService records the download id and the user it saw in ctx.
 type recordingFileService struct {
 	fakeAgentFileService
-	gotID   string
-	gotUser string
+	gotID     string
+	gotUser   string
+	downloads atomic.Int32
 }
 
 func (f *recordingFileService) DownloadAgentFile(ctx context.Context, id string) ([]byte, error) {
+	f.downloads.Add(1)
 	f.gotID = id
 	f.gotUser = permission.UserIDFromContext(ctx)
 	if f.gotUser == "" {
@@ -135,12 +137,17 @@ func TestAgentChatCompletions_PreviewRouteByCanvasKind(t *testing.T) {
 	})
 
 	t.Run("mixed", func(t *testing.T) {
-		h, execCalls := previewHandler(&fakeCanvasLoader{canvas: mixedCanvas("c1")}, &fakeAgentFileService{blob: []byte("x")}, &stubChatRunner{})
+		fs := &recordingFileService{fakeAgentFileService: fakeAgentFileService{blob: []byte("x")}}
+		h, execCalls := previewHandler(&fakeCanvasLoader{canvas: mixedCanvas("c1")}, fs, &stubChatRunner{})
 		c, w := webhookCtx("POST", "/api/v1/agents/chat/completions", fileBody, "application/json")
 		h.AgentChatCompletions(c)
 		code, msg, _ := decodePreviewEnvelope(t, w.Body.Bytes())
 		if w.Code != http.StatusForbidden || code != int(common.CodeForbidden) {
 			t.Fatalf("mixed canvas: status=%d code=%d, want 403/%d", w.Code, code, common.CodeForbidden)
+		}
+		// R3 refuses before the upload is read: no download for a refused run.
+		if n := fs.downloads.Load(); n != 0 {
+			t.Fatalf("mixed canvas downloaded the upload %d time(s) before the R3 refusal", n)
 		}
 		if msg == license.ErrFeatureDisabled.Error() {
 			t.Fatalf("mixed canvas answered the stub refusal, want the lab R3 refusal: %q", msg)
@@ -315,7 +322,8 @@ func TestGetAgentLogs_PreviewGateByCanvasKind(t *testing.T) {
 }
 
 // TestDebugComponent_PreviewGateOpen pins P-H3: component debug on a dataflow
-// or mixed canvas passes the preview gate to the next step.
+// or mixed canvas passes the preview gate to the next step, the component
+// lookup, which answers CodeDataError "component not found: missing".
 func TestDebugComponent_PreviewGateOpen(t *testing.T) {
 	for name, cv := range map[string]*entity.UserCanvas{
 		"agent":    {ID: "c1", CanvasCategory: "agent_canvas", DSL: entity.JSONMap{"components": map[string]any{}}},
@@ -327,9 +335,9 @@ func TestDebugComponent_PreviewGateOpen(t *testing.T) {
 			c, w := webhookCtx("POST", "/api/v1/agents/c1/components/missing/debug", `{"params":{}}`, "application/json")
 			c.Params = append(c.Params, gin.Param{Key: "component_id", Value: "missing"})
 			h.DebugComponent(c)
-			code, _, _ := decodePreviewEnvelope(t, w.Body.Bytes())
-			if w.Code == http.StatusForbidden || code == int(common.CodeForbidden) {
-				t.Fatalf("component debug refused by the preview gate: status=%d code=%d", w.Code, code)
+			code, msg, _ := decodePreviewEnvelope(t, w.Body.Bytes())
+			if code != int(common.CodeDataError) || msg != "component not found: missing" {
+				t.Fatalf("component debug: status=%d code=%d message=%q, want the component lookup's CodeDataError %q", w.Code, code, msg, "component not found: missing")
 			}
 		})
 	}

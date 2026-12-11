@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { PipelinePreviewResult } from '../pipeline-preview-result-lab';
 import {
-  PipelinePreviewResult,
   pipelinePreviewResultUrl,
   readPipelinePreviewSearchParams,
-} from '../pipeline-preview-result-lab';
+} from '../pipeline-preview-url-lab';
 
 // Pin (d): the agent-run result view (W4) and its URL helper (W8).
 

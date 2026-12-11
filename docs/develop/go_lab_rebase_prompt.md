@@ -5124,21 +5124,26 @@ Decisions (PLAN §1), one rule each:
   - Tests: lab test files beside G1-G9 (upstream test files unchanged): the `fc356f03d^` debug tests restored and
     renamed (`task/preview_*_lab_test.go`, `handler/agent_pipeline_preview_lab_test.go`,
     `handler/agent_pipeline_preview_chat_lab_test.go`, the component and chunker lab tests), the integration
-    page-cap test `task/preview_pages_integration_lab_test.go` (tag `integration`; fixture
-    `deepdoc/parser/pdf/testdata/pdfs/03_multipage.pdf`, gitignored, copied from
-    `ingestion/forkrun/testdata/thirty-pages.pdf`), and the pins P-H1..P-H6, P-S1, P-S2, P-T1..P-T6, P-C1..P-C3
-    (`handler/agent_pipeline_preview_pins_lab_test.go`, `service/pipeline_preview_lab_test.go`,
-    `task/preview_executor_lab_test.go`, `task/preview_detect_format_lab_test.go`). Each behavioural seam swap has a
-    killed mutant (`inputs/u9/res/`); the revert of S6 (`runPipelineWithDSL`) is killed only by the integration
-    page-cap test, because the unit `Execute` tests inject the run function. S1 and S11 are type embeds whose revert
-    fails the build. P-T6 pins the loader the preview depends on and has no U9 mutant.
+    page-cap test `task/preview_pages_integration_lab_test.go` (tag `integration`; it reads the tracked
+    `ingestion/forkrun/testdata/thirty-pages.pdf` and fails, not skips, when it cannot), and the pins P-H1..P-H6,
+    P-S1, P-S2, P-T1..P-T6, P-C1..P-C3 (`handler/agent_pipeline_preview_pins_lab_test.go`,
+    `service/pipeline_preview_lab_test.go`, `task/preview_executor_lab_test.go`,
+    `task/preview_run_inputs_lab_test.go`, `task/preview_detect_format_lab_test.go`). Each behavioural seam swap has
+    a killed mutant (`inputs/u9/res/`). S6 (`runPipelineWithDSL`) is pinned at the unit tier by
+    `TestRunPipelineWithDSL_PreviewInputsReachTheRun`: the real run with a recording component factory, asserting
+    that `binary`, `name`, `file_type`, the chunk cap and the 2-page cap reach the run. P-H1 also asserts that a
+    refused mixed canvas downloads nothing (R3 runs before the upload is read). S1 and S11 are type embeds whose
+    revert fails the build. P-T6 pins the loader the preview depends on and has no U9 mutant.
   - Web: restored at their old paths from `fc356f03d^`: `pages/agent/hooks/{use-run-dataflow,
     use-fetch-pipeline-log,use-download-output}.ts`, `pages/agent/pipeline-run-sheet/`, `pages/agent/
-    pipeline-log-sheet/` (edited: no cancel, "View result" through the lab URL helper), `pages/agent/utils/
-    debug-run-limits{,.test}.ts`. Lab files: `pages/agent/pipeline-preview-lab.tsx` (the Run button, Tokenizer
-    check and both sheets), `pages/dataflow-result/pipeline-preview-result-lab.tsx` (the agent-run result view, its
-    param reader and `pipelinePreviewResultUrl`), `locales/pipeline-preview-lab.ts` (`flow.tokenizerRequired`,
-    `exportJson`, `viewResult` in 13 languages, `debugRunLimits` where `fc356f03d` removed it). One-line import
+    pipeline-log-sheet/` (edited: no cancel, "View result" through the lab URL helper), `use-run-dataflow.ts`
+    (edited: the upload is stored before the run, so a failed run's "View result" carries its own document; R5
+    makes that branch reachable), `pages/agent/utils/debug-run-limits{,.test}.ts`. Lab files:
+    `pages/agent/pipeline-preview-lab.tsx` (the Run button, Tokenizer check and both sheets), `pages/dataflow-result/pipeline-preview-result-lab.tsx` (the agent-run result view),
+    `pages/dataflow-result/pipeline-preview-url-lab.ts` (`pipelinePreviewResultUrl` and the param reader, free of the
+    view stack, so the agent page's log sheet does not import the result view), `locales/pipeline-preview-lab.ts`
+    (`flow.tokenizerRequired`, `exportJson`, `viewResult` in 13 languages, `debugRunLimits` where `fc356f03d`
+    removed it). One-line import
     swaps: `pages/agent/index.tsx:1`, `pages/dataflow-result/index.tsx:1`, `locales/config.ts:1`;
     `builtin-pipeline/index.tsx:1` keeps the ee import (R4). The `web/src/ee-stub/` files stay byte-identical.
     Web pins: `pages/agent/__tests__/pipeline-preview-lab.test.tsx`, `agent-page-preview-slot-lab.test.tsx`,

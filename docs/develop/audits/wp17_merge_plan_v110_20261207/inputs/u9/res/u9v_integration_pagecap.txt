@@ -21,3 +21,9 @@ FAIL	ragflow/internal/deepdoc/native	0.415s
 ok  	ragflow/internal/deepdoc/native/croptest	0.003s
 FAIL
     preview_pages_integration_lab_test.go:209: page cap: capped text len 102, uncapped text len 1551 (chunks 1 / 1)
+
+# Round 2 (F1a): the test reads the tracked internal/ingestion/forkrun/testdata/thirty-pages.pdf and t.Fatalf's if unreadable (no skip)
+=== RUN   TestExecute_DebugViaEntry_HonorsPagesCap_Integration
+    preview_pages_integration_lab_test.go:210: page cap: capped text len 102, uncapped text len 1551 (chunks 1 / 1)
+--- PASS: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.79s)
+ok  	ragflow/internal/ingestion/task	0.836s

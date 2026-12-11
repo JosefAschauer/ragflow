@@ -33,3 +33,12 @@ red set == inputs/u3/web_known_red_tag_v110.txt (32 lines): no new, none missing
 ## tsc (tsc_base.txt, tsc_after.txt, tsc_compare.txt): base 69, after 69, sorted sets identical
 ## oxfmt --check / oxlint on the changed web files: exit 0 / exit 0 (u9w_lint_tsc.txt)
 ## Stub no-diff (u9v_stub_nodiff.txt): git diff --stat 1f9da99bb4 (worktree and HEAD) over the 6 stub.go, web/src/ee-stub, 2 empty_scope_stub_test.go: empty
+## Round 2 (sol r1 F1-F5)
+Fixes: F1a integration test reads tracked forkrun/testdata/thirty-pages.pdf, Fatalf not Skipf; F1b unit S6 pin TestRunPipelineWithDSL_PreviewInputsReachTheRun; F2 P-S1 passes only on kvrocks panic or CodeSuccess; F3 P-H1 mixed 0 downloads + P-H3 CodeDataError "component not found: missing"; F4 upload stored before send; F5 helpers in pages/dataflow-result/pipeline-preview-url-lab.ts
+Eight packages ok; integration --- PASS: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.79s), capped 102 / uncapped 1551
+Go mutants re-run: M2, M7, M8, M32 (now killed at the unit tier), new M35 (R3 after extraction): 5/5 KILLED
+Web mutants: W-M1..W-M6 re-run and new W-M7 (success-only upload set): 7/7 KILLED
+./...: UNIT EXIT=0, ok packages 189, FAIL lines 0
+build --go: BUILD EXIT=0, sha256 b781929fb5088bf318cc6e024fea9e596974bf1258afc14d72d0e7457ec4141b (unchanged: only Go test files changed), Ubuntu LLD 20.1.8, help --api/--admin/--ingestor/--syncer rc=0
+Web scopes: Tests 15 failed, 723 passed, 738 total (known red); full: Tests 32 failed, 2574 passed, 2606 total, red set == known 32
+tsc 69 = base set; oxfmt/oxlint exit 0/0; stub no-diff: empty

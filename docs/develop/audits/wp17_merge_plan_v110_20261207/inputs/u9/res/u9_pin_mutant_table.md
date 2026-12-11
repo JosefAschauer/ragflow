@@ -49,3 +49,35 @@
 - M9 first run SURVIVED (fixture also tripped the :2067 gate); fixture fixed, re-run KILLED (see u9_go_mutants.txt).
 - S6 (`runPipelineWithDSL` call site) has no unit-tier pin: the unit Execute tests inject `WithRunPipelineFunc` and bypass it; only the integration page-cap test runs the real pipeline and kills the revert. P-T3 pins the function body.
 - S1 and S11 are type embeds; reverting either fails the build (M33, M34).
+
+## Round 2 (sol r1 F1-F5, 2026-12-11)
+
+Cite re-check before the fixes: F1 (`preview_pages_integration_lab_test.go` read `03_multipage.pdf` and `t.Skipf`'d),
+F2 (`agentbotLogsGate` returned `code != CodeForbidden`; `bot.go:193-195` answers `CodeDataError` on a load failure),
+F3 (mixed case had no download count; P-H3 accepted any non-403; `agent_component.go:172-175` → `mapDSLError`
+"component not found: <id>" `CodeDataError`), F4 (`use-run-dataflow.ts` set the upload on the success branch only),
+F5 (the log sheet imported `pipelinePreviewResultUrl` from the W4 file, which imports `./view`): all hold.
+
+| Mutant | Pin | Change | Verdict | Quoted red lines |
+|---|---|---|---|---|
+| M32 | F1b S6 unit pin | revert S6 (call site) | KILLED (unit tier) | `--- FAIL: TestRunPipelineWithDSL_PreviewInputsReachTheRun (0.00s)` |
+| M35 | F3 P-H1 mixed | move the R3 check after `extractChatDebugFile` | KILLED | `--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)` |
+| M2 | P-H1 (re-run) | drop R3 category check | KILLED | `--- FAIL: TestAgentChatCompletions_PreviewRouteByCanvasKind/mixed (0.00s)` |
+| M7 | F3 P-H3 (re-run) | revert S15 | KILLED | `--- FAIL: TestDebugComponent_PreviewGateOpen/dataflow (0.00s)`<br>`--- FAIL: TestDebugComponent_PreviewGateOpen/mixed (0.00s)` |
+| M8 | F2 P-S1 (re-run) | revert S16 | KILLED | `--- FAIL: TestAgentbotLogs_PreviewGateOpenForCanvasRows (0.02s)` |
+| W-M7 | F4 W (c) | keep the success-only upload set | KILLED | `✕ saves without autosave, posts the preview body, reads the failure message_id (4 ms)` |
+| W-M1..W-M6 | W (a)-(e) (re-run after F4/F5; the W (a)/(c) suite no longer mocks the URL module) | as round 1 | 6/6 KILLED | see `u9w_mutants.txt` "Round 2" |
+
+- F1a: the integration page-cap test now reads the tracked `internal/ingestion/forkrun/testdata/thirty-pages.pdf`
+  and fails if it cannot (`--- PASS: TestExecute_DebugViaEntry_HonorsPagesCap_Integration (0.79s)`, capped 102 <
+  uncapped 1551). The gitignored `03_multipage.pdf` copy is no longer read.
+- F1b: `task/preview_run_inputs_lab_test.go` `TestRunPipelineWithDSL_PreviewInputsReachTheRun` runs the real
+  `runPipelineWithDSL` (no `WithRunPipelineFunc`) on a `NewDebugTaskContext`, with a recording component factory
+  (real File component, recording Parser); it asserts `binary`/`name`/`file_type` at File, File resolving the bytes
+  without a document row, the chunk cap 3 in the run globals, and `"pages":[[1,2]]` in the Parser's compiled params.
+  No upstream test file or shared helper changed.
+- F2: P-S1 passes only on the kvrocks panic or `CodeSuccess`.
+- F3: P-H1 mixed asserts 0 `DownloadAgentFile` calls; P-H3 requires `CodeDataError` "component not found: missing".
+- F4: `use-run-dataflow.ts` stores the upload before `send`; W pin (c) asserts `uploadedFileData` after a failed run.
+- F5: helpers moved to `pages/dataflow-result/pipeline-preview-url-lab.ts` (imports only `@/routes`); the W4 file and
+  the log sheet import from it.

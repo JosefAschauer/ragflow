@@ -45,7 +45,7 @@ import (
 // ConfigureFromSetup → deepdoc pdf Config.Pages).
 //
 // This is gated by //go:build integration because it depends on the native
-// pdfium library, the 03_multipage.pdf fixture, and (optionally) the
+// pdfium library, the tracked forkrun thirty-pages.pdf fixture, and (optionally) the
 // tokenizer resource dict.
 func TestExecute_DebugViaEntry_HonorsPagesCap_Integration(t *testing.T) {
 	requireTokenizerPool(t)
@@ -109,11 +109,12 @@ func TestExecute_DebugViaEntry_HonorsPagesCap_Integration(t *testing.T) {
 		t.Fatal("template has no Parser component")
 	}
 
-	pdfPath := filepath.Join(taskRepoRoot(t), "internal", "deepdoc", "parser", "pdf", "testdata", "pdfs", "03_multipage.pdf")
+	// The fixture is tracked, so a missing file is a failure, not a skip: this
+	// test is the end-to-end proof of the S6 preview-input seam.
+	pdfPath := filepath.Join(taskRepoRoot(t), "internal", "ingestion", "forkrun", "testdata", "thirty-pages.pdf")
 	pdfBytes, err := os.ReadFile(pdfPath)
 	if err != nil {
-		t.Skipf("read pdf fixture %s: %v", pdfPath, err)
-		return
+		t.Fatalf("read tracked pdf fixture %s: %v", pdfPath, err)
 	}
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())

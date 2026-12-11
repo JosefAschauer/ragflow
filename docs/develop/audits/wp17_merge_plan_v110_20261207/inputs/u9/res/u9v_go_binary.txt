@@ -23,3 +23,8 @@ help --syncer: rc=0 Usage: /b/ragflow_server [OPTIONS]
 9:  --api              	Run only the API server
 10:  --ingestor         	Run only the ingestion worker
 11:  --syncer           	Run only the file syncer
+
+# Round 2: build --go BUILD EXIT=0
+sha256 b781929fb5088bf318cc6e024fea9e596974bf1258afc14d72d0e7457ec4141b (unchanged: round 2 touched only Go test files and web)
+  [    9e]  Linker: Ubuntu LLD 20.1.8
+help --api/--admin/--ingestor/--syncer: rc=0 each, Usage: /b/ragflow_server [OPTIONS]

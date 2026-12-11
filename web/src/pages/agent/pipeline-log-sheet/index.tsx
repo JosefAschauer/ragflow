@@ -9,7 +9,7 @@ import {
 import { useFetchAgent } from '@/hooks/use-agent-request';
 import { IModalProps } from '@/interfaces/common';
 import { cn } from '@/lib/utils';
-import { pipelinePreviewResultUrl } from '@/pages/dataflow-result/pipeline-preview-result-lab';
+import { pipelinePreviewResultUrl } from '@/pages/dataflow-result/pipeline-preview-url-lab';
 import { ArrowUpRight, Logs, SquareArrowOutUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
