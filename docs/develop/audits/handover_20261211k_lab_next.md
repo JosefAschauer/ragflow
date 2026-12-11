@@ -38,8 +38,8 @@ The next free register number is **RC-668**.
   "Build note U1" section: R4 is dropped, and R1, A1, case-table row 5 and the set arithmetic are reworded.
 - U1 diff review r1 (sol): `audits/rc649_u1_diff_review_r1.md`, **BLOCK on F1**.
 - Register: RC-649 build state (U2, U1, the BLOCK). RC-667 prod fix LIVE relay recorded. Prod's Go question is
-  answered in the entry (the Go stores probe `CollectionExists` first; S1 does not apply). The SendMessage reply
-  to prod is still owed**: one line saying the register is updated, plus the Go answer.
+  answered in the entry (the Go stores probe `CollectionExists` first; S1 does not apply). The reply was sent
+  to prod.
 
 ## Next, in order
 
