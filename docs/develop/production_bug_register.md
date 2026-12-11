@@ -296,7 +296,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   Not counted. **RC-644 fix design (2026-12-11):** RC-649 C → B (its own unit, after RC-644). RC-650 (UNSETTLED; a
   fork-profile document never compiles) is new. Not counted. **RC-644 §4 acceptance (2026-12-11, PASS):** RC-644,
   RC-648 and G2 are FIXED (DONE in the lab). RC-659, RC-660 and RC-661 (all C) are new. RC-645 was re-checked and
-  stays C. Not counted.
+  stays C. Not counted. **RC-649 design r2 fold (2026-12-11):** RC-662, RC-663, RC-664 and RC-666 (C) and RC-665 (D)
+  are new, all pre-existing. RC-653 notes a narrowed residual. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11805,7 +11806,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     commits.** The status write (`document_dataset_update.go:125`) and `publishKnowledgeCompileStatusChange` (`:177`)
     are separate steps with no lock over both. A stale `doc_enabled`/`doc_disabled` inversion then needs no failed
     batch, and RC-649's in-order retry cannot close it. Lab: **B, rides with the RC-649 unit** (its §2.6 claim must
-    narrow); the design decides the fix or a split.
+    narrow); the design decides the fix or a split. RC-649 design r2: fixed by U5 (consumer reconcile plus a corrective
+    event from `revertStatusToggle`). Part of it stays open (design C5, narrowed): a toggle whose store write fails and
+    whose status restore then fails because MySQL fails probably loses the corrective event too (same database, D6).
+    That part goes with RC-654/U7.
   - **RC-651 (upstream Go, pre-existing; found by the RC-644 diff review sol r1 F2, 2026-12-11; lead-read
     `internal/engine/elasticsearch/scroll.go:217-236`): the Elasticsearch scroll reader accepts a partial page.**
     `decodeScrollPage` ignores `timed_out` and `_shards.failed` in a 200 response. Every `WalkRows` caller (RC-644's
@@ -11837,6 +11841,18 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Register candidates C1-C5 are listed in the design's last section. They are not registered yet; register them
         at the r2 fold.
       - The revision is unreviewed. Design review r2 (sol, the final round) is next.
+    - **Design review sol r2 (2026-12-11, `audits/rc649_design_review_sol_r2.md`): REVISE, narrow.** Two MAJOR, both
+      introduced by the design (R2-1: one dirty-revision bump does not hold off a compile claimed after it; R2-2: the
+      corrective status event is lost in the store failure that triggers it), and seven MINOR. **Revision r2** (lead
+      fold, same file, fold table at the top):
+      - R2-1 and R2-2 were lead-verified against the code.
+      - U1 now bumps the dirty revision twice and runs a final compiled-row pass after the source delete.
+      - U5 resolves the variants before the status commit and publishes the corrective event on its own context.
+        New guard: a failed early lookup refuses that document's toggle.
+      - All MINOR items are folded as pin and text edits.
+      - Candidates registered: RC-662 to RC-666; C5 noted in RC-653.
+      - The two mechanism changes are unreviewed. **OQ14 asks the operator** whether to merge with that gap or run
+        one narrow round 3 on those two sections. U0 and U8 do not depend on it.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -11982,6 +11998,43 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `template_name`.** `GET /datasets/:id/artifacts/structure` answered `template_name` equal to `template_id` for
     both templates. The document route, on the same rows, shows the real names (`rc644acc-graph`). The cause was not
     traced. Lab: **C**, cosmetic. Trigger: a structure template in go-live use.
+  - **RC-662 (lab Go, pre-existing; found by the RC-649 design revision r1, candidate C1, 2026-12-11; lead-read
+    `internal/ingestion/task/knowledge_compiler_wiring.go:204-216`, `:420-452`, the delete side `document_crud.go:619-657`
+    design-read only): a wiki dirty compile in flight when its document is deleted inserts staging rows for the deleted
+    document and publishes `doc_completed`.** The compiler loads the document once, before the compile, and does not
+    check it again before its insert and publish. Document delete does not touch the dirty row. What the consumer does
+    with that `doc_completed` was not read (SUSPECTED: it can merge content of a deleted document). Lab: **C**, unless
+    the operator picks RC-649 OQ12 (b), which closes it with U1's bump helper at document delete and makes it B in
+    RC-649. Trigger: RC-649 OQ12, or the first go-live wiki use with document deletes.
+  - **RC-663 (lab Go, pre-existing; found by RC-649 design review sol r1 F2 and r2 R2-1, candidate C2, 2026-12-11;
+    lead-read `internal/ingestion/knowledge_compile/wiki_dirty.go:97-208`): a wiki dirty row survives a re-parse and
+    compiles from whatever source chunks exist when it fires.** That can be a partial new parse. A related case: a dirty
+    row deleted after a successful compile and created again at revision 1 by a later edit accepts a still-running
+    worker that holds revision 1 of the old row. Effect on the final pages SUSPECTED (RC-649 design D11). With RC-649
+    OQ12 (a) in its r2 shape, no old-snapshot row survives the cleanup and only this remains. Lab: **C**. Trigger: a
+    wiki unit that touches the dirty compiler.
+  - **RC-664 (lab Go, pre-existing; found by RC-649 design review sol r1 F3, candidate C3, 2026-12-11; design-read
+    `docsvc/knowledge_compile_status.go:65-73`, `internal/engine/types/compilation.go:99-107`, `kc/event.go:128`): a
+    document whose products are only legacy rows (`type_kwd` set, empty `compile_kwd` and kind) is cleaned without a
+    retraction.** No variant resolves, `PublishDeleted` drops the event, and the merged products keep the content. RC-649
+    pin R9 records the behaviour. Lab: **C**: no such rows are expected, since wiki was not live in the lab before
+    RC-644. Trigger: a dataset carried over with old-shape compiled rows.
+  - **RC-665 (lab Go, upstream-authored, latent; found by the RC-649 design r1, candidate C4, 2026-12-11; design-read
+    `internal/engine/types/compilation.go:62-71`, `:99-107`): `IsCompilationRow` is true for any row with a non-empty
+    `type_kwd`.** `CompilationRowType` falls back to `type_kwd`, so the helper is broader than its comment and its third
+    test is unreachable. It has no in-tree caller today. RC-649 U1's use is unaffected (re-parse deletes every
+    non-navigation row). Lab: **D** until a caller keeps "compiled rows" (the document-replay case its comment
+    describes). Whether source chunks carry `type_kwd` was not checked.
+  - **RC-666 (lab Go, pre-existing; found by RC-649 design review sol r2 R2-1, candidate C6, 2026-12-11; lead-read
+    `knowledge_compiler_wiring.go:420-452`, `consumer.go:620-672`, `document_ingest.go:292-305`): a stale `doc_completed`
+    from a dirty wiki compile can merge a re-parsed or cleared document's old products.** A dirty compile whose product
+    write was accepted just before or during a re-parse cleanup publishes after its commit, so its `doc_completed` lands
+    after the cleanup's `doc_deleted`. The consumer takes a document's last event. If it processes that event before
+    the cleanup's final compiled-row pass, it merges the old products. After a re-parse, the re-parse's own completion
+    replaces them. After a delete-only clear (`Ingest` with `Delete`), nothing does until the next event for the
+    document. What the enable path does with a `doc_completed` whose products are already gone was not read. RC-649 U1
+    narrows the window (bump 1) and does not close it; a second `doc_deleted` after the final pass is one closing
+    option, not designed. Lab: **C**. Trigger: go-live wiki use with chunk edits, or RC-649 U1's diff review.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
