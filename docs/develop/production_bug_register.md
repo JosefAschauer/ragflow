@@ -12294,6 +12294,30 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       restored away. This happens today (2 attempts) and gets more frequent with r1's single attempt. Lab: **D** for
       the vendored route. Go `AddChunk` (`internal/service/chunk/chunk.go`) timeout handling not read. Re-check
       trigger: the RC-669 chunk-API unit.
+  - Prod relay 2026-12-11 (session 49; pre-existing, source-read from prod's Sol r2 ledgers
+    `aftermath_cleanup_20261204/ledger_manualadd_design_sol_r2.md` (prod `2017c426b7`) and
+    `ledger_rc647_design_sol_r2.md`). Not lead-validated by the lab. Light treatment. Prod's fourth item (MinIO
+    `rm`/`obj_exist` swallow, `minio_conn.py:168-172`, `:203-216`) is already **RC-488** item B2 (and RC-179), so it gets
+    no new entry. Record: both designs got REJECT in Sol r2, and the review cap is reached, so the operator decides
+    between merging with recorded gaps and continuing. Reach fact (record, no entry): prod `remove_document` is also
+    reached from `rag/svr/sync_data_source.py:390` (via `connector_service.py:276` → `file_service.py:1271`), so
+    three process kinds reach the purge. `codegraph callers` missed `file_service.py:1271`; a literal grep found it.
+    - **RC-693 (prod B; manual-add r2): a purge can race a same-id manual image add.** The add stacks onto the
+      existing object, a purge then deletes the object and the point, and the add's upsert then names an image that
+      no longer exists (`chunk_api.py:1304-1319`, `document_service.py:916-947`, `:2366`). Lab: **D**. The vendored
+      chunk route is not served, and Go owns the chunk routes.
+    - **RC-694 (prod C; manual-add r2): `RetryingPooledMySQLDatabase` cannot recover inside `atomic()`**
+      (`db_models.py:353-387`). A 2013/2006 error there gets one attempt and a 0.1 s sleep, then surfaces as a
+      code-less `OperationalError('Connection already opened.')`, and COMMIT is never retried. Prod probed the real
+      class against a fake driver; the OceanBase and PostgreSQL twins were not probed. Lab: **C**, reach not read:
+      whether the sidecar's DB handle is this adapter was not read. Trigger: a sidecar DB-error incident or prod's fix.
+    - **RC-695 (prod C; RC-647 r2): a purge-lease key can be left with no holder.** If the acquire raises after
+      Redis stored the key (lost reply or timeout), the token is dropped and the key stays for the 1200 s TTL. For
+      that time the purge answers "busy", starts are refused (and can be stamped FAIL), W2 writes CANCEL, and a
+      VIRTUAL settle raises (`document_service.py:2140-2145`, `:2181-2185`; `redis_conn.py:616-619`, where the
+      pre-acquire cleanup runs on the unbounded shared client). Lab: **D**. Go owns document delete and purge
+      (RC-677 entry), and the lab does not run the vendored settle purge (RC-608, INFERRED). So prod's "A if the lab
+      runs the vendored settle purge" does not apply.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
