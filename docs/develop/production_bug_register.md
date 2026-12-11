@@ -11815,12 +11815,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (OQ2). The design has eleven operator questions in §3. New findings: N1 is RC-655 below. N2 (a `doc_completed`
     for a disabled document merges it) is SUSPECTED and is the design's D9. N3 (delete and toggle only log a failed
     publish) is folded into U7. N4 is closed inside U1.
+    - **Design review sol r1 (2026-12-11, `audits/rc649_design_review_sol_r1.md`): REVISE**, 5 MAJOR, 4 MINOR,
+      1 NIT, no BLOCKER after the reviewer's check. **Revision r1** (Fable, same file, fold table at the top): all
+      ten findings folded, none rejected. Changes:
+      - New U8 (RC-655) runs ahead of U1 (F4).
+      - Declared dependencies U2 → U4 and U3 → U4, with a real-MySQL takeover pin K5 (F7).
+      - P0c carries the full green (F1).
+      - New operator questions:
+        - OQ12 (F2): U1 bumps the dirty revision at re-parse cleanup (A9).
+        - OQ13 (F8): `revertStatusToggle` publishes a corrective status event (A10).
+      - Register candidates C1-C5 are listed in the design's last section. They are not registered yet; register them
+        at the r2 fold.
+      - The revision is unreviewed. Design review r2 (sol, the final round) is next.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
     durable enqueue as a failed publish: re-parse returns "publish document cleanup" (`document_parse.go:527-529`).
-    Lab: **B, rides with the RC-649 U7 unit** (publish contract). The fix is to log the notify failure and return nil,
-    since the sweeper finds the backlog anyway (SUSPECTED; to be checked in U7).
+    Lab: **B, its own RC-649 unit U8, ahead of U1** (design revision r1, review F4; it was to ride with U7). The fix
+    is to log the notify failure and return nil, since the sweeper finds the backlog anyway (SUSPECTED; checked in U8).
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
