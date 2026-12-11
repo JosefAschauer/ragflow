@@ -12318,6 +12318,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       pre-acquire cleanup runs on the unbounded shared client). Lab: **D**. Go owns document delete and purge
       (RC-677 entry), and the lab does not run the vendored settle purge (RC-608, INFERRED). So prod's "A if the lab
       runs the vendored settle purge" does not apply.
+  - Prod relay 2026-12-11 (session 50; record): operator decision **(a), merge with gaps**, for RC-647 (design prod
+    `a8955a632a`, inv 328) and manual-add (design prod `085fc259a8`, inv 329). Every DESIGN-DEFECT in the r2
+    ledgers (prod `fe1e1baebc`, `2017c426b7`) is a binding correction on the implementation brief; no further design
+    review round. Read-only prod probes: live `DOC_ENGINE=qdrant` (so 329's N2 is not a prod regression), and live
+    `innodb_lock_wait_timeout=50s` with no app session override (this bounds RC-647 root A). Before unit A2, the prod
+    lead decides RC-647 root B (a bounded lease client and the stuck-key state, see RC-695) and the 329 D13/D14 image
+    rule. Same day, in the lab session, the operator asked for the designs to be solved with Fable and reviewed by
+    Grok, done by the prod session. That conflicts with (a)'s "no further round" and was relayed to prod for the
+    operator to confirm. Open until prod reports which stands.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
