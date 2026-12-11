@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,6 +29,17 @@ import (
 // pages by offset in id order, and DeleteChunks removes what its condition
 // names ({id, kb_id}, or every hidden row of {doc_id, kb_id, available_int:
 // 0}). Every call lands in log, the order the pins read.
+// rc649Log returns a copy of the call log.
+func rc649Log(log *[]string) []string {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
+	return slices.Clone(*log)
+}
+
+// rc649Mu guards the doubles' rows and the shared call log: the MySQL lock
+// pin reads them while the cleanup runs in another goroutine.
+var rc649Mu sync.Mutex
+
 type rc649Store struct {
 	fakeChatDocEngine
 	rows map[string]map[string]any
@@ -47,6 +59,8 @@ func newRC649Store(log *[]string, rows ...map[string]any) *rc649Store {
 }
 
 func (s *rc649Store) put(row map[string]any) {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
 	if row["doc_id"] == nil {
 		row["doc_id"] = "doc-1"
 	}
@@ -74,6 +88,8 @@ func rc649DocIDs(v any) []string {
 func (s *rc649Store) ChunkStoreExists(context.Context, string, string) (bool, error) { return true, nil }
 
 func (s *rc649Store) Search(_ context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
 	kind := "scan"
 	switch {
 	case slices.Contains(req.SelectFields, "img_id"):
@@ -114,6 +130,8 @@ func (s *rc649Store) Search(_ context.Context, req *types.SearchRequest) (*types
 }
 
 func (s *rc649Store) DeleteChunks(_ context.Context, condition map[string]any, _, datasetID string) (int64, error) {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
 	if datasetID != "kb-1" || condition["kb_id"] != "kb-1" {
 		return 0, fmt.Errorf("unscoped delete %v on %s", condition, datasetID)
 	}
@@ -155,6 +173,8 @@ func (s *rc649Store) DeleteChunks(_ context.Context, condition map[string]any, _
 }
 
 func (s *rc649Store) ids() []string {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
 	var out []string
 	for id := range s.rows {
 		out = append(out, id)
@@ -171,6 +191,8 @@ type rc649Publisher struct {
 }
 
 func (p *rc649Publisher) Publish(_ context.Context, _, _, docID, eventType string, variants, _ []string) error {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
 	*p.log = append(*p.log, "publish "+eventType)
 	if p.err != nil {
 		return p.err
