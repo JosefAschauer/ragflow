@@ -85,7 +85,9 @@ func rc649DocIDs(v any) []string {
 	return nil
 }
 
-func (s *rc649Store) ChunkStoreExists(context.Context, string, string) (bool, error) { return true, nil }
+func (s *rc649Store) ChunkStoreExists(context.Context, string, string) (bool, error) {
+	return true, nil
+}
 
 func (s *rc649Store) Search(_ context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
 	rc649Mu.Lock()

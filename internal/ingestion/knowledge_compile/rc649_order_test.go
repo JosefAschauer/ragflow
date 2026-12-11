@@ -38,8 +38,8 @@ type orderLease struct {
 // pins read: the queues as doc/event pairs in queue order, the lease, and an
 // expiry of the dataset's lease.
 type orderImpl struct {
-	name   string
-	sched  interface {
+	name  string
+	sched interface {
 		Publisher
 		Claimer
 	}
