@@ -11755,6 +11755,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `doc_completed`, then retried with a fresh token, and its `{doc_id}` delete wipes the fresh document. If the lead
       confirms this, the class needs a re-check, since it is engine-independent. Lab reach today is none: the queues
       are empty. Open questions Q1-Q6 are in its §6.
+    - **Ordering verdict lead-verified (2026-12-11, lead-read; not run).**
+      - `findClaimableID` selects a dataset with backlog and an expired lease without looking at inflight
+        (`scheduler.go:675-689`). `claimRow` then claims only the new backlog (`:352-389`).
+      - `Ack` deletes by `(doc_id, event_type)` pair and keeps the lease while stale inflight remains (`:437-452`).
+      - `reclaimOne` and `requeueInflight` later append the stale entries after the backlog (`:691-733`, `:204-227`).
+      - `DeleteDocLevelForDocs` filters on `{"doc_id": ids}` only (`writer.go:1285-1298`), so the stale `doc_deleted`
+        also matches the re-parsed document's source chunks.
+      - Re-parse deletes synchronously before it publishes (`document_parse.go:514-529`).
+      - The enumeration's §2.3 interleaving holds hop by hop. Its §2.4 "busy dataset" variant needs no failure (a0
+        closes it too).
+      - **Class: A-candidate** (data loss: source chunks of a re-parsed document; same basis as RC-644 G2, the operator's
+        go-live call on wiki). It stays its own unit, after RC-644. Next: a sol review of the enumeration, then the
+        design.
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
