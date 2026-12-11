@@ -12038,6 +12038,27 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     document. What the enable path does with a `doc_completed` whose products are already gone was not read. RC-649 U1
     narrows the window (bump 1) and does not close it; a second `doc_deleted` after the final pass is one closing
     option, not designed. Lab: **C**. Trigger: go-live wiki use with chunk edits, or RC-649 U1's diff review.
+  - **RC-667 (prod fork, relayed by prod 2026-12-11; prod-read `rag/utils/qdrant_conn.py:2056-2060`,
+    `api/db/services/document_service.py:2372-2376`): `QdrantConnection.delete` raises on a missing collection, so the
+    RC-578 settle purge retries forever.**
+    - The method returns 0 only when the error text matches `not_found`. Qdrant's 404 reads "Not found: Collection `…`
+      doesn't exist!", which does not match, so it raises.
+    - `_purge_store_steps` then sets `cleanup_ok=False`, and the settle retries every ~6 s with `store_failed`.
+    - Live in prod on one document (64 retries by 15:55Z). Reach: any dataset whose owner tenant has no text
+      collection yet and whose first parse fails. The document stays stuck and cannot be re-parsed.
+    - Prod fix (prod owns it): map an absent collection to 0 deleted by status 404, as `count_points_exact` does, with a
+      pin.
+    - Lab (lead-read 2026-12-11), **C**:
+      - Go owns the lab's delete route. Both Go stores return 0 with no error for a missing collection
+        (`internal/engine/qdrant/chunkstore_update.go:34-37`, `docengine.go:327-330`).
+      - The RC-578 settle purge is not vendored: no `_purge_store_steps` in the vendored `document_service.py`.
+      - The vendored `QdrantConnection.delete` has the same match (`vision_sidecar/vendor/rag/utils/qdrant_conn.py:2056-2060`).
+        It is reachable through the forkindex gateway, which allows `points/delete` (`internal/ingestion/forkindex/gateway.go:673`),
+        from the index, enrich and visual-graph modes (`canonical_index.py:932`, `canonical_enrich.py:991`,
+        `canonical_vg.py:391`). Index mode creates the collection before it writes (`canonical_index.py:933`).
+      - Not read: whether enrich or visual-graph mode deletes on a collection that may be absent.
+      - Trigger: the next re-vendor of `qdrant_conn.py` (it carries prod's fix), or a sidecar mode found deleting before
+        a create.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
