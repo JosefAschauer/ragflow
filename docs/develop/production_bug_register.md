@@ -11667,6 +11667,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       renderer and shows the "not configured" message (RC-660). The hook defect is still in the source, and its
       state is not reached through this route in the lab. Stays **C**. New trigger: a change that keeps the shells
       (for example an RC-660 fix), which makes this route reach the hook.
+    - **Prod fix LIVE (relay 2026-12-11; prod main 8fe3496488, records c4c04a67b1, operator OK):** `use-x6-graph.ts`
+      calls `clearCells` on empty data, sets a per-run cancelled flag on the layout `.then()`, and publishes
+      `onNodeClickRef` in a `useLayoutEffect`, so the init effect depends on `[containerRef]` only. Invariant 327; pins
+      P1-P6, 7/7; sol diff r1 APPROVE WITH CHANGES, both findings applied. `web/dist` rebuilt; live load on :3300 had
+      0 page errors.
+      - Lab twin (lead-read 2026-12-11): the lab bundle is built from `web/src`. The lab hook is unchanged since U8
+        (`8bd929e686`): the empty-data early return is still at `use-x6-graph.ts:69` and its `.then()` is unguarded.
+        Lab stays **C**: the route does not reach the hook (the re-check above). Port prod's change with its pins
+        when the trigger fires (a change that keeps the shells, such as an RC-660 fix), or in the next web unit that
+        touches the structure graph.
     - Same review, F2 (no entry; record only): `ja.ts` lacks `structureTimeline` and `noStructureTimeline`, both in
       the source and in prod. i18next falls back to `en` (`web/.env:3`), so raw keys show only in a ja-default build.
   - **RC-646 (lab Go and prod Go, pre-existing; found by the U9 design review sol r1 F9, 2026-12-10,
