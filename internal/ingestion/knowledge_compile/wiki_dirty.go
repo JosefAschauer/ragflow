@@ -55,6 +55,11 @@ type WikiDirtyRequest struct {
 	// rather than in the worker's context. Empty means nobody: a restore or a
 	// sweep scheduled it.
 	Actor string
+	// Owner is the claim owner of the worker that took the row. The product
+	// write is accepted only while the row is running under this owner at
+	// Revision: a row that was reclaimed, or deleted and marked again, is
+	// pending or held by another owner even when its revision matches.
+	Owner string
 }
 
 // WikiDirtyCompiler regenerates the affected document-level Wiki products.
@@ -153,6 +158,26 @@ func markWikiDocumentDirty(ctx context.Context, tenantID, datasetID, documentID 
 	})
 }
 
+// BumpWikiDocumentDirtyRevision raises the document's dirty revision by one
+// and changes nothing else (state, owner and lease stay). A re-parse cleanup
+// calls it before its first delete and again after the source chunks are gone:
+// a dirty compile that claimed an earlier revision has its product write
+// refused by the revision check under the dirty-row lock, and the row is
+// claimed again at the new revision after its lease. The update takes that
+// row lock, so it waits for a product write in flight. A document without a
+// dirty row is not an error.
+func BumpWikiDocumentDirtyRevision(ctx context.Context, documentID string) error {
+	db := dao.DB
+	if db == nil {
+		return fmt.Errorf("bump Wiki document dirty revision: database is unavailable")
+	}
+	if documentID == "" {
+		return fmt.Errorf("bump Wiki document dirty revision: document id is required")
+	}
+	return db.WithContext(ctx).Model(&entity.WikiDocumentDirty{}).Where("document_id = ?", documentID).
+		UpdateColumn("revision", gorm.Expr("revision + 1")).Error
+}
+
 func runWikiDirtyWorker(ctx context.Context, db *gorm.DB, owner string) {
 	ticker := time.NewTicker(wikiDirtyPoll)
 	defer ticker.Stop()
@@ -225,6 +250,9 @@ func processWikiDirty(ctx context.Context, db *gorm.DB, owner string, row entity
 		SourceVersion:    row.SourceVersion,
 		Actor:            row.Actor,
 		AffectedChunkIDs: parseDirtyChunkIDs(row.AffectedChunkIDs),
+		// claimWikiDirty returns the row as read before its update, so the
+		// row's claim_owner is the previous owner; the claim set this one.
+		Owner: owner,
 	}
 	var err error
 	if compiler == nil {
