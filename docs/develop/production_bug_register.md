@@ -284,7 +284,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   twin). RC-633 gains a reach note (team-member re-runs once RC-634 lands). RC-641 gains the silent `_store_get`.
   No class changes; not counted. **U8 diff review (sol r1):** RC-645 (C; the timeline view keeps a stale graph on
   empty data, inherited from upstream and prod) is new. Not counted. **U9 design review (sol r1):** RC-646 (C; a
-  non-empty shared-agent log read fails to decode, lab and prod Go) is new. Not counted.
+  non-empty shared-agent log read fails to decode, lab and prod Go) is new. Not counted. **Prod relay 2026-12-11:**
+  RC-646 prod reach is none (Python serves the route). RC-647 (D; a failed re-parse cleanup on a VIRTUAL document
+  compensates to CANCEL with no store wipe) is new. Not counted.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -11634,6 +11636,28 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       it with an array payload written by `persistAgentToolInvocations`.
     - Lab: **C.** No census evidence that shared-agent traces are used. Re-check trigger: a go-live requirement for
       shared or embedded agents, or a prod census showing the route in use. U9's pin P-S1 covers only the gate.
+  - **RC-647 (prod, pre-existing; relayed 2026-12-11 by the prod session, found by prod's RC-634 diff review sol r1 F2,
+    prod main `7be749fdfa`, not lead-validated by the lab): a failed re-parse cleanup on a VIRTUAL document
+    compensates to CANCEL with no store wipe, which leaves the owner's stores orphaned.**
+    - Where (prod): `DocumentService.compensate_failed_reparse_cleanup` (`api/db/services/document_service.py:2009`,
+      invariant 320). Branch B2 handles a VIRTUAL document whose locked ingestion rows are all terminal. It deletes
+      every locked row, writes CANCEL and zeroes the counters, but wipes no store.
+    - Why nothing else cleans up: the settle query that purges CANCEL documents excludes VIRTUAL
+      (`document_service.py:~1265`). No later step wipes that document's text, vision, metadata or nav stores.
+    - Trigger: any raise inside the invariant-320 span before the first wipe completes, on a DONE VIRTUAL document.
+      Today that is three cases: the E5/E6 `index_exist_strict` probe, the E6 nav call, or the E3/E1/E4 helper
+      failing on its first store. RC-634 (branch `rc634/store-tenant`, not live) adds a fourth: the owner read
+      `get_tenant_id` returns None or raises.
+    - Prod reach: VIRTUAL documents exist (the C16/C1 fixtures model them). No live count was taken, and the trigger
+      frequency was not measured.
+    - Prod owner: its own unit after RC-634. Fix shape (not designed): the B2 branch or its caller purges the
+      VIRTUAL document's stores, or routes the document to a purge that includes VIRTUAL. Pin with R8-style VIRTUAL
+      cells (None and raise) plus a first-wipe raise on VIRTUAL.
+    - Lab: **D.** The function is not in the lab tree (`grep -r compensate_failed_reparse_cleanup vision_sidecar`:
+      no hit). Go owns document re-parse, and the Go tree has no re-parse cleanup compensation (`git grep -i
+      compensat -- internal`: only the forkindex attempt compensation). The Go re-parse failure path for a virtual
+      document was not traced. Re-check trigger: a Go re-parse unit that adds cleanup compensation, or a census
+      showing virtual-document re-parse on a go-live route.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
