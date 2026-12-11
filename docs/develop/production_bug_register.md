@@ -12223,6 +12223,60 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `:1704-1714`) before their cleanup runs. Details: prod enumeration. Prod owner: with the RC-647 unit or its own.
     Lab: **D.** `document_api.py` is a vendored REST app that the lab does not serve; Go owns the document routes
     (RC-637 entry). Go twin not read: light treatment.
+  - Prod relay 2026-12-11 (session 47; pre-existing defects found while verifying prod's Sol r1 reviews of the RC-647
+    and manual-add designs, both REJECT and being redesigned). Evidence: prod
+    `docs/develop/audits/aftermath_cleanup_20261204/ledger_rc647_design_sol_r1.md` (`0c6861a3f6`) and
+    `ledger_manualadd_design_sol_r1.md` (`f3e9582cab`). Not lead-validated by the lab. Light treatment (prod relay
+    rule, 2026-12-08). Prod classes are prod's guesses. Two RC-647 ledger findings are already registered and get no
+    new entry: the invariant-324 lease overrun (Residual 1) and an add between a purge's text delete and its commit
+    reset (RR-9). Manual-add SF6b (a same-id manual add credits twice) is the re-add credit of **RC-675**, so it gets
+    no new entry.
+  - **RC-678 (prod, pre-existing; RC-647 ledger F2-b): `remove_dataset_nav_doc_sync` always fails silently on a
+    thread that already runs an event loop**, so the nav leaf survives the purge. Reach: `agent_api.py:1318`, and every
+    executor-side settle purge (`task_executor.py:3624` → `document_service.py:2347` → `:1148`). Lab: **D**.
+    `agent_api.py` is a vendored REST app the lab does not serve, and the lab's ingestion queue is consumed by the Go
+    ingestor (RC-608 entry, INFERRED). Go twin not read: light treatment.
+  - **RC-679 (prod, pre-existing; RC-647 ledger F2-d): the re-parse wipe spans delete image rows but no image
+    objects**, so an object whose last reference the span removed is orphaned. Lab: **D** for the vendored span;
+    Go owns re-parse and purge. Go twin not read. Re-check trigger: the next Go re-parse/purge unit.
+  - **RC-680 (prod, pre-existing; RC-647 ledger F3-b): an enrichment worker past its cancel check inserts a GROUP
+    point after a wipe** (`artifact_enrichment.py:1618-1648`). Lab: **C**. Lab reach by call path: sidecar
+    `canonical_enrich.enrich` (`vision_sidecar/canonical_enrich.py:975-991`) runs this vendored loop with
+    `docStoreConn` pointed at the Go gateway. Every gateway point mutation is admitted by `beginMutation`, which
+    refuses once the attempt is cancelled or stopping (`internal/ingestion/forkindex/gateway.go:358-367`, `:949-951`).
+    `Stop` waits for admitted mutations before compensation. Not traced: whether every lab wipe route trips the
+    attempt's `canceled` and waits for `Stop` before its delete. Trigger: an enrichment or re-parse unit, or prod's
+    fix.
+  - **RC-681 (prod, pre-existing; RC-647 ledger F3-c): a chunk edit can re-create a point deleted between its scroll
+    and its upsert** (`qdrant_conn.py:1889`, `:2009`). Lab: **D**. Go owns the chunk routes (RC-675 entry). Go twin
+    not read: light treatment.
+  - **RC-682 (prod, pre-existing; RC-647 ledger F4-b): `TaskRowSwapRefused` is unhandled** (it surfaces as a generic
+    error) at ingest, the chunk_api parse, canvas and agent rerun, and the W7 script. Lab: **D**. Go has one task row
+    per document and no swap (RC-570, RC-578 entries).
+  - Manual-add ledger, RC-683 to RC-689. Lab: **D** for each item on `document_api.py` or `chunk_api.py`: they are
+    vendored REST apps the lab does not serve, and Go owns the document and chunk routes (RC-637, RC-674 entries). Go
+    twins not read: light treatment. For RC-683, RC-685 and RC-687, prod shows no trigger for the lock error today.
+    - **RC-683 (prod C; WR4b):** the stop route's counter release has no retry. An `OperationalError` ends the batch
+      as "Internal server error" after the cancel flags are set. Lab: **D**.
+    - **RC-684 (prod C; WR4c):** an X4 "error" counts as a successful stop (`document_api.py:2055-2056`; E1
+      `:1738-1740`). Lab: **D**.
+    - **RC-685 (prod C; WR5b):** an error leaving `begin2parse_for_rows` ends the whole E3 batch. Lab: **D**.
+    - **RC-686 (prod B, RC-647 rewrites those literals; WR6b):** E3, E1 and the stop route ignore the compensation's
+      return value and still say "cancelled and will be purged". Lab: **D**.
+    - **RC-687 (prod C; WR8b):** the standard handler's credit at `task_handler.py:1166` can raise after the chunks
+      are indexed (indexed but not counted). Lab: **D**, by call path. Sidecar index mode runs this vendored handler
+      (`canonical_bootstrap.py:737`) but replaces `DocumentService.credit_task_chunks` with the attempt-local
+      `CreditLedger` (`vision_sidecar/canonical_index.py:344-372`, installed at `:601`), which writes no row. Go applies
+      absolute counts per run from the index result. The Go-side counter write was not read.
+    - **RC-688 (prod C; SF3g):** the admin joined-tenant delete subtracts from a counter snapshot taken at
+      `user_account_service.py:260`, which goes stale against a concurrent credit. Lab: **D**. Go owns the admin mode
+      (`--admin`). Go twin not read.
+    - **RC-689 (prod C; X1b):** E1 (`document_api.py:1714` → `:1720`) and E4 (`chunk_api.py:355-375`) write
+      RUNNING/progress 0 before the wipe while old terminal rows exist. A periodic settle tick can then write DONE
+      and fire the DONE hooks mid-wipe. Lab: **D**. Prod decision (record): E3's RUNNING-before-wipe becomes its own
+      unit, U3, split out of manual-add.
+  - Prod cross-design decisions relayed the same day (record): RC-647 owns the acknowledged-add wipe in the B2 gap.
+    Invariant numbers: RC-647 = 328, manual-add = 329.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
