@@ -75,6 +75,9 @@ func TestRC649N1cPublishReturnsAppendFailure(t *testing.T) {
 	if err := s.Publish(t.Context(), "tenant", "kb", "d1", string(EventTypeCompleted), []string{"wiki"}, nil); err == nil {
 		t.Errorf("Publish on a closed database = nil, want the append error")
 	}
+	if queue.calls != 0 {
+		t.Errorf("notify calls after a failed append = %d, want 0", queue.calls)
+	}
 	check := open()
 	checkPool, err := check.DB()
 	if err != nil {

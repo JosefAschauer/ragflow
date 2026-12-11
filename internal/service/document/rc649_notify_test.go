@@ -51,7 +51,16 @@ func TestRC649N1bClearParseResultsSucceedsWhenOnlyNotifyFails(t *testing.T) {
 	if err := schedDB.AutoMigrate(&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}); err != nil {
 		t.Fatal(err)
 	}
-	previous := knowledge_compile.DefaultPublisher()
+	// SetScheduler sets the publisher and the claimer together, so restoring
+	// the previous publisher restores both; the first cleanup registered runs
+	// last and checks that.
+	previous, previousClaimer := knowledge_compile.DefaultPublisher(), knowledge_compile.DefaultClaimer()
+	t.Cleanup(func() {
+		if knowledge_compile.DefaultPublisher() != previous || knowledge_compile.DefaultClaimer() != previousClaimer {
+			t.Errorf("cleanup left publisher %T / claimer %T, want %T / %T restored",
+				knowledge_compile.DefaultPublisher(), knowledge_compile.DefaultClaimer(), previous, previousClaimer)
+		}
+	})
 	t.Cleanup(func() { knowledge_compile.SetScheduler(previous) })
 	knowledge_compile.SetScheduler(nil)
 	queue := &failingNotifyQueue{}
@@ -81,7 +90,7 @@ func TestRC649N1bClearParseResultsSucceedsWhenOnlyNotifyFails(t *testing.T) {
 	if eng.deleteCalls != 2 {
 		t.Errorf("engine deletes = %d, want 2 (generated and source rows)", eng.deleteCalls)
 	}
-	if task, _ := svc.ingestionTaskDAO.GetByDocumentID(ctx, db, "doc-1"); task != nil {
-		t.Errorf("ingestion task still present (status %q), want it reset", task.Status)
+	if task, terr := svc.ingestionTaskDAO.GetByDocumentID(ctx, db, "doc-1"); terr != nil || task != nil {
+		t.Errorf("ingestion task after the clear = %+v (err %v), want it reset", task, terr)
 	}
 }

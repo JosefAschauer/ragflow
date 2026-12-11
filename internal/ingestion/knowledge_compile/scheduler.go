@@ -102,8 +102,11 @@ type Publisher interface {
 	// variants carries the doc-level compile types (tree/structure/wiki/mindmap)
 	// for completed events; taskTypes carries the frontend-facing categories for
 	// those templates, including the products removed by deleted events.
-	// A nil error means the event is enqueued; a failed wake-up is logged, not
-	// returned.
+	// A failed wake-up after the append is logged, not returned. A nil error
+	// means the event is enqueued, or deliberately not enqueued: a scheduler
+	// without a database, and the package helpers with no publisher installed
+	// or for an unscoped delete (PublishDeleted without variants), return nil
+	// without enqueuing.
 	Publish(ctx context.Context, tenantID, datasetID, docID, eventType string, variants, taskTypes []string) error
 }
 

@@ -38,11 +38,27 @@ import (
 // FORKQUERY_TEST_MYSQL_DB as the runner exports them, and drops every table of
 // that database first. Qdrant comes from U7IT_QDRANT_URL and U7IT_RUN.
 //
+// Neither runner sets both pairs, and a missing pair skips the test (go test
+// still prints ok). Run it through the mysql runner with the Qdrant pair added,
+// the endpoint being qdrant-go's address on ragflow-go-lab_qdrant-go-private
+// (never localhost:6333, production's Qdrant) and the run id fresh
+// (^[a-z0-9]{8,24}$):
+//
+//	BUILDER_EXTRA="-e U7IT_QDRANT_URL=http://<qdrant-go IP>:6333 -e U7IT_RUN=<run id>" \
+//	  bash docker/go-lab-mysql-it.sh -v \
+//	  -run '^(TestRC649P0aStaleInflightRetriedFirstInOrder|TestRC649P0bReplayedDeleteKeepsFreshRows|TestRC649P0cRetriedDeleteCompletesAndKeepsFreshRows)$' \
+//	  ./internal/ingestion/knowledge_compile/
+//
+// Evidence is the -v line "--- PASS" or "--- FAIL" of each test; a SKIP or a
+// bare ok is no evidence. Afterwards list the collections on that network and
+// delete only leftovers named chunks_ragflow_u7it<run id>_*.
+//
 // The nav service is the production type (nlp.NewNavService), reaching the
 // store through engine.Get(), which InstallForIntegration sets.
 //
-// Status on the post-RC-644 base: all three tests are RED by design and stay
-// red until U2 (P0a) and U1 (P0c) land. P0b is base-only evidence (§2.0).
+// Status: all three were red on the post-RC-644 base. P0a passes since U2; P0c
+// stays red on its row-id set until U1. P0b is base-only evidence (§2.0): it
+// passes since U2 without exercising the consumer.
 
 const (
 	rc649Lease = time.Second
