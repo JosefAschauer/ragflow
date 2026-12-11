@@ -11802,6 +11802,25 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     strict marker scan among them) can treat an incomplete scan as complete. Prod has no Go scroll reader (Python
     serves). Lab: **C**: the lab engine is Qdrant; no census use of a Go ES deployment. Trigger: any lab or go-live
     deployment on Elasticsearch/OpenSearch, or the next unit that touches `scroll.go`.
+  - **RC-649 fix design 2026-12-11** (`audits/rc649_fix_design_20261211.md`; Fable; neither reviewed nor run). It
+    has eight units:
+    - U0 is the P0 reproduction and gates the rest.
+    - U1 (a0) makes re-parse delete the document's full compiled rows and publish first.
+    - U2 (a1) folds leftover inflight to the backlog head.
+    - U3 adds the attempt counter, the terminal state and the migration.
+    - U4 is RC-652 and U5 is RC-653 (consumer reconcile).
+    - U6 and U7 are RC-654, as their own units, not riding.
+
+    Blocked on the operator: U7 (OQ11), U3's re-arm and retry control (OQ1, OQ8), and U2's cancel/restore change
+    (OQ2). The design has eleven operator questions in §3. New findings: N1 is RC-655 below. N2 (a `doc_completed`
+    for a disabled document merges it) is SUSPECTED and is the design's D9. N3 (delete and toggle only log a failed
+    publish) is folded into U7. N4 is closed inside U1.
+  - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
+    `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
+    NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
+    durable enqueue as a failed publish: re-parse returns "publish document cleanup" (`document_parse.go:527-529`).
+    Lab: **B, rides with the RC-649 U7 unit** (publish contract). The fix is to log the notify failure and return nil,
+    since the sweeper finds the backlog anyway (SUSPECTED; to be checked in U7).
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
