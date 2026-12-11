@@ -1,7 +1,10 @@
 import { LanguageAbbreviation } from '@/constants/common';
 
 // Pipeline preview strings of the lab edition, merged over each language's
-// `translation` bundle by locales/config.ts.
+// `translation` bundle by locales/config.ts. This file stays outside
+// src/locales/: vite's manualChunks gives each src/locales/<name>.ts its own
+// chunk, and that chunk, importing LanguageAbbreviation back from the
+// locale-config chunk that imports it, fails at load (circular chunk import).
 export const PipelinePreviewTranslations: Record<string, object> = {
   [LanguageAbbreviation.Ar]: {
     flow: {

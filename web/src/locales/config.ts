@@ -1,4 +1,4 @@
-import { PipelinePreviewTranslations } from './pipeline-preview-lab';
+import { PipelinePreviewTranslations } from '@/pages/agent/pipeline-preview-locale-lab';
 import { CompilationTranslations } from '@/ee/locales/compilation';
 import { LanguageAbbreviation } from '@/constants/common';
 import storage from '@/utils/authorization-util';
