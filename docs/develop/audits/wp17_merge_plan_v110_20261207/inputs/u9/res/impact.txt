@@ -1,0 +1,43 @@
+# U9 impact analysis (2026-12-11, worktree /home/jo/rf/ragflow_go-u9 at 1f9da99bb4)
+# Tools: codegraph callers/impact (CLI, indexed worktree); git grep for embedded types, func values, literals.
+
+## codegraph callers (stub seams; each list equals design §2 S-rows)
+IngestionPipelinePreviewEnabled (service/stub.go:450): DebugComponent agent_component.go:166; GetAgentLogs agent.go:1548; AgentbotLogs service/bot.go:197
+TaskContext.IsDebug (task/stub.go:31, --file): validateTaskContext pipeline_executor.go:129; Execute :365
+  (unrelated same-name: harness/graph compiledGraph/CompiledGraph IsDebug; not touched)
+previewOutput: Execute :375 | previewTaskID: purgeRunState :588 | preparePreviewInputs: runPipelineWithDSL :1591
+publishPreviewResult: buildLogDSL :1629 | configurePreview: NewPipelineExecutor :296 (kept stub call)
+publishPreviewFile: FileComponent.Invoke file.go:160 | previewFileInputs: parseFileInputs file.go:191
+previewChunks: imageUploadDecorator.Invoke register.go:107 | skipPreviewMedia: register.go:141
+initPipelinePreview: NewAgentHandler agent.go:108 | runPipelinePreview: AgentChatCompletions agent.go:1167,1172
+mergePipelinePreviewResult: GetAgentLogs agent.go:1566
+embeddingEnabledForRun: shouldHaveEmbedding tokenizer.go:1096 (kept, R6)
+versionedMapEnabledForRun: runMap wiki.go:653; TestVersionedMapRequiresScope (kept, R6)
+
+## Symbols restored next to / read by U9
+NewPipelineExecutor (7 callers): production caller defaultRunDocumentTask ingestion_service.go:1557; rest tests
+  (impact: 51 symbols, all task tests + ingestion service). U9 adds the handler factory as a second production caller.
+loadDSLFromCanvas: Execute :357, NewPipelineExecutor [reference: default loader func value], 4 tests. Not changed.
+readParserBinary: ParserComponent.Invoke parser.go:442 (impact 49, parser tests). Not changed; consumer of S8 binary.
+GlobalMetadataKeys (git grep + impact): globals.go:61 def; SeedIngestionGlobals :114 loop; PublishGlobals;
+  pipeline.go Run:238; tests TestTaskIDKey_NotAWhitelistedMetadataKey (asserts only task_id absent),
+  TestKnowledgeCompiler_TenantFromGlobals. No test asserts the exact list -> S10 adds DebugChunkCapKey safely.
+AgentbotLogs: service BotService.AgentbotLogs bot.go:192 <- handler botService iface bot.go:49 <- GetAgentbotLogs bot.go:272;
+  test fake stubBotService bot_test.go:76.
+extractChatDebugFile: absent at HEAD (codegraph: not found). fc356f03d^ body agent.go:643-667 calls
+  h.fileService.DownloadAgentFile (iface agentFileService handler/agent.go:54; impl service/file/file_content.go:85
+  needs permission.UserIDFromContext(ctx) != ""). Other callers of DownloadAgentFile: agent_attachment.go:89,
+  agent_download.go:47 (both pass c.Request.Context()).
+
+## git grep (embedded types, func values, literals)
+pipelinePreviewHandler: embedded agent.go:79; def handler/stub.go:122. pipelinePreviewResult: embedded pipeline_executor.go:68; def task/stub.go:29.
+PipelineResult{ literals (non-test): fork_document.go:318, ingestion_service.go:1633, pipeline_executor.go:559 -- all keyed
+  on own fields only; tests doc_state_test.go:* keyed on DocID/KbID/... only. No literal keys Chunks/MessageID.
+Func values: redisGet (agent.go:89,105,116,1474,1561,1601,1605), redisStore (agent.go:91,106,122,1459,1507,1514),
+  webhookTraceAppender. No newExecutor at HEAD (comment only, agent.go:88). U9 adds labPipelinePreview.newExecutor.
+
+## Upstream-test stop pre-check
+TestNewPipelineExecutor_RejectsIncompleteTaskContext: mutates Doc.KbID, not KB.ID; makeTaskCtx has a non-empty KB.ID? -> verified by run.
+handler/agent_draft_gate_test.go: OpenAI-compat path, agent_canvas+Parser; returns before the preview site.
+service/agent_draft_gate_test.go: RunAgent only (gates untouched, R2).
+fc356f03d '+' lines in edited test files: only license headers and the two !ee stub tests (kept, R6).

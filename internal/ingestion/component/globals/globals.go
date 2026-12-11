@@ -67,6 +67,7 @@ var GlobalMetadataKeys = []string{
 	"tenant_id",
 	"kb_id",
 	"lang",
+	DebugChunkCapKey,
 }
 
 // taskIDKey is the CanvasState.Globals slot carrying the ingestion task id of

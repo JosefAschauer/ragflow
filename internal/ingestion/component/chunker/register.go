@@ -104,7 +104,7 @@ func (d *imageUploadDecorator) Invoke(ctx context.Context, db *gorm.DB, inputs m
 		return out, nil
 	}
 
-	chunks = previewChunks(ctx, chunks)
+	chunks = labPreviewChunks(ctx, chunks)
 	out["chunks"] = chunks
 
 	kbID, docID := resolveImageUploadContext(ctx, inputs)
@@ -138,7 +138,7 @@ func (d *imageUploadDecorator) Invoke(ctx context.Context, db *gorm.DB, inputs m
 		ck["id"] = common.ChunkID(docID, text)
 	}
 
-	if !skipPreviewMedia(kbID, chunks) && kbID != "" {
+	if !labSkipPreviewMedia(kbID, chunks) && kbID != "" {
 		if _, err := uploadChunkMedia(ctx, chunks, ChunkImageUploader, kbID, docID); err != nil {
 			return nil, err
 		}

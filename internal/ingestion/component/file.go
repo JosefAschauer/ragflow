@@ -157,7 +157,7 @@ func (c *FileComponent) Invoke(ctx context.Context, db *gorm.DB, inputs map[stri
 	if in.fileDesc != nil {
 		out["file"] = in.fileDesc
 	}
-	publishPreviewFile(out, in)
+	labPublishPreviewFile(out, in)
 	// Publish the resolved run-level metadata into the workflow-wide
 	// CanvasState.Globals bag so downstream components (Tokenizer,
 	// Chunker, ...) read it from ctx instead of relying on this output
@@ -188,7 +188,7 @@ func parseFileInputs(ctx context.Context, db *gorm.DB, inputs map[string]any) (f
 	}
 	out := fileInputs{}
 
-	if out, ok := previewFileInputs(inputs); ok {
+	if out, ok := labPreviewFileInputs(inputs); ok {
 		return out, nil
 	}
 
