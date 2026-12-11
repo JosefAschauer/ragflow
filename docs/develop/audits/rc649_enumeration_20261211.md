@@ -9,6 +9,35 @@ Every claim is **lead-read** (the cited lines were read in this session) unless 
 "Lead-read" means the code was read. No scenario in this document was run; the runtime column of §2 is
 therefore SUSPECTED throughout, and §5 lists the pins that would prove it.
 
+## Corrections 2026-12-11 (lead; binding on the design)
+
+The lead verified §2.3 by reading code (register entry RC-649). Sol r1 reviewed this document
+(`rc649_enumeration_review_sol_r1.md`, REVISE), and its findings override the text below wherever they conflict.
+There is no second prose round; the design carries the corrections.
+
+- **a0 is not redundant for re-parse (F1, lead-verified).** `deleteDocumentGeneratedChunks` deletes only
+  `available_int: 0` (`internal/service/document/wiki_refresh.go:200-212`), and the source-chunk loader skips
+  `compile_kwd` rows (`:153-159`). So an enabled document's final compiled rows survive the re-parse cleanup.
+  - a0 holds only if re-parse first deletes every compiled row of the document, and no source chunk, synchronously.
+  - The engines have no portable "is a compiled row" filter: `exists`/`must_not` support differs per engine, and
+    `internal/engine/types/compilation.go` recognises older shapes with an empty `compile_kwd`.
+  - The portable route is to scan by `doc_id`, classify with the `types` compilation helpers, and delete by id, as
+    the availability-toggle loader does. The design verifies this on the bounded fork engine too, or narrows a0.
+- **§2.6 "inversions closed" is narrowed.** Opposite status toggles can publish out of commit order with no failed
+  batch (RC-653), and contribution commits are not fenced (RC-652).
+- **W4/W11:** a failed row can leave `failed` through the restore lease and cancel (enterprise only), not only
+  through a publish (F4).
+- **"Merged products stay at their last good state" is false:** `StripMergedSources` commits before a later step
+  fails (F6).
+- **Q3 is incomplete (F5).**
+  - A heartbeat error keeps the token.
+  - The rebuild pause and the failed Ack are further exits.
+  - A failed Ack never calls `SetError`.
+  - Automatic publishes (pipeline end, the wiki dirty refresh) re-arm a failed dataset.
+- **Inventory (F7) and parity (F8)** are as in the review.
+- **RC-654:** the completion event fires after a STOPPED settle, and a failed publish is lost.
+- **Sequencing:** RC-649 is a hard prerequisite of RC-650 shape X (`rc650_enumeration_review_sol_r1.md` U7).
+
 ## 0. Hard facts (re-verified)
 
 | # | Fact | Evidence | Status |

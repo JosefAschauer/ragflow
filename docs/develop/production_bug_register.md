@@ -11854,7 +11854,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     lead-read `internal/ingestion/service/ingestion_service.go:1101-1117`, `:1664-1678`): the compile completion
     event is published for a task that settled STOPPED, and a failed publish is lost.**
     - `completeTask` may settle a concurrently stopped task to STOPPED. `publishPendingCompileEvent` runs anyway and
-      publishes `doc_completed` for a partly written document.
+      publishes `doc_completed` after a STOPPED settle. What the store holds for the document at that point was not
+      traced, so the effect (a compile over partial rows) is SUSPECTED.
     - The pending event exists only in memory, and a publish error is only logged.
     - Reach: the upstream-kind wiki path that RC-644 makes go-live.
     - Lab: **B, rides with the RC-649 unit** (the event and queue contract). Its design decides between settling the
