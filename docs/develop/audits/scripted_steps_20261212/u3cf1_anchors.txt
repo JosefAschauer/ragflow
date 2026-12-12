@@ -1,0 +1,9 @@
+# RC-649 U3c-f1 anchors on rc649/build 40c866d6ef (path:line:ERE). Every site the U3c-f1 brief cites.
+web/src/pages/dataset/compilation/hooks/use-run-end-effect.ts:15:useDebounceFn\(onRunEnd, \{ wait: 2000 \}\)
+web/src/pages/dataset/compilation/hooks/use-run-end-effect.ts:21:prevStatus === GenerateStatus\.Running &&
+web/src/pages/dataset/compilation/hooks/use-run-end-effect.ts:22:status !== GenerateStatus\.Running
+web/src/constants/knowledge.ts:203:Failed = 'failed'
+internal/ingestion/knowledge_compile/scheduler.go:93:utility\.TruncateRunes\(msg, 4000\)
+internal/ingestion/knowledge_compile/scheduler.go:617:utility\.TruncateRunes\(errMsg, 4000\)
+internal/ingestion/knowledge_compile/rc649_terminal_test.go:540:RuneCountInString\(msg\) > 4000
+internal/ingestion/knowledge_compile/rc649_terminal_test.go:566:RuneCountInString\(row\.ErrorMsg\) > 4000
