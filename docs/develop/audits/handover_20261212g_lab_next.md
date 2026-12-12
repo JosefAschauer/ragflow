@@ -33,7 +33,10 @@ The ledger entry is at the top of `go_migration_execution.md`. Per-scenario evid
 ## Next
 
 1. **U4b (RC-672):** design first. The trace is in `rc672_trace_20261212.md`. RC-699 ships with U4b's deploy.
-   - After that deploy, optionally re-run `a2.sh` to see the new fold line (`claim_attempts` 1).
+   - **Required in that deploy's DONE:** re-run `a2.sh` and the §4 log scan on the fixed binary. Expect zero
+     old-literal lines, and exactly one `claim folded…` line with `claim_attempts` 1. A2 (ii) was scored only on the
+     old literal, and the scripts' new check has not run yet.
+   - RC-699 test logs are in `audits/rc699_evidence/`.
 2. **Then U6 and U5.** A6 and A8 follow them.
 3. **Blocked:** U7 stays blocked, and RC-673 waits on prod's RC-643 fix.
 4. **Operator note** (carried from 12d item 4): U4 is weak evidence on credits. The operator decides whether the
