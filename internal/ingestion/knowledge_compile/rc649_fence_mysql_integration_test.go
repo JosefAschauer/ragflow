@@ -128,10 +128,25 @@ func TestRC649K5aTakeoverBeforeCommitOnMySQL(t *testing.T) {
 	}
 }
 
-// K5b: no hold in the scheduler. Worker 1's commit blocks inside Delete; a
-// Claim for the (already expired) lease must wait on the dataset row lock
-// until the commit returns. The order is read from one sequence counter.
+// K5b: no hold in the scheduler. Worker 1's delete-only commit (the :874
+// exit) blocks inside Delete; a Claim for the (already expired) lease must
+// wait on the dataset row lock until the commit returns.
 func TestRC649K5bClaimWaitsForCommitOnMySQL(t *testing.T) {
+	claimWaitsForCommit(t, "kb-k5b", EventTypeDeleted, "", "delete "+fenceDoc)
+}
+
+// K5c: the same on the completion path (the commit after ProjectWikiGraph).
+// Worker 1's commit blocks inside Put of d1's contribution.
+func TestRC649K5cClaimWaitsForCompletionCommitOnMySQL(t *testing.T) {
+	claimWaitsForCommit(t, "kb-k5c", EventTypeCompleted, fenceV1, "put "+fenceDoc)
+}
+
+// claimWaitsForCommit runs one (d1, ev) batch whose single contribution write
+// (wantOp) blocks in the store, and asserts that a Claim started meanwhile
+// waits for the dataset row lock until the write returns. The order is read
+// from one sequence counter.
+func claimWaitsForCommit(t *testing.T, kb string, ev EventType, content, wantOp string) {
+	t.Helper()
 	db := openOrderMySQL(t)
 	setFenceNav(t, nil)
 	sched := newScheduler(db, nil, "worker", time.Minute)
@@ -141,26 +156,30 @@ func TestRC649K5bClaimWaitsForCommitOnMySQL(t *testing.T) {
 	var enterOnce, releaseOnce sync.Once
 	openRelease := func() { releaseOnce.Do(func() { close(release) }) }
 	t.Cleanup(openRelease)
-	store.onDelete = func() {
+	block := func() {
 		enterOnce.Do(func() { close(entered) })
 		<-release
 	}
-	const kb = "kb-k5b"
-	fencePublish(t, sched, kb, EventTypeDeleted)
+	if ev == EventTypeDeleted {
+		store.onDelete = block
+	} else {
+		store.onPut = block
+	}
+	fencePublish(t, sched, kb, ev)
 	cr1 := fenceClaim(t, sched, kb, 1)
 	// Expire before worker 1 starts: on the fixed code its commit holds the
 	// row FOR UPDATE, so a fixture UPDATE then would block on it.
 	expireFenceLease(t, db, kb)
 
 	var seq atomic.Int64
-	w1 := newFenceWorker(sched, store, "", nil)
+	w1 := newFenceWorker(sched, store, content, nil)
 	done := w1.start(t, kb, cr1)
 	select {
 	case <-entered:
 	case err := <-done:
-		t.Fatalf("fixture: worker 1 returned (%v) before its commit's Delete", err)
+		t.Fatalf("fixture: worker 1 returned (%v) before its commit's %s", err, wantOp)
 	case <-time.After(fenceWait):
-		t.Fatal("fixture: worker 1 never reached its commit's Delete")
+		t.Fatalf("fixture: worker 1 never reached its commit's %s", wantOp)
 	}
 
 	type outcome struct {
@@ -200,8 +219,8 @@ func TestRC649K5bClaimWaitsForCommitOnMySQL(t *testing.T) {
 	if err := waitWorker(t, done); err != nil {
 		t.Errorf("worker 1 returned %v, want nil", err)
 	}
-	if ops := store.recorded(); !slices.Equal(ops, []string{"delete " + fenceDoc}) {
-		t.Errorf("worker 1 wrote %v, want one Delete of %s", ops, fenceDoc)
+	if ops := store.recorded(); !slices.Equal(ops, []string{wantOp}) {
+		t.Errorf("worker 1 wrote %v, want only %q", ops, wantOp)
 	}
 	var o outcome
 	select {

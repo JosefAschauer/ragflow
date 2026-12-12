@@ -176,11 +176,12 @@ func setFenceNav(t *testing.T, onRemove func()) {
 }
 
 // recordingStore records every Put and Delete on the in-memory store;
-// onDelete, when set, runs before the Delete is applied.
+// onPut and onDelete, when set, run before the write is applied.
 type recordingStore struct {
 	inner    *memoryWikiContributionStore
 	mu       sync.Mutex
 	ops      []string
+	onPut    func()
 	onDelete func()
 }
 
@@ -196,6 +197,9 @@ func (s *recordingStore) Put(ctx context.Context, tenantID, datasetID string, co
 	s.mu.Lock()
 	s.ops = append(s.ops, "put "+contribution.DocumentID)
 	s.mu.Unlock()
+	if s.onPut != nil {
+		s.onPut()
+	}
 	return s.inner.Put(ctx, tenantID, datasetID, contribution)
 }
 
