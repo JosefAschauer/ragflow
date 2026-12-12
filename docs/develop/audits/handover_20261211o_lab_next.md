@@ -3,6 +3,17 @@
 Supersedes 11n. 11n's "State" still holds; its register facts are unchanged. Next free register number: **RC-696** (RC-678 to RC-695 registered after 11o from prod relay sessions 47-49; the U3
 implementer spawn is still pending, and a relay wake is armed for after the 5h reset).
 
+## Update 2026-12-12 (session 3723c8f2)
+
+- Budget: the 5h and weekly windows reset (both about 0 %). Nothing blocks "Next" step 1 any more: spawn the U3a
+  implementer now.
+- Registered from prod relays 47-49: RC-678 to RC-695 (lab commits `c7c6012743`, `54034a9c63`, `3f890efe40`). Next
+  free: RC-696.
+- Prod RC-647 / manual-add (inv 328/329): the operator chose "Fable fold-in + Grok" (prod session 51), which
+  supersedes decision (a). Recorded in the register. Prod's work; nothing for the lab beyond registering relays.
+- The working tree is clean except the pre-existing `AGENTS.md` modification and the untracked `.codegraph/` and
+  `.serena/`.
+
 ## Budget
 
 At the end of this session the 5h window was about 87 % and weekly about 88 % (weekly resets about 7.5 h after 11o).

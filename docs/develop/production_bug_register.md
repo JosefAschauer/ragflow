@@ -12327,6 +12327,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     rule. Same day, in the lab session, the operator asked for the designs to be solved with Fable and reviewed by
     Grok, done by the prod session. That conflicts with (a)'s "no further round" and was relayed to prod for the
     operator to confirm. Open until prod reports which stands.
+  - Prod relay 2026-12-12 (session 51; record): the operator confirmed **"Fable fold-in + Grok"; it supersedes (a)**
+    (prod handover commit `24381f8fc8`). Fable writes r2 of both designs. Into it go every DESIGN-DEFECT of the r2
+    ledgers, the root-B decision, root A's third TTL condition (the 50 s innodb lock-wait bound) and the D13/D14 image
+    rule. Then one read-only Grok review replaces a third Sol round, and after it comes the implementation brief.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
