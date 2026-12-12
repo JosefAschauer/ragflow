@@ -871,7 +871,13 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		}
 	}
 	if len(completed) == 0 && len(wikiDiff.affectedKeys) == 0 {
-		if err := c.commitWikiContributions(ctx, tenant, kb, wikiDiff.currentByDoc, retractedDocIDs); err != nil {
+		if err := c.withWriteLock(ctx, kb, token, func() error {
+			return c.commitWikiContributions(ctx, tenant, kb, wikiDiff.currentByDoc, retractedDocIDs)
+		}); err != nil {
+			if errors.Is(err, errClaimSuperseded) {
+				common.Info("knowledge_compile: batch stale before contribution commit, aborting (rewrite barrier)",
+					zap.String("dataset_id", kb))
+			}
 			return err
 		}
 		c.mu.Lock()
@@ -1284,7 +1290,13 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		}
 		return err
 	}
-	if err := c.commitWikiContributions(ctx, tenant, kb, wikiDiff.currentByDoc, retractedDocIDs); err != nil {
+	if err := c.withWriteLock(ctx, kb, token, func() error {
+		return c.commitWikiContributions(ctx, tenant, kb, wikiDiff.currentByDoc, retractedDocIDs)
+	}); err != nil {
+		if errors.Is(err, errClaimSuperseded) {
+			common.Info("knowledge_compile: batch stale before contribution commit, aborting (rewrite barrier)",
+				zap.String("dataset_id", kb))
+		}
 		return err
 	}
 
