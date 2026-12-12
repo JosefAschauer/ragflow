@@ -215,10 +215,76 @@ func (c *Consumer) tryClaimAndProcess(ctx context.Context) {
 	c.processClaim(ctx, cr)
 }
 
+// exitKind is how processClaim leaves a claimed batch (RC-649 A4).
+type exitKind int
+
+const (
+	// exitAck: the batch succeeded with the context alive; Ack it.
+	exitAck exitKind = iota
+	// exitShutdown: the context was cancelled, whichever select arm fired and
+	// whatever the batch or the Ack returned. The attempt is given back.
+	exitShutdown
+	// exitLostHeartbeat: a lease touch failed or found the lease gone. Counted.
+	exitLostHeartbeat
+	// exitSuperseded: a rewrite cancelled the claim. Counted; nothing to write.
+	exitSuperseded
+	// exitBatchError: the batch failed. Counted; error_msg records it.
+	exitBatchError
+	// exitAckFailed: the Ack failed (ErrAckIncomplete included). Counted;
+	// error_msg records it.
+	exitAckFailed
+)
+
+// classifyExit decides the exit of a claimed batch. A cancelled context wins
+// over every other signal: during a shutdown the heartbeat's TouchClaim fails
+// on the cancelled context, the batch may return that cancellation as its
+// error, and an Ack fails on it, and none of these is the batch's fault.
+// processClaim evaluates it at the select exit (ackErr nil) and again after a
+// failed Ack, with ctxErr read after the Ack returned.
+func classifyExit(ctxErr error, heartbeatLost bool, batchErr, ackErr error) exitKind {
+	switch {
+	case ctxErr != nil:
+		return exitShutdown
+	case heartbeatLost:
+		return exitLostHeartbeat
+	case errors.Is(batchErr, errClaimSuperseded):
+		return exitSuperseded
+	case batchErr != nil:
+		return exitBatchError
+	case ackErr != nil:
+		return exitAckFailed
+	}
+	return exitAck
+}
+
+// claimReleaser is the give-back role (*mysqlScheduler, FakeScheduler). It is
+// asserted on the scheduler, as RebuildDataset asserts rewriteScheduler, so the
+// Claimer interface does not change.
+type claimReleaser interface {
+	ReleaseClaim(ctx context.Context, datasetID, token string) error
+}
+
+// shutdownReleaseTimeout bounds the detached release on shutdown so a wedged
+// database cannot hold the shutdown.
+const shutdownReleaseTimeout = 5 * time.Second
+
+// releaseClaim gives the claim's attempt back (token-checked by the
+// scheduler, so it is a no-op for a claim this worker no longer owns).
+func (c *Consumer) releaseClaim(ctx context.Context, cr ClaimResult) {
+	r, ok := c.scheduler.(claimReleaser)
+	if !ok {
+		return
+	}
+	if err := r.ReleaseClaim(ctx, cr.DatasetID, cr.Token); err != nil {
+		common.Warn("knowledge_compile: failed to release the claim",
+			zap.String("dataset_id", cr.DatasetID), zap.Error(err))
+	}
+}
+
 // processClaim processes an already-claimed batch (cr) and acks on success. It
 // is the Option E replacement for the old processOnce (lease + drain + merge):
 // the claim returned a frozen batch boundary, so there is no moving target and
-// no Nak-churn routing.
+// no Nak-churn routing. Every exit is decided by classifyExit.
 func (c *Consumer) processClaim(ctx context.Context, cr ClaimResult) {
 	datasetID := cr.DatasetID
 
@@ -226,6 +292,8 @@ func (c *Consumer) processClaim(ctx context.Context, cr ClaimResult) {
 	paused := c.rebuildPause[datasetID]
 	c.mu.Unlock()
 	if paused {
+		// The rebuild pause is not the batch's doing: give the attempt back.
+		c.releaseClaim(ctx, cr)
 		return
 	}
 	logTaskTypes := taskTypesForEntries(cr.Entries)
@@ -267,60 +335,83 @@ func (c *Consumer) processClaim(ctx context.Context, cr ClaimResult) {
 		batchErr = c.processBatch(ctx, cr.TenantID, datasetID, cr.Token, cr.Entries, logTaskTypes)
 	}()
 
+	heartbeatLost := false
 	select {
 	case <-ctx.Done():
 		close(stopHb)
 		<-done
-		if err := c.finishDatasetCompileLog(context.WithoutCancel(ctx), cr.Token, logTaskTypes, common.STOPPED, "Knowledge compilation stopped during shutdown", -1); err != nil {
-			common.Warn("knowledge_compile: failed to finalize stopped dataset ingestion log",
-				zap.String("dataset_id", datasetID), zap.Error(err))
-		}
-		return // graceful shutdown: leave inflight for reclamation, do not ack
 	case <-hbFailed:
 		close(stopHb)
 		<-done
-		if err := c.finishDatasetCompileLog(context.WithoutCancel(ctx), cr.Token, logTaskTypes, common.STOPPED, "Knowledge compilation lease was lost and will be retried", -1); err != nil {
-			common.Warn("knowledge_compile: failed to finalize stopped dataset ingestion log",
-				zap.String("dataset_id", datasetID), zap.Error(err))
-		}
-		return // lease lost: do not ack; sweeper/redelivery reprocesses (idempotent)
+		heartbeatLost = true
 	case <-done:
 		close(stopHb)
 	}
 
-	// Ack only on success. A batch error (reader/dedup/writer failure) means we
-	// must leave the claimed batch in the backlog for reclamation/retry rather
-	// than silently dropping it (C5: never ack what we failed to merge).
-	if batchErr != nil {
-		if errors.Is(batchErr, errClaimSuperseded) {
+	exit := classifyExit(ctx.Err(), heartbeatLost, batchErr, nil)
+	var ackErr error
+	if exit == exitAck {
+		if _, ackErr = c.scheduler.Ack(ctx, datasetID, cr.Token, cr.Entries); ackErr == nil {
+			if err := c.finishDatasetCompileLog(ctx, cr.Token, logTaskTypes, common.COMPLETED, "Knowledge compilation completed", 1); err != nil {
+				common.Warn("knowledge_compile: failed to finalize dataset ingestion log",
+					zap.String("dataset_id", datasetID), zap.Error(err))
+			}
 			return
 		}
+		// Read the context after the Ack returned: a cancellation that arrived
+		// during the Ack transaction is what made it fail.
+		exit = classifyExit(ctx.Err(), false, nil, ackErr)
+	}
+
+	switch exit {
+	case exitShutdown:
+		// Graceful shutdown: do not ack, give the attempt back on a detached,
+		// bounded context; the inflight entries are folded to the head by the
+		// next claim.
+		detached := context.WithoutCancel(ctx)
+		releaseCtx, cancel := context.WithTimeout(detached, shutdownReleaseTimeout)
+		c.releaseClaim(releaseCtx, cr)
+		cancel()
+		if err := c.finishDatasetCompileLog(detached, cr.Token, logTaskTypes, common.STOPPED, "Knowledge compilation stopped during shutdown", -1); err != nil {
+			common.Warn("knowledge_compile: failed to finalize stopped dataset ingestion log",
+				zap.String("dataset_id", datasetID), zap.Error(err))
+		}
+	case exitLostHeartbeat:
+		// Lease lost: do not ack; the next claim retries the batch (idempotent).
+		// The attempt is not given back, so a heartbeat that keeps failing still
+		// ends in failed.
+		if err := c.finishDatasetCompileLog(context.WithoutCancel(ctx), cr.Token, logTaskTypes, common.STOPPED, "Knowledge compilation lease was lost and will be retried", -1); err != nil {
+			common.Warn("knowledge_compile: failed to finalize stopped dataset ingestion log",
+				zap.String("dataset_id", datasetID), zap.Error(err))
+		}
+	case exitSuperseded:
+		// A rewrite owns the dataset now; nothing of this claim is ours to write.
+	case exitBatchError:
+		// Never ack what we failed to merge (C5): the batch stays for retry.
 		common.Error("knowledge_compile: batch processing failed, leaving batch for retry",
 			batchErr,
 			zap.String("dataset_id", datasetID),
 			zap.Int("entries", len(cr.Entries)))
-		if err := c.scheduler.SetError(ctx, datasetID, cr.Token, batchErr.Error()); err != nil {
-			common.Warn("knowledge_compile: failed to record error_msg",
-				zap.String("dataset_id", datasetID), zap.Error(err))
-		}
-		if err := c.finishDatasetCompileLog(ctx, cr.Token, logTaskTypes, common.FAILED, batchErr.Error(), -1); err != nil {
-			common.Warn("knowledge_compile: failed to finalize dataset ingestion log",
-				zap.String("dataset_id", datasetID), zap.Error(err))
-		}
-		return
-	}
-	if _, err := c.scheduler.Ack(ctx, datasetID, cr.Token, cr.Entries); err != nil {
+		c.recordClaimFailure(ctx, cr, logTaskTypes, batchErr.Error(), batchErr.Error())
+	case exitAckFailed:
 		common.Warn("knowledge_compile: ack failed",
-			zap.String("dataset_id", datasetID), zap.Error(err))
-		if logErr := c.finishDatasetCompileLog(ctx, cr.Token, logTaskTypes, common.FAILED, "Failed to acknowledge completed knowledge compilation: "+err.Error(), -1); logErr != nil {
-			common.Warn("knowledge_compile: failed to finalize dataset ingestion log",
-				zap.String("dataset_id", datasetID), zap.Error(logErr))
-		}
-		return
+			zap.String("dataset_id", datasetID), zap.Error(ackErr))
+		c.recordClaimFailure(ctx, cr, logTaskTypes, "ack failed: "+ackErr.Error(),
+			"Failed to acknowledge completed knowledge compilation: "+ackErr.Error())
 	}
-	if err := c.finishDatasetCompileLog(ctx, cr.Token, logTaskTypes, common.COMPLETED, "Knowledge compilation completed", 1); err != nil {
+}
+
+// recordClaimFailure writes a counted failure: error_msg through the
+// token-checked SetError (a no-op when another worker owns the row) and the
+// FAIL dataset log.
+func (c *Consumer) recordClaimFailure(ctx context.Context, cr ClaimResult, logTaskTypes []string, errMsg, logMsg string) {
+	if err := c.scheduler.SetError(ctx, cr.DatasetID, cr.Token, errMsg); err != nil {
+		common.Warn("knowledge_compile: failed to record error_msg",
+			zap.String("dataset_id", cr.DatasetID), zap.Error(err))
+	}
+	if err := c.finishDatasetCompileLog(ctx, cr.Token, logTaskTypes, common.FAILED, logMsg, -1); err != nil {
 		common.Warn("knowledge_compile: failed to finalize dataset ingestion log",
-			zap.String("dataset_id", datasetID), zap.Error(err))
+			zap.String("dataset_id", cr.DatasetID), zap.Error(err))
 	}
 }
 

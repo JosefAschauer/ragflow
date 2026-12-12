@@ -168,7 +168,7 @@ func TouchRestoreLease(ctx context.Context, datasetID, token string, ttl time.Du
 }
 
 // EndRestoreLease releases the lease the token names and returns the dataset to
-// the state its backlog implies. A token that no longer matches is left alone:
+// the state its backlog implies, or keeps it failed. A token that no longer matches is left alone:
 // whoever holds the dataset now is not this restore's to unlock.
 func EndRestoreLease(ctx context.Context, datasetID, token string) error {
 	db := dao.DB
@@ -191,7 +191,12 @@ func EndRestoreLease(ctx context.Context, datasetID, token string) error {
 			return err
 		}
 		state := DatasetStateIdle
-		if backlog > 0 {
+		switch {
+		case row.State == DatasetStateFailed:
+			// A failed row stays failed; only a re-arming publish or the retry
+			// endpoint leaves it.
+			state = DatasetStateFailed
+		case backlog > 0:
 			state = DatasetStatePending
 		}
 		if err := tx.Model(&entity.KnowledgeCompileDataset{}).

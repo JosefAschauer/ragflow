@@ -38,6 +38,17 @@ enum DatasetKey {
 }
 
 const PollIntervalMs = 5000;
+// A failed dataset is terminal until a re-arming publish or the retry endpoint;
+// it is polled slowly so an open view sees the re-arm.
+export const FailedPollIntervalMs = 30000;
+
+// compilationRefetchInterval is the status polling rule: pending and running
+// poll at the normal interval, failed at the slow one, every other state stops.
+export function compilationRefetchInterval(state?: string): number | false {
+  if (state === 'pending' || state === 'running') return PollIntervalMs;
+  if (state === 'failed') return FailedPollIntervalMs;
+  return false;
+}
 
 export const DatasetGenerateKeys = {
   trace: (type: GenerateType, id?: string, open?: boolean) =>
@@ -65,9 +76,9 @@ export interface ITraceInfo {
   update_time: number;
   // Scheduler compile-status contract. These replace the legacy task
   // percentage: state is the raw dataset-level lifecycle
-  // (idle/pending/running/completed), inflight/backlog are the MySQL
-  // scheduling-entry counts, and error is the batch diagnostic (NOT a peer
-  // state).
+  // (idle/pending/running/completed/failed), inflight/backlog are the MySQL
+  // scheduling-entry counts, and error is a diagnostic (NOT a peer state): the
+  // last batch error kept across retries, or the terminal message of failed.
   compilationState?: string;
   currentPhase?: string;
   inflight?: number;
@@ -84,15 +95,8 @@ const useTraceQuery = (
   return useQuery<ITraceInfo>({
     queryKey: DatasetGenerateKeys.trace(type, id, open),
     gcTime: 0,
-    refetchInterval: (query) => {
-      // Keep polling while the dataset compile is pending/running
-      // (a failed batch is left for retry, so the row stays running/pending and
-      // we keep polling until it drains to completed).
-      const state = query.state.data?.compilationState;
-      return state === 'pending' || state === 'running'
-        ? PollIntervalMs
-        : false;
-    },
+    refetchInterval: (query) =>
+      compilationRefetchInterval(query.state.data?.compilationState),
     retry: 3,
     retryDelay: 1000,
     enabled: open && !!id,
@@ -210,13 +214,12 @@ export function useGenerateStatus(data?: ITraceInfo) {
     if (!data) {
       return GenerateStatus.Start;
     }
-    // Derive from the scheduler contract, not a fake task percentage. Error
-    // diagnostic takes priority; otherwise map the raw dataset-level state
-    // (completed->Completed, idle->Start, running/pending->Running).
-    if (data.compilationError) {
-      return GenerateStatus.Failed;
-    }
+    // Derive from the raw dataset-level state, not a fake task percentage or
+    // the error: failed->Failed with or without an error, running/pending->
+    // Running even while an error is kept across retries, completed->
+    // Completed, anything else->Start.
     const st = data.compilationState;
+    if (st === 'failed') return GenerateStatus.Failed;
     if (st === 'completed') return GenerateStatus.Completed;
     if (st === 'running' || st === 'pending') return GenerateStatus.Running;
     return GenerateStatus.Start;
