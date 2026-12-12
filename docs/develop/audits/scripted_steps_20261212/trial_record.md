@@ -171,3 +171,7 @@ the first run.
   found it and pinned the row at mount instead. One unpinned gap was reported: a re-arm followed by a full run inside
   the 2 s debounce merges into one refresh, which is correct behaviour.
 - Review round 2: Sol (Neon quota out until about 23:00Z), result pending.
+- Review r2 (Sol, `rc649_u3c_diff_review_r2.md`; 73k reviewer tokens, 18 calls): **SHIP**. Two Low, both recorded
+  gaps; none from the implementer or a script. R2-1: a kind switch away from a Failed view causes one redundant
+  refetch, the same behaviour the Running path already has. R2-2: Running → Start has no row of its own (a
+  pre-existing gap). The reviewer confirmed the implementer's brief challenge.
