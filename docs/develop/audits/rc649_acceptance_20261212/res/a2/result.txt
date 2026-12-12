@@ -1,45 +1,43 @@
-a2 start 2026-12-12T13:27:38.152Z
+a2 start 2026-12-12T15:50:31.958Z
 {"run": "rc649a2c1", "mode": "script", "fixtures": 0}
 step 1 acked; row=[completed	0		NULL	0	0]
-graceful stop took 0.65 s exit=0
+graceful stop took 0.51 s exit=0
 {"run": "rc649a2h", "mode": "script", "fixtures": 0}
-step 2 at 2026-12-12T13:27:43.843Z (ingestor down)
+step 2 at 2026-12-12T15:50:37.619Z (ingestor down)
 step 2 row=[pending	0		NULL	0	2]  d1 doc progress=1 chunk_num=0 task=SCHEDULED
 backlog	1	263233	doc_enabled
 backlog	2	42aefc	doc_deleted
-step 3 start at 2026-12-12T13:27:46.678Z
-step 3 claim 2026-12-12T13:27:48.277Z: 13:27:48.277 knowledge_compile: claimed dataset batch att=1 [('263233', 'doc_enabled'), ('42aefc', 'doc_deleted'), ('42aefc', 'doc_completed')]
-step 3 gate 2026-12-12T13:27:58.122Z: ack/fail lines=0 row=[running	1	knowledg	13:29:48.276000	3	0] stub500=9  d1 doc progress=1 chunk_num=1 task=COMPLETED
-step 3 kill -9 at 2026-12-12T13:27:58.158Z exit=137
-step 3 confirm row=[running	1	knowledg	13:29:48.276000	3	0]  d1 doc progress=1 chunk_num=1 task=COMPLETED
+step 3 start at 2026-12-12T15:50:40.507Z
+step 3 claim 2026-12-12T15:50:42.309Z: 15:50:42.309 knowledge_compile: claimed dataset batch att=1 [('263233', 'doc_enabled'), ('42aefc', 'doc_deleted'), ('42aefc', 'doc_completed')]
+step 3 gate 2026-12-12T15:50:51.994Z: ack/fail lines=0 row=[running	1	knowledg	15:52:42.308000	3	0] stub500=9  d1 doc progress=1 chunk_num=1 task=COMPLETED
+step 3 kill -9 at 2026-12-12T15:50:52.030Z exit=137
+step 3 confirm row=[running	1	knowledg	15:52:42.308000	3	0]  d1 doc progress=1 chunk_num=1 task=COMPLETED
 inflight	1	263233	doc_enabled
 inflight	2	42aefc	doc_deleted
 inflight	3	42aefc	doc_completed
-step 4 at 2026-12-12T13:27:59.795Z (ingestor down)
-step 4 row=[running	1	knowledg	13:29:48.276000	3	1]
+step 4 at 2026-12-12T15:50:53.702Z (ingestor down)
+step 4 row=[running	1	knowledg	15:52:42.308000	3	1]
 backlog	1	f36c5b	doc_disabled
 inflight	1	263233	doc_enabled
 inflight	2	42aefc	doc_deleted
 inflight	3	42aefc	doc_completed
 {"run": "rc649a2c2", "mode": "script", "fixtures": 0}
-step 4 start at 2026-12-12T13:28:01.537Z
-step 4 first claim: 13:29:50.186 knowledge_compile: claimed dataset batch att=2 [('263233', 'doc_enabled'), ('42aefc', 'doc_deleted'), ('42aefc', 'doc_completed'), ('f36c5b', 'doc_disabled')]
-settle wait=0 at 2026-12-12T13:29:53.710Z row=[completed	0		NULL	0	0]  d1 doc progress=1 chunk_num=1 task=COMPLETED
+step 4 start at 2026-12-12T15:50:55.491Z
+step 4 first claim: 15:52:44.123 knowledge_compile: claimed dataset batch att=2 [('263233', 'doc_enabled'), ('42aefc', 'doc_deleted'), ('42aefc', 'doc_completed'), ('f36c5b', 'doc_disabled')]
+settle wait=0 at 2026-12-12T15:52:47.411Z row=[completed	0		NULL	0	0]  d1 doc progress=1 chunk_num=1 task=COMPLETED
 d1 rows 9 {('chunk', '1'): 1, ('wiki', '0'): 8}
-reclaimed lines since T5: 1
+old-literal lines since T5: 0
+claim fold lines since T5: "folded_entries": 3, "claim_attempts": 1 
 restore wait=0 row=[completed	0		NULL	0	0]
-13:29:54.078 knowledge_compile: claimed dataset batch att=1 [('f36c5b', 'doc_enabled')]
-13:29:54.085 knowledge_compile: processing claimed batch att=None []
-13:29:54.917 knowledge_compile: acked dataset batch att=None [('f36c5b', 'doc_enabled')]
-13:29:54.920 knowledge_compile: claimed dataset batch att=1 [('bf6160', 'doc_enabled')]
-13:29:54.925 knowledge_compile: processing claimed batch att=None []
-13:29:55.796 knowledge_compile: acked dataset batch att=None [('bf6160', 'doc_enabled')]
+15:52:47.783 knowledge_compile: claimed dataset batch att=1 [('f36c5b', 'doc_enabled')]
+15:52:47.789 knowledge_compile: processing claimed batch att=None []
+15:52:48.521 knowledge_compile: acked dataset batch att=None [('f36c5b', 'doc_enabled')]
 LEFT(id,6)	status	progress	chunk_num
 263233	1	1	1
 42aefc	1	1	1
 bf6160	1	1	1
 f36c5b	1	1	1
-{"run": "rc649a2c1", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a2c1.bodies.jsonl", "requests": 3, "hits": 3, "misses": 0, "statuses": {"200": 3}, "kinds": {"batch": 3}, "distinct_hashes": 3, "multiset_sha256": "0b8c377b7e7606c3eea99edf92a1f92f58b3a2c49c6acfd49fc5afa2bb51d417", "seconds": 5.2}
-{"run": "rc649a2c2", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a2c2.bodies.jsonl", "requests": 9, "hits": 9, "misses": 0, "statuses": {"200": 9}, "kinds": {"batch": 9}, "distinct_hashes": 3, "multiset_sha256": "9d3414e67eeb6a2452792f2dee9d622b3dc72d4a24bac64071105dd882032d85", "seconds": 115.1}
-{"run": "rc649a2h", "mode": "script", "fail": [{"kind": "batch", "reply": 0, "action": "http500"}, {"kind": "batch", "reply": 1, "action": "http500"}, {"kind": "batch", "reply": 2, "action": "http500"}], "fixtures": null, "bodies": "rc649a2h.bodies.jsonl", "requests": 12, "hits": 12, "misses": 0, "statuses": {"200": 3, "500": 9}, "kinds": {"batch": 12}, "distinct_hashes": 6, "multiset_sha256": "6ddbc94c6325904c405cd0df3eeb840e0ca3ca850a01c07773de62cd797b1343", "seconds": 17.5}
-a2 end 2026-12-12T13:29:56.669Z
+{"run": "rc649a2c1", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a2c1.bodies.jsonl", "requests": 3, "hits": 3, "misses": 0, "statuses": {"200": 3}, "kinds": {"batch": 3}, "distinct_hashes": 3, "multiset_sha256": "0b8c377b7e7606c3eea99edf92a1f92f58b3a2c49c6acfd49fc5afa2bb51d417", "seconds": 5.1}
+{"run": "rc649a2c2", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a2c2.bodies.jsonl", "requests": 6, "hits": 6, "misses": 0, "statuses": {"200": 6}, "kinds": {"batch": 6}, "distinct_hashes": 3, "multiset_sha256": "4eb2f0e55052a6ef4c32c9ec5296a4a4bd740d0a15201cebfe100e6cf3aed6e8", "seconds": 114.7}
+{"run": "rc649a2h", "mode": "script", "fail": [{"kind": "batch", "reply": 0, "action": "http500"}, {"kind": "batch", "reply": 1, "action": "http500"}, {"kind": "batch", "reply": 2, "action": "http500"}], "fixtures": null, "bodies": "rc649a2h.bodies.jsonl", "requests": 12, "hits": 12, "misses": 0, "statuses": {"200": 3, "500": 9}, "kinds": {"batch": 12}, "distinct_hashes": 6, "multiset_sha256": "6ddbc94c6325904c405cd0df3eeb840e0ca3ca850a01c07773de62cd797b1343", "seconds": 17.6}
+a2 end 2026-12-12T15:52:50.183Z

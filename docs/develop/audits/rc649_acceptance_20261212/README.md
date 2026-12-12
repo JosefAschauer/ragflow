@@ -36,7 +36,9 @@ Qdrant was read only through the qdrant-go container IP (172.20.0.2).
 | A6, A8 | Wait for U5 and U6 (design). | — |
 
 A2 and A7 used the editor-500 hold (`a7.sh`, `a2.sh`); the stub run was swapped only while the ingestor was down.
-`a1.sh`, `a2.sh` and `a5b.sh` were edited after these runs (RC-699 Terra r1 F3) to read the new fold message; `a2.sh`'s new fold-line check is first exercised by the post-deploy re-run, and `res/a2/result.txt` came from the earlier version.
+`a1.sh`, `a2.sh` and `a5b.sh` were edited after these runs (RC-699 Terra r1 F3) to read the new fold message; `a2.sh`'s new fold-line check is first exercised by the post-deploy re-run, and the earlier run's output is now in `res/a2_prefix_2956b9f6/`.
+
+**A2 re-run on the fixed binary `5751b44e…` (RC-699 + U4b, 2026-12-12 15:50-15:52Z): PASS**, including the corrected (ii): 0 old-literal lines and exactly one `claim folded unacked inflight entries to the backlog head` line at the first claim after the restart, with `claim_attempts` 1 (`res/a2/result.txt`; record `../rc672_u4b_deploy_20261212/README.md`).
 
 ## Log and data scan (ingestor, api and admin since the deploy, 12:34:56Z)
 

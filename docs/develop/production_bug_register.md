@@ -12208,6 +12208,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Wiki and nav are re-derived correctly. Wiki pages are rebuilt from document rows, except for RC-701's case.
       - The residual is structure rows and markers: the structure merge is union-only (`writer.go:901`).
       - The fix is unit U4b, reviewed by Sol r1 (APPROVE-WITH-FIXES, folded). It is not implemented yet.
+    - **Fixed 2026-12-12: U4b `497351a772` → `86c15cf5c5` → `79d64bd454`, diff review r3 Terra APPROVE, merged to
+      spike `ec2f045219`, deployed to the lab (binary `5751b44e…`, `audits/rc672_u4b_deploy_20261212/README.md`).**
+      Gates: go 4/4 pins, qdrant 25/25, mutants 22/22 KILLED. The lab acceptance on S has not run yet.
   - **RC-673 (lab Go, pre-existing, security; Go twin of RC-643 class L, lead-read 2026-12-11): file delete and
     link-to-datasets replace remove a file's documents from datasets without a dataset-access check.**
     - Delete: `FileService.DeleteFiles` (`internal/service/file/file_delete.go:23-66`) gates each file with
@@ -12417,6 +12420,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `claim_attempts`); §4 corrected. Terra r1 (`audits/rc699_diff_review_r1.md`) said FIX on docs and harness only;
       F1-F3 were folded (`37d2304222`, `a11e5b7a09`). Pins: the unit package is green and a `claim_attempts+1` mutant
       is killed. A7 also shows the fold follows a released claim.
+    - **Deployed 2026-12-12 with U4b (binary `5751b44e…`).** The A2 re-run passes the corrected (ii): 0 old-literal
+      lines and exactly one fold line, with `claim_attempts` 1. The log scan shows 0 old-literal lines
+      (`audits/rc672_u4b_deploy_20261212/README.md`).
   - Found by the RC-649 U4b (RC-672) design review, Sol r1 (`audits/rc672_u4b_design_review_r1.md`). The lead verified
     the code paths on 2026-12-12 at `6fb49a5e44`. All four are pre-existing.
   - **RC-700 (lab Go): coalescing keeps only the last completion's `Variants`.**
@@ -12427,6 +12433,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       document's nav.
     - Live occurrence not shown. Prod twin not read. Lab: **C**.
     - Fix: rides U4b, which dispatches the union of a document's trailing completion run (design r1 R1).
+    - **Fixed 2026-12-12 with U4b, merged to spike `ec2f045219`, deployed to the lab (binary `5751b44e…`).**
   - **RC-701 (lab Go): a merged wiki page written by a batch that failed before its contribution commit is invisible
     to the next diff.**
     - `WriteMerged` (`consumer.go:1253`) lands; `commitWikiContributions` (`:1294`) does not.
@@ -12488,6 +12495,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         document disabled in the same batch, `[X(d), C[wiki](d)]`, a regression of `86c15cf5c5`. Now a `["wiki"]`
         completion removes nav when its batch also carries a `doc_deleted` or a `doc_disabled` (`navRetracted`).
         - Pin cell: `disabled_then_wiki`. Mutant: `go-wiki-disabled-nav-kept`, KILLED.
+      - **Merged to spike `ec2f045219` and deployed to the lab 2026-12-12 (binary `5751b44e…`).**
   - **RC-706 (lab Go, pre-existing, SUSPECTED effect; U4b review Terra r2, R2-F2): a disable followed by a dirty-Wiki
     completion in one batch is not retracted.**
     - A disabled document's dirty Wiki replace publishes `["wiki"]` (`knowledge_compiler_wiring.go:211-212`, `:456`).

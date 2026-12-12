@@ -1,0 +1,12 @@
+completed_with_inflight	COUNT(*)
+completed_with_inflight	0
+inflight_total	COUNT(*)
+inflight_total	0
+backlog_total	COUNT(*)
+backlog_total	0
+state	claim_attempts	COUNT(*)
+completed	0	8
+status	COUNT(*)
+COMPLETED	213
+FAILED	18
+STOPPED	4

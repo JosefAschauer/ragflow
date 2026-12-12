@@ -272,3 +272,15 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   −3 %, below the −30 % line. The proof design's rule applies: a credits miss without a quality miss keeps the trial
   and re-scopes it. Candidate re-scope for the operator: shorter briefs (link the design, do not restate it), and
   mutant batches that share one Qdrant build.
+
+## U4b after review (12-12j/k)
+
+- **Quality, after review: 3 fix cycles, all found by review, none by the gates.**
+  - Sol r1 F1: the U4b regression `[D(d), C[wiki](d), C[wiki](e)]`, fixed in `86c15cf5c5`.
+  - Terra r2 R2-F1: the F1 exemption kept the nav of a disabled document, fixed in round 3 (operator-approved),
+    `79d64bd454`.
+  - Terra r3: APPROVE.
+- Each fix added a pin cell and killed mutants (22/22 at `79d64bd454`). The gates were green before each finding,
+  so the scripted gate does not replace the diff review. The missing cells were classification edges that the
+  design's row table did not list.
+- Merged to spike as `ec2f045219` and deployed together with RC-699 (binary `5751b44e…`).
