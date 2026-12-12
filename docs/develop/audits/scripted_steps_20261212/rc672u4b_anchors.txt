@@ -29,3 +29,4 @@ internal/ingestion/knowledge_compile/rc649_exit_test.go:96:^type exitWriter stru
 internal/ingestion/knowledge_compile/fake_engine_test.go:61:^func \(f \*fakeEngine\) Search\(
 internal/ingestion/knowledge_compile/rc644_qdrant_integration_test.go:50:^func rc644Setup\(
 internal/ingestion/task/knowledge_compiler_wiring.go:456:PublishCompleted\(ctx, .*\[\]string\{"wiki"\}
+internal/ingestion/knowledge_compile/rc672_u4b_test.go:273:^func TestRC672U4WikiOnlyBystanderKeepsNav\(

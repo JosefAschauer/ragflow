@@ -24,6 +24,7 @@ GO_PINS=( # unit tier (no tag): fakeWriter recording, fakeEngine
   TestRC672U1ReplacedClassification
   TestRC672U2StripStructureSkipsWikiRows
   TestRC672U3StripStructureUnsupportedEngine
+  TestRC672U4WikiOnlyBystanderKeepsNav
 )
 QD_PINS=( # integration tier on qdrant-go, real engineWriter
   TestRC672B1ReparseStripsDroppedSources

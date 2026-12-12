@@ -12466,6 +12466,36 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - `MinioStorage.ObjectExists` (`internal/storage/minio.go:229-240`) maps only `NoSuchKey`/`NoSuchBucket` to
         absent and returns every other error.
       - The S3, GCS and memory backends' `ObjectExists` were not read.
+  - **RC-705 (lab Go, pre-existing; found by the U4b diff review, Sol r1 F1,
+    `audits/rc672_u4b_diff_review_r1.md`): a wiki-only completion removes the document's nav.**
+    - Mechanism: `processBatch` sends every completed document with no nav input to `removeNavLocked`, through
+      `completedDocsWithoutNavInput` (`knowledge_compile/consumer.go:1319`, call `:958`). A completion whose
+      `Variants` are exactly `["wiki"]` never routes tree products (`productsForVariants`).
+    - Who sends it: the dirty Wiki replace (`internal/ingestion/task/knowledge_compiler_wiring.go:456`), which
+      publishes `["wiki"]` and leaves the document's tree rows live. So its nav is removed while its tree stays.
+    - Shapes:
+      - Pre-U4b, confirmed by reading: `[D(f), C[wiki](e)]` and `[C[full](f), C[wiki](e)]`.
+      - Pre-U4b, pin-proven: a lone `C[wiki](e)` whose Wiki diff has affected keys (RED on the base `82c1d8dbfe`).
+      - Added by U4b `497351a772`: `[D(d), C[wiki](d), C[wiki](e)]`, which no longer takes the wiki-only early
+        return. A regression, caught before merge.
+    - Same mechanism as the nav removal in RC-700, but with no same-document coalescing involved.
+    - Prod twin not read. Lab: **C**.
+    - **Fixed 2026-12-12 in U4b r1, `86c15cf5c5` (branch `rc672/u4b`, not merged).** A `["wiki"]` completion
+      removes nav only when its document is replaced in the batch (D, then a completion).
+      - Pin: `TestRC672U4WikiOnlyBystanderKeepsNav`, with cases `replaced_and_bystander` and `lone_changed_wiki`.
+      - Mutants `go-wiki-bystander-nav-removed` and `go-wiki-replaced-nav-kept`: both KILLED.
+      - **Open gap, R2-F1 (Terra r2):** the exemption also keeps the nav of a document disabled in the same batch,
+        `[X(d), C[wiki](d)]`. This is a regression of `86c15cf5c5`. The operator decides between a scoped fix and
+        merging with the gap.
+  - **RC-706 (lab Go, pre-existing, SUSPECTED effect; U4b review Terra r2, R2-F2): a disable followed by a dirty-Wiki
+    completion in one batch is not retracted.**
+    - A disabled document's dirty Wiki replace publishes `["wiki"]` (`knowledge_compiler_wiring.go:211-212`, `:456`).
+    - In `[X(d), C[wiki](d)]` the completion is the last event, so d is classified as completed
+      (`consumer.go:733-766`). It is neither in `retractedDocIDs` nor in `replaced`, so its dataset-level structure
+      rows and merged sources are not stripped while it is disabled.
+    - Reachability by reading; the lasting user-visible effect is not shown. Prod twin not read. Lab: **C**.
+    - Fix shape: a document whose batch holds a `doc_disabled` and that is not re-enabled stays disabled, so a
+      completion of a still-disabled document does not override the disable. It overlaps the R2-F1 fix.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
