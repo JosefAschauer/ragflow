@@ -238,3 +238,37 @@ Commit `dc1762d38d` (3 files, +715/−2: the production change is the two fences
   - Fold, by the lead, with no implementer run: K5c (`82a40fd791`, test-only; K5b and K5c share
     `claimWaitsForCommit`), plus mutants `my-unfenced-1294` and `my-check-then-commit-1294`. The production diff is
     unchanged. About 15 lead turns.
+
+## U4b result (scripted; 12-12i, before review)
+
+Commit `497351a772` on `rc672/u4b` (5 files, +889/−105; production `consumer.go` +/−173 lines, `writer.go` +78). The lead
+verified the diff stat, `mutants.tsv` (19/19 KILLED), and the `.kc` blocks (Qdrant 25 PASS, 0 FAIL, 0 SKIP; unit and
+pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
+
+| Implementer run | Turns | Calls | Wall min | Cache read | Cache write | Output | Context per turn | Weighted |
+|---|---|---|---|---|---|---|---|---|
+| U4b (scripted; 14 pins, 19 mutants, Qdrant tier) | 74 | 78 | 28.6 | 10.92M | 438k | 71.9k | 148k | 2.00M |
+| per pin, U3a → U4b | 6.2 → 5.3 | 7.7 → 5.6 | 1.38 → 2.04 | | | | | 148k → 143k (−3 %) |
+| per mutant, U3a → U4b | 2.7 → 3.9 | 3.4 → 4.1 | 0.61 → 1.51 | | | | | 65k → 105k (+62 %) |
+
+- **Credits: no saving this stage.** Per pin −3 % (line: −30 %), per mutant worse. Wall time is worse; it includes
+  13 Qdrant gate runs for the `qd-` mutants (each a full integration-tag build plus a 45 s package run).
+- **Why: context per turn stayed at 148k** (U3c 68k, U4 105k, U3a 171k). The mechanism the trial relies on, small
+  `ok` output instead of logs, held, but the implementer read a 287-line design, a 400-line brief and the harness
+  source, and wrote 727 lines of tests. The fixed context dominates once the stage is large. Pin counts also differ in
+  weight: U1 alone holds 12 subtests, and B pins carry a two-store oracle.
+- **Quality, before review:** 0 fix cycles (one gofmt STOP), 19/19 mutants killed on the first run, every RED pin red on
+  the base with the expected line, every GUARD and `TestRC644*` green on the base.
+- **Brief challenges: 8.** One real strengthening (U1 #4 let a union spanning the `doc_deleted` pass; the implementer
+  tightened it and added `go-union-spans-deleted`), two wrong facts corrected (`errDatasetStructureUnsupported` is a
+  method, not a sentinel; `fakeEngine`'s type defaults to `""`, which is supported), one fixture need (oracle E for
+  B4/B5 needs a wiki-capable reader), and four process notes (`exitWriter` inherits, step 6 exception list,
+  `wt_setup.sh` fast-forwarded the checked-out branch `rc699/fold-log`, the gate cannot name pins from a log that
+  contains NUL bytes).
+- **Lead side before the spawn:** about 20 turns, plus one advisor pass that found 6 brief or gate defects (a
+  surviving B10 mutant, two missing r1 mutants, wiki fixtures, the subshell sweep, a vacuous grep, oracle E scope).
+- **Reading so far (lead):** the scripts reliably buy quality (first-run kills, brief challenges, no log reading), and
+  they bought credits on the small stage (U3c). On U4 and U4b, the large stages, the credit saving per pin is −26 % and
+  −3 %, below the −30 % line. The proof design's rule applies: a credits miss without a quality miss keeps the trial
+  and re-scopes it. Candidate re-scope for the operator: shorter briefs (link the design, do not restate it), and
+  mutant batches that share one Qdrant build.
