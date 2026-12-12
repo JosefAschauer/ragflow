@@ -175,3 +175,24 @@ the first run.
   gaps; none from the implementer or a script. R2-1: a kind switch away from a Failed view causes one redundant
   refetch, the same behaviour the Running path already has. R2-2: Running → Start has no row of its own (a
   pre-existing gap). The reviewer confirmed the implementer's brief challenge.
+
+## U4 stage size, recorded before the spawn (lead, 12-12d)
+
+The proof design above says U4 is "close to U3a's size". That is wrong. §2.4 has 7 pin cells (K1-K4, K4 on MySQL, K5a,
+K5b) and 7 mutants, against U3a's 19 pins and 43 mutants. Most cells are concurrency fixtures (a held worker, a
+takeover, a lock wait), so each pin costs more than an average U3a pin.
+
+- Per-pin and per-mutant figures stay comparable in form. The fixed setup and gate cost weighs about three times more
+  per pin, and the fixture difficulty confounds the comparison in both directions.
+- U4 is therefore weak evidence for the credits threshold. A pass is a pass with that caveat; a miss alone does not
+  fail the trial.
+- The quality thresholds are unaffected.
+- Lead-side gate adaptation this stage was more than a rename, because U4 is the first Go-only stage with a MySQL tier:
+  - a `mysql` step and per-tier mutant routing;
+  - a verdict scoped to the knowledge_compile block, because the runner's deepdoc native suites fail under the
+    integration tag;
+  - web, bundle and fmt removed, and gofmt added.
+
+  This is counted as lead gate-adaptation cost.
+- The operator decides after U4 whether a further, larger stage is needed for the credits claim. U4b (RC-672) is not
+  designed yet, so the two could not be combined.

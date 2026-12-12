@@ -1,0 +1,25 @@
+# RC-649 U4 anchors (path:line:ERE), checked by wt_setup.sh against the worktree at 0ae737558e.
+internal/ingestion/knowledge_compile/consumer.go:444:^func \(c \*Consumer\) withWriteLock\(
+internal/ingestion/knowledge_compile/consumer.go:873:if len\(completed\) == 0 && len\(wikiDiff\.affectedKeys\) == 0 \{
+internal/ingestion/knowledge_compile/consumer.go:874:c\.commitWikiContributions\(ctx, tenant, kb, wikiDiff\.currentByDoc, retractedDocIDs\)
+internal/ingestion/knowledge_compile/consumer.go:1279:return c\.writer\.ProjectWikiGraph\(ctx, tenant, kb\)
+internal/ingestion/knowledge_compile/consumer.go:1287:c\.commitWikiContributions\(ctx, tenant, kb, wikiDiff\.currentByDoc, retractedDocIDs\)
+internal/ingestion/knowledge_compile/consumer.go:1480:^type mergedWikiPageDeleter interface
+internal/ingestion/knowledge_compile/consumer.go:2014:^func \(c \*Consumer\) removeNavLocked\(
+internal/ingestion/knowledge_compile/wiki_contribution.go:297:for key, page := range previousByKey
+internal/ingestion/knowledge_compile/wiki_contribution.go:442:^func \(c \*Consumer\) commitWikiContributions\(
+internal/ingestion/knowledge_compile/scheduler.go:68:^const maxClaimAttempts = 3
+internal/ingestion/knowledge_compile/scheduler.go:388:^func \(s \*mysqlScheduler\) WithDatasetLock\(
+internal/ingestion/knowledge_compile/scheduler.go:453:if row\.ClaimAttempts >= maxClaimAttempts
+internal/ingestion/knowledge_compile/scheduler.go:455:row\.ClaimToken = ""
+internal/ingestion/knowledge_compile/scheduler.go:1036:if r\.attempts >= maxClaimAttempts
+internal/ingestion/knowledge_compile/scheduler.go:1037:r\.owner, r\.token, r\.expires = "", "", nil
+internal/ingestion/knowledge_compile/scheduler.go:1132:^func \(f \*FakeScheduler\) WithDatasetLock\(
+internal/ingestion/knowledge_compile/reader.go:73:^type mergedWikiPageReader interface
+internal/ingestion/knowledge_compile/reader.go:77:^type documentWikiPageReader interface
+internal/ingestion/knowledge_compile/rc649_exit_test.go:28:^type exitScheduler struct
+internal/ingestion/knowledge_compile/rc649_exit_test.go:87:^func \(s \*exitScheduler\) expireLease\(
+internal/ingestion/knowledge_compile/rc649_exit_test.go:131:^func newExitHarness\(
+internal/ingestion/knowledge_compile/rc649_order_mysql_integration_test.go:28:^func openOrderMySQL\(
+internal/ingestion/knowledge_compile/rc649_order_mysql_integration_test.go:106:^const orderRowWaitQuery
+internal/ingestion/knowledge_compile/nav_lifecycle_test.go:26:^type recordingNavService struct
