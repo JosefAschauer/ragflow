@@ -1,4 +1,4 @@
-# RC-649 U3 diff review brief (lead, 2026-12-12) — DRAFT until U3a/U3b report
+# RC-649 U3 diff review brief (lead, 2026-12-12) — final (U3a+U3b reported)
 
 Reviewer: `codex-code-reviewer` with `TIER: regular` (Sol, `gpt-6.2-sol`). It is a state-machine diff, and 11n's rule
 sends that to Sol. One pass for U3a+U3b together, or one per stage if U3b lands much later. Round 2, if any, goes to agy
@@ -10,7 +10,7 @@ findings as UNIT / VERDICT / REASON / EVIDENCE / SCOPE, then killed or downgrade
 
 - Worktree `/home/jo/rf/ragflow_go-rc649`, branch `rc649/build`. Its base is `6bef17d1a0`: the lead fast-forwarded
   it to `spike/go-qdrant-rc1` before U3, and the delta from `4c4c9ee052` was docs-only. Diff range:
-  `6bef17d1a0..<U3 tip>` (fill in from the implementer report).
+  `6bef17d1a0..227dfcfb12`: U3a `128000d5b3`, U3b `227dfcfb12`. 17 files, +1853/−69.
 - The worktree has a CodeGraph index (`codegraph sync` run on 2026-12-12). Use the `codegraph` CLI there for
   callers/impact. For callback or method-value sites, Serena `find_referencing_symbols` runs from the main checkout,
   whose code equals the worktree's except for U3.
@@ -20,7 +20,29 @@ findings as UNIT / VERDICT / REASON / EVIDENCE / SCOPE, then killed or downgrade
 - Implementer brief: `docs/develop/audits/rc649_u3_implementer_brief.md`.
 - `FakeScheduler.WithDatasetLock` does not exclude `Claim` (design §2.4 F7). A fake-tier pin proves that a check
   exists, not that something is excluded. Exclusion claims need the MySQL tier.
-- No tests are to be run by the reviewer. The implementer's `-v` PASS/FAIL lines are in its report (paste here).
+- No tests are to be run by the reviewer.
+- The implementer reported the following; the lead verified the commits, the route and the `PublishDeleted` drop.
+  - **Test tiers.** Unit tier: exit 0. MySQL tier: `knowledge_compile`, `dao` and `migration` ok, including P0a-c, T4,
+    T10 and T23. The runner exits 1 only on `internal/deepdoc/native`, whose testdata is gitignored; this is
+    pre-existing.
+  - **Mutants.** All 43 U3a and 17 U3b mutants were killed. Driver and results are in
+    `/tmp/claude-1000/s/985250297289/scratchpad/mutants/` (results_u3a_final.jsonl, results_u3b_final.jsonl).
+  - **Retry gate.** Copied from `applyParserConfigRoute`
+    (`internal/service/document/document_apply_parser_config.go:228-243`): `CheckResource(OperationUpdate)` plus
+    `NormalizeHidden`, so a denied caller gets 404. The alternative is `PUT /:dataset_id`, which uses `OperationShare`
+    (`update.go:754-758`). The implementer chose Update because the doc-toggle re-arm path requires Update
+    (`document_dataset_update.go:64`).
+  - **Exit rows.** A shutdown or a rebuild pause refunds the attempt through `ReleaseClaim`: row lock, token check,
+    5 s detached context. A batch error or failed Ack keeps the charge, with a token-checked `SetError`. A lost
+    heartbeat or superseded claim keeps the charge and writes nothing. Success resets the count in `Ack`. The
+    reviewer checks each row against the code.
+  - **T16c.** The arm-only mutant is killed only by an added shape (c), which relies on a 20 ms wait. Judge whether
+    that pin is deterministic enough.
+  - **T9** was strengthened after the no-stack fix: `terminalClaimMessage` now strips an existing prefix.
+  - **Lead decisions.**
+    - The no-stack fix: allowed.
+    - O13b: completed in U3b.
+    - `RebuildDataset` not re-arming: recorded, not fixed (no callers; register note after RC-697).
 
 ## Named questions
 
