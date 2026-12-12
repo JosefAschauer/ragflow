@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -77,9 +78,14 @@ func rearmsFailed(eventType string) bool {
 }
 
 // terminalClaimMessage is the error_msg of a dataset that reached the attempt
-// cap, keeping the last recorded batch error.
+// cap, keeping the last recorded batch error. A retry keeps the previous
+// terminal message until a successful Ack, so its own prefix is stripped first
+// and never stacks.
 func terminalClaimMessage(lastErr string) string {
 	msg := fmt.Sprintf("failed after %d attempts", maxClaimAttempts)
+	if rest, ok := strings.CutPrefix(lastErr, msg); ok {
+		lastErr = strings.TrimPrefix(rest, ": ")
+	}
 	if lastErr != "" {
 		msg += ": " + lastErr
 	}
@@ -767,6 +773,36 @@ func (s *mysqlScheduler) RetryFailed(ctx context.Context, datasetID string) (boo
 	return rearmed, nil
 }
 
+// ReleaseClaim gives a claim's attempt back and ends its lease now, for the two
+// exits the batch cannot cause (graceful shutdown, rebuild pause). It runs
+// under the row lock and only while token is still the live claim, so a worker
+// that was superseded cannot refund an attempt it does not own. The inflight
+// entries stay and are folded to the head by the next claim.
+func (s *mysqlScheduler) ReleaseClaim(ctx context.Context, datasetID, token string) error {
+	if s.db == nil || token == "" {
+		return nil
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row entity.KnowledgeCompileDataset
+		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("dataset_id = ?", datasetID).Limit(1).Find(&row)
+		if found.Error != nil {
+			return found.Error
+		}
+		if found.RowsAffected == 0 || row.ClaimToken != token {
+			common.Warn("knowledge_compile: release ignored (claim token mismatch)",
+				zap.String("dataset_id", datasetID))
+			return nil
+		}
+		if row.ClaimAttempts > 0 {
+			row.ClaimAttempts--
+		}
+		now := time.Now()
+		row.ClaimExpiresAt = &now
+		return tx.Save(&row).Error
+	})
+}
+
 func (s *mysqlScheduler) TouchClaim(ctx context.Context, datasetID, token string, ttl time.Duration) (bool, error) {
 	if s.db == nil {
 		return false, nil
@@ -1134,6 +1170,23 @@ func (f *FakeScheduler) CancelInflight(_ context.Context, datasetID, _ string) e
 	if r.state != DatasetStateFailed {
 		r.state = DatasetStatePending
 	}
+	return nil
+}
+
+// ReleaseClaim mirrors the MySQL release: token-checked, attempt given back,
+// lease ended now.
+func (f *FakeScheduler) ReleaseClaim(_ context.Context, datasetID, token string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[datasetID]
+	if !ok || token == "" || r.token != token {
+		return nil
+	}
+	if r.attempts > 0 {
+		r.attempts--
+	}
+	now := time.Now()
+	r.expires = &now
 	return nil
 }
 

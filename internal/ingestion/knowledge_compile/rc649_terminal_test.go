@@ -247,6 +247,25 @@ func TestRC649T9ClaimRefusesAFailedDataset(t *testing.T) {
 			if st := o.lease(t).state; st != DatasetStateFailed || attempts != maxClaimAttempts || msg != before {
 				t.Errorf("state %q, attempts %d, error_msg %q; want failed, %d, %q", st, attempts, msg, maxClaimAttempts, before)
 			}
+			// The guard is the state, not the count: a failed row whose count is
+			// below the cap is refused too (the cap alone would claim it).
+			switch s := o.sched.(type) {
+			case *mysqlScheduler:
+				if err := s.db.Model(&entity.KnowledgeCompileDataset{}).Where("dataset_id = ?", orderKB).
+					Update("claim_attempts", 0).Error; err != nil {
+					t.Fatal(err)
+				}
+			case *FakeScheduler:
+				s.mu.Lock()
+				s.rows[orderKB].attempts = 0
+				s.mu.Unlock()
+			}
+			if cr, ok, err := o.sched.Claim(t.Context(), orderKB); err != nil || ok {
+				t.Errorf("Claim of a failed row below the cap = %+v ok %v err %v, want not acquired", cr, ok, err)
+			}
+			if st := o.lease(t).state; st != DatasetStateFailed {
+				t.Errorf("state after a refused claim below the cap = %q, want failed", st)
+			}
 		})
 	}
 }
@@ -437,10 +456,10 @@ func TestRC649T25OneBudgetAcrossBatches(t *testing.T) {
 
 // O13b (§2.2, built with U3): an Ack of a strict subset of the claimed batch
 // fails with ErrAckIncomplete from the real Ack; processClaim writes no
-// COMPLETED dataset log and the attempt count and the previous error survive.
-// The "ack failed" error_msg the design also lists comes with U3b's new
-// SetError on a failed Ack. The full-batch run is the control: the same harness
-// does see the COMPLETED log and the reset.
+// COMPLETED dataset log, the attempt count is not reset, and error_msg (set to
+// "e-prev" before) becomes the "ack failed" record of that exit rather than
+// being cleared. The full-batch run is the control: the same harness does see
+// the COMPLETED log and the reset.
 func TestRC649O13bIncompleteAckResetsNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -498,8 +517,8 @@ func TestRC649O13bIncompleteAckResetsNothing(t *testing.T) {
 			attempts, msg := f.rows[orderKB].attempts, f.rows[orderKB].errorMsg
 			f.mu.Unlock()
 			if tc.subset {
-				if len(logs) == 0 || done != 0 || attempts != 1 || msg != "e-prev" {
-					t.Errorf("logs %d (DONE %d), attempts %d, error_msg %q; want logs without DONE, 1, e-prev", len(logs), done, attempts, msg)
+				if len(logs) == 0 || done != 0 || attempts != 1 || !strings.HasPrefix(msg, "ack failed: "+ErrAckIncomplete.Error()) {
+					t.Errorf("logs %d (DONE %d), attempts %d, error_msg %q; want logs without DONE, 1, an ack failed message", len(logs), done, attempts, msg)
 				}
 			} else if len(logs) == 0 || done != len(logs) || attempts != 0 || msg != "" {
 				t.Errorf("control: logs %d (DONE %d), attempts %d, error_msg %q; want every log DONE, 0, empty", len(logs), done, attempts, msg)
