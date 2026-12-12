@@ -537,8 +537,9 @@ func TestRC649F1TerminalMessageCutsOnRuneBoundary(t *testing.T) {
 		t.Fatal("fixture: byte 4000 of the message must start a two-byte rune")
 	}
 	msg := terminalClaimMessage(lastErr)
-	if !utf8.ValidString(msg) || utf8.RuneCountInString(msg) > 4000 {
-		t.Fatalf("terminal message: valid UTF-8 %v, %d runes; want valid and at most 4000", utf8.ValidString(msg), utf8.RuneCountInString(msg))
+	if !utf8.ValidString(msg) || utf8.RuneCountInString(msg) != 4000 || !strings.HasPrefix(prefix+lastErr, msg) {
+		t.Fatalf("terminal message: valid UTF-8 %v, %d runes, prefix of the input %v; want valid, exactly 4000, a prefix",
+			utf8.ValidString(msg), utf8.RuneCountInString(msg), strings.HasPrefix(prefix+lastErr, msg))
 	}
 }
 
@@ -563,7 +564,8 @@ func TestRC649F1SetErrorCutsOnRuneBoundary(t *testing.T) {
 	if err != nil || row == nil {
 		t.Fatalf("loadRow: %+v %v", row, err)
 	}
-	if !utf8.ValidString(row.ErrorMsg) || utf8.RuneCountInString(row.ErrorMsg) > 4000 {
-		t.Fatalf("error_msg: valid UTF-8 %v, %d runes; want valid and at most 4000", utf8.ValidString(row.ErrorMsg), utf8.RuneCountInString(row.ErrorMsg))
+	if !utf8.ValidString(row.ErrorMsg) || utf8.RuneCountInString(row.ErrorMsg) != 4000 || !strings.HasPrefix(errMsg, row.ErrorMsg) {
+		t.Fatalf("error_msg: valid UTF-8 %v, %d runes, prefix of the input %v; want valid, exactly 4000, a prefix",
+			utf8.ValidString(row.ErrorMsg), utf8.RuneCountInString(row.ErrorMsg), strings.HasPrefix(errMsg, row.ErrorMsg))
 	}
 }
