@@ -12349,6 +12349,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         - `UpdateChunk` and `AddChunk` serialize on one chunk through in-process per-chunk locks (`:1475-1478`,
           `:2145-2148`, image lock `:2619-2625`).
         - Whether these exclude a cross-process purge was not read.
+  - **RC-697 (lab Go, pre-existing; found by the RC-649 U3a implementer, lead-verified 2026-12-12): a user
+    delete schedules no dataset refresh for the deleted user's documents in a surviving dataset.**
+    - `CleanupUserExternal` publishes `doc_deleted` with nil variants and task types
+      (`internal/service/user_delete.go:301`). `PublishDeleted` drops any event that has no variants
+      (`internal/ingestion/knowledge_compile/event.go:124-131`), so the event is never enqueued.
+    - The dataset-level products (wiki, structure, nav) of the surviving dataset therefore keep the removed
+      documents' contributions until a rebuild.
+    - Prod twin not read. Lab: **C**. Trigger: a team or shared-dataset user delete in the lab, or a consumer unit
+      that touches the publishers.
+    - Fix shape (not designed): resolve the variants from the compiled rows before the delete, the way
+      `deleteDocEngineData`'s callers do.
+  - RC-649 U3a record (implementer finding, not a defect yet): `RebuildDataset` (`consumer.go:456`) republishes
+    `doc_completed`. That does not re-arm a `failed` row (OQ8 (b)), so a rebuild of a failed dataset would clear its
+    products and stay failed. `RebuildDataset` has no in-tree callers. Recorded for the U3 review; to be decided
+    when a caller appears.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
