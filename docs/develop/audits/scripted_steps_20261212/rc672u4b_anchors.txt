@@ -1,0 +1,31 @@
+# RC-672 U4b anchors (path:line:ERE), checked by wt_setup.sh against the worktree at 3d9366de73 (code = c0bc346a1d).
+internal/ingestion/knowledge_compile/consumer.go:77:tombs map\[string\]map\[string\]uint64
+internal/ingestion/knowledge_compile/consumer.go:125:tombs: +map\[string\]map\[string\]uint64\{\}
+internal/ingestion/knowledge_compile/consumer.go:720:type docState struct \{
+internal/ingestion/knowledge_compile/consumer.go:733:st\.winEvent = et
+internal/ingestion/knowledge_compile/consumer.go:734:st\.variants = e\.Variants
+internal/ingestion/knowledge_compile/consumer.go:787:deletedSet := make\(map\[string\]bool, len\(deleted\)\)
+internal/ingestion/knowledge_compile/consumer.go:796:wikiDiff, err := c\.prepareWikiContributionDiff\(ctx, tenant, kb, completed, retractedDocIDs\)
+internal/ingestion/knowledge_compile/consumer.go:809:if len\(retractedDocIDs\) == 0 && wikiOnly && len\(wikiDiff\.affectedKeys\) == 0 \{
+internal/ingestion/knowledge_compile/consumer.go:834:if len\(deleted\) > 0 \|\| len\(disabled\) > 0 \{
+internal/ingestion/knowledge_compile/consumer.go:846:return c\.writer\.StripMergedSources\(ctx, tenant, kb, delIDs\)
+internal/ingestion/knowledge_compile/consumer.go:857:return c\.writer\.DeleteStructureForDocs\(ctx, tenant, kb, delIDs\)
+internal/ingestion/knowledge_compile/consumer.go:873:if len\(completed\) == 0 && len\(wikiDiff\.affectedKeys\) == 0 \{
+internal/ingestion/knowledge_compile/consumer.go:914:if deletedSet\[e\.DocID\] \{
+internal/ingestion/knowledge_compile/consumer.go:924:selected := productsForVariants\(docProducts, e\.Variants\)
+internal/ingestion/knowledge_compile/consumer.go:951:if docsWithoutNav := completedDocsWithoutNavInput\(completed, navIn\)
+internal/ingestion/knowledge_compile/consumer.go:971:return c\.mergeStructureDataset\(ctx, tenant, kb, incoming\)
+internal/ingestion/knowledge_compile/consumer.go:1307:for _, docID := range pendingTombClear \{
+internal/ingestion/knowledge_compile/consumer.go:1659:^func productsForVariants\(
+internal/ingestion/knowledge_compile/writer.go:51:StripMergedSources\(ctx context\.Context, tenant, kb string, deletedDocIDs \[\]string\) error
+internal/ingestion/knowledge_compile/writer.go:983:^func structureRowType\(
+internal/ingestion/knowledge_compile/writer.go:1026:^func \(w engineWriter\) DeleteStructureForDocs\(
+internal/ingestion/knowledge_compile/writer.go:1030:if !w\.datasetStructureSupported\(\) \{
+internal/ingestion/knowledge_compile/writer.go:1338:^func \(w engineWriter\) StripMergedSources\(
+internal/ingestion/knowledge_compile/writer.go:1369:SelectFields: \[\]string\{"id", "source_doc_ids", "type_kwd", "compile_kwd"\}
+internal/ingestion/knowledge_compile/writer.go:1434:if err := runCompilerJobs\(ctx, jobs\); err != nil \{
+internal/ingestion/knowledge_compile/structure_merge_test.go:13:^type fakeWriter struct \{
+internal/ingestion/knowledge_compile/rc649_exit_test.go:96:^type exitWriter struct \{
+internal/ingestion/knowledge_compile/fake_engine_test.go:61:^func \(f \*fakeEngine\) Search\(
+internal/ingestion/knowledge_compile/rc644_qdrant_integration_test.go:50:^func rc644Setup\(
+internal/ingestion/task/knowledge_compiler_wiring.go:456:PublishCompleted\(ctx, .*\[\]string\{"wiki"\}
