@@ -12331,6 +12331,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (prod handover commit `24381f8fc8`). Fable writes r2 of both designs. Into it go every DESIGN-DEFECT of the r2
     ledgers, the root-B decision, root A's third TTL condition (the 50 s innodb lock-wait bound) and the D13/D14 image
     rule. Then one read-only Grok review replaces a third Sol round, and after it comes the implementation brief.
+  - Prod relay 2026-12-12 (session 51, later): the Fable r2 designs are committed and not yet reviewed; the Grok
+    review is running. They are RC-647 r2 at prod `8ff80ac3d8`, and manual-add / inv 329 r2 at prod `eed96e2e33`.
+    - RC-647 r2 runs the lease acquire, renew and release on 329's bounded `purge_lease_client()`.
+    - Manual-add r2 deviates from C2 (rule IMG): the image store and its undo run under the document lock.
+    - **RC-696 (prod B, pre-existing; prod session 51): the chunk update and the chunk delete-all touch a chunk's
+      image key without the document lock.**
+      - Sites: `update_chunk` stores and restores the image at `api/apps/restful_apis/chunk_api.py:1488-1494` and
+        `:1516-1519`; `rm_chunk` with `delete_all` calls `delete_chunk_images` at `:1365-1375`.
+      - Both can interleave with a manual add's image store or undo, or with a purge's image step. That is the
+        surface manual-add r2 puts under the document lock.
+      - Lead-read: the three prod sites only.
+      - Lab: **D**, the same reach as RC-693: the vendored chunk route is not served, and Go owns the chunk routes
+        (`internal/router/router.go:449`, `:457`).
+      - Go twin, one line, lead-read:
+        - `RemoveChunks` deletes no image (`internal/service/chunk/chunk.go:1784-1880`);
+        - `UpdateChunk` and `AddChunk` serialize on one chunk through in-process per-chunk locks (`:1475-1478`,
+          `:2145-2148`, image lock `:2619-2625`).
+        - Whether these exclude a cross-process purge was not read.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
