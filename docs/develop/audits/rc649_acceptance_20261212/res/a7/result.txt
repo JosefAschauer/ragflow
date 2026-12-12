@@ -1,0 +1,32 @@
+a7 start 2026-12-12T13:25:15.368Z
+{"run": "rc649a7h1", "mode": "script", "fixtures": 0}
+iter 1 claim 2026-12-12T13:25:15.870Z (start/toggle at 2026-12-12T13:25:15.635Z)
+iter 1 gate 2026-12-12T13:25:30.985Z: ack/fail lines=0 row=[running	1	knowledg	13:27:15.869000	1	0] stub500=12
+iter 1 pre-stop 2026-12-12T13:25:38.022Z: [running	1	knowledg	13:27:35.879000	1	0]
+iter 1 stop at 2026-12-12T13:25:38.023Z took 0.69 s exit=0; post-stop: [running	0	knowledg	13:25:38.039000	1	0]
+{"run": "rc649a7h1", "mode": "script", "fail": [{"kind": "batch", "reply": 0, "action": "http500"}, {"kind": "batch", "reply": 1, "action": "http500"}, {"kind": "batch", "reply": 2, "action": "http500"}], "fixtures": null, "bodies": "rc649a7h1.bodies.jsonl", "requests": 12, "hits": 12, "misses": 0, "statuses": {"500": 12}, "kinds": {"batch": 12}, "distinct_hashes": 3, "multiset_sha256": "988aa74c194bb0e0f3e33f0da88e4c8650b2e9f8b205ad9d7902faf271433add", "seconds": 23.3}
+{"run": "rc649a7h2", "mode": "script", "fixtures": 0}
+iter 1 start at 2026-12-12T13:25:39.187Z (stub run rc649a7h2)
+iter 2 claim 2026-12-12T13:25:42.094Z (start/toggle at 2026-12-12T13:25:39.187Z)
+iter 2 gate 2026-12-12T13:25:57.828Z: ack/fail lines=0 row=[running	1	knowledg	13:27:42.093000	1	0] stub500=12
+iter 2 pre-stop 2026-12-12T13:26:04.870Z: [running	1	knowledg	13:28:02.102000	1	0]
+iter 2 stop at 2026-12-12T13:26:04.871Z took 0.61 s exit=0; post-stop: [running	0	knowledg	13:26:04.886000	1	0]
+{"run": "rc649a7h2", "mode": "script", "fail": [{"kind": "batch", "reply": 0, "action": "http500"}, {"kind": "batch", "reply": 1, "action": "http500"}, {"kind": "batch", "reply": 2, "action": "http500"}], "fixtures": null, "bodies": "rc649a7h2.bodies.jsonl", "requests": 12, "hits": 12, "misses": 0, "statuses": {"500": 12}, "kinds": {"batch": 12}, "distinct_hashes": 3, "multiset_sha256": "988aa74c194bb0e0f3e33f0da88e4c8650b2e9f8b205ad9d7902faf271433add", "seconds": 26.6}
+{"run": "rc649a7h3", "mode": "script", "fixtures": 0}
+iter 2 start at 2026-12-12T13:26:05.959Z (stub run rc649a7h3)
+iter 3 claim 2026-12-12T13:26:08.603Z (start/toggle at 2026-12-12T13:26:05.959Z)
+iter 3 gate 2026-12-12T13:26:23.435Z: ack/fail lines=0 row=[running	1	knowledg	13:28:08.602000	1	0] stub500=12
+iter 3 pre-stop 2026-12-12T13:26:30.480Z: [running	1	knowledg	13:28:28.613000	1	0]
+iter 3 stop at 2026-12-12T13:26:30.481Z took 0.62 s exit=0; post-stop: [running	0	knowledg	13:26:30.496000	1	0]
+{"run": "rc649a7h3", "mode": "script", "fail": [{"kind": "batch", "reply": 0, "action": "http500"}, {"kind": "batch", "reply": 1, "action": "http500"}, {"kind": "batch", "reply": 2, "action": "http500"}], "fixtures": null, "bodies": "rc649a7h3.bodies.jsonl", "requests": 12, "hits": 12, "misses": 0, "statuses": {"500": 12}, "kinds": {"batch": 12}, "distinct_hashes": 3, "multiset_sha256": "988aa74c194bb0e0f3e33f0da88e4c8650b2e9f8b205ad9d7902faf271433add", "seconds": 25.4}
+{"run": "rc649a7c", "mode": "script", "fixtures": 0}
+iter 3 start at 2026-12-12T13:26:31.578Z (stub run rc649a7c)
+final 2026-12-12T13:26:34.981Z: [completed	0		NULL	0	0]
+state	claim_attempts	tok	claim_expires_at	err	current_phase
+completed	0		NULL		completed
+backlog	COUNT(*)
+backlog	0
+inflight	COUNT(*)
+inflight	0
+{"run": "rc649a7c", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a7c.bodies.jsonl", "requests": 3, "hits": 3, "misses": 0, "statuses": {"200": 3}, "kinds": {"batch": 3}, "distinct_hashes": 3, "multiset_sha256": "0b8c377b7e7606c3eea99edf92a1f92f58b3a2c49c6acfd49fc5afa2bb51d417", "seconds": 3.7}
+a7 end 2026-12-12T13:26:35.285Z

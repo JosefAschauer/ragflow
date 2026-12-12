@@ -1,5 +1,35 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-12: RC-649 §4 acceptance A7 and A2 pass on the lab; RC-699 fixed on a branch (not merged)
+
+- **Run** on the same U4 binary, no deploy. Preflight: `ingestion_task` by status COMPLETED 213, FAILED 18,
+  STOPPED 4, so none active; W `completed`/0 with empty queues. DB dump
+  `ragflow-go-lab/backups/ragflow_go.pre-rc649a7a2-20261212T132246Z.sql.gz`. Scripts `a7.sh` and `a2.sh`; evidence
+  in `res/a7/` and `res/a2/`. The kill and stop window was the editor-500 hold: stub replies 0-2 answer HTTP 500,
+  and a gate before each stop or kill proved the hold.
+- **A7 PASS:**
+  - Three `docker stop -t 60` during one `doc_disabled(d4)` batch, each 0.6-0.7 s with exit 0.
+  - After each stop, `claim_attempts` was 0 and the lease ended at the stop time.
+  - Each re-claim came about 3 s after the start, against a lease that would have run 2 min. The row was never
+    `failed`.
+  - The last start ran on a clean stub run and acked.
+- **A2 PASS (third ordering):**
+  - Step (2) showed `pending` directly (A5b's state). In (3), d1's parse finished before the claim, so the killed
+    batch was `doc_enabled(d2)`, `doc_deleted(d1)`, `doc_completed(d1)`. The kill was confirmed in MySQL: token
+    set, three entries inflight.
+  - After the dead lease expired, the first claim carried those three plus `doc_disabled(d3)` with
+    `claim_attempts` 2, then 0 after the ack.
+  - d1's source chunks equal `chunk_num` (1). One fold line under the old literal (RC-699).
+  - Fixture restored: all four documents enabled, W `completed`/0.
+- **Scan** of both windows: 0 error lines (ingestor, api and admin), 0 panic, traceback or drift, 0
+  `inflight not empty after ack`.
+- **RC-699** fixed on `rc699/fold-log` `49d74d464d` (worktree `ragflow_go-rc649`), **not merged or deployed**.
+  - The fold logs `claim folded unacked inflight entries to the backlog head` with `folded_entries` and
+    `claim_attempts`, and design §4's scan item and A2 (ii) are corrected.
+  - Tests: unit package green, and the `claim_attempts+1` mutant is killed.
+  - A7 adds one fact: the fold also follows a released claim, not only expired ones.
+- **Remaining:** A6 and A8 (after U5 and U6), U4b (RC-672).
+
 ## 2026-12-12: RC-649 §4 acceptance on the lab (A1, A3, A5, A4 and A5b pass; A2 and A7 not run yet)
 
 - **Run** on binary `2956b9f6…` (U4), no deploy. Evidence and scripts: `audits/rc649_acceptance_20261212/`
