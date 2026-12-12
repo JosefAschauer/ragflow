@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -524,5 +525,45 @@ func TestRC649O13bIncompleteAckResetsNothing(t *testing.T) {
 				t.Errorf("control: logs %d (DONE %d), attempts %d, error_msg %q; want every log DONE, 0, empty", len(logs), done, attempts, msg)
 			}
 		})
+	}
+}
+
+// F1 (U3 review r1): the terminal message is cut on a rune boundary, so strict
+// MySQL never rejects the terminal save for invalid UTF-8.
+func TestRC649F1TerminalMessageCutsOnRuneBoundary(t *testing.T) {
+	prefix := fmt.Sprintf("failed after %d attempts: ", maxClaimAttempts)
+	lastErr := strings.Repeat("é", 3000) + strings.Repeat("x", 4000)
+	if len(prefix+lastErr) <= 4000 || (prefix + lastErr)[3999]&0xC0 != 0xC0 {
+		t.Fatal("fixture: byte 4000 of the message must start a two-byte rune")
+	}
+	msg := terminalClaimMessage(lastErr)
+	if !utf8.ValidString(msg) || utf8.RuneCountInString(msg) > 4000 {
+		t.Fatalf("terminal message: valid UTF-8 %v, %d runes; want valid and at most 4000", utf8.ValidString(msg), utf8.RuneCountInString(msg))
+	}
+}
+
+// F1 (U3 review r1): SetError cuts error_msg on a rune boundary.
+func TestRC649F1SetErrorCutsOnRuneBoundary(t *testing.T) {
+	s := newScheduler(openLeaseTestDB(t), nil, "worker", time.Minute)
+	if err := s.Publish(t.Context(), "tenant", orderKB, "d1", string(EventTypeCompleted), []string{"wiki"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	cr, ok, err := s.Claim(t.Context(), orderKB)
+	if err != nil || !ok {
+		t.Fatalf("fixture: Claim ok %v err %v", ok, err)
+	}
+	errMsg := "x" + strings.Repeat("é", 3000) + strings.Repeat("x", 4000)
+	if errMsg[3999]&0xC0 != 0xC0 {
+		t.Fatal("fixture: byte 4000 of the error must start a two-byte rune")
+	}
+	if err := s.SetError(t.Context(), orderKB, cr.Token, errMsg); err != nil {
+		t.Fatalf("SetError: %v", err)
+	}
+	row, err := s.loadRow(t.Context(), orderKB)
+	if err != nil || row == nil {
+		t.Fatalf("loadRow: %+v %v", row, err)
+	}
+	if !utf8.ValidString(row.ErrorMsg) || utf8.RuneCountInString(row.ErrorMsg) > 4000 {
+		t.Fatalf("error_msg: valid UTF-8 %v, %d runes; want valid and at most 4000", utf8.ValidString(row.ErrorMsg), utf8.RuneCountInString(row.ErrorMsg))
 	}
 }

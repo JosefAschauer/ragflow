@@ -29,6 +29,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
+	"ragflow/internal/utility"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -89,10 +90,7 @@ func terminalClaimMessage(lastErr string) string {
 	if lastErr != "" {
 		msg += ": " + lastErr
 	}
-	if len(msg) > 4000 {
-		msg = msg[:4000]
-	}
-	return msg
+	return utility.TruncateRunes(msg, 4000)
 }
 
 // BacklogEntry is one scheduling unit appended to a KB's backlog (Option E
@@ -616,10 +614,7 @@ func (s *mysqlScheduler) SetError(ctx context.Context, datasetID, token, errMsg 
 	if s.db == nil {
 		return nil
 	}
-	msg := errMsg
-	if len(msg) > 4000 {
-		msg = msg[:4000]
-	}
+	msg := utility.TruncateRunes(errMsg, 4000)
 	res := s.db.WithContext(ctx).Model(&entity.KnowledgeCompileDataset{}).
 		Where("dataset_id = ? AND claim_token = ?", datasetID, token).
 		Update("error_msg", msg)

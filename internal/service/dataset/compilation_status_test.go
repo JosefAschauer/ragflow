@@ -183,6 +183,49 @@ func TestGetDatasetCompilationStatus_FullOutput(t *testing.T) {
 	}
 }
 
+// T21 (RC-649 design §2.3 item 9): a failed row reads failed with its terminal
+// message and keeps its backlog for the requested kind; a kind with no entries
+// reads idle with no error.
+func TestRC649T21FailedStatusKeepsBacklogThenIdleForEmptyKind(t *testing.T) {
+	db := setupCompilationStatusTestDB(t)
+	insertCompilationOwnerKB(t, "kb-failed", "user-1")
+	const terminalMsg = "failed after 3 attempts: boom"
+	if err := db.Create(&entity.KnowledgeCompileDataset{
+		DatasetID:     "kb-failed",
+		TenantID:      "user-1",
+		State:         entity.DatasetStateFailed,
+		ErrorMsg:      terminalMsg,
+		ClaimAttempts: 3,
+	}).Error; err != nil {
+		t.Fatalf("insert scheduling row: %v", err)
+	}
+	if err := db.Create(&[]entity.KnowledgeCompileBacklog{
+		{KnowledgeCompileEntry: entity.KnowledgeCompileEntry{DatasetID: "kb-failed", DocID: "d1", QueuePosition: 1, EventType: "doc_deleted", Variants: []string{"wiki"}}},
+		{KnowledgeCompileEntry: entity.KnowledgeCompileEntry{DatasetID: "kb-failed", DocID: "d2", QueuePosition: 2, EventType: "completed", Variants: []string{"wiki"}}},
+	}).Error; err != nil {
+		t.Fatalf("insert backlog: %v", err)
+	}
+	ctx := withDatasetTestContext(t.Context(), "user-1", "user-1")
+
+	st, code, err := testCompilationStatusService().GetDatasetCompilationStatus(ctx, "kb-failed", "wiki")
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("wiki status: code=%d err=%v", code, err)
+	}
+	if st.State != entity.DatasetStateFailed || st.Error != terminalMsg || st.Backlog != 2 || st.Inflight != 0 {
+		t.Fatalf("wiki status = state %q error %q backlog %d inflight %d; want failed, %q, 2, 0",
+			st.State, st.Error, st.Backlog, st.Inflight, terminalMsg)
+	}
+
+	st, code, err = testCompilationStatusService().GetDatasetCompilationStatus(ctx, "kb-failed", "graph")
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("graph status: code=%d err=%v", code, err)
+	}
+	if st.State != entity.DatasetStateIdle || st.Error != "" || st.Backlog != 0 || st.Inflight != 0 {
+		t.Fatalf("graph status = state %q error %q backlog %d inflight %d; want idle, empty, 0, 0",
+			st.State, st.Error, st.Backlog, st.Inflight)
+	}
+}
+
 // TestGetDatasetCompilationStatus_Unauthorized verifies a user who does not
 // own the dataset is rejected before reading the scheduling row.
 func TestGetDatasetCompilationStatus_Unauthorized(t *testing.T) {

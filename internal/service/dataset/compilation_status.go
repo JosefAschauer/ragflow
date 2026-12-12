@@ -19,13 +19,15 @@ import (
 // CompilationStatus is the dataset-level knowledge-compile lifecycle state
 // surfaced by GET /datasets/:id/compilation/status.
 //
-// State only takes one of idle/pending/running/completed. Error is NOT a fifth
-// state: it is a diagnostic attached to a pending/running batch left for retry,
-// so the frontend should test `error != ""` on its own (and hide the counts)
-// rather than treating it as a peer of state.
+// State is one of idle/pending/running/completed/failed. failed is terminal:
+// the dataset spent its claim attempt budget and keeps its backlog until a
+// re-arming publish or the retry endpoint. Error is a diagnostic, not a state:
+// on pending/running it is the last batch error kept across retries, on failed
+// it is the terminal message. A kind filter with no entries of that kind
+// reads idle with no error, whatever the row state.
 type CompilationStatus struct {
 	Kind            string     `json:"kind"`                        // normalized requested compile kind
-	State           string     `json:"state"`                       // idle | pending | running | completed
+	State           string     `json:"state"`                       // idle | pending | running | completed | failed
 	Error           string     `json:"error,omitempty"`             // most recent batch diagnostic (empty when none)
 	Progress        float64    `json:"progress"`                    // current claimed batch progress
 	CurrentPhase    string     `json:"current_phase,omitempty"`     // current compiler phase

@@ -1,9 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
-import { GenerateType, TraceType } from '@/constants/knowledge';
+import { GenerateStatus, GenerateType, TraceType } from '@/constants/knowledge';
 
-import { useTraceRunData } from '../use-dataset-generate';
+import {
+  compilationRefetchInterval,
+  DatasetGenerateKeys,
+  FailedPollIntervalMs,
+  type ITraceInfo,
+  useGenerateStatus,
+  useTraceRunData,
+} from '../use-dataset-generate';
 
 jest.mock('react-router', () => ({
   useParams: jest.fn(() => ({ id: 'kb1' })),
@@ -29,12 +36,13 @@ import { getDatasetCompilationStatus } from '@/services/knowledge-service';
 
 const mockStatus = jest.mocked(getDatasetCompilationStatus);
 
-function makeWrapper() {
-  const queryClient = new QueryClient({
+function makeWrapper(
+  queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
     },
-  });
+  }),
+) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const Wrapper = (props: { children: any }) =>
     React.createElement(
@@ -119,5 +127,93 @@ describe('useTraceRunData (compile-status contract)', () => {
     expect(result.current.error).toBeTruthy();
     // The error must not be silently treated as an idle/empty status.
     expect(result.current.data).toBeUndefined();
+  });
+});
+
+// T22 (RC-649 design §2.3 item 9, OQ4 (a)): the display status follows the
+// raw state, never the error, and a failed dataset keeps polling slowly.
+describe('useGenerateStatus and polling (RC-649 T22)', () => {
+  const statusOf = (data: Partial<ITraceInfo>) =>
+    renderHook(() => useGenerateStatus(data as ITraceInfo)).result.current
+      .status;
+
+  it('T22 failed with an error maps to Failed', () => {
+    expect(
+      statusOf({
+        compilationState: 'failed',
+        compilationError: 'failed after 3 attempts: boom',
+      }),
+    ).toBe(GenerateStatus.Failed);
+  });
+
+  it('T22 failed without an error maps to Failed', () => {
+    expect(statusOf({ compilationState: 'failed', compilationError: '' })).toBe(
+      GenerateStatus.Failed,
+    );
+  });
+
+  it('T22 running with an error maps to Running', () => {
+    expect(
+      statusOf({ compilationState: 'running', compilationError: 'boom' }),
+    ).toBe(GenerateStatus.Running);
+  });
+
+  it('T22 pending with an error maps to Running', () => {
+    expect(
+      statusOf({ compilationState: 'pending', compilationError: 'boom' }),
+    ).toBe(GenerateStatus.Running);
+  });
+
+  it('T22 completed maps to Completed', () => {
+    expect(
+      statusOf({ compilationState: 'completed', compilationError: '' }),
+    ).toBe(GenerateStatus.Completed);
+  });
+
+  it('T22 failed polls at the slow interval', () => {
+    expect(FailedPollIntervalMs).toBe(30000);
+    expect(compilationRefetchInterval('failed')).toBe(FailedPollIntervalMs);
+  });
+
+  it('T22 pending and running poll at the normal interval', () => {
+    expect(compilationRefetchInterval('pending')).toBe(5000);
+    expect(compilationRefetchInterval('running')).toBe(5000);
+    expect(compilationRefetchInterval('completed')).toBe(false);
+    expect(compilationRefetchInterval('idle')).toBe(false);
+    expect(compilationRefetchInterval(undefined)).toBe(false);
+  });
+
+  it('T22 the trace query polls a failed dataset at the slow interval', async () => {
+    mockStatus.mockResolvedValue({
+      data: {
+        code: 0,
+        data: { state: 'failed', error: 'failed after 3 attempts: boom' },
+      },
+    } as never);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { result } = renderHook(
+      () => useTraceRunData(GenerateType.Artifact),
+      { wrapper: makeWrapper(queryClient) },
+    );
+    await waitFor(() => expect(result.current.isPending).toBe(false), {
+      timeout: 5000,
+    });
+
+    // The mounted observer carries the refetchInterval the query polls with.
+    const query = queryClient.getQueryCache().find<ITraceInfo>({
+      queryKey: DatasetGenerateKeys.trace(GenerateType.Artifact, 'kb1', true),
+    });
+    expect(query?.state.data?.compilationState).toBe('failed');
+    const observer = query?.observers[0];
+    expect(observer).toBeDefined();
+    const refetchInterval = observer!.options.refetchInterval;
+    const interval =
+      typeof refetchInterval === 'function'
+        ? refetchInterval(query!)
+        : refetchInterval;
+    expect(interval).toBe(FailedPollIntervalMs);
   });
 });
