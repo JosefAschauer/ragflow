@@ -1,0 +1,7 @@
+Kestrel Labs is a research company located in Tallinn. Kestrel Labs builds the Mirelle Engine.
+
+The Mirelle Engine is a small turbine product. The Mirelle Engine uses thermal cascade cooling to keep its blades below 600 degrees.
+
+Thermal cascade cooling is a method that passes coolant through a chain of stages, each stage colder than the one before.
+
+This is copy 4 of the Kestrel note.

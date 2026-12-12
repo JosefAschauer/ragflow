@@ -1,0 +1,9 @@
+wait=0
+state	claim_attempts	err
+completed	0	[]
+backlog	COUNT(*)
+backlog	0
+inflight	COUNT(*)
+inflight	0
+13:02:58.052 knowledge_compile: claimed dataset batch 1 [('f36c5b', 'doc_disabled'), ('bf6160', 'doc_completed')]
+13:02:59.147 knowledge_compile: acked dataset batch None [('f36c5b', 'doc_disabled'), ('bf6160', 'doc_completed')]

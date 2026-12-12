@@ -12391,6 +12391,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `internal/engine/backends_default.go:76`), so a slow engine can stretch a hold past 50 s. Not measured.
     - Prod twin: not applicable (Go-only scheduler). Lab: **C**. Trigger: a lost-heartbeat or publish-timeout log
       line coinciding with a long locked write, or the U5/U6 status work.
+  - **RC-699 (lab Go, introduced by RC-649 U2; found by the RC-649 §4 acceptance run, lead-verified 2026-12-12):
+    the claim-time fold logs under the removed sweeper's message, so two acceptance criteria cannot hold.**
+    - U2 removed `reclaimOne` (design §2.2 step 3), which wrote `knowledge_compile: reclaimed expired inflight
+      lease`. Its replacement, the fold in `claimRow`, logs the same literal whenever it moves entries
+      (`internal/ingestion/knowledge_compile/scheduler.go:432-437`).
+    - A failed batch keeps its lease until expiry ("leaving batch for retry"), so every failed claim is followed
+      by this line. The acceptance run logged it 9 times, after the 9 failed batches
+      (`audits/rc649_acceptance_20261212/res/log_ingestor_scan.txt`).
+    - Design §4's scan item "zero `reclaimed expired inflight lease` (the path is removed)" and A2 criterion (ii)
+      therefore fail on correct code: a `kill -9`'d claim is folded after its lease expires, on the same line.
+    - Behaviour is correct; the defect is the log identity and the acceptance text. Prod twin: not applicable.
+      Lab: **C**.
+    - Fix shape: give the fold its own message (e.g. `folded unacked inflight entries to the backlog head`, with
+      `entries` and `claim_attempts`), and correct §4: scan item and A2 (ii) count the old literal only.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

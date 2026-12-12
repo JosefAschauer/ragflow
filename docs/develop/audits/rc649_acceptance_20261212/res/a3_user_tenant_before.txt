@@ -1,0 +1,2 @@
+llm_id	tenant_llm_id
+lab-chat-stub@chat-stub@OpenAI-API-Compatible	NULL

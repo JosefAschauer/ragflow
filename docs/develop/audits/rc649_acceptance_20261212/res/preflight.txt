@@ -1,0 +1,13 @@
+backlog
+0
+inflight
+0
+active_ingestion
+0
+task_type	COUNT(*)
+	2229
+artifact_enrichment	63
+visual_graph	1
+visual_graph_due	3
+dirty
+0

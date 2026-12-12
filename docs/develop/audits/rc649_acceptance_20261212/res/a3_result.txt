@@ -1,0 +1,13 @@
+failed wait=0 at 13:00:50
+state	claim_attempts	tok	claim_expires_at	err	current_phase
+failed	3		NULL	failed after 3 attempts: knowledge_compile: dataset-level LLM deduper unavailable for kb 119e1c20361c4a90820c86c9e86088ef (tenant 18ae692a25c011f0b40b0242ac1400	deleting
+backlog	COUNT(*)
+backlog	1
+inflight	COUNT(*)
+inflight	0
+state	claim_attempts	tok	claim_expires_at	err	current_phase
+completed	0		NULL		completed
+backlog	COUNT(*)
+backlog	0
+inflight	COUNT(*)
+inflight	0

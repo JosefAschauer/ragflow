@@ -1,0 +1,2 @@
+2026-12-12 13:09:21.748+00:00	info	api_server_9380	knowledge_compile: published backlog entry	{"pid": 7, "dataset_id": "119e1c20361c4a90820c86c9e86088ef", "tenant_id": "18ae692a25c011f0b40b0242ac140007", "doc_id": "42aefc18d6124f55ae298352663e3697", "event_type": "doc_deleted"}
+2026-12-12 13:09:21.748+00:00	info	api_server_9380	knowledge_compile: published worker notify	{"pid": 7, "dataset_id": "119e1c20361c4a90820c86c9e86088ef"}

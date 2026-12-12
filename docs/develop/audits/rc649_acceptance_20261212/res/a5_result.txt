@@ -1,0 +1,14 @@
+doc_completed(d4) in backlog wait=0 at 13:01:20
+d4	progress	chunk_num
+d4	1	1
+after 90 s:
+state	claim_attempts	tok	claim_expires_at	err	current_phase
+failed	3		NULL	failed after 3 attempts: knowledge_compile: dataset-level LLM deduper unavailable for kb 119e1c20361c4a90820c86c9e86088ef (tenant 18ae692a25c011f0b40b0242ac1400	deleting
+backlog	COUNT(*)
+backlog	2
+inflight	COUNT(*)
+inflight	0
+doc_id	queue_position	event_type
+f36c5bccf1af4122b24208094e6f06ff	0	doc_disabled
+bf61603bd3b24ba6ab04a706af74747f	1	doc_completed
+W claim lines since A5 start: 0

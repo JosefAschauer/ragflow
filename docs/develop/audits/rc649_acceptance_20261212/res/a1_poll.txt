@@ -1,0 +1,16 @@
+before: 9
+12:53:57.573 count=0 doc=[0 0]
+12:53:57.922 count=0 doc=[0 0]
+12:53:58.272 count=0 doc=[0 0]
+12:53:58.618 count=9 doc=[1 1]
+zero_seen=1
+compile settled wait=0
+after rows 9 {('chunk', '1'): 1, ('wiki', '0'): 8}
+chunk_num	chunk_num	progress
+chunk_num	1	1
+state	claim_attempts	tok	claim_expires_at	err	current_phase
+completed	0		NULL		completed
+backlog	COUNT(*)
+backlog	0
+inflight	COUNT(*)
+inflight	0

@@ -1,0 +1,1 @@
+{"run": "rc649acc", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649acc.bodies.jsonl", "requests": 68, "hits": 14, "misses": 54, "statuses": {"200": 14, "500": 54}, "kinds": {"batch": 68}, "distinct_hashes": 17, "multiset_sha256": "ee37b0ab55c3aa86b54b17e3952307d4ce428a266dd86bcbff350794da980ceb", "seconds": 510.1}

@@ -1,0 +1,39 @@
+completed_with_inflight	COUNT(*)
+completed_with_inflight	0
+inflight_total	COUNT(*)
+inflight_total	0
+expired_lease_rows_with_inflight	COUNT(*)
+expired_lease_rows_with_inflight	0
+Field	Type	Null	Key	Default	Extra
+id	varchar(32)	NO	PRI	NULL	
+document_id	varchar(32)	YES	MUL	NULL	
+run_count	bigint	YES		NULL	
+tenant_id	varchar(32)	NO	MUL	NULL	
+kb_id	varchar(32)	NO	MUL	NULL	
+pipeline_id	varchar(32)	YES	MUL	NULL	
+pipeline_title	varchar(255)	YES	MUL	NULL	
+parser_id	varchar(32)	NO	MUL	NULL	
+document_name	varchar(255)	NO		NULL	
+document_suffix	varchar(255)	NO		NULL	
+document_type	varchar(255)	NO		NULL	
+source_from	varchar(255)	NO		NULL	
+progress	double	YES	MUL	0	
+progress_msg	longtext	YES		NULL	
+process_begin_at	datetime(3)	YES	MUL	NULL	
+process_duration	double	YES		0	
+dsl	longtext	YES		NULL	
+task_type	varchar(32)	NO			
+operation_status	varchar(32)	NO		NULL	
+avatar	longtext	YES		NULL	
+status	varchar(1)	YES	MUL	NULL	
+create_time	bigint	YES	MUL	NULL	
+create_date	datetime(3)	YES	MUL	NULL	
+update_time	bigint	YES	MUL	NULL	
+update_date	datetime(3)	YES	MUL	NULL	
+pipeline_version_id	varchar(32)	YES		NULL	
+kb_id	task_type	operation_status	COUNT(*)
+119e1c20361c4a90820c86c9e86088ef	Parse	3	6
+119e1c20361c4a90820c86c9e86088ef	Wiki	DONE	6
+119e1c20361c4a90820c86c9e86088ef	Wiki	FAIL	9
+c6bad93d4fec41edbaba2a54244691f9	Graph	DONE	2
+c6bad93d4fec41edbaba2a54244691f9	Parse	3	1
