@@ -12443,6 +12443,29 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       takeover or rebuild.
     - The lock release is confirmed by reading; a lasting wrong row is not shown. Lab: **C**.
     - Trigger: an RC-649 fence or concurrency unit.
+  - **RC-704 (prod B, pre-existing, reach widened by inv329 stage 2; prod relay 2026-12-12, session 55, inv329
+    stage-2 Astra pass "IMG-1"): a refused chunk add removes an existing chunk image.**
+    - Mechanism (prod, source-read by prod):
+      - `store_chunk_image` (`api/utils/image_utils.py:31`) tests `STORAGE_IMPL.obj_exist`.
+      - MinIO's `obj_exist` (`rag/utils/minio_conn.py:203-216`) answers False on any exception, and None on an
+        unrecognised `S3Error`. An existing object P is therefore read as absent.
+      - The store overwrites P and returns `prior=None`. The add's undo then removes the key: `_restore_chunk_image`
+        after an insert refusal today, and on the inv329 branch `_undo_added_chunk_image` after any gate refusal
+        (gone, purging, blocked or busy).
+      - P's point then names a missing object, with no remover involved. The docstring at `image_utils.py:28-29`
+        claims the opposite. `update_chunk` shares the store.
+    - Relation: this is a consequence of the swallow already registered as **RC-488** item B2 (and RC-179). It gets
+      its own entry because the data loss runs through the add's undo, not through a remover.
+    - Prod fix (in progress, inv329 stage 2b, not live): `store_chunk_image` decides existence with the strict
+      probe `obj_missing` (`minio_conn.py:220-229`, invariant 208) where the backend has it, so a probe error fails
+      the store before any write. Prod runs plain MinIO (`RAGFLOW_CRYPTO_ENABLED` unset). Ledger: prod main
+      `3419e62791`, `docs/develop/audits/aftermath_cleanup_20261204/ledger_stage2_astra.md`.
+    - Lab: **D**. Go owns the chunk routes (RC-693, RC-696), and the Go twin is already strict (lead-read):
+      - `ChunkService.storeChunkImage` (`internal/service/chunk/chunk.go:2609-2656`) returns the error of either
+        `ObjectExists` probe before any `Put` (`:2630-2632`, `:2648-2651`, rebase invariant L104);
+      - `MinioStorage.ObjectExists` (`internal/storage/minio.go:229-240`) maps only `NoSuchKey`/`NoSuchBucket` to
+        absent and returns every other error.
+      - The S3, GCS and memory backends' `ObjectExists` were not read.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
