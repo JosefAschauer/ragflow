@@ -9,11 +9,15 @@ import (
 )
 
 // fakeWriter is a Writer double that records the last WriteMergedStructure
-// buckets so a test can assert the grouping behavior without an engine.
+// buckets so a test can assert the grouping behavior without an engine, and the
+// document ids of every retraction write in call order.
 type fakeWriter struct {
 	buckets               []StructureBucket
 	writeMergedCalls      int
 	projectWikiGraphCalls int
+	stripMergedCalls      [][]string
+	deleteStructureCalls  [][]string
+	stripStructureCalls   [][]string
 }
 
 func (f *fakeWriter) WriteMerged(context.Context, string, string, []kccommon.Product) error {
@@ -27,11 +31,17 @@ func (f *fakeWriter) WriteMergedStructure(_ context.Context, _, _ string, bucket
 func (f *fakeWriter) DeleteMergedForVariant(context.Context, string, string, []kccommon.Variant) error {
 	return nil
 }
-func (f *fakeWriter) DeleteStructureForDocs(context.Context, string, string, []string) error {
+func (f *fakeWriter) DeleteStructureForDocs(_ context.Context, _, _ string, docIDs []string) error {
+	f.deleteStructureCalls = append(f.deleteStructureCalls, append([]string(nil), docIDs...))
 	return nil
 }
 func (f *fakeWriter) DeleteMerged(context.Context, string, string) error { return nil }
-func (f *fakeWriter) StripMergedSources(context.Context, string, string, []string) error {
+func (f *fakeWriter) StripMergedSources(_ context.Context, _, _ string, docIDs []string) error {
+	f.stripMergedCalls = append(f.stripMergedCalls, append([]string(nil), docIDs...))
+	return nil
+}
+func (f *fakeWriter) StripStructureSources(_ context.Context, _, _ string, docIDs []string) error {
+	f.stripStructureCalls = append(f.stripStructureCalls, append([]string(nil), docIDs...))
 	return nil
 }
 func (f *fakeWriter) ProjectWikiGraph(context.Context, string, string) error {

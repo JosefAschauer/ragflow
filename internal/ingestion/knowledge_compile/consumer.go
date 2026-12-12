@@ -73,8 +73,7 @@ type Consumer struct {
 	sweepInterval  time.Duration
 	mergeThreshold float64 // KNN similarity threshold for "existing merged row is a duplicate"
 
-	mu    sync.Mutex
-	tombs map[string]map[string]uint64 // dataset -> docID -> delete marker (tombstone)
+	mu sync.Mutex
 
 	// rebuildPause suppresses local claims while this consumer rebuilds a dataset.
 	rebuildPause map[string]bool
@@ -122,7 +121,6 @@ func NewConsumer(scheduler Claimer, opts ...Option) *Consumer {
 		pollInterval:   2 * time.Second,
 		sweepInterval:  30 * time.Second,
 		mergeThreshold: 0.85,
-		tombs:          map[string]map[string]uint64{},
 		rebuildPause:   map[string]bool{},
 	}
 	// docLister reads the injected db at call time (see defaultDocLister), so it
@@ -677,7 +675,7 @@ func filterWikiPageCandidates(candidates []kccommon.Product) []kccommon.Product 
 	return filtered
 }
 
-// processBatch applies out-of-order / tombstone handling, then recomputes and
+// processBatch reconciles each document to its last event, then recomputes and
 // writes the dataset-level merged products for the claimed closed batch. It
 // returns an error if any reader/dedup/writer step fails so the caller can
 // leave the batch for reclamation instead of acking dropped work.
@@ -696,74 +694,93 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		zap.String("dataset_id", kb),
 		zap.String("tenant_id", tenant),
 		zap.Int("entries", len(entries)))
-	c.mu.Lock()
-	if c.tombs == nil {
-		c.tombs = map[string]map[string]uint64{}
-	}
-	tomb := c.tombs[kb]
 	var completed []BacklogEntry
 	var deleted []string
 	var disabled []BacklogEntry
-	// Per-document tombstone clears are staged locally and committed only after
-	// the write/delete paths below return without error, so a failed batch
-	// leaves c.tombs untouched and can be retried on reclaim.
-	var pendingTombClear []string
+	// replaced holds the documents whose batch carries a doc_deleted and whose
+	// last event is a completion (doc_completed or doc_enabled): a re-parse, or a
+	// stale completion of a deleted document, whose delete and completion share
+	// this batch. The structure merge below only unions sources into the stored
+	// rows, so the old structure contribution of a replaced document is stripped
+	// first; the merge then re-adds its current products (RC-672).
+	var replaced []string
+	// navRetracted holds the completed documents whose batch carries a
+	// doc_deleted or a doc_disabled: a wiki-only completion of such a document
+	// does not keep its navigation (completedDocsWithoutNavInput).
+	var navRetracted []string
 	// Reconcile each document to its last event before classifying it as
-	// deleted or completed. A completion and a deletion for the same doc can
-	// land in the same batch, and completions/deletions can also arrive out of
-	// order across batches. The LAST event for a doc (by backlog append order)
-	// decides its fate, so we must not delete a doc that was re-ingested after
-	// its deletion, nor merge a completion shadowed by a later deletion. Queue
-	// positions preserve the backlog's append order and the last write wins,
-	// which is exactly the re-parse (completed last) vs delete
-	// (deleted last) semantics we want.
+	// deleted, disabled or completed. A completion and a deletion for the same
+	// doc can land in the same batch, and completions/deletions can also arrive
+	// out of order across batches. The LAST event for a doc (by backlog append
+	// order) decides its class: a doc re-ingested after its deletion is merged,
+	// and a completion shadowed by a later deletion is retracted.
+	//
+	// A completed doc dispatches the union of the Variants of its trailing run of
+	// doc_completed/doc_enabled entries, the entries after its last doc_deleted
+	// or doc_disabled. A wiki-only completion that follows a full one in the same
+	// batch must not drop the full one's products. An entry without Variants
+	// (all products) makes the union all products.
 	type docState struct {
-		winEvent EventType
-		variants []string
+		winEvent    EventType
+		variants    []string
+		allVariants bool
+		sawDeleted  bool
+		sawDisabled bool
 	}
 	byDoc := make(map[string]*docState, len(entries))
 	for _, e := range entries {
 		et := EventType(e.EventType)
 		st := byDoc[e.DocID]
 		if st == nil {
-			byDoc[e.DocID] = &docState{winEvent: et, variants: e.Variants}
-			continue
+			st = &docState{}
+			byDoc[e.DocID] = st
 		}
-		// Later entries overwrite earlier ones: last event wins.
+		switch et {
+		case EventTypeCompleted, EventTypeEnabled:
+			if st.winEvent != EventTypeCompleted && st.winEvent != EventTypeEnabled {
+				st.variants, st.allVariants = nil, false
+			}
+			if len(e.Variants) == 0 {
+				st.allVariants = true
+			}
+			st.variants = common.AppendUnique(st.variants, e.Variants)
+		default:
+			if et == EventTypeDeleted {
+				st.sawDeleted = true
+			}
+			if et == EventTypeDisabled {
+				st.sawDisabled = true
+			}
+			st.variants, st.allVariants = e.Variants, false
+		}
 		st.winEvent = et
-		st.variants = e.Variants
 	}
 	for docID, st := range byDoc {
 		switch st.winEvent {
 		case EventTypeDeleted:
-			// Record the tombstone for this batch's deletion so a stale
-			// completion is skipped. The tombstone is committed immediately
-			// (deletions are not rolled back on a failed batch because
-			// re-running the delete is idempotent).
-			if tomb == nil {
-				tomb = map[string]uint64{}
-				c.tombs[kb] = tomb
-			}
-			tomb[docID] = 1
 			deleted = append(deleted, docID)
 		case EventTypeDisabled:
 			disabled = append(disabled, BacklogEntry{DocID: docID, EventType: string(EventTypeDisabled), Variants: st.variants})
-		case EventTypeCompleted:
-			// A re-ingest after an earlier deletion: clear the prior
-			// tombstone (deferred until the batch succeeds).
-			if _, hadTomb := tomb[docID]; hadTomb {
-				pendingTombClear = append(pendingTombClear, docID)
+		case EventTypeCompleted, EventTypeEnabled:
+			// The variants route this doc to the matching dataset-level compile
+			// paths (A0-4).
+			variants := st.variants
+			if st.allVariants {
+				variants = nil
 			}
-			// Preserve the winning event's variants so the dispatch below can
-			// route this doc to the matching dataset-level compile path (A0-4).
-			completed = append(completed, BacklogEntry{DocID: docID, EventType: string(EventTypeCompleted), Variants: st.variants})
-		case EventTypeEnabled:
-			completed = append(completed, BacklogEntry{DocID: docID, EventType: string(EventTypeEnabled), Variants: st.variants})
+			completed = append(completed, BacklogEntry{DocID: docID, EventType: string(st.winEvent), Variants: variants})
+			if st.sawDeleted {
+				replaced = append(replaced, docID)
+			}
+			if st.sawDeleted || st.sawDisabled {
+				navRetracted = append(navRetracted, docID)
+			}
 		}
 	}
 	// Sort for deterministic iteration in the delete/load passes below.
 	sort.Strings(deleted)
-	c.mu.Unlock()
+	sort.Strings(replaced)
+	sort.Strings(navRetracted)
 
 	// Per-entry detail (each claim carries a frozen, closed batch of doc events;
 	// log them on a single line so a batch can be reconstructed from the ingestor
@@ -784,10 +801,6 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		c.reportProgress(ctx, tenant, kb, token, taskTypes, 1, "completed", "No document products require merging")
 		return nil
 	}
-	deletedSet := make(map[string]bool, len(deleted))
-	for _, d := range deleted {
-		deletedSet[d] = true
-	}
 	retractedDocIDs := append([]string(nil), deleted...)
 	for _, entry := range disabled {
 		retractedDocIDs = append(retractedDocIDs, entry.DocID)
@@ -806,12 +819,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 			break
 		}
 	}
-	if len(retractedDocIDs) == 0 && wikiOnly && len(wikiDiff.affectedKeys) == 0 {
-		c.mu.Lock()
-		for _, docID := range pendingTombClear {
-			delete(c.tombs[kb], docID)
-		}
-		c.mu.Unlock()
+	if len(retractedDocIDs) == 0 && len(replaced) == 0 && wikiOnly && len(wikiDiff.affectedKeys) == 0 {
 		c.reportProgress(ctx, tenant, kb, token, taskTypes, 1, "completed", "Knowledge contributions are unchanged; no dataset pages require updating")
 		return nil
 	}
@@ -831,7 +839,11 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// array of every dataset-level merged product and deletes any product whose
 	// array became empty: a merged product referencing several retracted docs is
 	// pruned in one pass, and an emptied product is removed exactly once.
-	if len(deleted) > 0 || len(disabled) > 0 {
+	// A replaced doc keeps its Wiki pages, Wiki graph and navigation, which the
+	// completion below re-derives from its current products; only its old
+	// structure contribution is stripped (StripStructureSources), because the
+	// structure merge never removes a source from a stored row.
+	if len(retractedDocIDs) > 0 || len(replaced) > 0 {
 		delIDs := retractedDocIDs
 		// Each destructive write runs under the scheduler's per-dataset
 		// write/rebuild lock with the generation check performed INSIDE the lock,
@@ -842,19 +854,36 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		// Each destructive call is its own locked section: a rewrite can land
 		// between two of them, in which case the stale batch must not apply its
 		// next side effect under the new generation.
-		if err := c.withWriteLock(ctx, kb, token, func() error {
-			return c.writer.StripMergedSources(ctx, tenant, kb, delIDs)
-		}); err != nil {
-			if errors.Is(err, errClaimSuperseded) {
-				common.Info("knowledge_compile: batch stale before strip, aborting (rewrite barrier)",
-					zap.String("dataset_id", kb))
+		if len(delIDs) > 0 {
+			if err := c.withWriteLock(ctx, kb, token, func() error {
+				return c.writer.StripMergedSources(ctx, tenant, kb, delIDs)
+			}); err != nil {
+				if errors.Is(err, errClaimSuperseded) {
+					common.Info("knowledge_compile: batch stale before strip, aborting (rewrite barrier)",
+						zap.String("dataset_id", kb))
+				}
+				return err
 			}
-			return err
+		}
+		if len(replaced) > 0 {
+			if err := c.withWriteLock(ctx, kb, token, func() error {
+				return c.writer.StripStructureSources(ctx, tenant, kb, replaced)
+			}); err != nil {
+				if errors.Is(err, errClaimSuperseded) {
+					common.Info("knowledge_compile: batch stale before structure strip, aborting (rewrite barrier)",
+						zap.String("dataset_id", kb))
+				}
+				return err
+			}
 		}
 		// G3: structure ghost cleanup — remove structure dataset rows whose only
-		// source docs were just deleted. Also a locked destructive write.
+		// source docs were just retracted or replaced, and the build marker of a
+		// kind left without rows. Also a locked destructive write.
+		structureDocIDs := append(append([]string(nil), delIDs...), replaced...)
+		sort.Strings(structureDocIDs)
+		structureDocIDs = common.DeduplicateSorted(structureDocIDs)
 		if err := c.withWriteLock(ctx, kb, token, func() error {
-			return c.writer.DeleteStructureForDocs(ctx, tenant, kb, delIDs)
+			return c.writer.DeleteStructureForDocs(ctx, tenant, kb, structureDocIDs)
 		}); err != nil {
 			if errors.Is(err, errClaimSuperseded) {
 				common.Info("knowledge_compile: batch stale before structure ghost cleanup, aborting (rewrite barrier)",
@@ -880,11 +909,6 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 			}
 			return err
 		}
-		c.mu.Lock()
-		for _, docID := range pendingTombClear {
-			delete(c.tombs[kb], docID)
-		}
-		c.mu.Unlock()
 		c.reportProgress(ctx, tenant, kb, token, taskTypes, 1, "completed", "Document availability changes applied")
 		return nil
 	}
@@ -904,16 +928,11 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	}
 
 	// --- Completion merge ---
-	// Load only the per-document products of the completed (and not deleted)
-	// docs — bounded by this batch, never the whole KB. A doc that is both
-	// completed and deleted is a stale tombstone: the deletion wins, so we skip
-	// its completion.
+	// Load only the per-document products of the completed docs — bounded by
+	// this batch, never the whole KB.
 	var incoming []kccommon.Product
 	c.reportProgress(ctx, tenant, kb, token, taskTypes, 0.28, "loading_products", fmt.Sprintf("Loading products for %d document(s)", len(completed)))
 	for _, e := range completed {
-		if deletedSet[e.DocID] {
-			continue
-		}
 		docProducts := wikiDiff.productsByDoc[e.DocID]
 		// A0-4: the event's Variants are the authoritative dispatch signal — route
 		// ONLY the products whose variant the compiler actually produced for this
@@ -948,7 +967,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// Graph, Timeline, and Mindmap products have no navigation projection.
 	navIn := navInputFromProducts(kb, incoming)
 	c.reportProgress(ctx, tenant, kb, token, taskTypes, 0.40, "merging_navigation", fmt.Sprintf("Merging navigation products: %d", len(navIn)))
-	if docsWithoutNav := completedDocsWithoutNavInput(completed, navIn); len(docsWithoutNav) > 0 {
+	if docsWithoutNav := completedDocsWithoutNavInput(completed, navIn, navRetracted); len(docsWithoutNav) > 0 {
 		if err := c.removeNavLocked(ctx, tenant, kb, token, docsWithoutNav); err != nil {
 			return err
 		}
@@ -1300,14 +1319,6 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		return err
 	}
 
-	// All merge and delete paths succeeded: commit the staged tombstone
-	// clears. These are only now persisted so a failed batch leaves c.tombs
-	// untouched and a later reclaim can retry.
-	c.mu.Lock()
-	for _, docID := range pendingTombClear {
-		delete(c.tombs[kb], docID)
-	}
-	c.mu.Unlock()
 	common.Info("knowledge_compile: batch merge complete",
 		zap.String("dataset_id", kb),
 		zap.Int("completed_docs", len(completed)),
@@ -1317,13 +1328,24 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	return nil
 }
 
-func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertDocInput) []string {
+// completedDocsWithoutNavInput returns the completed documents whose navigation
+// is removed because this batch routes no navigation input for them. A
+// completion whose Variants are exactly ["wiki"] republishes the Wiki variant
+// only and leaves the document's tree rows and navigation live, so it is
+// skipped unless its document is in navRetracted (sorted): its batch also
+// carries a doc_deleted or a doc_disabled.
+func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertDocInput, navRetracted []string) []string {
 	withNav := make(map[string]struct{}, len(inputs))
 	for _, input := range inputs {
 		withNav[input.DocID] = struct{}{}
 	}
 	withoutNav := make([]string, 0, len(completed))
 	for _, entry := range completed {
+		if len(entry.Variants) == 1 && variantsContain(entry.Variants, "wiki") {
+			if _, retracted := slices.BinarySearch(navRetracted, entry.DocID); !retracted {
+				continue
+			}
+		}
 		if _, ok := withNav[entry.DocID]; !ok {
 			withoutNav = append(withoutNav, entry.DocID)
 		}
