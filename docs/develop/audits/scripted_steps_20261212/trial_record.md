@@ -68,7 +68,7 @@ were killed. The implementer also checked each mutant's log for the intended fai
 | Duration | n/a | 9.5 min | |
 | Pins / mutants | ~19 / 43 | 11 / 13 | |
 | STOPs | n/a | 3, all in step 7 (2 × oxfmt, 1 × tsc); 0 elsewhere | |
-| Reviewer defects | U3 r1: 1 High (F1) for U3a+U3b | pending (`rc649_u3c_diff_review_r1.md`) | |
+| Reviewer defects | U3 r1: 1 High (F1, implementer code) for U3a+U3b | **1 Medium + 1 Low** (`rc649_u3c_diff_review_r1.md`; 77k reviewer tokens, 24 calls) | Medium is brief-origin (lead), Low is pin strength (implementer) |
 
 Reading:
 
@@ -86,3 +86,24 @@ Reading:
   should compare against a base run.
 - **Lead-side cost** is not in the subagent figure. Building the tooling took about 25 lead turns once, and 3 gate
   bugs were found before the spawn. Each later stage needs about 1 setup call plus new name lists.
+
+## U3c review r1 (Sol), verified by the lead
+
+- **F1 (Medium), origin: the lead's brief.** `useRunEndEffect` (`use-run-end-effect.ts:20-25`) fires only on a change
+  out of Running. A retry that re-arms and drains within one 30 s poll goes Failed → Start (or Completed). The view
+  then never refreshes, and polling stops. The brief said consumers needed no change, which was wrong: they consume
+  status *transitions*, and `failed` added a new source state. The script did not cause this; the brief's hard fact
+  did. Lesson: a brief's consumer list must cover transition consumers, not only value readers.
+- **F2 (Low), origin: the implementer's pins.** The F1 rune-cut tests assert valid UTF-8 and at most 4000 runes, but
+  not exactly 4000 runes plus a prefix of the input.
+- **Not yet fixed.** This is a fix round (U3c-f1); it waits for the operator's reading of the trial.
+
+## Verdict for the operator (lead's reading)
+
+- The **mechanics work**: one-call setup, gates and a mutant run; 0 STOPs outside the web formatter; per-pin cost down
+  about 45 %.
+- **Defect yield did not change.** The trial changes how the implementer executes, not what the brief knows.
+- **Recommendation:**
+  - Keep both items.
+  - For the next stage, measure a stage of comparable size to U3a.
+  - Prod adoption waits for the operator.
