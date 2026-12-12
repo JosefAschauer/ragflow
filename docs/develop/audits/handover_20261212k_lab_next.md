@@ -40,8 +40,9 @@ This handover replaces 12j. The next free register number is **RC-707**. The 12c
 ## State notes
 
 - **Anchors:** `scripted_steps_20261212/rc672u4b_anchors.txt` is still anchored to base `3d9366de73`. The
-  `consumer.go:951 completedDocsWithoutNavInput\(completed, navIn\)` line does not match HEAD. Fix it before any
-  re-run of `wt_setup.sh`.
+  `consumer.go:951 completedDocsWithoutNavInput\(completed, navIn\)` line does not match HEAD, and the new pin's line
+  is anchored to HEAD. Fix both before any re-run of `wt_setup.sh`.
+- **U4b design §4 DONE:** items 1-4, 6 and 7 are done. Item 5 (acceptance on S) is Next 1.
 - **Worktree** `/home/jo/rf/ragflow_go-rc649` is on `rc672/u4b` (merged); fast-forward or reset it to spike before the
   next unit.
 - **Main checkout:** `.serena/project.yml` md5 `26876eb1f0c84ef9a0595b7e492d5eee`. `AGENTS.md` is the operator's

@@ -275,7 +275,7 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
 
 ## U4b after review (12-12j/k)
 
-- **Quality, after review: 3 fix cycles, all found by review, none by the gates.**
+- **Quality, after review: 2 fix cycles over 3 review rounds, both found by review, none by the gates.**
   - Sol r1 F1: the U4b regression `[D(d), C[wiki](d), C[wiki](e)]`, fixed in `86c15cf5c5`.
   - Terra r2 R2-F1: the F1 exemption kept the nav of a disabled document, fixed in round 3 (operator-approved),
     `79d64bd454`.

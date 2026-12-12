@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-12: RC-672 U4b (with RC-705) and RC-699 merged and deployed; A2 re-run passes the corrected (ii)
+
+- **Merge:** `rc672/u4b` (`79d64bd454`, Terra r3 APPROVE) into spike as `ec2f045219`. The Go tree equals the gated
+  commit: go 4/4 pins, qdrant 25/25, mutants 22/22 KILLED.
+- **Deploy:** binary `5751b44e…` (LLD 20.1.8, help ok) into api, ingestor and admin, replacing `2956b9f6…`.
+  - No `--migrate`: the delta is `knowledge_compile` only.
+  - DB dump `ragflow_go.pre-rc672u4b-20261212T154932Z.sql.gz`.
+  - Record: `audits/rc672_u4b_deploy_20261212/README.md`.
+- **A2 re-run: PASS.**
+  - (ii) on the fixed binary: 0 old-literal lines and exactly one `claim folded unacked inflight entries to the
+    backlog head` line, with `folded_entries` 3 and `claim_attempts` 1.
+  - (i), (iii) and (iv) hold as before.
+- **Scans and smoke:** the log scan is 0 on every item (error-level lines included), and the MySQL scan is clean.
+  The retrieval smoke gives 3/3 code 0.
+- **Remaining:** RC-672 lab acceptance on S (U4b design §4 item 5), then U6 and U5 (S12 added to §2.5), then A6 and A8.
+
 ## 2026-12-12: RC-649 §4 acceptance A7 and A2 pass on the lab; RC-699 fixed on a branch (not merged)
 
 - **Run** on the same U4 binary, no deploy. Preflight: `ingestion_task` by status COMPLETED 213, FAILED 18,
