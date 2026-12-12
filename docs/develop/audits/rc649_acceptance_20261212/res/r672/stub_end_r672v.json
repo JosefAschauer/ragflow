@@ -1,0 +1,1 @@
+{"run": "r672v", "mode": "script", "fail": [], "fixtures": null, "bodies": "r672v.bodies.jsonl", "requests": 4, "hits": 4, "misses": 0, "statuses": {"200": 4}, "kinds": {"batch": 4}, "distinct_hashes": 4, "multiset_sha256": "c7d7310f0acbab9fd0bda90f46745c22451b8c30824618e540cbb31b3833560d", "seconds": 138.1}

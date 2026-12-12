@@ -12210,7 +12210,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - The fix is unit U4b, reviewed by Sol r1 (APPROVE-WITH-FIXES, folded). It is not implemented yet.
     - **Fixed 2026-12-12: U4b `497351a772` → `86c15cf5c5` → `79d64bd454`, diff review r3 Terra APPROVE, merged to
       spike `ec2f045219`, deployed to the lab (binary `5751b44e…`, `audits/rc672_u4b_deploy_20261212/README.md`).**
-      Gates: go 4/4 pins, qdrant 25/25, mutants 22/22 KILLED. The lab acceptance on S has not run yet.
+      Gates: go 4/4 pins, qdrant 25/25, mutants 22/22 KILLED.
+    - **Lab acceptance on S: PASS (2026-12-12 16:05-16:07Z, binary `5751b44e…`).** One claim held
+      `doc_enabled(s2)`, `doc_deleted(s)` and `doc_completed(s)`. The re-parse dropped `Tartu` and `located_in`, and
+      both dataset rows (control: present with [s] before) are gone. The rest equals the two-batch expectation. The
+      multi-source row and dropped-kind marker cases rest on pins B1 and B2. Record:
+      `audits/rc649_acceptance_20261212/r672_scenario.md`, `r672.sh`, `res/r672/result.txt`.
   - **RC-673 (lab Go, pre-existing, security; Go twin of RC-643 class L, lead-read 2026-12-11): file delete and
     link-to-datasets replace remove a file's documents from datasets without a dataset-access check.**
     - Delete: `FileService.DeleteFiles` (`internal/service/file/file_delete.go:23-66`) gates each file with

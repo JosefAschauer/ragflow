@@ -1,0 +1,1 @@
+{"code":0,"message":"success","data":{"models":[{"model_provider":"OpenAI-API-Compatible","model_instance":"chat-stub","model_name":"lab-chat-stub","model_id":"1cf6ecad1ad44b63bcb27cc5ff033f37","model_type":"chat","enable":true}]}}

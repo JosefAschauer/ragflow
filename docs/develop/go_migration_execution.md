@@ -1,5 +1,16 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-12: RC-672 lab acceptance on S passes (U4b design §4 item 5)
+
+- **Scenario:** `audits/rc649_acceptance_20261212/r672_scenario.md`, reviewed by Terra r1
+  (`audits/rc672_s_scenario_review_r1.md`; F1-F3 folded). Script: `r672.sh`.
+- **Run (binary `5751b44e…`): PASS.** One claim (att 2, after one fold) took `doc_enabled(s2)`, `doc_deleted(s)` and
+  `doc_completed(s)`. The re-parse dropped `Tartu` and `located_in`, and their dataset rows (control: present with [s]
+  before) are gone. The dataset rows equal the two-batch expectation. Scans clean: one error-level line, the
+  intended hold failure.
+- **Fixture:** S gains s2 `390ef43c…` (disabled); s is now enabled. DB dump `ragflow_go.pre-r672-20261212T160402Z.sql.gz`.
+- **U4b design §4 is complete.**
+
 ## 2026-12-12: RC-672 U4b (with RC-705) and RC-699 merged and deployed; A2 re-run passes the corrected (ii)
 
 - **Merge:** `rc672/u4b` (`79d64bd454`, Terra r3 APPROVE) into spike as `ec2f045219`. The Go tree equals the gated

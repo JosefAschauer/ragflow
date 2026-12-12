@@ -1,0 +1,13 @@
+dataset graph entity lumen pump doc=c6bad9 src=['s']
+dataset graph entity orvanta foundry doc=c6bad9 src=['s']
+dataset graph entity 云帆水泵 doc=c6bad9 src=['s2']
+dataset graph entity 青松研究所 doc=c6bad9 src=['s2']
+dataset graph relation Orvanta Foundry->Lumen Pump:owns doc=c6bad9 src=['s']
+dataset graph relation 青松研究所->云帆水泵:owns doc=c6bad9 src=['s2']
+doc graph entity lumen pump doc=s src=[]
+doc graph entity orvanta foundry doc=s src=[]
+doc graph entity 云帆水泵 doc=s2 src=[]
+doc graph entity 青松研究所 doc=s2 src=[]
+doc graph relation Orvanta Foundry->Lumen Pump:owns doc=s src=[]
+doc graph relation 青松研究所->云帆水泵:owns doc=s2 src=[]
+marker graph avail=0

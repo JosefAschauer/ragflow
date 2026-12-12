@@ -1,0 +1,103 @@
+r672 start 2026-12-12T16:05:22.265Z
+active ingestion_task=0
+spec check [1, 0, 0, 0]
+{"run": "r672v", "mode": "script", "fixtures": 0}
+docs: fc5d54 status=0 progress=1 chunk_num=1 
+s2 uploaded 390ef43c7a8841b6b703b02f1ddb8ff5
+parse s2: {"code":0,"message":"success"}
+1.1 ok: 390ef4 status=1 progress=1 chunk_num=1 fc5d54 status=0 progress=1 chunk_num=1 
+toggle s_enable: {"code":0,"message":"success","data":{"fc5d5476447140e89bb46188d84cd4fb":{"status":"1"}}}
+toggle s2_disable: {"code":0,"message":"success","data":{"390ef43c7a8841b6b703b02f1ddb8ff5":{"status":"0"}}}
+1.4 before:
+  dataset graph entity lumen pump doc=c6bad9 src=['s']
+  dataset graph entity orvanta foundry doc=c6bad9 src=['s']
+  dataset graph entity tartu doc=c6bad9 src=['s']
+  dataset graph relation Orvanta Foundry->Lumen Pump:owns doc=c6bad9 src=['s']
+  dataset graph relation Orvanta Foundry->Tartu:located_in doc=c6bad9 src=['s']
+  doc graph entity lumen pump doc=s src=[]
+  doc graph entity orvanta foundry doc=s src=[]
+  doc graph entity tartu doc=s src=[]
+  doc graph entity 云帆水泵 doc=s2 src=[]
+  doc graph entity 青松研究所 doc=s2 src=[]
+  doc graph relation Orvanta Foundry->Lumen Pump:owns doc=s src=[]
+  doc graph relation Orvanta Foundry->Tartu:located_in doc=s src=[]
+  doc graph relation 青松研究所->云帆水泵:owns doc=s2 src=[]
+  marker graph avail=0
+1.4 control PASS
+2.1 break rows=1
+toggle s2_enable_hold: {"code":0,"message":"success","data":{"390ef43c7a8841b6b703b02f1ddb8ff5":{"status":"1"}}}
+2.3 restore rows=1 at 2026-12-12T16:05:35.884Z
+2.3 default: {"code":0,"message":"success","data":{"models":[{"model_provider":"OpenAI-API-Compatible","model_instance":"chat-stub","model_name":"lab-chat-stub","model_id":"1cf6ecad1ad44b63bcb27cc5ff033f37","model_type":"chat","enable":true}]}}
+16:05:32.823 knowledge_compile: claimed dataset batch att=1 [('390ef4', 'doc_enabled')]
+16:05:32.833 knowledge_compile: progress att=None []
+16:05:32.833 knowledge_compile: processing claimed batch att=None []
+16:05:32.833 knowledge_compile: batch merge start att=None []
+16:05:33.022 knowledge_compile: progress att=None []
+16:05:33.026 knowledge_compile: progress att=None []
+16:05:33.027 knowledge_compile: batch processing failed, leaving batch fo att=None []
+2.4 row=[running	1	knowledg	2026-12-12 16:07:32	1	0]
+2.4 window end 2026-12-12 16:07:32 UTC (117 s left)
+2.4 claim line: 16:05:32.823 knowledge_compile: claimed dataset batch att=1 [('390ef4', 'doc_enabled')]
+parse s_reparse: {"code":0,"message":"success"}
+3.2 queued at 2026-12-12T16:05:39.567Z: 390ef4:doc_enabled fc5d54:doc_deleted fc5d54:doc_completed  | 390ef4 status=1 progress=1 chunk_num=1 fc5d54 status=1 progress=1 chunk_num=1 
+3.3 S claim lines since re-parse: 0
+4 lines since 2:
+  16:05:32.823 knowledge_compile: claimed dataset batch att=1 [('390ef4', 'doc_enabled')]
+  16:05:32.833 knowledge_compile: progress att=None []
+  16:05:32.833 knowledge_compile: processing claimed batch att=None []
+  16:05:32.833 knowledge_compile: batch merge start att=None []
+  16:05:33.022 knowledge_compile: progress att=None []
+  16:05:33.026 knowledge_compile: progress att=None []
+  16:05:33.027 knowledge_compile: batch processing failed, leaving batch fo att=None []
+  16:05:36.734 knowledge_compile: published backlog entry att=None []
+  16:05:36.734 knowledge_compile: published worker notify att=None []
+  16:07:34.121 knowledge_compile: claim folded unacked inflight entries to  att=1 []
+  16:07:34.122 knowledge_compile: claimed dataset batch att=2 [('390ef4', 'doc_enabled'), ('fc5d54', 'doc_deleted'), ('fc5d54', 'doc_completed')]
+  16:07:34.128 knowledge_compile: progress att=None []
+  16:07:34.128 knowledge_compile: processing claimed batch att=None []
+  16:07:34.128 knowledge_compile: batch merge start att=None []
+  16:07:34.366 knowledge_compile: progress att=None []
+  16:07:34.369 knowledge_compile: progress att=None []
+  16:07:34.602 knowledge_compile: progress att=None []
+  16:07:34.605 knowledge_compile: progress att=None []
+  16:07:34.783 knowledge_compile: mergeStructureDataset entry att=None []
+  16:07:34.783 knowledge_compile: mergeStructureDataset buckets att=None []
+  16:07:34.883 knowledge_compile: progress att=None []
+  16:07:34.886 knowledge_compile: progress att=None []
+  16:07:34.978 knowledge_compile: progress att=None []
+  16:07:34.981 knowledge_compile: progress att=None []
+  16:07:34.984 knowledge_compile: progress att=None []
+  16:07:34.987 knowledge_compile: progress att=None []
+  16:07:35.030 knowledge_compile: ProjectWikiGraph load att=None []
+  16:07:35.078 knowledge_compile: batch merge complete att=None []
+  16:07:35.082 knowledge_compile: progress att=None []
+  16:07:35.083 knowledge_compile: acked dataset batch att=None [('390ef4', 'doc_enabled'), ('fc5d54', 'doc_deleted'), ('fc5d54', 'doc_completed')]
+4.2 claims since re-parse: 1
+4.2 PASS one claim, att=2, [E(s2) D(s) C(s)]
+4.2 fold lines since re-parse: "folded_entries": 1, "claim_attempts": 1 
+4.3 claims with D(s) and no C(s) since T0: 0
+5 after:
+  dataset graph entity lumen pump doc=c6bad9 src=['s']
+  dataset graph entity orvanta foundry doc=c6bad9 src=['s']
+  dataset graph entity 云帆水泵 doc=c6bad9 src=['s2']
+  dataset graph entity 青松研究所 doc=c6bad9 src=['s2']
+  dataset graph relation Orvanta Foundry->Lumen Pump:owns doc=c6bad9 src=['s']
+  dataset graph relation 青松研究所->云帆水泵:owns doc=c6bad9 src=['s2']
+  doc graph entity lumen pump doc=s src=[]
+  doc graph entity orvanta foundry doc=s src=[]
+  doc graph entity 云帆水泵 doc=s2 src=[]
+  doc graph entity 青松研究所 doc=s2 src=[]
+  doc graph relation Orvanta Foundry->Lumen Pump:owns doc=s src=[]
+  doc graph relation 青松研究所->云帆水泵:owns doc=s2 src=[]
+  marker graph avail=0
+5 Tartu|located_in rows: 0
+5 dataset rows MATCH 
+5 s doc rows 3 ['doc graph entity lumen pump', 'doc graph entity orvanta foundry', 'doc graph relation Orvanta Foundry->Lumen Pump:owns']
+5 markers ['marker graph avail=0']
+6 panic|traceback|byte drift: 0
+6 S ERROR lines: 0
+6 inflight not empty after ack: 0
+toggle r_disable_s2: {"code":0,"message":"success","data":{"390ef43c7a8841b6b703b02f1ddb8ff5":{"status":"0"}}}
+7 restore wait=0 row=[completed	0		NULL	0	0] 390ef4 status=0 progress=1 chunk_num=1 fc5d54 status=1 progress=1 chunk_num=1 
+stub: {"run": "r672v", "mode": "script", "fail": [], "fixtures": null, "bodies": "r672v.bodies.jsonl", "requests": 4, "hits": 4, "misses": 0, "statuses": {"200": 4}, "kinds": {"batch": 4}, "distinct_hashes": 4, "multiset_sha256": "c7d7310f0acbab9fd0bda90f46745c22451b8c30824618e540cbb31b3833560d", "seconds": 138.1}
+r672 end 2026-12-12T16:07:40.732Z
