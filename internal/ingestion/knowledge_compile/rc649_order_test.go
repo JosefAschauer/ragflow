@@ -519,7 +519,7 @@ func foldLog(t *testing.T, logs *observer.ObservedLogs, msg string, level zapcor
 // the folded count once, and a fold that moved nothing logs nothing.
 func TestRC649FoldLogsTheFoldedCount(t *testing.T) {
 	const (
-		claimMsg   = "knowledge_compile: reclaimed expired inflight lease"
+		claimMsg   = "knowledge_compile: claim folded unacked inflight entries to the backlog head"
 		cancelMsg  = "knowledge_compile: cancel folded inflight entries to the backlog head"
 		restoreMsg = "knowledge_compile: restore lease folded inflight entries to the backlog head"
 	)
@@ -529,9 +529,9 @@ func TestRC649FoldLogsTheFoldedCount(t *testing.T) {
 		o.leftoverDelete(t)
 		o.publish(t, "d1", EventTypeCompleted)
 		o.claim(t)
-		fields := foldLog(t, logs, claimMsg, zapcore.WarnLevel, "reclaimed_entries", 1)
-		if fields["tenant_id"] != "tenant" {
-			t.Errorf("tenant_id = %v, want %q", fields["tenant_id"], "tenant")
+		fields := foldLog(t, logs, claimMsg, zapcore.WarnLevel, "folded_entries", 1)
+		if fields["tenant_id"] != "tenant" || fields["claim_attempts"] != int64(1) {
+			t.Errorf("tenant_id = %v, claim_attempts = %v; want %q, 1", fields["tenant_id"], fields["claim_attempts"], "tenant")
 		}
 	})
 	t.Run("cancel folds the live batch", func(t *testing.T) {
