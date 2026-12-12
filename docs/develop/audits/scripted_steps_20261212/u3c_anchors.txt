@@ -1,0 +1,16 @@
+# RC-649 U3c anchors on rc649/build 227dfcfb12 (path:line:ERE). Every site the U3c brief cites.
+web/src/hooks/use-dataset-generate.ts:40:const PollIntervalMs = 5000
+web/src/hooks/use-dataset-generate.ts:68:idle/pending/running/completed
+web/src/hooks/use-dataset-generate.ts:87:refetchInterval: \(query\) =>
+web/src/hooks/use-dataset-generate.ts:91:const state = query\.state\.data\?\.compilationState
+web/src/hooks/use-dataset-generate.ts:208:export function useGenerateStatus
+web/src/hooks/use-dataset-generate.ts:216:if \(data\.compilationError\)
+web/src/pages/dataset/compilation/nav-tree-left-panel.tsx:123:compilationError
+web/src/pages/dataset/compilation/compile-progress-board.tsx:33:compilationError
+internal/service/dataset/compilation_status.go:22:Error is NOT a fifth
+internal/service/dataset/compilation_status.go:28:json:"state"
+internal/service/dataset/compilation_status.go:85:requestedKind != "" && st\.Inflight == 0 && st\.Backlog == 0
+internal/ingestion/knowledge_compile/scheduler.go:67:const maxClaimAttempts = 3
+internal/ingestion/knowledge_compile/scheduler.go:440:row\.State == DatasetStateFailed
+internal/ingestion/knowledge_compile/scheduler.go:455:row\.ClaimAttempts >= maxClaimAttempts
+internal/ingestion/knowledge_compile/rc649_terminal_test.go:159:func TestRC649T5CapGoesTerminal
