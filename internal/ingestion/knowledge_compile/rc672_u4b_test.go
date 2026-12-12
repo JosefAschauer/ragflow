@@ -221,3 +221,113 @@ func TestRC672U3StripStructureUnsupportedEngine(t *testing.T) {
 		t.Errorf("writes on an unsupported engine: updates %v, deletes %v; want none", eng.updates, eng.deleteConds)
 	}
 }
+
+// rc672WikiPageReader adds the Wiki page loads to fakeReader and
+// rc672WikiPageWriter the merged Wiki page delete to fakeWriter, so a batch with
+// affected Wiki keys runs to completion.
+type rc672WikiPageReader struct {
+	*fakeReader
+}
+
+func (rc672WikiPageReader) LoadMergedWikiPages(context.Context, string, string) ([]kccommon.Product, error) {
+	return nil, nil
+}
+
+type rc672WikiPageWriter struct {
+	*fakeWriter
+}
+
+func (rc672WikiPageWriter) DeleteMergedWikiPages(context.Context, string, string, []string) error {
+	return nil
+}
+
+func (r rc672WikiPageReader) LoadDocumentWikiPagesBySlugs(_ context.Context, _, _ string, slugs []string) ([]kccommon.Product, error) {
+	var pages []kccommon.Product
+	for _, p := range r.products {
+		if p.Variant == kccommon.VariantWiki && slices.Contains(slugs, kccommon.MetaString(p.Meta, "slug")) {
+			pages = append(pages, p)
+		}
+	}
+	return pages, nil
+}
+
+func rc672U4WikiPage(docID, slug, content string) kccommon.Product {
+	return kccommon.Product{
+		ID: docID + "-page-" + slug, DocID: docID, Variant: kccommon.VariantWiki, Content: content,
+		Meta: map[string]any{
+			"kind": "page", "page_type": "entity", "slug": slug, "title": slug,
+			"source_doc_ids": []string{docID}, "source_chunk_ids": []string{docID + "-chunk-1"},
+		},
+	}
+}
+
+func rc672TreeRoot(docID string) kccommon.Product {
+	return kccommon.Product{DocID: docID, Variant: kccommon.VariantTree, Content: docID + " summary", Meta: map[string]any{"kind": "root"}}
+}
+
+// TestRC672U4WikiOnlyBystanderKeepsNav (U4b r1 F1): a completion whose
+// Variants are exactly ["wiki"] republishes the Wiki variant only and leaves
+// the document's tree rows and navigation live, so it removes navigation only
+// when its document is replaced in the batch. Both documents hold tree rows;
+// the Variants gate alone keeps them out of the navigation input.
+func TestRC672U4WikiOnlyBystanderKeepsNav(t *testing.T) {
+	wiki := string(kccommon.VariantWiki)
+	run := func(t *testing.T, products []kccommon.Product, seed []kccommon.Product, entries []BacklogEntry) *recordingNavService {
+		t.Helper()
+		previous := nav.GetNavService()
+		recorder := &recordingNavService{}
+		nav.SetNavService(recorder)
+		t.Cleanup(func() { nav.SetNavService(previous) })
+		store := &memoryWikiContributionStore{items: map[string]wikiDocumentContribution{}}
+		if len(seed) > 0 {
+			if err := store.Put(t.Context(), "tenant-1", "kb-1", buildWikiDocumentContribution(seed[0].DocID, seed)); err != nil {
+				t.Fatalf("seed contribution: %v", err)
+			}
+		}
+		c := NewConsumer(
+			NewFakeScheduler(),
+			WithReader(rc672WikiPageReader{&fakeReader{products: products}}),
+			WithWriter(rc672WikiPageWriter{&fakeWriter{}}),
+			WithDeduperFactory(func(context.Context, string) (Deduper, error) { return NewNoopDeduper(), nil }),
+			withWikiContributionStore(store),
+		)
+		if err := c.processBatch(context.Background(), "tenant-1", "kb-1", "", entries, nil); err != nil {
+			t.Fatalf("processBatch: %v", err)
+		}
+		return recorder
+	}
+
+	// [D(d), C[wiki](d), C[wiki](e)]: e's Wiki contribution is unchanged and d
+	// has none, so the batch's Wiki diff is empty; d is replaced.
+	t.Run("replaced_and_bystander", func(t *testing.T) {
+		ePage := rc672U4WikiPage("e", "cao-cao", "same content")
+		recorder := run(t,
+			[]kccommon.Product{rc672TreeRoot("d"), rc672TreeRoot("e"), ePage},
+			[]kccommon.Product{ePage},
+			[]BacklogEntry{
+				rc672Entry("d", EventTypeDeleted, rc672FullVariants...),
+				rc672Entry("d", EventTypeCompleted, wiki),
+				rc672Entry("e", EventTypeCompleted, wiki),
+			})
+		if slices.Contains(recorder.removed, "e") {
+			t.Errorf("bystander e: navigation removed (removed %v); want e kept", recorder.removed)
+		}
+		if !slices.Contains(recorder.removed, "d") {
+			t.Errorf("replaced d: navigation not removed (removed %v); want d removed", recorder.removed)
+		}
+		if len(recorder.upserted) != 0 {
+			t.Errorf("navigation upserted %+v; want none", recorder.upserted)
+		}
+	})
+
+	// [C[wiki](e)] alone, with a changed Wiki contribution (affected keys).
+	t.Run("lone_changed_wiki", func(t *testing.T) {
+		recorder := run(t,
+			[]kccommon.Product{rc672TreeRoot("e"), rc672U4WikiPage("e", "cao-cao", "new content")},
+			[]kccommon.Product{rc672U4WikiPage("e", "cao-cao", "old content")},
+			[]BacklogEntry{rc672Entry("e", EventTypeCompleted, wiki)})
+		if slices.Contains(recorder.removed, "e") {
+			t.Errorf("wiki-only e with a changed contribution: navigation removed (removed %v); want e kept", recorder.removed)
+		}
+	})
+}

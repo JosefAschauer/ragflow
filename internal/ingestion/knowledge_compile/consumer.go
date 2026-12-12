@@ -955,7 +955,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// Graph, Timeline, and Mindmap products have no navigation projection.
 	navIn := navInputFromProducts(kb, incoming)
 	c.reportProgress(ctx, tenant, kb, token, taskTypes, 0.40, "merging_navigation", fmt.Sprintf("Merging navigation products: %d", len(navIn)))
-	if docsWithoutNav := completedDocsWithoutNavInput(completed, navIn); len(docsWithoutNav) > 0 {
+	if docsWithoutNav := completedDocsWithoutNavInput(completed, navIn, replaced); len(docsWithoutNav) > 0 {
 		if err := c.removeNavLocked(ctx, tenant, kb, token, docsWithoutNav); err != nil {
 			return err
 		}
@@ -1316,13 +1316,23 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	return nil
 }
 
-func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertDocInput) []string {
+// completedDocsWithoutNavInput returns the completed documents whose navigation
+// is removed because this batch routes no navigation input for them. A
+// completion whose Variants are exactly ["wiki"] republishes the Wiki variant
+// only and leaves the document's tree rows and navigation live, so it is
+// skipped unless its document is in replaced (sorted).
+func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertDocInput, replaced []string) []string {
 	withNav := make(map[string]struct{}, len(inputs))
 	for _, input := range inputs {
 		withNav[input.DocID] = struct{}{}
 	}
 	withoutNav := make([]string, 0, len(completed))
 	for _, entry := range completed {
+		if len(entry.Variants) == 1 && variantsContain(entry.Variants, "wiki") {
+			if _, isReplaced := slices.BinarySearch(replaced, entry.DocID); !isReplaced {
+				continue
+			}
+		}
 		if _, ok := withNav[entry.DocID]; !ok {
 			withoutNav = append(withoutNav, entry.DocID)
 		}
