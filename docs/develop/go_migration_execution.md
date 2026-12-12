@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-12: RC-649 U3 deployed to the lab (U0-U3 and U8, code at `88da33ce4c`)
+
+- **Preflight** (design §4 "Before deploy"): 0 active `ingestion_task`, 0 `task` rows other than the 3 idle
+  `visual_graph_due` markers; `knowledge_compile_docs_backlog` and `_inflight` both 0, re-checked just before the stop.
+  DB dump `ragflow-go-lab/backups/ragflow_go.pre-rc649u3-20261212T115526Z.sql.gz`.
+- **Binary** built by `wp17run.sh build --go` from HEAD `2eacc7a1db` (non-docs tree = `88da33ce4c`): sha256
+  `247638d2…`, LLD 20.1.8, help for `--api --ingestor --admin --migrate`. Backup
+  `ragflow-go-lab/backups/ragflow_server.pre-rc649u3-20261212T115526Z`.
+- **Migrate** with the app stopped: the log shows "Lab migrate step pending … no claim_attempts column", then "Added
+  knowledge_compile_docs.claim_attempts" and "Database migrations completed". `SHOW COLUMNS` returns
+  `claim_attempts int NO 0`; the 6 rows are `completed`/0. api, ingestor and admin were recreated: 0 restarts, the
+  in-container hash matches, and no "migrate step pending" line at startup.
+- **Web** `dist-2eacc7a1d` (vite production build of HEAD): listing and `conf.json` equal the live dist, a
+  scratch-port load showed 0 page errors, `current` was switched, and the served `index.html` md5 equals the bundle's
+  (`1d2c44a2…`; the old one was `092d945e…`).
+- **After:** retrieval TCM, music and Psychology each returned code 0 with 5 chunks (the music hits are vision image
+  chunks). Log scan since start: 0 `byte drift|traceback|panic`, 0 error lines, 0 `reclaimed expired inflight`. The
+  ingestor's "embedding tokenizers unavailable" warning predates this deploy (deploy logs since 11-19).
+- The §4 runtime scenarios (A1-A8) were not run. They wait until the later units are in.
+
 ## 2026-12-11: WP17 U9 DONE (deploy, web fix, §7 probe)
 
 - **Deploy** (no `--migrate`; preflight 0 active `ingestion_task`, no enrichment):
