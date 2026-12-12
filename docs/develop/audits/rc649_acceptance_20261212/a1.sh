@@ -31,5 +31,5 @@ print('after rows', len(d), dict(c))
 EOF
 SQL "SELECT 'chunk_num', chunk_num, progress FROM document WHERE id='$DOC_D1'" >> "$O/a1_poll.txt"
 kc $KB_W >> "$O/a1_poll.txt"
-ilog "$T0" | grep -a "$KB_W" | grep -aE "published backlog entry|claimed dataset batch|batch merge start|batch merge complete|acked dataset batch|failed|reclaimed" | cut -c1-600 > "$O/a1_log.txt"
+ilog "$T0" | grep -a "$KB_W" | grep -aE "published backlog entry|claimed dataset batch|batch merge start|batch merge complete|acked dataset batch|failed|reclaimed|claim folded" | cut -c1-600 > "$O/a1_log.txt"
 cat "$O/a1_poll.txt"

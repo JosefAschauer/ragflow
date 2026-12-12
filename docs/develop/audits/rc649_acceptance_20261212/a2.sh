@@ -94,7 +94,10 @@ print('d1 rows', len(d), dict(c))
 EOF
 wlines "$T0" > "$P/wlines.txt"
 timeout 30 docker logs --since "$T0" $ING > "$P/ingestor_log.txt" 2>&1
-log "reclaimed lines since T5: $(nline "$T5" "reclaimed expired inflight lease")"
+# (ii): the removed sweeper's literal must be absent; the claim fold (RC-699: pre-fix binaries log it under that
+# literal) appears once, at the first claim after the restart, with claim_attempts 1 on a fixed binary.
+log "old-literal lines since T5: $(nline "$T5" "reclaimed expired inflight lease")"
+log "claim fold lines since T5: $(ilog "$T5" | grep -a "$KB_W" | grep -a "claim folded unacked inflight entries" | sed -E 's/.*("folded_entries"[^}]*).*/\1/' | tr '\n' ' ')"
 # restore the fixture: d3 and d4 enabled
 TR=$(now); toggle "$DOC_D3" 1 r_enable_d3; toggle "$DOC_D4" 1 r_enable_d4
 r_() { [ "$(row | awk -F'\t' '{print $1,$5,$6}')" = "completed 0 0" ] && [ "$(nline "$TR" "acked dataset batch")" -ge 1 ]; }

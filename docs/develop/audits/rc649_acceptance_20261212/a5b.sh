@@ -19,7 +19,7 @@ while [ "$(date +%s)" -lt "$end" ]; do
 done
 awk '{print $2,$3,$4}' "$O/a5b_poll.txt" | uniq -c | tee "$O/a5b_states.txt"
 kc $KB_W | tee "$O/a5b_result.txt"
-ilog "$T0" | grep -a "$KB_W" | grep -aE "claimed dataset batch|acked dataset batch|failed|reclaimed" | python3 -I -c '
+ilog "$T0" | grep -a "$KB_W" | grep -aE "claimed dataset batch|acked dataset batch|failed|reclaimed|claim folded" | python3 -I -c '
 import sys,json,re
 for l in sys.stdin:
     j=json.loads(re.search(r"\{.*",l).group(0)); print(l[11:23], l.split("\t")[3].split("{")[0].strip()[:40], j.get("claim_attempts"), [(e["doc_id"][:6],e["event_type"]) for e in j.get("batch",[])])' | tee -a "$O/a5b_result.txt"
