@@ -430,10 +430,13 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 		return ClaimResult{}, false, err
 	}
 	if folded > 0 {
-		common.Warn("knowledge_compile: reclaimed expired inflight lease",
+		// The previous claim ended unacked: released (its attempt given back),
+		// failed, or lost with its worker (lease expired).
+		common.Warn("knowledge_compile: claim folded unacked inflight entries to the backlog head",
 			zap.String("dataset_id", datasetID),
 			zap.String("tenant_id", row.TenantID),
-			zap.Int64("reclaimed_entries", folded))
+			zap.Int64("folded_entries", folded),
+			zap.Int("claim_attempts", row.ClaimAttempts))
 	}
 	if row.State == DatasetStateFailed {
 		return ClaimResult{}, false, nil // terminal until a re-arming publish or the retry endpoint
