@@ -1,5 +1,37 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-12: RC-649 U4 merged and deployed to the lab (fence on the contribution commit, code at `82a40fd791`)
+
+- **Change** `dc1762d38d`: both `commitWikiContributions` calls in `processBatch` run inside `withWriteLock`
+  (+14/−2). Pins K1-K4 run on the fake tier; K4m, K5a, K5b and K5c run on MySQL.
+- **Reviews:**
+  - Astra r1 (`audits/rc649_u4_diff_review_r1.md`): SHIP, with two Low findings.
+    - F1 (`:1294` exclusion unpinned) was folded as K5c (`82a40fd791`), a test-only change.
+    - F2 is registered as RC-698 (lab C): the heartbeat waits on the row lock; the lab's
+      `innodb_lock_wait_timeout` is 50 s.
+  - Sol r1 on K5c (`audits/rc649_u4_k5c_review_r1.md`): SHIP. Its Low finding is already covered by K1. The lead
+    refuted its side observation that `UpdateProgress` expires the lease.
+- **Gates on `82a40fd791`:**
+  - The unit tier and all 4 fake pins pass.
+  - On MySQL the package is ok and 6/6 MySQL pins pass.
+  - Mutants 9/9 killed, including `my-unfenced-1294` and `my-check-then-commit-1294`.
+  - Evidence: `ragflow-go-lab/build-wp17/rc649u4-evidence/`.
+- **Merge:** spike was merged into `rc649/build` (`d544d1887b`), then fast-forwarded. The non-docs tree equals
+  `82a40fd791`.
+- **Deploy** (no `--migrate`, no web change):
+  - Preflight, re-checked just before the stop: 0 active `ingestion_task`, 0 active `task` rows, and
+    knowledge_compile backlog and inflight both 0.
+  - DB dump: `ragflow-go-lab/backups/ragflow_go.pre-rc649u4-20261212T123433Z.sql.gz`.
+  - Binary `2956b9f6…`, LLD 20.1.8, help for `--api --ingestor --admin --migrate`. Backup of the U3 binary
+    `247638d2…`: `ragflow-go-lab/backups/ragflow_server.pre-rc649u4-20261212T123433Z`.
+  - Installed 12:34:56Z. api, ingestor and admin show the in-container hash, 0 restarts.
+- **After:**
+  - Retrieval smoke: Psychology, music and TCM each returned HTTP 200, code 0 and 30 chunks.
+  - Log scan since the start: 0 `byte drift|traceback|panic`, 0 error lines, 0 `reclaimed expired inflight`. The
+    only warnings are the known tokenizer warning and "Admin server is available".
+- The fenced commit path has not run at runtime: the smoke does not touch it. It stays unexercised until the §4
+  acceptance scenarios.
+
 ## 2026-12-12: RC-649 U3 deployed to the lab (U0-U3 and U8, code at `88da33ce4c`)
 
 - **Preflight** (design §4 "Before deploy"): 0 active `ingestion_task`, 0 `task` rows other than the 3 idle
