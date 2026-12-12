@@ -29,6 +29,7 @@ MY_PINS=( # integration tier, real mysqlScheduler
   TestRC649K4TerminalMidBatchFencesCommitOnMySQL
   TestRC649K5aTakeoverBeforeCommitOnMySQL
   TestRC649K5bClaimWaitsForCommitOnMySQL
+  TestRC649K5cClaimWaitsForCompletionCommitOnMySQL # added after the Astra r1 review (gap at the :1294 commit)
   TestRC649T4ConcurrentTryClaimCountsOnceOnMySQL
   TestRC649T10FailedDatasetDoesNotStarveOnMySQL
 )

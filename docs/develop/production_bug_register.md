@@ -12375,6 +12375,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `doc_completed`. That does not re-arm a `failed` row (OQ8 (b)), so a rebuild of a failed dataset would clear its
     products and stay failed. `RebuildDataset` has no in-tree callers. Recorded for the U3 review; to be decided
     when a caller appears.
+  - **RC-698 (lab Go, pre-existing, lengthened by RC-649 U4; found by the U4 Astra r1 review, lead-verified
+    2026-12-12): the claim heartbeat and document publishes wait on the dataset row lock that a worker's locked
+    write holds.**
+    - `TouchClaim` (`internal/ingestion/knowledge_compile/scheduler.go:801-816`) is a plain UPDATE of the same
+      `knowledge_compile_docs` row that `WithDatasetLock` holds `FOR UPDATE` (`:388-404`). While a worker's locked
+      callback runs (`WriteMerged`, `ProjectWikiGraph`, and since U4 the contribution commit: up to 32 engine
+      `Put`/`Delete` calls, `scheduler.go:233`), its own heartbeat waits.
+    - If a hold passes `innodb_lock_wait_timeout` (lab: 50 s, read 2026-12-12), the touch errors and `processClaim`
+      exits as lost-heartbeat (`consumer.go:318-325`, `:342-346`) although the batch finished. The heartbeat runs
+      every 20 s against a 2 min TTL (`consumer.go:120-121`).
+    - A publish waiting on the row (`publishDocumentCleanup`, 15 s budget, `internal/service/document/document_parse.go:573`)
+      can time out the same way.
+    - Normal holds are short; engine calls carry a per-request timeout (Qdrant 15 s if unset,
+      `internal/engine/backends_default.go:76`), so a slow engine can stretch a hold past 50 s. Not measured.
+    - Prod twin: not applicable (Go-only scheduler). Lab: **C**. Trigger: a lost-heartbeat or publish-timeout log
+      line coinciding with a long locked write, or the U5/U6 status work.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
