@@ -49,6 +49,12 @@ type Writer interface {
 	// single update pass, and deletes (in one call) any product whose array
 	// became empty.
 	StripMergedSources(ctx context.Context, tenant, kb string, deletedDocIDs []string) error
+	// StripStructureSources removes docIDs from the source_doc_ids array of the
+	// dataset-level structure rows (entity and relation rows, scope_kwd=
+	// "dataset", every structure kind) and deletes a row whose array became
+	// empty. It touches no Wiki row. A batch that replaces a document's
+	// products calls it before the structure merge re-adds the current ones.
+	StripStructureSources(ctx context.Context, tenant, kb string, docIDs []string) error
 	// ProjectWikiGraph reads every merged wiki_page product for the dataset and
 	// re-materializes the wiki page graph (entities + relations) as
 	// wiki_entity / wiki_relation compiled rows. It is a delete-then-insert
@@ -1336,7 +1342,45 @@ func mergedChunkMap(tenant, kb, runID, inputHash string, now time.Time, p kccomm
 // pool, and any product whose array became empty is deleted in one call. The
 // deleted docs' products themselves are never loaded into memory.
 func (w engineWriter) StripMergedSources(ctx context.Context, tenant, kb string, deletedDocIDs []string) error {
-	if len(deletedDocIDs) == 0 {
+	return w.stripSources(ctx, tenant, kb, deletedDocIDs, nil,
+		[]string{"id", "source_doc_ids", "type_kwd", "compile_kwd"}, nil)
+}
+
+// StripStructureSources removes docIDs from the dataset-level structure rows
+// only. The server filter keeps the scan to scope_kwd="dataset" entity and
+// relation rows; the client check on the row type is the guarantee that no Wiki
+// row (wiki_page, wiki_section, wiki_entity, wiki_relation) is touched. A row
+// may carry its role in knowledge_graph_kwd alone (structureRowType), so both
+// fields are selected.
+func (w engineWriter) StripStructureSources(ctx context.Context, tenant, kb string, docIDs []string) error {
+	if len(docIDs) == 0 {
+		return nil
+	}
+	if !w.datasetStructureSupported() {
+		return w.errDatasetStructureUnsupported()
+	}
+	return w.stripSources(ctx, tenant, kb, docIDs,
+		map[string]interface{}{
+			"scope_kwd":           "dataset",
+			"knowledge_graph_kwd": []string{"entity", "relation"},
+		},
+		[]string{"id", "source_doc_ids", "type_kwd", "knowledge_graph_kwd", "compile_kwd"},
+		func(row map[string]interface{}) bool {
+			switch structureRowType(row) {
+			case "entity", "relation":
+				return true
+			}
+			return false
+		})
+}
+
+// stripSources is the strip both methods share: it pages through the
+// dataset-level rows that list one of docIDs (plus the extra filter terms),
+// keeps those the match accepts (all when match is nil), rewrites the source
+// array of every survivor and deletes every row whose array became empty.
+func (w engineWriter) stripSources(ctx context.Context, tenant, kb string, docIDs []string,
+	extraFilter map[string]interface{}, selectFields []string, match func(map[string]interface{}) bool) error {
+	if len(docIDs) == 0 {
 		return nil
 	}
 	if w.eng == nil {
@@ -1344,9 +1388,20 @@ func (w engineWriter) StripMergedSources(ctx context.Context, tenant, kb string,
 	}
 	eng := w.eng
 	baseName := fmt.Sprintf("ragflow_%s", tenant)
-	delSet := make(map[string]bool, len(deletedDocIDs))
-	for _, d := range deletedDocIDs {
+	delSet := make(map[string]bool, len(docIDs))
+	for _, d := range docIDs {
 		delSet[d] = true
+	}
+	// available_int=1 isolates dataset-level rows; source_doc_ids IN docIDs
+	// pushes the intersection test into the engine so only rows that actually
+	// reference a stripped doc are returned (Infinity array IN means "contains
+	// at least one of").
+	filter := map[string]interface{}{
+		"available_int":  1,
+		"source_doc_ids": docIDs,
+	}
+	for k, v := range extraFilter {
+		filter[k] = v
 	}
 
 	const batchSize = 2000
@@ -1356,17 +1411,10 @@ func (w engineWriter) StripMergedSources(ctx context.Context, tenant, kb string,
 	offset := 0
 	for {
 		res, err := eng.Search(ctx, &types.SearchRequest{
-			IndexNames: []string{baseName},
-			KbIDs:      []string{kb},
-			// available_int=1 isolates dataset-level rows; source_doc_ids IN
-			// deletedDocIDs pushes the intersection test into the engine so only
-			// rows that actually reference a deleted doc are returned (Infinity
-			// array IN means "contains at least one of").
-			Filter: map[string]interface{}{
-				"available_int":  1,
-				"source_doc_ids": deletedDocIDs,
-			},
-			SelectFields: []string{"id", "source_doc_ids", "type_kwd", "compile_kwd"},
+			IndexNames:   []string{baseName},
+			KbIDs:        []string{kb},
+			Filter:       filter,
+			SelectFields: selectFields,
 			// Same reason as the clear sweep: an unordered offset scan can miss a
 			// row, and the survivor keeps a deleted document in its sources.
 			OrderBy: (&types.OrderByExpr{}).Asc("id"),
@@ -1381,7 +1429,7 @@ func (w engineWriter) StripMergedSources(ctx context.Context, tenant, kb string,
 		}
 		for _, c := range res.Chunks {
 			id, _ := c["id"].(string)
-			if id == "" {
+			if id == "" || (match != nil && !match(c)) {
 				continue
 			}
 			src := kccommon.MetaStringSlice(c, "source_doc_ids")
