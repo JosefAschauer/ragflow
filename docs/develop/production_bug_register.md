@@ -12349,6 +12349,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         - `UpdateChunk` and `AddChunk` serialize on one chunk through in-process per-chunk locks (`:1475-1478`,
           `:2145-2148`, image lock `:2619-2625`).
         - Whether these exclude a cross-process purge was not read.
+  - Prod relay 2026-12-12 (session 51, Grok done; record): the read-only Grok review gave **APPROVE WITH CHANGES** on
+    both r2 designs. The ledgers are at prod `c5cb06598b` (RC-647) and `10c83b986e` (inv 329).
+    - Operator decision: **IMG-alt, not rule IMG**, for the 329 image rule. Rule IMG would put MinIO I/O under the
+      document row lock. Every waiter on that lock, RC-647's B2 included, would then hit a 1205 after the 50 s
+      `innodb_lock_wait_timeout`.
+    - IMG-alt's recorded residues:
+      - no exclusion across API processes;
+      - a window between the check and the undo;
+      - RC-693 stays open.
+    - Next in prod: the manual-add r2.1 swap, then the implementation brief. The lab classes of RC-693 and RC-696
+      (D) are unchanged.
   - **RC-697 (lab Go, pre-existing; found by the RC-649 U3a implementer, lead-verified 2026-12-12): a user
     delete schedules no dataset refresh for the deleted user's documents in a surviving dataset.**
     - `CleanupUserExternal` publishes `doc_deleted` with nil variants and task types

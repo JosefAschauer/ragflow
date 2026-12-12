@@ -94,8 +94,11 @@ Reading:
   then never refreshes, and polling stops. The brief said consumers needed no change, which was wrong: they consume
   status *transitions*, and `failed` added a new source state. The script did not cause this; the brief's hard fact
   did. Lesson: a brief's consumer list must cover transition consumers, not only value readers.
-- **F2 (Low), origin: the implementer's pins.** The F1 rune-cut tests assert valid UTF-8 and at most 4000 runes, but
-  not exactly 4000 runes plus a prefix of the input.
+- **F2 (Low), origin: the lead's brief (corrected 12-12c).** The F1 rune-cut tests assert valid UTF-8 and at most 4000
+  runes, but not exactly 4000 runes plus a prefix of the input. Brief step 4b prescribed exactly that weak assertion,
+  so the implementer carried out the brief literally. **Both U3c defects are brief statements carried through.** Open
+  risk: a run-the-list brief may lower the implementer's tendency to challenge the brief. This is measured from now on
+  (see "Proof design").
 - **Not yet fixed.** This is a fix round (U3c-f1); it waits for the operator's reading of the trial.
 
 ## Verdict for the operator (lead's reading)
@@ -107,3 +110,49 @@ Reading:
   - Keep both items.
   - For the next stage, measure a stage of comparable size to U3a.
   - Prod adoption waits for the operator.
+
+## Re-measurement from the transcripts (12-12c, operator asked for proof of time and credits at no quality cost)
+
+Method: `tx_stats` over the subagent transcripts. A turn is one unique API message id; tool calls are `tool_use`
+blocks. Weighted cost is in input-token units: cache read ×0.1, cache write ×1.25, output ×5. The U3a transcript is cut
+at the coordinator's U3b message (line 729), so U3b is not counted. These figures replace the "92 messages / 6.5M"
+line above, which counted transcript lines, not API turns.
+
+| Implementer run | Turns | Calls | Wall min | Cache read | Cache write | Output | Context per turn | Weighted |
+|---|---|---|---|---|---|---|---|---|
+| U3a (no scripts; 19 pins, 43 mutants) | 117 | 147 | 26.3 | 20.0M | 270k | 94.6k | 171k | 2.81M |
+| U3c (scripted; 11 pins, 13 mutants) | 44 | 48 | 9.5 | 3.0M | 93k | 26.3k | 68k | 0.55M |
+| per pin, U3a → U3c | 6.2 → 4.0 | 7.7 → 4.4 | 1.38 → 0.86 | | | | | 148k → 50k (−66 %) |
+| per mutant, U3a → U3c | 2.7 → 3.4 | 3.4 → 3.7 | 0.61 → 0.73 | | | | | 65k → 42k (−35 %) |
+
+Reading:
+
+- **Context per turn fell from 171k to 68k.** This is the mechanism: a gate prints `ok` lines in place of test logs, so
+  the context does not grow with every run. Cost scales with turns × context, so per-pin weighted cost fell by about
+  two thirds, not by the 45 % of the call count.
+- **Lead side.** The tooling was built once, in about 47 lead turns of session 274db281: from the U3 review spawn to
+  the U3c spawn, including the brief and the U3 r1 triage. Its cost is roughly the cache read of two U3c implementer
+  runs. On a U3a-sized stage the implementer saving alone is about 2M weighted, so the tooling pays for itself within
+  the first such stage. This is an estimate until U4 measures it.
+- **Quality.** Mutants: 13/13 killed; first-run survivors were 0 (mutant run passed on the first call). Reviewer
+  defects: 2, both brief-origin (above). U3a+U3b had 1 High of implementer origin. n=1: this is evidence, not proof.
+
+## Proof design (written before U4 runs; the lead's proposal)
+
+Claim: scripted stages cost less time and credits than unscripted stages at no quality cost.
+
+- **Proof stage:** U4 (§2.4), built scripted. Its size is close to U3a's. Baseline: U3a above. U3c-f1 is a fix round
+  and too small; it measures only the lead-side cost of adapting a gate (expected: about 1 setup call, a copied gate
+  with new names).
+- **Recorded per stage:** the table above for the implementer, plus lead turns spent on gate adaptation, plus reviewer
+  weighted cost; pins, mutants, first-run mutant survivors, STOP cycles per step; reviewer findings by severity and
+  origin (brief / implementer / script); brief errors the implementer challenged versus carried through.
+- **Pass thresholds (all must hold):**
+  - credits: weighted implementer cost per pin and per mutant at least 30 % below U3a's (148k and 65k), and the total
+    of lead plus implementer plus reviewer below an unscripted estimate built from U3a's rates;
+  - time: implementer wall minutes per pin below U3a's 1.38;
+  - quality: no High of implementer or script origin; first-run survivors no higher than 1 in 10 mutants; at least
+    one brief error challenged if the review later finds a brief-origin defect the implementer could have seen.
+- **Fail:** any quality threshold missed ends the trial for that stage type; a credits or time miss without a quality
+  miss means we keep the trial running but re-scope it.
+- **Limit:** two stages (U3c, U4) remain small-n evidence. The operator decides after U4 whether that suffices.
