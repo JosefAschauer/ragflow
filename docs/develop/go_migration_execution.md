@@ -23,7 +23,9 @@
   - Fixture restored: all four documents enabled, W `completed`/0.
 - **Scan** of both windows: 0 error lines (ingestor, api and admin), 0 panic, traceback or drift, 0
   `inflight not empty after ack`.
-- **RC-699** fixed on `rc699/fold-log` `49d74d464d` (worktree `ragflow_go-rc649`), **not merged or deployed**.
+- **RC-699** fixed (`49d74d464d`) and **merged to spike `543c08ae8e`, not deployed** (log-only; it ships with the next
+  lab deploy). Terra r1 (`audits/rc699_diff_review_r1.md`) said FIX on docs and harness only; F1-F3 were folded,
+  F3 into the scripts `a1.sh`, `a2.sh` and `a5b.sh`, which now read the new message.
   - The fold logs `claim folded unacked inflight entries to the backlog head` with `folded_entries` and
     `claim_attempts`, and design §4's scan item and A2 (ii) are corrected.
   - Tests: unit package green, and the `claim_attempts+1` mutant is killed.

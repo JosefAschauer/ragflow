@@ -12407,6 +12407,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       Lab: **C**.
     - Fix shape: give the fold its own message (e.g. `folded unacked inflight entries to the backlog head`, with
       `entries` and `claim_attempts`), and correct §4: scan item and A2 (ii) count the old literal only.
+    - **Fixed 2026-12-12, merged to spike `543c08ae8e`, not deployed** (log-only; it ships with the next lab deploy).
+      `49d74d464d` logs `claim folded unacked inflight entries to the backlog head` (`folded_entries`,
+      `claim_attempts`); §4 corrected. Terra r1 (`audits/rc699_diff_review_r1.md`) said FIX on docs and harness only;
+      F1-F3 were folded (`37d2304222`, `a11e5b7a09`). Pins: the unit package is green and a `claim_attempts+1` mutant
+      is killed. A7 also shows the fold follows a released claim.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
