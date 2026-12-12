@@ -156,3 +156,18 @@ Claim: scripted stages cost less time and credits than unscripted stages at no q
 - **Fail:** any quality threshold missed ends the trial for that stage type; a credits or time miss without a quality
   miss means we keep the trial running but re-scope it.
 - **Limit:** two stages (U3c, U4) remain small-n evidence. The operator decides after U4 whether that suffices.
+
+## U3c-f1 (fix round, scripted; 12-12c)
+
+Commit `0ae737558e` (3 files, +93/−10). Every gate step passed on the first run: 0 STOPs, and 7/7 mutants killed on
+the first run.
+- Implementer (`tx_stats`): 16 turns, 21 calls, 4.5 min, 574k cache read, 47k cache write, 11k output, about 171k
+  weighted. That is 6 pins (6 jest rows plus 2 strengthened Go pins counted once each as pins edited), 7 mutants:
+  about 24k weighted per mutant.
+- Lead gate adaptation: 2 lead calls (gate copy plus anchors plus setup, then the header fix plus the base dry run).
+  This matches the "about 1 setup call plus new name lists" estimate.
+- **Brief challenge recorded (quality measure): 1 caught.** The brief said a Failed → Failed row could use "a new
+  object identity". That is impossible, because `status` is a string and React skips the effect. The implementer
+  found it and pinned the row at mount instead. One unpinned gap was reported: a re-arm followed by a full run inside
+  the 2 s debounce merges into one refresh, which is correct behaviour.
+- Review round 2: Sol (Neon quota out until about 23:00Z), result pending.
