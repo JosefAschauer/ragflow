@@ -228,4 +228,13 @@ Commit `dc1762d38d` (3 files, +715/−2: the production change is the two fences
   The first two are brief-origin defects the implementer caught and fixed inside its scope.
 - **Lead side:** about 30 lead turns from the deploy's end to the spawn. Most were fact checks: the K2/K5 design
   error, the probe, and the gate's deepdoc scoping. Gate adaptation itself took about 6 of them.
-- Review: pending (strong reviewer, one narrow pass, lock code).
+- **Review** (Astra r1, `rc649_u4_diff_review_r1.md`): SHIP, no code defect.
+  - Cost: Codex 109k tokens; the wrapper agent used 80k tokens, 21 tool calls and 3.7 min.
+  - Findings by origin:
+    - F1 (Low) is brief-origin. The pin table had no exclusion cell at the completion commit (`:1294`); the
+      implementer had flagged it as challenge 3.
+    - F2 (Low) is pre-existing, from the wrapper's own reading: the heartbeat waits on the row lock. Registered as
+      RC-698, lab C.
+  - Fold, by the lead, with no implementer run: K5c (`82a40fd791`, test-only; K5b and K5c share
+    `claimWaitsForCommit`), plus mutants `my-unfenced-1294` and `my-check-then-commit-1294`. The production diff is
+    unchanged. About 15 lead turns.
