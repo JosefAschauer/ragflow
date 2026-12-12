@@ -196,3 +196,36 @@ takeover, a lock wait), so each pin costs more than an average U3a pin.
   This is counted as lead gate-adaptation cost.
 - The operator decides after U4 whether a further, larger stage is needed for the credits claim. U4b (RC-672) is not
   designed yet, so the two could not be combined.
+
+## U4 result (scripted; 12-12d, before review)
+
+Commit `dc1762d38d` (3 files, +715/−2: the production change is the two fences, +14/−2). The lead verified the diff,
+`mutants.tsv` and the `.kc` blocks.
+
+| Implementer run | Turns | Calls | Wall min | Cache read | Cache write | Output | Context per turn | Weighted |
+|---|---|---|---|---|---|---|---|---|
+| U4 (scripted; 7 pins, 7 mutants) | 37 | 43 | 10.4 | 3.90M | 140k | 40k | 105k | 765k |
+| per pin, U3a → U4 | 6.2 → 5.3 | 7.7 → 6.1 | 1.38 → 1.49 | | | | | 148k → 109k (−26 %) |
+| per mutant, U3a → U4 | 2.7 → 5.3 | 3.4 → 6.1 | 0.61 → 1.49 | | | | | 65k → 109k (+68 %) |
+
+- **Credits and time against the thresholds:**
+  - Per pin: −26 %, which misses the −30 % line.
+  - Per mutant: worse than U3a.
+  - Wall time per pin: 1.49 against 1.38, a miss.
+  - By the proof design, a credits or time miss without a quality miss keeps the trial running and re-scopes it.
+  - The size note above applies: 7 concurrency fixtures do not compare with U3a's average pin. U3a had 43 mutants
+    over 19 pins, which spreads the per-mutant cost thin.
+- **Quality, before review:**
+  - 0 fix cycles.
+  - 7/7 mutants killed on the first run, so 0 first-run survivors.
+  - Every RED pin was red on the base, with the expected failure lines.
+- **Brief challenges: 3 caught.**
+  1. `wikiContributionTestProduct` hardcodes `doc-1`, which the lead's probe did not expose. A literal `d1` would
+     exit early without a commit.
+  2. K5b's prescribed lease-expiry timing would have deadlocked under the row lock on fixed code.
+  3. No pin covers row-lock exclusion at `:1287`. This is a coverage gap, sent to the review.
+
+  The first two are brief-origin defects the implementer caught and fixed inside its scope.
+- **Lead side:** about 30 lead turns from the deploy's end to the spawn. Most were fact checks: the K2/K5 design
+  error, the probe, and the gate's deepdoc scoping. Gate adaptation itself took about 6 of them.
+- Review: pending (strong reviewer, one narrow pass, lock code).
