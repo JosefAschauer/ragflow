@@ -6,6 +6,7 @@
 #   u3c_gate.sh go        Go unit tier of the two packages, then the anchored pins with -v
 #   u3c_gate.sh web       jest (named files, anchored T22 titles), oxfmt, oxlint, tsc errors in touched files
 #   u3c_gate.sh bundle    vite build of the committed HEAD in a scratch copy, served on a scratch port, Playwright load
+#   u3c_gate.sh fmt       npx oxfmt (write) on the touched web files, with the deps link; run it after an oxfmt STOP
 #   u3c_gate.sh mutants   every $MUT/*.patch: apply, run its tier, restore; table KILLED / SURVIVED / INVALID
 #
 # Env: WT (worktree), BASE (U3c diff base), EV (evidence dir), MUT (mutant patch dir).
@@ -90,7 +91,7 @@ web)
   echo "ok   step=jest ${#JEST_TITLES[@]} anchored T22 titles PASS"
   mapfile -t touched < <(git -C "$WT" diff --name-only "$BASE" -- web/ | grep -E '\.(ts|tsx)$' | sed 's#^web/##')
   [ ${#touched[@]} -gt 0 ] || stop touched "no touched web ts/tsx files since $BASE"
-  npx oxfmt --check "${touched[@]}" > "$EV/oxfmt.log" 2>&1 || stop oxfmt "log $EV/oxfmt.log (fix with npx oxfmt <files>, never prettier)"
+  npx oxfmt --check "${touched[@]}" > "$EV/oxfmt.log" 2>&1 || stop oxfmt "log $EV/oxfmt.log (fix: u3c_gate.sh fmt, then rerun web)"
   echo "ok   step=oxfmt ${#touched[@]} files"
   npx oxlint "${touched[@]}" > "$EV/oxlint.log" 2>&1 || stop oxlint "log $EV/oxlint.log"
   echo "ok   step=oxlint"
@@ -137,5 +138,12 @@ mutants)
   [ $bad -eq 0 ] || stop mutants "a mutant survived or is invalid; table $EV/mutants.tsv"
   echo "ok   step=mutants ${#patches[@]}/${#patches[@]} killed"
   ;;
-*) echo "usage: u3c_gate.sh go|web|bundle|mutants" >&2; exit 2 ;;
+fmt)
+  web_link
+  mapfile -t touched < <(git -C "$WT" diff --name-only "$BASE" -- web/ | grep -E '\.(ts|tsx)$' | sed 's#^web/##')
+  [ ${#touched[@]} -gt 0 ] || stop touched "no touched web ts/tsx files since $BASE"
+  npx oxfmt "${touched[@]}" > "$EV/oxfmt_write.log" 2>&1 || stop fmt "log $EV/oxfmt_write.log"
+  echo "ok   step=fmt ${#touched[@]} files formatted"
+  ;;
+*) echo "usage: u3c_gate.sh go|web|bundle|fmt|mutants" >&2; exit 2 ;;
 esac

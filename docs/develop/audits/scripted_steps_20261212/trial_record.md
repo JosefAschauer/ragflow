@@ -55,12 +55,34 @@ test files and 9 mutants for U3c. Raw totals therefore favour U3c. The compariso
 - Lead cost to build the tooling: about 25 lead turns, including the 3 gate-bug fixes found by the baseline runs.
   That is a one-off cost; a later stage reuses `wt_setup.sh` as is and copies `u3c_gate.sh` with new name lists.
 
-## U3c result (filled after the implementer reports)
+## U3c result
 
-| Measure | U3c | Notes |
-|---|---|---|
-| Subagent tokens | | |
-| Tool calls | | |
-| Duration | | |
-| STOPs per step | | |
-| Reviewer defects (U3c review) | | |
+Commit `40c866d6ef` (6 files, +216/−36): F1, T21, T22 and the comment changes. Every gate passed and 13 of 13 mutants
+were killed. The implementer also checked each mutant's log for the intended failing pin; all 13 match.
+
+| Measure | U3a (baseline) | U3c (trial) | Normalized |
+|---|---|---|---|
+| Subagent tokens, harness figure | ~278k | **96.9k** | |
+| Tool calls | 146 | **47** | per mutant: 3.4 vs 3.6; per new pin: about 7.7 (19 pins) vs 4.3 (11 pins) |
+| Assistant messages | n/a | 92 | 6.5M cache-read tokens in total, about 70k context per turn on average |
+| Duration | n/a | 9.5 min | |
+| Pins / mutants | ~19 / 43 | 11 / 13 | |
+| STOPs | n/a | 3, all in step 7 (2 × oxfmt, 1 × tsc); 0 elsewhere | |
+| Reviewer defects | U3 r1: 1 High (F1) for U3a+U3b | pending (`rc649_u3c_diff_review_r1.md`) | |
+
+Reading:
+
+- **Raw cost** was down about 3× in tokens and calls. The stage was also smaller, and U3a carried the MySQL tier and a
+  harder design. **Calls per mutant** were flat. **Calls per pin** fell by about 45 %.
+- What the script removed is visible: 0 STOPs and 0 log reads in setup, the Go tier, the bundle and the mutants. The
+  bundle load and the 13-mutant run were one call each.
+- **Friction found:** the gate removed the `node_modules` link on exit, so the brief's `npx oxfmt` fix did not work
+  without a manual link. That cost 2 of the 3 STOPs. Fixed after the run by a `u3c_gate.sh fmt` subcommand, checked
+  on the tip: formats 2 files, the tree stays clean, the link is removed.
+- **Deviations:** the implementer read the gate script twice, once after the oxfmt STOPs and once before writing the
+  mutants. A later brief should name the patch format and the fmt step.
+- **Open item from the implementer, closed:** tsc counted 69 errors repo-wide, against a 61 figure from 11-19. The
+  base `227dfcfb12` also has **69**, so U3c adds 0. The gate's printed baseline of 61 is out of date; a later gate
+  should compare against a base run.
+- **Lead-side cost** is not in the subagent figure. Building the tooling took about 25 lead turns once, and 3 gate
+  bugs were found before the spawn. Each later stage needs about 1 setup call plus new name lists.
