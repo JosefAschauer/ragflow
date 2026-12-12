@@ -1,7 +1,8 @@
 # RC-649 U3 diff review brief (lead, 2026-12-12) — DRAFT until U3a/U3b report
 
 Reviewer: `codex-code-reviewer` with `TIER: regular` (Sol, `gpt-6.2-sol`). It is a state-machine diff, and 11n's rule
-sends that to Sol. One pass for U3a+U3b together, or one per stage if U3b lands much later. Write findings
+sends that to Sol. One pass for U3a+U3b together, or one per stage if U3b lands much later. Round 2, if any, goes to agy
+Neon (operator, 2026-12-12: "Second review goes to neon from now on until i tell otherwise"). Write findings
 incrementally to `docs/develop/audits/rc649_u3_diff_review_r1.md` in the U2 review's shape: Impact checked, then
 findings as UNIT / VERDICT / REASON / EVIDENCE / SCOPE, then killed or downgraded findings.
 
