@@ -148,3 +148,44 @@ the final round, so the operator decides between a scoped fix and merging with R
 - **R2-F2: pre-existing, registered as RC-706.** The same shape skips d's structure retraction while d is disabled.
 - **Round cap reached.** Per CLAUDE.md, the operator decides between a scoped fix (a third round) and merging with
   R2-F1 recorded as a gap. Nothing merged.
+
+## Round 3 (fix diff 86c15cf5c5..79d64bd454)
+
+Reviewer: codex gpt-6.1-terra, high effort (profile: default). The brief named this model; the agent file names sol.
+Codex returned APPROVE, and Claude's Step-4 check agrees. Codex ran read-only and the worktree was unchanged afterwards.
+No tests were run. The gates were supplied by the lead.
+
+### Impact checked (codegraph CLI, worktree index)
+- `completedDocsWithoutNavInput`: one caller, `processBatch` (consumer.go:970).
+- `removeNavLocked`: two calls in `processBatch` (consumer.go:894 retraction, :971 completions without nav input).
+- `processBatch`: production caller `processClaim`, plus test callers.
+- `navInputFromProducts`: `processBatch` and the nav dispatch tests.
+- `navRetracted` (grep, a literal): declared at :710, appended at :776, sorted at :783, passed at :970, and read only
+  inside the helper at :1345.
+
+### Findings
+- **UNIT: Q1, `navRetracted` construction and lookup.** VERDICT: OK. VERIFIED.
+  - The set is appended only in the `EventTypeCompleted, EventTypeEnabled` arm of the winner switch (consumer.go:764-777).
+  - It is sorted at :783, before the `slices.BinarySearch` at :1345, and is never mutated in between.
+  - `sawDisabled` is set only for `EventTypeDisabled` (:751-753). `sawDeleted` is unchanged.
+- **UNIT: Q2, over-removal by the D-or-X union.** VERDICT: OK. VERIFIED. No regression.
+  - The removal set is a subset of the set at 497351a772, which removed every completion without nav input. The fix only
+    narrows the 86c15cf5c5 exemption by docs whose batch carried an X.
+  - The variant union is per document and runs over the trailing completion run (:739-746). A doc_enabled after the X
+    takes its variants from persisted rows (`knowledge_compile_status.go`), so a doc with tree or pageindex rows is never
+    exactly ["wiki"] and is upserted through `navIn`. A doc with an exactly-["wiki"] E has no tree rows and no nav, so its
+    removal is a no-op, as it was at 497351a772.
+  - A wiki-only C after an X with no E in between comes from the dirty-Wiki replace of a doc that is still disabled
+    (knowledge_compiler_wiring.go:211-212, :456), so removing its nav is correct.
+  - A re-enable whose E lands in a later batch than C restores nav in that later batch through `navIn`.
+  - No exactly-["wiki"] completion after an X or a D was found whose doc should keep its nav.
+- **UNIT: Q3, other changes.** VERDICT: OK. VERIFIED.
+  - The diff changes nothing else. `replaced` is still D-only (:772-774) for the strip, and the early return (:822)
+    still keys on `replaced`. The accepted unchanged-Wiki gap (RC-706) is unchanged.
+- **UNIT: pin `disabled_then_wiki`.** VERDICT: OK.
+  - rc672_u4b_test.go:337 drives the real `processBatch` with `[X(d) full, C[wiki](d)]` and changed Wiki content, so the
+    early return is not taken. It asserts that d is removed.
+  - Codex line citations :758/:780/:1344 are off by a few lines; the correct lines are those above.
+
+### Verdict
+APPROVE. Model actually used: gpt-6.1-terra, high effort.

@@ -12484,9 +12484,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       removes nav only when its document is replaced in the batch (D, then a completion).
       - Pin: `TestRC672U4WikiOnlyBystanderKeepsNav`, with cases `replaced_and_bystander` and `lone_changed_wiki`.
       - Mutants `go-wiki-bystander-nav-removed` and `go-wiki-replaced-nav-kept`: both KILLED.
-      - **Open gap, R2-F1 (Terra r2):** the exemption also keeps the nav of a document disabled in the same batch,
-        `[X(d), C[wiki](d)]`. This is a regression of `86c15cf5c5`. The operator decides between a scoped fix and
-        merging with the gap.
+      - **R2-F1 (Terra r2), fixed in round 3 (operator-approved), `79d64bd454`.** The exemption kept the nav of a
+        document disabled in the same batch, `[X(d), C[wiki](d)]`, a regression of `86c15cf5c5`. Now a `["wiki"]`
+        completion removes nav when its batch also carries a `doc_deleted` or a `doc_disabled` (`navRetracted`).
+        - Pin cell: `disabled_then_wiki`. Mutant: `go-wiki-disabled-nav-kept`, KILLED.
   - **RC-706 (lab Go, pre-existing, SUSPECTED effect; U4b review Terra r2, R2-F2): a disable followed by a dirty-Wiki
     completion in one batch is not retracted.**
     - A disabled document's dirty Wiki replace publishes `["wiki"]` (`knowledge_compiler_wiring.go:211-212`, `:456`).
@@ -12494,6 +12495,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (`consumer.go:733-766`). It is neither in `retractedDocIDs` nor in `replaced`, so its dataset-level structure
       rows and merged sources are not stripped while it is disabled.
     - Reachability by reading; the lasting user-visible effect is not shown. Prod twin not read. Lab: **C**.
+    - Nav variant (round-3 implementer probe, RED on `497351a772`, `86c15cf5c5` and `79d64bd454`):
+      - If d's Wiki contribution is unchanged, `[X(d), C[wiki](d)]` takes the wiki-only early return (`consumer.go`
+        ~817), so d's nav is also kept.
+      - The changed-contribution case is fixed (RC-705 R2-F1).
+      - Not checked: whether a disabled document's dirty replace can republish an unchanged contribution.
     - Fix shape: a document whose batch holds a `doc_disabled` and that is not re-enabled stays disabled, so a
       completion of a still-disabled document does not override the disable. It overlaps the R2-F1 fix.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
