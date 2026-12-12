@@ -11,6 +11,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 )
@@ -96,6 +97,44 @@ func (d *DatasetService) GetDatasetCompilationStatus(ctx context.Context, datase
 		return CompilationStatus{}, common.CodeServerError, err
 	}
 	return st, common.CodeSuccess, nil
+}
+
+// CompilationRetry is the result of POST /datasets/:id/compilation/retry.
+type CompilationRetry struct {
+	// Rearmed is true when the dataset was failed and is pending again; false
+	// means it was not failed and nothing changed.
+	Rearmed bool `json:"rearmed"`
+}
+
+// RetryDatasetCompilation re-arms a failed dataset compile: failed becomes
+// pending, the attempt budget restarts and workers are woken. A dataset in any
+// other state is a success with no change. The gate is the dataset update
+// grant of the neighbouring dataset write route
+// (document.applyParserConfigRoute): a valid dataset row, then
+// OperationUpdate, with not-found and denied both hidden.
+func (d *DatasetService) RetryDatasetCompilation(ctx context.Context, datasetID string) (CompilationRetry, common.ErrorCode, error) {
+	if datasetID == "" {
+		return CompilationRetry{}, common.CodeDataError, errors.New("dataset_id is required")
+	}
+	var kb entity.Knowledgebase
+	if err := dao.DB.WithContext(ctx).Where("id = ? AND status = ?", datasetID, string(entity.StatusValid)).Take(&kb).Error; err != nil {
+		if dao.IsNotFoundErr(err) {
+			code, normalized := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
+			return CompilationRetry{}, code, normalized
+		}
+		return CompilationRetry{}, common.CodeServerError, err
+	}
+	checker := permission.NewDatabaseChecker(dao.DB.WithContext(ctx))
+	ref := permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: datasetID}
+	if err := checker.CheckResource(ctx, ref, permission.OperationUpdate); err != nil {
+		code, normalized := permissionresponse.NormalizeHidden(err)
+		return CompilationRetry{}, code, normalized
+	}
+	rearmed, err := knowledge_compile.RetryFailed(ctx, datasetID)
+	if err != nil {
+		return CompilationRetry{}, common.CodeServerError, err
+	}
+	return CompilationRetry{Rearmed: rearmed}, common.CodeSuccess, nil
 }
 
 func countCompilationStatusEntries(ctx context.Context, db *gorm.DB, table, datasetID, kind string) (int, error) {

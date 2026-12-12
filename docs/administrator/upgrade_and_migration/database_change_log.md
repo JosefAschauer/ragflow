@@ -58,6 +58,12 @@ The baseline also ensures `user.last_login_tenant`, adds conversation-list index
 
 The baseline also runs `SeedCanvasTemplates`. It seeds only workflow templates and removes stale `canvas_template` rows. Ingestion pipelines, including Outline, Summary, and Enriched, are served from the embedded built-in catalog rather than seeded into that table. Existing user-owned pipeline copies are unchanged.
 
+### Lab steps after the numbered migrations
+
+`Migrate` runs `dao.MigrateForkSteps` on every `--migrate`, under the migrate lock and after the numbered steps, so a step added there also reaches a versioned database. Each step decides from the schema whether it still has work, and `ForkStepsReady` refuses a server start while one is pending. The step added for the knowledge-compile attempt cap:
+
+- `migrateClaimAttempts` adds `knowledge_compile_docs.claim_attempts` (`int NOT NULL DEFAULT 0`) when the column is missing. Every existing row starts at 0, so there is no backfill. `requireClaimAttempts` is its readiness check.
+
 ## Version overview
 
 | Database version  | Scope                                                                                                        | Gate                               |
@@ -77,6 +83,7 @@ The baseline also runs `SeedCanvasTemplates`. It seeds only workflow templates a
 | `v1.0.0.1` | Backfill resource-owner `user_id` values from `created_by` or `tenant_id` | `resourceUserIDMigrationTargetVersion` |
 | `v1.0.0.2` | Normalize legacy Extractor / TitleChunker / TokenChunker params in `knowledgebase`, `document`, `user_canvas`, and `user_canvas_version` | `ingestionLegacyConfigTargetVersion` |
 | `v1.0.0.6` | Restore live drafts for agent sessions and remove automatic draft snapshots and earlier checkpoint DSL storage | `agentSessionVersionTargetVersion` |
+| Unversioned (lab step) | Add `knowledge_compile_docs.claim_attempts` | Column presence, checked by `ForkStepsReady`; no version gate and no target-version constant |
 | Unversioned | Preserve the precision of existing MySQL `datetime` columns during `AutoMigrate` | Stored column type checked on each run; no version marker |
 | `000001`          | Delete the historical `mysql_migration.database.version` setting                                             | Highest applied `database_version.id` is below `1` |
 

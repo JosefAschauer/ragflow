@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -56,7 +57,37 @@ const (
 	DatasetStatePending   = entity.DatasetStatePending
 	DatasetStateRunning   = entity.DatasetStateRunning
 	DatasetStateCompleted = entity.DatasetStateCompleted
+	DatasetStateFailed    = entity.DatasetStateFailed
 )
+
+// maxClaimAttempts is the number of consecutive claims of a dataset that may
+// end without a successful Ack. The claim after the last of them moves the row
+// to failed instead of claiming (RC-649 A3: N = 3, one budget per dataset).
+const maxClaimAttempts = 3
+
+// rearmsFailed reports whether a published event re-arms a failed dataset. Only
+// the events that follow a user action do (RC-649 A5); doc_completed is also
+// emitted by ordinary re-parse traffic, so it appends without re-arming.
+func rearmsFailed(eventType string) bool {
+	switch EventType(eventType) {
+	case EventTypeDeleted, EventTypeEnabled, EventTypeDisabled:
+		return true
+	}
+	return false
+}
+
+// terminalClaimMessage is the error_msg of a dataset that reached the attempt
+// cap, keeping the last recorded batch error.
+func terminalClaimMessage(lastErr string) string {
+	msg := fmt.Sprintf("failed after %d attempts", maxClaimAttempts)
+	if lastErr != "" {
+		msg += ": " + lastErr
+	}
+	if len(msg) > 4000 {
+		msg = msg[:4000]
+	}
+	return msg
+}
 
 // BacklogEntry is one scheduling unit appended to a KB's backlog (Option E
 // §11.4). It carries the doc id plus the original event kind so the consumer
@@ -124,8 +155,9 @@ type Claimer interface {
 	// Claim claims datasetID directly (no batch-size argument; the implementation
 	// decides the batch boundary). Leftover inflight entries return to the head
 	// of the backlog first, so they are the prefix of the batch, in order.
-	// acquired=false when a live lease already holds the row (the race was lost)
-	// or no entry is queued.
+	// acquired=false when a live lease already holds the row (the race was lost),
+	// no entry is queued, the row is failed, or this claim found the attempt
+	// budget spent and moved the row to failed.
 	Claim(ctx context.Context, datasetID string) (ClaimResult, bool, error)
 	// TouchClaim extends the lease while processing (heartbeat). Returns false
 	// when the lease is gone (taken over) so the worker must abort.
@@ -307,8 +339,16 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 		}
 		// Surface a pending state unless a worker is already running (a live lease
 		// means the consumer is mid-merge on this KB; a pending transition would
-		// wrongly hide that). completed -> pending when new work arrives.
-		if row.State != DatasetStateRunning {
+		// wrongly hide that). completed -> pending when new work arrives. A failed
+		// row is left failed unless the event re-arms it, which also restarts the
+		// attempt budget.
+		switch {
+		case row.State == DatasetStateFailed:
+			if rearmsFailed(entry.EventType) {
+				row.State = DatasetStatePending
+				row.ClaimAttempts = 0
+			}
+		case row.State != DatasetStateRunning:
 			row.State = DatasetStatePending
 		}
 		return tx.Save(&row).Error
@@ -361,8 +401,10 @@ func (s *mysqlScheduler) WithDatasetLock(ctx context.Context, datasetID string, 
 
 // claimRow atomically claims the closed batch from the row identified by
 // datasetID: it takes a FOR UPDATE row lock, refuses a live lease, folds the
-// entries an expired claim left in inflight to the head of the backlog, moves up
-// to claimBatchSize entries from backlog to inflight, and stamps the lease. The
+// entries an expired claim left in inflight to the head of the backlog, refuses
+// a failed row, goes terminal when the attempt budget is spent, and otherwise
+// moves up to claimBatchSize entries from backlog to inflight, counts the
+// attempt and stamps the lease. The
 // callers (Claim and TryClaim) differ only in how they pick the datasetID; the
 // claim itself is identical so both share this helper and stay race-free.
 func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID string) (ClaimResult, bool, error) {
@@ -389,6 +431,9 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 			zap.String("tenant_id", row.TenantID),
 			zap.Int64("reclaimed_entries", folded))
 	}
+	if row.State == DatasetStateFailed {
+		return ClaimResult{}, false, nil // terminal until a re-arming publish or the retry endpoint
+	}
 	var backlog []entity.KnowledgeCompileEntry
 	if err := tx.Table((entity.KnowledgeCompileBacklog{}).TableName()).
 		Where("dataset_id = ?", datasetID).Order("queue_position ASC").
@@ -396,6 +441,25 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 		return ClaimResult{}, false, err
 	}
 	if len(backlog) == 0 {
+		return ClaimResult{}, false, nil
+	}
+	// The attempt budget is spent: go terminal instead of claiming. Returning
+	// not acquired without an error commits the transition and the fold, so the
+	// backlog keeps every entry, unacked prefix first.
+	if row.ClaimAttempts >= maxClaimAttempts {
+		row.ClaimOwner = ""
+		row.ClaimToken = ""
+		row.ClaimExpiresAt = nil
+		row.State = DatasetStateFailed
+		row.ErrorMsg = terminalClaimMessage(row.ErrorMsg)
+		if err := tx.Save(&row).Error; err != nil {
+			return ClaimResult{}, false, err
+		}
+		common.Warn("knowledge_compile: dataset failed after the claim attempt cap",
+			zap.String("dataset_id", row.DatasetID),
+			zap.String("tenant_id", row.TenantID),
+			zap.Int("claim_attempts", row.ClaimAttempts),
+			zap.String("error_msg", row.ErrorMsg))
 		return ClaimResult{}, false, nil
 	}
 	positions := make([]int64, len(backlog))
@@ -420,7 +484,8 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 	exp := now.Add(s.leaseTTL)
 	row.ClaimExpiresAt = &exp
 	row.State = DatasetStateRunning
-	row.ErrorMsg = ""
+	// The previous attempt's error stays visible until a successful Ack.
+	row.ClaimAttempts++
 	row.Progress = 0
 	row.CurrentPhase = "claiming"
 	row.ProgressMsg = ""
@@ -432,6 +497,7 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 		zap.String("tenant_id", row.TenantID),
 		zap.Int("batch_size", len(batch)),
 		zap.Int64("backlog_remaining", remaining),
+		zap.Int("claim_attempts", row.ClaimAttempts),
 		zap.String("token", row.ClaimToken),
 		zap.Any("batch", batch))
 	return ClaimResult{DatasetID: row.DatasetID, TenantID: row.TenantID, Entries: batch, Token: row.ClaimToken}, true, nil
@@ -498,6 +564,9 @@ func (s *mysqlScheduler) Ack(ctx context.Context, datasetID, token string, batch
 		row.ClaimOwner = ""
 		row.ClaimToken = ""
 		row.ClaimExpiresAt = nil
+		// Only a successful Ack ends the streak and clears its diagnostic.
+		row.ClaimAttempts = 0
+		row.ErrorMsg = ""
 		var backlog int64
 		if err := tx.Model(&entity.KnowledgeCompileBacklog{}).Where("dataset_id = ?", datasetID).Count(&backlog).Error; err != nil {
 			return err
@@ -645,7 +714,11 @@ func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token st
 		row.ClaimOwner = ""
 		row.ClaimToken = ""
 		row.ClaimExpiresAt = nil
-		row.State = DatasetStatePending
+		// A failed row stays failed (a restore lease can make its lease live);
+		// the attempt count is not touched.
+		if row.State != DatasetStateFailed {
+			row.State = DatasetStatePending
+		}
 		return tx.Save(&row).Error
 	})
 	if err != nil {
@@ -657,6 +730,41 @@ func (s *mysqlScheduler) CancelInflight(ctx context.Context, datasetID, token st
 			zap.Int64("folded_entries", folded))
 	}
 	return nil
+}
+
+// RetryFailed re-arms a failed dataset for the retry endpoint: under the row
+// lock, failed becomes pending and the attempt budget restarts. The backlog is
+// untouched and error_msg stays until the next successful Ack. A row in any
+// other state, or no row, is left alone and reported as not re-armed. A re-arm
+// wakes the workers after the commit.
+func (s *mysqlScheduler) RetryFailed(ctx context.Context, datasetID string) (bool, error) {
+	if s.db == nil {
+		return false, nil
+	}
+	rearmed := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row entity.KnowledgeCompileDataset
+		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("dataset_id = ?", datasetID).Limit(1).Find(&row)
+		if found.Error != nil {
+			return found.Error
+		}
+		if found.RowsAffected == 0 || row.State != DatasetStateFailed {
+			return nil
+		}
+		row.State = DatasetStatePending
+		row.ClaimAttempts = 0
+		rearmed = true
+		return tx.Save(&row).Error
+	})
+	if err != nil {
+		return false, fmt.Errorf("knowledge_compile: retry failed dataset %s: %w", datasetID, err)
+	}
+	if rearmed {
+		common.Info("knowledge_compile: failed dataset re-armed by retry", zap.String("dataset_id", datasetID))
+		_ = s.notify(ctx, datasetID)
+	}
+	return rearmed, nil
 }
 
 func (s *mysqlScheduler) TouchClaim(ctx context.Context, datasetID, token string, ttl time.Duration) (bool, error) {
@@ -712,9 +820,12 @@ func (s *mysqlScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error
 	return res, acquired, nil
 }
 
-// findClaimableID returns one dataset id with no live lease and a non-empty
-// backlog or inflight queue, or ok=false when none exists. claimRow locks and
-// rechecks the selected dataset before moving any queue entries.
+// findClaimableID returns one dataset id that is not failed, has no live lease
+// and has a non-empty backlog or inflight queue, or ok=false when none exists.
+// A failed row must be excluded here: the query returns one id by priority and
+// age, so a failed row it kept returning would starve every other dataset.
+// claimRow locks and rechecks the selected dataset before moving any queue
+// entries.
 func (s *mysqlScheduler) findClaimableID(ctx context.Context, tx *gorm.DB, now time.Time) (string, bool, error) {
 	var id string
 	backlog := tx.Model(&entity.KnowledgeCompileBacklog{}).Select("1").
@@ -722,7 +833,8 @@ func (s *mysqlScheduler) findClaimableID(ctx context.Context, tx *gorm.DB, now t
 	inflight := tx.Model(&entity.KnowledgeCompileInflight{}).Select("1").
 		Where("dataset_id = knowledge_compile_docs.dataset_id")
 	err := tx.Model(&entity.KnowledgeCompileDataset{}).
-		Where("(claim_expires_at IS NULL OR claim_expires_at <= ?) AND (EXISTS (?) OR EXISTS (?))", now, backlog, inflight).
+		Where("state <> ? AND (claim_expires_at IS NULL OR claim_expires_at <= ?) AND (EXISTS (?) OR EXISTS (?))",
+			DatasetStateFailed, now, backlog, inflight).
 		Order("priority DESC, updated_at ASC").
 		Limit(1).
 		Pluck("dataset_id", &id).Error
@@ -791,6 +903,7 @@ type fakeRow struct {
 	expires      *time.Time
 	state        string
 	errorMsg     string
+	attempts     int
 	progress     float64
 	currentPhase string
 	progressMsg  string
@@ -849,8 +962,15 @@ func (f *FakeScheduler) publishEntry(tenantID, datasetID string, entry BacklogEn
 		r.tenant = tenantID
 	}
 	r.backlog = append(r.backlog, entry)
-	// Mirror the MySQL scheduler: surface pending unless a worker is running.
-	if r.state != DatasetStateRunning {
+	// Mirror the MySQL scheduler: surface pending unless a worker is running;
+	// a failed row is re-armed only by a re-arming event.
+	switch {
+	case r.state == DatasetStateFailed:
+		if rearmsFailed(entry.EventType) {
+			r.state = DatasetStatePending
+			r.attempts = 0
+		}
+	case r.state != DatasetStateRunning:
 		r.state = DatasetStatePending
 	}
 	select {
@@ -875,7 +995,17 @@ func (f *FakeScheduler) Claim(_ context.Context, datasetID string) (ClaimResult,
 	// Mirror foldInflightToHead: leftover inflight entries go to the head.
 	r.backlog = append(r.inflight, r.backlog...)
 	r.inflight = nil
+	if r.state == DatasetStateFailed {
+		return ClaimResult{}, false, nil
+	}
 	if len(r.backlog) == 0 {
+		return ClaimResult{}, false, nil
+	}
+	// Mirror claimRow's terminal transition at the attempt cap.
+	if r.attempts >= maxClaimAttempts {
+		r.owner, r.token, r.expires = "", "", nil
+		r.state = DatasetStateFailed
+		r.errorMsg = terminalClaimMessage(r.errorMsg)
 		return ClaimResult{}, false, nil
 	}
 	n := min(defaultClaimBatch, len(r.backlog))
@@ -887,7 +1017,7 @@ func (f *FakeScheduler) Claim(_ context.Context, datasetID string) (ClaimResult,
 	exp := now.Add(f.leaseTTL)
 	r.expires = &exp
 	r.state = DatasetStateRunning
-	r.errorMsg = ""
+	r.attempts++
 	r.progress = 0
 	r.currentPhase = "claiming"
 	r.progressMsg = ""
@@ -911,6 +1041,8 @@ func (f *FakeScheduler) Ack(_ context.Context, datasetID, token string, batch []
 	}
 	r.inflight = nil
 	r.owner, r.token, r.expires = "", "", nil
+	r.attempts = 0
+	r.errorMsg = ""
 	// Mirror the MySQL scheduler: backlog still has work -> pending; drained -> completed.
 	if len(r.backlog) > 0 {
 		r.state = DatasetStatePending
@@ -999,19 +1131,45 @@ func (f *FakeScheduler) CancelInflight(_ context.Context, datasetID, _ string) e
 	r.backlog = append(r.inflight, r.backlog...)
 	r.inflight = nil
 	r.owner, r.token, r.expires = "", "", nil
-	r.state = DatasetStatePending
+	if r.state != DatasetStateFailed {
+		r.state = DatasetStatePending
+	}
 	return nil
 }
 
-// TryClaim mirrors the production flow: claim a dataset with no live lease and
-// queued work (backlog, or inflight an expired claim left behind); Claim folds
-// the leftover to the head.
+// RetryFailed mirrors the MySQL retry: failed -> pending, attempts 0, notify.
+func (f *FakeScheduler) RetryFailed(_ context.Context, datasetID string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[datasetID]
+	if !ok || r.state != DatasetStateFailed {
+		return false, nil
+	}
+	r.state = DatasetStatePending
+	r.attempts = 0
+	select {
+	case f.notifyCh <- datasetID:
+	default:
+	}
+	return true, nil
+}
+
+// TryClaim mirrors the production flow: claim a dataset that is not failed,
+// has no live lease and has queued work (backlog, or inflight an expired claim
+// left behind); Claim folds the leftover to the head. Datasets are scanned in
+// id order so the pick is deterministic.
 func (f *FakeScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error) {
 	f.mu.Lock()
 	now := time.Now()
+	ids := make([]string, 0, len(f.rows))
+	for id := range f.rows {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
 	var readyID string
-	for id, r := range f.rows {
-		if (len(r.backlog) > 0 || len(r.inflight) > 0) && (r.owner == "" || r.expires == nil || !r.expires.After(now)) {
+	for _, id := range ids {
+		r := f.rows[id]
+		if r.state != DatasetStateFailed && (len(r.backlog) > 0 || len(r.inflight) > 0) && (r.owner == "" || r.expires == nil || !r.expires.After(now)) {
 			readyID = id
 			break
 		}

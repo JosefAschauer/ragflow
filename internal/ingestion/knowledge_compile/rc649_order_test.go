@@ -46,6 +46,8 @@ type orderImpl struct {
 	expire func(t *testing.T)
 	queues func(t *testing.T) (backlog, inflight []string)
 	lease  func(t *testing.T) orderLease
+	// status reads the U3 columns: the attempt count and error_msg.
+	status func(t *testing.T) (attempts int, errorMsg string)
 	sql    bool
 }
 
@@ -58,7 +60,10 @@ func pairs(entries []BacklogEntry) []string {
 }
 
 func sqlOrderImpl(t *testing.T) orderImpl {
-	s := newSQLTestScheduler(t)
+	return sqlOrderImplOn(newSQLTestScheduler(t))
+}
+
+func sqlOrderImplOn(s *mysqlScheduler) orderImpl {
 	return orderImpl{
 		name:  "mysqlScheduler(sqlite)",
 		sched: s,
@@ -81,6 +86,14 @@ func sqlOrderImpl(t *testing.T) orderImpl {
 				t.Fatalf("load row: %+v %v", row, err)
 			}
 			return orderLease{row.State, row.ClaimOwner, row.ClaimToken, row.ClaimExpiresAt}
+		},
+		status: func(t *testing.T) (int, string) {
+			t.Helper()
+			row, err := s.loadRow(t.Context(), orderKB)
+			if err != nil || row == nil {
+				t.Fatalf("load row: %+v %v", row, err)
+			}
+			return row.ClaimAttempts, row.ErrorMsg
 		},
 	}
 }
@@ -128,6 +141,12 @@ func fakeOrderImpl(t *testing.T) orderImpl {
 			defer f.mu.Unlock()
 			r := row(t)
 			return orderLease{r.state, r.owner, r.token, r.expires}
+		},
+		status: func(t *testing.T) (int, string) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			r := row(t)
+			return r.attempts, r.errorMsg
 		},
 	}
 }

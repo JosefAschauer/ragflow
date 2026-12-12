@@ -30,6 +30,7 @@ package knowledge_compile
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 )
 
 // Subjects and event types for the knowledge-compile stream. Both sit under the
@@ -148,4 +149,26 @@ func PublishDisabled(ctx context.Context, tenantID, datasetID, docID string, var
 		return nil
 	}
 	return defaultPublisher.Publish(ctx, tenantID, datasetID, docID, string(EventTypeDisabled), variants, taskTypes)
+}
+
+// failedRetrier is the retry role, satisfied by *mysqlScheduler and
+// FakeScheduler. It is asserted on the installed publisher so the Publisher and
+// Claimer interfaces stay unchanged.
+type failedRetrier interface {
+	RetryFailed(ctx context.Context, datasetID string) (bool, error)
+}
+
+// RetryFailed re-arms a failed dataset (failed -> pending, attempt budget
+// restarted, workers woken). It reports false, with no change, for a dataset
+// that is not failed or has no scheduling row, and when no publisher is
+// installed.
+func RetryFailed(ctx context.Context, datasetID string) (bool, error) {
+	if defaultPublisher == nil {
+		return false, nil
+	}
+	r, ok := defaultPublisher.(failedRetrier)
+	if !ok {
+		return false, fmt.Errorf("knowledge_compile: publisher %T does not support retry", defaultPublisher)
+	}
+	return r.RetryFailed(ctx, datasetID)
 }

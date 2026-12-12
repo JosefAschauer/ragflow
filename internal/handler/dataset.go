@@ -1155,6 +1155,28 @@ func (h *DatasetsHandler) GetCompilationStatus(c *gin.Context) {
 	common.RespondSuccess(c, st, "success")
 }
 
+// RetryCompilation re-arms a dataset whose knowledge compile failed after the
+// claim attempt cap. A dataset that is not failed answers success with
+// rearmed=false and is not changed.
+func (h *DatasetsHandler) RetryCompilation(c *gin.Context) {
+	_, errorCode, errorMessage := GetUser(c)
+	if errorCode != common.CodeSuccess {
+		common.RespondError(c, errorCode, errorMessage)
+		return
+	}
+	datasetID := strings.TrimSpace(c.Param("dataset_id"))
+	if datasetID == "" {
+		common.RespondError(c, common.CodeDataError, "dataset_id is required")
+		return
+	}
+	res, code, err := h.datasetsService.RetryDatasetCompilation(c.Request.Context(), datasetID)
+	if err != nil {
+		common.RespondError(c, code, err.Error())
+		return
+	}
+	common.RespondSuccess(c, res, "success")
+}
+
 // checkDatasetsReadable verifies read access to every requested dataset with
 // one shared resource load instead of one authorization round-trip per dataset.
 func checkDatasetsReadable(ctx context.Context, db *gorm.DB, datasetIDs []string) error {

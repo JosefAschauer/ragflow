@@ -25,6 +25,10 @@ const (
 	DatasetStatePending   = "pending"   // backlog non-empty, awaiting claim
 	DatasetStateRunning   = "running"   // a worker holds the lease and is merging
 	DatasetStateCompleted = "completed" // backlog drained to empty
+	// DatasetStateFailed is terminal: the head of the backlog was claimed up to
+	// the scheduler's attempt cap without a successful Ack. Only a doc_deleted,
+	// doc_enabled or doc_disabled publish or the retry endpoint re-arms it.
+	DatasetStateFailed = "failed"
 )
 
 // KnowledgeCompileDataset is the MySQL scheduling row for the dataset-level
@@ -41,7 +45,7 @@ type KnowledgeCompileDataset struct {
 	ClaimExpiresAt *time.Time `gorm:"column:claim_expires_at;default:null" json:"claim_expires_at"`
 	Priority       int        `gorm:"column:priority;not null;default:0" json:"priority"`
 	// State is the dataset-level compile lifecycle state surfaced to the API:
-	// idle | pending | running | completed. It is written by the scheduler and
+	// idle | pending | running | completed | failed. It is written by the scheduler and
 	// consumer; the API never derives it from the backlog alone. Default is a
 	// scalar string literal on a varchar column, which MySQL allows (Error 1101
 	// only affects TEXT/BLOB, not varchar).
@@ -53,6 +57,9 @@ type KnowledgeCompileDataset struct {
 	Progress     float64 `gorm:"column:progress;not null;default:0" json:"progress"`
 	CurrentPhase string  `gorm:"column:current_phase;size:64;not null;default:''" json:"current_phase"`
 	ProgressMsg  string  `gorm:"column:progress_msg;type:text;not null" json:"progress_msg"`
+	// ClaimAttempts counts the consecutive claims that did not end in a
+	// successful Ack. claimRow increments it; at the cap the row goes failed.
+	ClaimAttempts int `gorm:"column:claim_attempts;not null;default:0" json:"claim_attempts"`
 	// LastCompletedAt records the last time the backlog drained to empty.
 	LastCompletedAt *time.Time `gorm:"column:last_completed_at;default:null" json:"last_completed_at"`
 	CreatedAt       time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`

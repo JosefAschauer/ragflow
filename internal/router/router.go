@@ -393,6 +393,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 				// Scheduler compile-status contract; replaces the retired
 				// RunIndex/TraceIndex/DeleteIndex /index routes.
 				datasets.GET("/:dataset_id/compilation/status", r.datasetsHandler.GetCompilationStatus)
+				datasets.POST("/:dataset_id/compilation/retry", r.datasetsHandler.RetryCompilation)
 
 				// Knowledge-compilation wiki artifacts
 				datasets.HEAD("/:dataset_id/artifacts", r.datasetArtifactHandler.AnyArtifact)
