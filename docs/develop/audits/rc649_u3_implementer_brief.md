@@ -3,7 +3,21 @@
 U3 is built in three committed stages, so a cutoff costs at most one stage. This brief covers **U3a** and **U3b**.
 **U3c** (status service and web, T21-T22) gets its own brief once U3b is merged. It has a different gate: jest, then
 vite build, then a bundle load with zero page errors (`web/AGENTS.md`, memory `feedback_web_unit_needs_bundle_load`).
-The T22 premise (hook `web/src/hooks/use-dataset-generate.ts` `:88-92`, `:214-221`) has not been read yet.
+The T22 premise was read by the lead on 2026-12-12 at `6bef17d1a0`, and the design's RED holds:
+
+- `useFetchTraceInfo`'s `refetchInterval` (`web/src/hooks/use-dataset-generate.ts:87-95`) polls only `pending` and
+  `running`. A `failed` row is not polled.
+- `useGenerateStatus` (`:208-221`) returns Failed whenever `compilationError` is set, before it looks at the state.
+  `running` / `pending` return Running, `completed` returns Completed, and anything else, `failed` without an error
+  included, falls to Start.
+- Under OQ4 (a) the fix must:
+  - map `failed` to Failed whether or not an error is set;
+  - map `running` with an error to Running;
+  - poll `failed` slowly.
+
+**Deploy note.** U3a has `claimRow` keep `error_msg` across retries. Until U3c lands, a dataset on attempt 2 or 3
+shows Failed in the UI while its state is `running`. A dataset that has gone `failed` without an error shows Start.
+Do not deploy U3a/U3b to the lab without U3c.
 
 ## Hard facts (verified by the lead in session 11o)
 
