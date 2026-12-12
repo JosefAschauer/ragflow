@@ -12391,11 +12391,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `internal/engine/backends_default.go:76`), so a slow engine can stretch a hold past 50 s. Not measured.
     - Prod twin: not applicable (Go-only scheduler). Lab: **C**. Trigger: a lost-heartbeat or publish-timeout log
       line coinciding with a long locked write, or the U5/U6 status work.
-  - **RC-699 (lab Go, introduced by RC-649 U2; found by the RC-649 §4 acceptance run, lead-verified 2026-12-12):
-    the claim-time fold logs under the removed sweeper's message, so two acceptance criteria cannot hold.**
+  - **RC-699 (lab Go, introduced by the RC-649 U2 review fold `000e12d8f1`; found by the RC-649 §4 acceptance
+    run, lead-verified 2026-12-12 by `git log -S` on the literal): the claim-time fold logs under the removed
+    sweeper's message, so two acceptance criteria cannot hold.**
     - U2 removed `reclaimOne` (design §2.2 step 3), which wrote `knowledge_compile: reclaimed expired inflight
-      lease`. Its replacement, the fold in `claimRow`, logs the same literal whenever it moves entries
-      (`internal/ingestion/knowledge_compile/scheduler.go:432-437`).
+      lease`. U2 review r1 F1 asked for a record of the fold (`audits/rc649_u2_diff_review_r1.md:20`), and the
+      fold restored the warning with the same literal in `claimRow`
+      (`internal/ingestion/knowledge_compile/scheduler.go:432-437`). The log is wanted; only the literal clashes.
     - A failed batch keeps its lease until expiry ("leaving batch for retry"), so every failed claim is followed
       by this line. The acceptance run logged it 9 times, after the 9 failed batches
       (`audits/rc649_acceptance_20261212/res/log_ingestor_scan.txt`).

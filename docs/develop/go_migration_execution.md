@@ -1,6 +1,6 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-12: RC-649 §4 acceptance on the lab (A1, A3, A5, A4 and A5b pass; A2 and A7 blocked)
+## 2026-12-12: RC-649 §4 acceptance on the lab (A1, A3, A5, A4 and A5b pass; A2 and A7 not run yet)
 
 - **Run** on binary `2956b9f6…` (U4), no deploy. Evidence and scripts: `audits/rc649_acceptance_20261212/`
   (README has the per-scenario table).
@@ -11,8 +11,8 @@
   prompt, so W's first compile failed into the attempt cap. It recovered through the retry endpoint on stub v2
   (`rc649acc2`: 28/28 hits).
 - **Pass:**
-  - A1: d1's points went 9 → 0 after the cleanup → 9, source chunks = `chunk_num`. This was the first runtime
-    pass through U4's fenced commit.
+  - A1: d1's points went 9 → 0 after the cleanup → 9, source chunks = `chunk_num`. U4's fenced commit had
+    already run in the 12:53:22 retry merge and in S's toggle (inferred from the code path, no log marks it).
   - A3: the tenant default chat model was set to a missing ref by SQL (the API refuses one). Three failed
     claims 2 min apart, then `failed` with `claim_attempts=3`, error and backlog kept. Control S acked
     meanwhile.
@@ -21,13 +21,14 @@
   - A5b: a re-parse re-armed without the endpoint; attempts restarted; old entry first. The `pending` state was
     not polled (it lasted about 2 ms) and is inferred from the publish → claim ordering.
   - The config was restored and read back equal.
-- **Blocked:** A2 and A7. A stub merge takes about 1 s and the stub has no delay action. Unblocking needs a
-  per-reply delay action in the lab chat stub (not designed). A6 and A8 wait for U5 and U6.
+- **Not run yet:** A2 and A7. They are runnable without a stub change. A clean merge takes about 1 s, but an
+  `http500` rule on the wiki editor reply holds a claimed batch for about 62 s of retries (seen in the fixture
+  incident). A6 and A8 wait for U5 and U6.
 - **Scan since the deploy:** 0 `inflight not empty after ack`, 0 Qdrant verify failures, 0 drift, traceback or
   panic. Every ERROR line is accounted for (9, all W's failed batches, 3 per streak, ≤ N). FAIL op-log rows are
   3 per streak. 0 completed rows with inflight.
-- **Finding:** `reclaimed expired inflight lease` appears 9 times, because the U2 fold logs the removed sweeper's
-  message (`scheduler.go:432-437`). §4's "zero" item and A2 (ii) cannot hold on correct code. Registered as
+- **Finding:** `reclaimed expired inflight lease` appears 9 times. The U2 review fold (`000e12d8f1`, F1)
+  restored the fold's log with the removed sweeper's message (`scheduler.go:432-437`). §4's "zero" item and A2 (ii) cannot hold on correct code. Registered as
   **RC-699** (lab C): fix shape is a distinct fold message plus a §4 text correction.
 
 ## 2026-12-12: RC-649 U4 merged and deployed to the lab (fence on the contribution commit, code at `82a40fd791`)
