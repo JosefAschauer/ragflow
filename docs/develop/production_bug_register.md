@@ -12203,6 +12203,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `doc_completed` after a `doc_deleted` in the same batch, last-wins drops the deletion.** The strip and the
     structure-ghost cleanup do not run for that document. The wiki contribution's fate was not traced. Lab: **C**.
     Trigger: a consumer unit (RC-649 U3/U4).
+    - 2026-12-12, lead trace and U4b design (`audits/rc672_trace_20261212.md`, `audits/rc672_u4b_design_20261212.md`
+      r1).
+      - Wiki and nav are re-derived correctly. Wiki pages are rebuilt from document rows, except for RC-701's case.
+      - The residual is structure rows and markers: the structure merge is union-only (`writer.go:901`).
+      - The fix is unit U4b, reviewed by Sol r1 (APPROVE-WITH-FIXES, folded). It is not implemented yet.
   - **RC-673 (lab Go, pre-existing, security; Go twin of RC-643 class L, lead-read 2026-12-11): file delete and
     link-to-datasets replace remove a file's documents from datasets without a dataset-access check.**
     - Delete: `FileService.DeleteFiles` (`internal/service/file/file_delete.go:23-66`) gates each file with
@@ -12412,6 +12417,32 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       `claim_attempts`); §4 corrected. Terra r1 (`audits/rc699_diff_review_r1.md`) said FIX on docs and harness only;
       F1-F3 were folded (`37d2304222`, `a11e5b7a09`). Pins: the unit package is green and a `claim_attempts+1` mutant
       is killed. A7 also shows the fold follows a released claim.
+  - Found by the RC-649 U4b (RC-672) design review, Sol r1 (`audits/rc672_u4b_design_review_r1.md`). The lead verified
+    the code paths on 2026-12-12 at `6fb49a5e44`. All four are pre-existing.
+  - **RC-700 (lab Go): coalescing keeps only the last completion's `Variants`.**
+    - Shape: `doc_completed[structure,tree,wiki]` followed by the wiki dirty replace's `doc_completed[wiki]`
+      (`internal/ingestion/task/knowledge_compiler_wiring.go:456`) in one batch.
+    - What breaks: only wiki is dispatched (`knowledge_compile/consumer.go:733-734`, `productsForVariants` `:1659`).
+      The full completion's structure merge is skipped, and `completedDocsWithoutNavInput` (`:1320`) removes the
+      document's nav.
+    - Live occurrence not shown. Prod twin not read. Lab: **C**.
+    - Fix: rides U4b, which dispatches the union of a document's trailing completion run (design r1 R1).
+  - **RC-701 (lab Go): a merged wiki page written by a batch that failed before its contribution commit is invisible
+    to the next diff.**
+    - `WriteMerged` (`consumer.go:1253`) lands; `commitWikiContributions` (`:1294`) does not.
+    - The stored contribution then lacks the page, so the diff (`wiki_contribution.go:387-418`) never marks it, and
+      the page keeps a source document the retry or a later retraction should have removed.
+    - Lab: **C**. Trigger: a batch failure between the two calls, e.g. a graph projection error.
+  - **RC-702 (lab Go): the strip leaves `source_chunk_ids`.**
+    - `StripMergedSources` (`writer.go:1338`) rewrites `source_doc_ids` only.
+    - A shared structure row keeps a retracted document's chunk ids, and the merge unions them back (`writer.go:901-902`).
+    - Reach: citations that resolve chunk ids to deleted chunks. Not measured. Lab: **C**.
+  - **RC-703 (lab Go, SUSPECTED effect): an in-flight engine write can outlive the dataset lock.**
+    - On context cancel, `runCompilerJobs` returns while an `UpdateChunks` job may still run (`kc/pool.go:112-121`).
+    - `withWriteLock` (`consumer.go:444`) then releases the dataset row lock, so a late strip update can land after a
+      takeover or rebuild.
+    - The lock release is confirmed by reading; a lasting wrong row is not shown. Lab: **C**.
+    - Trigger: an RC-649 fence or concurrency unit.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
