@@ -330,4 +330,20 @@ func TestRC672U4WikiOnlyBystanderKeepsNav(t *testing.T) {
 			t.Errorf("wiki-only e with a changed contribution: navigation removed (removed %v); want e kept", recorder.removed)
 		}
 	})
+
+	// [X(d), C[wiki](d)]: the dirty Wiki replace of a still-disabled document
+	// publishes a wiki-only completion; the disable in the same batch removes
+	// d's navigation. d's Wiki contribution changed, so the batch is merged.
+	t.Run("disabled_then_wiki", func(t *testing.T) {
+		recorder := run(t,
+			[]kccommon.Product{rc672TreeRoot("d"), rc672U4WikiPage("d", "cao-cao", "new content")},
+			[]kccommon.Product{rc672U4WikiPage("d", "cao-cao", "old content")},
+			[]BacklogEntry{
+				rc672Entry("d", EventTypeDisabled, rc672FullVariants...),
+				rc672Entry("d", EventTypeCompleted, wiki),
+			})
+		if !slices.Contains(recorder.removed, "d") {
+			t.Errorf("disabled d: navigation not removed (removed %v); want d removed", recorder.removed)
+		}
+	})
 }

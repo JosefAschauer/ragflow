@@ -704,6 +704,10 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// rows, so the old structure contribution of a replaced document is stripped
 	// first; the merge then re-adds its current products (RC-672).
 	var replaced []string
+	// navRetracted holds the completed documents whose batch carries a
+	// doc_deleted or a doc_disabled: a wiki-only completion of such a document
+	// does not keep its navigation (completedDocsWithoutNavInput).
+	var navRetracted []string
 	// Reconcile each document to its last event before classifying it as
 	// deleted, disabled or completed. A completion and a deletion for the same
 	// doc can land in the same batch, and completions/deletions can also arrive
@@ -721,6 +725,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		variants    []string
 		allVariants bool
 		sawDeleted  bool
+		sawDisabled bool
 	}
 	byDoc := make(map[string]*docState, len(entries))
 	for _, e := range entries {
@@ -743,6 +748,9 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 			if et == EventTypeDeleted {
 				st.sawDeleted = true
 			}
+			if et == EventTypeDisabled {
+				st.sawDisabled = true
+			}
 			st.variants, st.allVariants = e.Variants, false
 		}
 		st.winEvent = et
@@ -764,11 +772,15 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 			if st.sawDeleted {
 				replaced = append(replaced, docID)
 			}
+			if st.sawDeleted || st.sawDisabled {
+				navRetracted = append(navRetracted, docID)
+			}
 		}
 	}
 	// Sort for deterministic iteration in the delete/load passes below.
 	sort.Strings(deleted)
 	sort.Strings(replaced)
+	sort.Strings(navRetracted)
 
 	// Per-entry detail (each claim carries a frozen, closed batch of doc events;
 	// log them on a single line so a batch can be reconstructed from the ingestor
@@ -955,7 +967,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// Graph, Timeline, and Mindmap products have no navigation projection.
 	navIn := navInputFromProducts(kb, incoming)
 	c.reportProgress(ctx, tenant, kb, token, taskTypes, 0.40, "merging_navigation", fmt.Sprintf("Merging navigation products: %d", len(navIn)))
-	if docsWithoutNav := completedDocsWithoutNavInput(completed, navIn, replaced); len(docsWithoutNav) > 0 {
+	if docsWithoutNav := completedDocsWithoutNavInput(completed, navIn, navRetracted); len(docsWithoutNav) > 0 {
 		if err := c.removeNavLocked(ctx, tenant, kb, token, docsWithoutNav); err != nil {
 			return err
 		}
@@ -1320,8 +1332,9 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 // is removed because this batch routes no navigation input for them. A
 // completion whose Variants are exactly ["wiki"] republishes the Wiki variant
 // only and leaves the document's tree rows and navigation live, so it is
-// skipped unless its document is in replaced (sorted).
-func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertDocInput, replaced []string) []string {
+// skipped unless its document is in navRetracted (sorted): its batch also
+// carries a doc_deleted or a doc_disabled.
+func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertDocInput, navRetracted []string) []string {
 	withNav := make(map[string]struct{}, len(inputs))
 	for _, input := range inputs {
 		withNav[input.DocID] = struct{}{}
@@ -1329,7 +1342,7 @@ func completedDocsWithoutNavInput(completed []BacklogEntry, inputs []nav.UpsertD
 	withoutNav := make([]string, 0, len(completed))
 	for _, entry := range completed {
 		if len(entry.Variants) == 1 && variantsContain(entry.Variants, "wiki") {
-			if _, isReplaced := slices.BinarySearch(replaced, entry.DocID); !isReplaced {
+			if _, retracted := slices.BinarySearch(navRetracted, entry.DocID); !retracted {
 				continue
 			}
 		}
