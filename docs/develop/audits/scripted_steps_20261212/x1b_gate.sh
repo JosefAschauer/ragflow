@@ -52,7 +52,8 @@ pins_check() { # <log> <key>: 0 only if the block ends in ok, has no FAIL line, 
   grep -qE "^ok[[:space:]]+$pkg([[:space:]]|\$)" "$blk" && st=ok
   grep -qE "^FAIL[[:space:]]+$pkg([[:space:]]|\$)" "$blk" && st=FAIL
   if [ "$CHECK_NAMES" = 1 ]; then for id in ${PINS[$key]}; do grep -q -- "^--- PASS: TestRC650X1B${id}_" "$blk" || missing+=("$id"); done; fi
-  if grep -q -- '--- FAIL: ' "$blk" || [ ${#missing[@]} -gt 0 ] || [ "$st" != ok ]; then
+  # Any SKIP line fails, subtests included (Terra r1 F2): a skipped subtest leaves its parent at --- PASS.
+  if grep -q -- '--- FAIL: ' "$blk" || grep -q -- '--- SKIP: ' "$blk" || [ ${#missing[@]} -gt 0 ] || [ "$st" != ok ]; then
     echo "package=$st missing=${missing[*]:-none} fail=$(grep -c -- '--- FAIL: ' "$blk") skip=$(grep -c -- '^--- SKIP: ' "$blk")"; return 1
   fi
 }
@@ -92,7 +93,8 @@ qd_pins_run() { # <log> <key>
 
 case "${1:-}" in
 go)
-  mapfile -t touched < <(git -C "$WT" diff --name-only "$BASE" -- '*.go'; git -C "$WT" ls-files --others --exclude-standard -- '*.go')
+  # Every touched file outside docs/ (Terra r1 F5); docs/ moves with the lead's spike commits the worktree fast-forwards to.
+  mapfile -t touched < <(git -C "$WT" diff --name-only "$BASE" -- . ':!docs'; git -C "$WT" ls-files --others --exclude-standard -- . ':!docs' ':!.codegraph' ':!.serena')
   if [ ${#touched[@]} -eq 0 ]; then
     [ "$CHECK_NAMES" = 0 ] || stop touched "no touched Go files since $BASE"
     echo "ok   step=touched none (dry run)"; exit 0
@@ -123,13 +125,13 @@ mutants)
   shopt -s nullglob; patches=("$MUT"/*.patch)
   [ ${#patches[@]} -gt 0 ] || stop mutants "no patches in $MUT"
   for id in "${!MUT_CELLS[@]}"; do [ -f "$MUT/$id.patch" ] || stop mutants "missing patch $MUT/$id.patch"; done
-  go_mounts; bad=0; : > "$EV/mutants.tsv"
+  go_mounts; qd_init; bad=0; : > "$EV/mutants.tsv" # qd_init before any patch is applied (Terra r1 F3)
   for p in "${patches[@]}"; do
     id=$(basename "$p" .patch); log="$EV/mutant_$id.log"; key=${id%%-*}
     [ -n "${MUT_CELLS[$id]:-}" ] && [ -n "${PKGDIR[$key]:-}" ] || { echo -e "$id\tINVALID (not in MUT_CELLS)" | tee -a "$EV/mutants.tsv"; bad=1; continue; }
     git -C "$WT" apply "$p" || { echo -e "$id\tINVALID (does not apply)" | tee -a "$EV/mutants.tsv"; bad=1; continue; }
-    trap 'git -C "$WT" checkout -q -- .' INT TERM
-    qd_init; qd_newrun; qd_pins_run "$log" "$key" > /dev/null; rc=$?
+    trap 'git -C "$WT" checkout -q -- .; exit 130' INT TERM
+    qd_newrun; qd_pins_run "$log" "$key" > /dev/null; rc=$?
     git -C "$WT" checkout -q -- . && [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || stop mutant-restore "worktree not clean after $id"
     trap - INT TERM
     failing=$(grep -o -- '^--- FAIL: TestRC650X1B[A-Za-z0-9]*_' "$log.blk" 2>/dev/null | sed 's/--- FAIL: TestRC650X1B//; s/_$//' | sort -u | tr '\n' ' ')

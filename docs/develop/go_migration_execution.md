@@ -8,6 +8,10 @@
 - **X1b cell table** `audits/rc650_x1b_cell_table.md`: fifteen cells (A54 split in three, P1.6 added) over five package
   runs, a decoy row with the same id in the tenant collection per cell, and a kill rule by pin name. Brief and gate
   follow; one Terra r1 pass on the table, brief and gate before the implementer starts.
+- **Terra r1** (`audits/rc650_x1b_brief_review_terra_r1.md`): SHIP WITH FIXES, folded and lead-verified. F1 (A54b
+  plants no nav_doc row, so `:1256` is the first delete), F6/F7 (A37 version context and row type; A25 page fields),
+  F4 (P16 mutant answers `ErrUnsupported`), gate F2 (any SKIP line fails), F3 (`qd_init` before any patch, the trap
+  exits), F5 (scope over every non-docs file). Gate dry run re-run: five packages ok.
 
 ## 2026-12-13 (13p): RC-650 X1a merged; X3 review closed
 
