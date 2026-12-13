@@ -12596,9 +12596,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - **FIXED 2026-12-13:** fix `03efb6dfd8` (`rc710/fix`, design `rc710_fix_design.md`, Terra r1 on the diff
       folded, 13 pins, 13/13 mutants killed), merged into the spike as `66f6fa23e4` and deployed to the lab as binary
       `08827df0…`.
-      - Lab acceptance: `a6_s1.sh` passes S-0 and S-1 (README row "A6 (re-run, RC-710 fix)").
-      - The race window recurred in S-1: a disable committed during the first enable batch, and the batch still
-        loaded all 15 products.
+      - Lab acceptance: the full A6 passes on `08827df0` (README row "A6 (re-run, RC-710 fix)").
+        - `a6_s1.sh` covers S-0 and S-1.
+        - `a6_ov.sh` covers the overlap rounds and A6b.
+      - In S-1 a disable was published inside the first enable batch, the failing run's timing shape. This is one
+        timing sample; the deterministic proof is the pins.
       - Open: the enterprise repository's `*_ee.go` may set the removed `engineReader.db` (next enterprise sync).
   - **RC-711 (lab Go, SUSPECTED, untraced; RC-649 A8 side observation, 2026-12-13): a task settled STOPPED on the U6
     path keeps `pipeline_operation_log.operation_status` 3 (DONE).** A8's 8 U6 attempts on d5 (run_count 7-14) show

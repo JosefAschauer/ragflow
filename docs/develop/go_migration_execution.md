@@ -15,10 +15,14 @@
     scan: 0 drift, traceback, panic or error-level lines.
 - **A6 S-1 re-run (`a6_s1.sh`, a6.sh steps 0-2 plus the scan):** PASS.
   - References were re-taken with d5 in W. S-0 matches `D_REF` and S-1 matches `E_REF` (key_diff 0, content_diff 0).
-  - The race window recurred: a disable committed inside the first enable batch, and the load still took all 15
-    products.
+  - In S-1 a disable was published inside the first enable batch, the failing run's timing shape. This is one timing
+    sample; the 13 pins are the deterministic proof.
   - Stub 12/12 hits. Scan clean.
-  - README row "A6 (re-run, RC-710 fix)". RC-710 is registered FIXED.
+- **A6 steps 3-5 on the same binary (`a6_ov.sh`, a6.sh without step 2):** PASS.
+  - Overlap rounds 1-4 match `D_REF`, and ov_restore matches `E_REF`.
+  - A6b passes both cells (4.1 `E_REF`, 4.2 `D_REF`), and the 4.3 restore matches.
+  - Stub 36/36 hits. Scan clean.
+- Every A6 cell has now run on `08827df0`. README row "A6 (re-run, RC-710 fix)". RC-710 is registered FIXED.
 - **Void attempt:** a typo in the stub `begin` line meant the first attempt ran without a stub run. It was stopped
   after `D_REF`.
   - The fixture was healed under its own stub run: W completed, d2 re-enabled.

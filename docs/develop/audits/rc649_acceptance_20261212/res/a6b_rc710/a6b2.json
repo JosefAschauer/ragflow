@@ -1,0 +1,850 @@
+[
+{
+"id": "01baf344-8ce2-56f4-a03b-33d2102d0486",
+"type_kwd": "wiki_relation",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "7dfcd006fb63"
+},
+{
+"id": "074100e7-cdcb-5e2c-9a38-0a8ba5580922",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "6dd9bb81a864"
+},
+{
+"id": "1154092f-3240-5eea-94ae-c54433e527c8",
+"type_kwd": null,
+"compile_kwd": null,
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [],
+"content": "d35936f610ed"
+},
+{
+"id": "14426499-3f29-56b7-b0ac-ad05ff7a7f82",
+"type_kwd": "wiki_map_extract",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_cache:bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "1af45db4e841"
+},
+{
+"id": "175f1ca5-b795-549e-bedd-ed6c7e6fa2eb",
+"type_kwd": "wiki_contribution_state",
+"compile_kwd": "wiki",
+"doc_id": "wiki_contribution:42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "7d7b94d7fed4"
+},
+{
+"id": "199e603c-fcc7-5c31-a614-a07de8db18f0",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "2035ca8f79a3"
+},
+{
+"id": "19c0b43f-ca82-567a-ad8c-d6d39aafe9e8",
+"type_kwd": "wiki_map_extract",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_cache:42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "7dc1a4edbd08"
+},
+{
+"id": "19d8ae13-0888-5fc4-82cf-3ad1a0461390",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "755f5b1e095d"
+},
+{
+"id": "1da90e59-1032-5e81-9e22-039b16df5484",
+"type_kwd": "wiki_contribution_state",
+"compile_kwd": "wiki",
+"doc_id": "wiki_contribution:61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "bfc43b5cca9b"
+},
+{
+"id": "217bebb6-5ddd-5273-9596-ce78d85c04f6",
+"type_kwd": null,
+"compile_kwd": null,
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [],
+"content": "f0f30fb9da5c"
+},
+{
+"id": "290f089b-a78a-5b7d-8a36-4cd799ffc34c",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "2035ca8f79a3"
+},
+{
+"id": "2baab2e2-cfc7-5ea0-8538-3bfc8c0149c6",
+"type_kwd": "wiki_entity",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "f181c217a466"
+},
+{
+"id": "2dd5d1e3-1561-5171-850d-383e6b58a550",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "2035ca8f79a3"
+},
+{
+"id": "2e76477c-64eb-598e-b62f-9d947c1474f0",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "2035ca8f79a3"
+},
+{
+"id": "2f07e6e9-5844-5ee0-b8e1-a7d0af6ad47f",
+"type_kwd": "wiki_relation",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "ac81bfaae72c"
+},
+{
+"id": "333882d6-e712-5cc9-83e5-17d78b82b7a4",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "327cf7c6defa"
+},
+{
+"id": "3a6c3f3b-2485-5e1a-b23d-4fd9e43113ee",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "1fa50728e727"
+},
+{
+"id": "3d16e2e2-a0c0-5753-87a6-e13ed8c3c160",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "755f5b1e095d"
+},
+{
+"id": "3dbcdb86-8eb3-51cf-bdf4-681022c1196e",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "948517bae29f"
+},
+{
+"id": "3e4c126a-d03c-55ba-958d-e564766384f5",
+"type_kwd": "wiki_map_extract",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_cache:26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "540e3c098aa2"
+},
+{
+"id": "40e715e9-2594-59c4-8352-9cb95b892ddd",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "bb90b56595f9"
+},
+{
+"id": "47224b31-cdb2-5b10-ab6e-8191d1ff69ff",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "1bf02c10b77d"
+},
+{
+"id": "483eaf12-a13d-599e-8d2e-bc1d2d70c923",
+"type_kwd": "wiki_map_active",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_active:42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "485e3e9916c7"
+},
+{
+"id": "49703bbc-6b0f-5dc6-a440-0dadf998b4d1",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "6dd9bb81a864"
+},
+{
+"id": "548358e9-d13c-55f1-9cfd-cb306ace7555",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "755f5b1e095d"
+},
+{
+"id": "592b5a25-cfa2-532b-accb-ad701fb472b4",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "c8b35834f0ac"
+},
+{
+"id": "59eb0391-36f5-5c80-960e-92e5de09fda1",
+"type_kwd": "wiki_entity",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "26970c920ec8"
+},
+{
+"id": "5eacafe4-9d0c-510e-821b-e0e6479e21a1",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "755f5b1e095d"
+},
+{
+"id": "614b3622-7d70-530d-b990-d3ac1f948f92",
+"type_kwd": "wiki_map_active",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_active:26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "415f6a07b127"
+},
+{
+"id": "740af286-8d43-59b1-a8fa-197922b47cc7",
+"type_kwd": null,
+"compile_kwd": null,
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [],
+"content": "09f9a0ff0e2b"
+},
+{
+"id": "762e89b0-4036-5e3a-8f74-2bc645fd9328",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "948517bae29f"
+},
+{
+"id": "765eaefb-d787-5312-b539-0503e3837ab6",
+"type_kwd": "wiki_relation",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "33556d7f3250"
+},
+{
+"id": "7b4bf844-fe16-5485-95bf-1cf92f204edd",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "948517bae29f"
+},
+{
+"id": "82ae417e-f17d-59f2-889e-22f8cd9e2992",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "e33bd3f80b50"
+},
+{
+"id": "83801c64-86c8-5f84-b1fb-5f8113b4849a",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "948517bae29f"
+},
+{
+"id": "84e9f665-a415-5762-b18b-4160fa237fee",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "bb90b56595f9"
+},
+{
+"id": "86a83eb6-f09c-5094-91fd-99dc7c157199",
+"type_kwd": "wiki_contribution_state",
+"compile_kwd": "wiki",
+"doc_id": "wiki_contribution:bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "6b17b963b29a"
+},
+{
+"id": "8b8325fe-9fff-5608-b040-d750baaced93",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "1fa50728e727"
+},
+{
+"id": "8db5ae09-9637-5a0b-8c7a-55122849918a",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "1fa50728e727"
+},
+{
+"id": "913fc242-8d19-5a4f-aecb-15725491479f",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "1fa50728e727"
+},
+{
+"id": "92b56220-c4eb-5fb3-a4e4-9ebcbf198b2d",
+"type_kwd": "wiki_contribution_state",
+"compile_kwd": "wiki",
+"doc_id": "wiki_contribution:f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "484cd26a79cf"
+},
+{
+"id": "9d8c4451-f701-5d64-b5bb-536c0901e4bd",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "cc0f7b4cd47e"
+},
+{
+"id": "a0735e6c-28e6-5d17-8142-bce3b8824132",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "1bf02c10b77d"
+},
+{
+"id": "a77412ac-dbb7-5a06-9b8e-156910bbd8bb",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "cc0f7b4cd47e"
+},
+{
+"id": "a819ce75-5982-5528-b868-d723c72a372e",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "1bf02c10b77d"
+},
+{
+"id": "af0426c4-ac55-5f7b-b4a3-7bcea81eab45",
+"type_kwd": null,
+"compile_kwd": null,
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [],
+"content": "6940b0e48bb1"
+},
+{
+"id": "b25ee98a-19bd-57e4-8e79-70b5df4ae7e9",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "1fa50728e727"
+},
+{
+"id": "b333678b-5ed8-528a-9613-07987227371c",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "1bf02c10b77d"
+},
+{
+"id": "b831263c-dc5c-591b-8cf4-6e24e2f652c2",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "26323311770044aca8680a17cbab2516",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"26323311770044aca8680a17cbab2516"
+],
+"content": "948517bae29f"
+},
+{
+"id": "be374295-c2d1-5401-9a37-4bb55cfbd1a6",
+"type_kwd": "wiki_relation",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "1672b5074934"
+},
+{
+"id": "c23e29d9-cf52-54b2-96bf-438dc7873b2a",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "755f5b1e095d"
+},
+{
+"id": "c88a0081-572d-510e-9ef5-9c7bb33e59d1",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "6dd9bb81a864"
+},
+{
+"id": "c9bc3454-1274-5959-a345-41fef93cd5a6",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "6dd9bb81a864"
+},
+{
+"id": "ca494da7-d9b2-520c-bbb2-62e609ea8ae7",
+"type_kwd": "wiki_map_extract",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_cache:f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "fb02cecd4368"
+},
+{
+"id": "d30cdb6a-6bcd-56b4-a420-20304dd15e4f",
+"type_kwd": "wiki_map_extract",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_cache:61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "f1c5a873e506"
+},
+{
+"id": "d38eac64-bb94-55d6-85a4-83506fda0f48",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "bb90b56595f9"
+},
+{
+"id": "d4178df7-58e3-53a5-ac57-620f1ea47748",
+"type_kwd": "wiki_map_active",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_active:61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "0af47e67e410"
+},
+{
+"id": "dd5fb98f-9e9e-52f5-844c-83cef4b8f43c",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "42aefc18d6124f55ae298352663e3697",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"42aefc18d6124f55ae298352663e3697"
+],
+"content": "cc0f7b4cd47e"
+},
+{
+"id": "e43aa874-9501-57cb-9267-a6eef84a9a7e",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "bb90b56595f9"
+},
+{
+"id": "e4b74918-fb57-5c38-8089-1c363801f97c",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "bb90b56595f9"
+},
+{
+"id": "e5afd221-b69f-5633-ad42-96a713f92401",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "cc0f7b4cd47e"
+},
+{
+"id": "ed92b037-c71a-5d7b-99ee-6875cf548d60",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "2035ca8f79a3"
+},
+{
+"id": "ef3d3d83-2f76-5fc3-a036-2e60427eef13",
+"type_kwd": "wiki_map_active",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_active:f36c5bccf1af4122b24208094e6f06ff",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "9ccc9807ace0"
+},
+{
+"id": "efad541d-9480-5a0a-b3de-df2bfbf60ad5",
+"type_kwd": "wiki_page",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "1bf02c10b77d"
+},
+{
+"id": "f208f86f-88f4-5c0e-97f6-35d4449043b8",
+"type_kwd": null,
+"compile_kwd": null,
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [],
+"content": "e9b7e386e8b2"
+},
+{
+"id": "f7547be9-472d-5072-a7a2-d215be878f98",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "61334349269a4718851fb3b17bad9f73",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"61334349269a4718851fb3b17bad9f73"
+],
+"content": "cc0f7b4cd47e"
+},
+{
+"id": "f891a7d2-9a10-532e-bc28-469e93481e23",
+"type_kwd": "wiki_entity",
+"compile_kwd": "wiki",
+"doc_id": "119e1c20361c4a90820c86c9e86088ef",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 1,
+"sources": [
+"42aefc18d6124f55ae298352663e3697",
+"61334349269a4718851fb3b17bad9f73",
+"bf61603bd3b24ba6ab04a706af74747f",
+"f36c5bccf1af4122b24208094e6f06ff"
+],
+"content": "6b0d730ae63f"
+},
+{
+"id": "fc8ae2e8-5a32-5b93-8dc4-ba627c683db0",
+"type_kwd": "wiki_map_active",
+"compile_kwd": "wiki",
+"doc_id": "wiki_map_active:bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "0ad284ffa1c7"
+},
+{
+"id": "fd5d4742-5eef-5916-955c-5631682a6147",
+"type_kwd": "wiki_section",
+"compile_kwd": "wiki",
+"doc_id": "bf61603bd3b24ba6ab04a706af74747f",
+"kb_id": "119e1c20361c4a90820c86c9e86088ef",
+"available_int": 0,
+"sources": [
+"bf61603bd3b24ba6ab04a706af74747f"
+],
+"content": "6dd9bb81a864"
+}
+]

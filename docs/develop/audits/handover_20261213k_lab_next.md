@@ -15,8 +15,10 @@ This replaces 13j. The next free register number is still **RC-713**. The 12c ru
   - Previous binary: `ragflow-go-lab/backups/ragflow_server.pre-rc710-20261213T115228Z` (`98d8478a…`).
   - DB dump: `ragflow_go.pre-rc710-20261213T115217Z.sql.gz`.
   - Smoke: 3/3 datasets, HTTP 200 with 30 chunks each. Log scan clean.
-- **A6 S-1 re-run** (`audits/rc649_acceptance_20261212/a6_s1.sh`): S-0 and S-1 PASS. In S-1 a disable committed
-  inside the first enable batch, and the load still took all 15 products.
+- **A6 re-run in full on `08827df0`:** PASS.
+  - `a6_s1.sh` ran S-0 and S-1. In S-1 a disable was published inside the first enable batch, the failing run's
+    timing shape; this is one sample, and the pins are the deterministic proof.
+  - `a6_ov.sh` ran the overlap rounds and A6b, both cells.
   - README row "A6 (re-run, RC-710 fix)". RC-710 is registered FIXED. Ledger checkpoint written.
   - RC-649 §4 rows A1-A8 (and A5b) all pass now.
 - **Void first attempt:** the stub `begin` line had lost its space after an Edit, so no stub run was active. It was
