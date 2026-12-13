@@ -40,7 +40,7 @@ pkg_name() { case "$1" in "$KC") echo ragflow/internal/ingestion/knowledge_compi
 # build.sh may run further suites after the named package; the verdict reads only that package's block (<log>.blk).
 pkg_block() { local name; name=$(pkg_name "$2"); awk -v n="$name" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
 pins_check() { # <log> <pkg> <ids...>: 0 only if the block ends in ok, has no FAIL line, and every id has a PASS line
-  local log=$1 pkg=$2 missing=() st=missing name; shift 2
+  local log=$1 pkg=$2 missing=() st=missing name id; shift 2
   pkg_block "$log" "$pkg"; name=$(pkg_name "$pkg")
   local blk="$log.blk"
   grep -qE "^ok[[:space:]]+$name([[:space:]]|\$)" "$blk" && st=ok
