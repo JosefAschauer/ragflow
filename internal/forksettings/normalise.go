@@ -61,10 +61,10 @@ func normalizeGroupIDList(raw any) []any {
 	return ids
 }
 
-// templateGroupIDs ports _parser_config_compilation_template_group_ids
+// TemplateGroupIDs ports _parser_config_compilation_template_group_ids
 // (chunk_post_processor.py): the config's knowledge-compilation template
 // group ids, read from the top level, else from the legacy `ext` form.
-func templateGroupIDs(parserConfig map[string]any) []any {
+func TemplateGroupIDs(parserConfig map[string]any) []any {
 	if parserConfig == nil {
 		return []any{}
 	}
@@ -91,7 +91,7 @@ func normalizeTemplateGroupIDs(parserConfig map[string]any) bool {
 	if !top && !(extIsObj && inExt) {
 		return false
 	}
-	ids := templateGroupIDs(parserConfig)
+	ids := TemplateGroupIDs(parserConfig)
 	parserConfig[templateGroupKey] = ids
 	if extIsObj && inExt {
 		ext[templateGroupKey] = deepCopy(ids)
@@ -102,7 +102,7 @@ func normalizeTemplateGroupIDs(parserConfig map[string]any) bool {
 // templateGroupIDsChanged ports _compilation_template_group_id_changed
 // (document_api.py): the normalised id lists differ (order matters).
 func templateGroupIDsChanged(oldConfig, newConfig map[string]any) bool {
-	return !pyEqual(templateGroupIDs(oldConfig), templateGroupIDs(newConfig))
+	return !pyEqual(TemplateGroupIDs(oldConfig), TemplateGroupIDs(newConfig))
 }
 
 // normalizeOCRConfig ports normalize_ocr_config (ocr_config.py): the
