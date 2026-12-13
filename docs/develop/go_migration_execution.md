@@ -1,6 +1,11 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-13 (13q): spike binary observed; X1b cell table
+## 2026-12-13 (13q): spike binary observed; X1b merged; RC-717
+
+- **X1b merged** (`cd5946406e`; `rc650/x1b` `755de43abb` RC-717 fix, `c3161c0704` pins, `73e9aa228c` Terra r1 F1).
+  Lead rerun: 15 pins PASS on qdrant-go in five packages, 14/14 mutants killed by every listed cell; RC-717 line
+  removed or a wrong `doc_id` makes A54c fail. Terra diff r1 SHIP WITH FIXES (F1 folded, F2 NIT recorded). Rebase L110
+  (X1b pins), L111 (RC-717). Handover `audits/handover_20261213q_lab_rc650_x1b.md`.
 
 - **Spike binary** at `c5ce6f8265` (production code = X1a merge `7b7b8f712d`): `wp17run.sh build --go` exit 0,
   copied to `build-wp17/bin-rc650x1a/ragflow_server` (sha256 `29f6c545…b241b`). Linker Ubuntu LLD 20.1.8. `--api`,
