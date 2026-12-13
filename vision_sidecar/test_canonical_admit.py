@@ -185,9 +185,9 @@ def corpus():
     pc = {"layout_recognize": "DeepDOC"}
     cases = {
         "admitted": {},
+        "compile group admitted": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
         "vision:model_ref": dict(kb_parser_config={"enable_vision_rag": True}),
         "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
-        "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
         "artifact enrichment admitted": dict(kb_parser_config={"artifact_enrichment_enabled": True}),
         "artifact_heading_prefix beside enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True,
                                                                          "artifact_heading_prefix_enabled": True}),
@@ -292,6 +292,16 @@ class AdmitModeTests(unittest.TestCase):
         self.assertEqual(by_name["visual_graph admitted"]["refused"], [])
         self.assertIs(by_name["toc"]["toc"], True)
         self.assertIs(by_name["vision admitted"]["vision"], True)
+
+    def test_rc650_x3_compile_group_admitted(self):
+        """RC-650 X3: the worker's verdict for a document bound to a compile template group equals the unbound one."""
+        pc = {"layout_recognize": "DeepDOC"}
+        unbound = self.ask(frame(entry(request(pdf_bytes(3), parser_config=pc), "doc-u"), request_id="a-x3-u"))
+        self.assertIsNone(unbound["verdicts"][0]["invalid"])
+        self.assertEqual(unbound["verdicts"][0]["refused"], [])
+        bound = self.ask(frame(entry(request(pdf_bytes(3), parser_config=pc | {"compilation_template_group_id": "group-1"}),
+                                     "doc-u"), request_id="a-x3-u"))
+        self.assertEqual(bound, unbound)
 
     def test_figure_verdict_cases(self):
         """V1-V5 and V8 (T1 design 9.1): every case of figure_verdict_cases.json judged in this process and by the

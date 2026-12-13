@@ -647,12 +647,54 @@ class ForkPlanTests(unittest.TestCase):
         # A missing id raises LookupError, which the fork treats as "not MinerU".
         self.assertEqual(self.pages(self.plan(request(pdf_bytes(30), parser_config=config))), [(0, 12), (12, 24), (24, 30)])
 
+    COMPILE_GROUPS = {"list": {"compilation_template_group_id": ["group-1"]},
+                      "scalar": {"compilation_template_group_id": "group-1"},
+                      "ext": {"ext": {"compilation_template_group_id": ["group-1"]}}}
+
+    def assert_same_plan_but_digests(self, bound, unbound):
+        """The whole plan result is equal except the range digests: the fork's task digest hashes the chunking
+        config (parser_config included), so a bound document's digests differ from the unbound one's."""
+        def stripped(outcome):
+            return dict(outcome, ranges=[{k: v for k, v in r.items() if k != "digest"} for r in outcome["ranges"]])
+        self.assertEqual(stripped(bound), stripped(unbound))
+        self.assertEqual(len(bound["ranges"]), len(unbound["ranges"]))
+        for got, want in zip(bound["ranges"], unbound["ranges"]):
+            self.assertRegex(got["digest"], "^[0-9a-f]{16}$")
+            self.assertNotEqual(got["digest"], want["digest"])
+
+    def test_rc650_x3_compile_group_admitted(self):
+        # RC-650 X3: a configured template group is admitted and changes nothing in the plan result; Go compiles
+        # the document after its run.
+        pc = {"layout_recognize": "DeepDOC"}
+        unbound = self.plan(request(pdf_bytes(3), parser_config=pc))
+        self.assertEqual(unbound["refused"], [])
+        for shape, key in self.COMPILE_GROUPS.items():
+            with self.subTest(shape=shape):
+                bound = self.plan(request(pdf_bytes(3), parser_config=pc | key))
+                self.assertEqual(bound["refused"], [])
+                self.assert_same_plan_but_digests(bound, unbound)
+
+    def test_rc650_x3_compile_group_beside_vision(self):
+        # The same equality on the vision request and on the EPUB request.
+        vision_unbound = self.vision()
+        epub_unbound = self.epub(vision=False)
+        self.assertEqual((vision_unbound["refused"], vision_unbound["vision"]), ([], True))
+        self.assertEqual(epub_unbound["refused"], [])
+        for shape, key in self.COMPILE_GROUPS.items():
+            with self.subTest(shape=shape, request="vision"):
+                bound = self.vision(parser_config=key)
+                self.assertEqual(bound["refused"], [])
+                self.assert_same_plan_but_digests(bound, vision_unbound)
+            with self.subTest(shape=shape, request="epub"):
+                bound = self.epub(vision=False, parser_config=key)
+                self.assertEqual(bound["refused"], [])
+                self.assert_same_plan_but_digests(bound, epub_unbound)
+
     def test_refusal_predicates(self):
         pc = {"layout_recognize": "DeepDOC"}
         cases = {
             "vision:model_ref": dict(kb_parser_config={"enable_vision_rag": True}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
-            "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
             "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "parser:naive/MinerU": dict(parser_config={"layout_recognize": "MinerU"}),
@@ -848,7 +890,6 @@ class ForkPlanTests(unittest.TestCase):
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
             "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
-            "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
         }
         for stage, overrides in cases.items():
             with self.subTest(stage=stage):
@@ -869,7 +910,6 @@ class ForkPlanTests(unittest.TestCase):
         cases = {
             "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
             "parent_chunks": dict(parser_config={"children_delimiter": "\\n"}),
-            "structure_compile": dict(parser_config={"compilation_template_group_id": "group-1"}),
             "raptor": dict(parser_config={"raptor": {"do_raptor": True}}),
         }
         for stage, overrides in cases.items():
