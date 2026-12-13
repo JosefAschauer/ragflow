@@ -1,0 +1,46 @@
+# RC-650 X1b anchors (lead, 2026-12-13 session 13q, at c5ce6f8265). path:line:ERE
+internal/ingestion/knowledge_compile/reader.go:240:^func \(r engineReader\) loadDocProductTypes\(
+internal/ingestion/knowledge_compile/reader.go:245:engine.VisitChunkGroups\(ctx, r.eng
+internal/ingestion/knowledge_compile/wiki_contribution.go:244:^func \(s \*engineWikiContributionStore\) Delete\(
+internal/ingestion/knowledge_compile/wiki_map_store.go:73:^func \(s \*wikiMapVersionStore\) PutWikiMapActiveState\(
+internal/ingestion/knowledge_compile/wiki_map_store.go:123:s.engine.ChunkStoreExists\(ctx, baseName, datasetID\)
+internal/ingestion/knowledge_compile/writer.go:532:^func \(w engineWriter\) loadWikiPageContent\(
+internal/ingestion/knowledge_compile/writer.go:590:eng.GetChunk\(ctx, baseName
+internal/ingestion/knowledge_compile/writer.go:695:^func \(w engineWriter\) WriteMergedStructure\(
+internal/ingestion/knowledge_compile/writer.go:851:"id": staleIDs, "kb_id": kb
+internal/ingestion/knowledge_compile/writer.go:1032:^func \(w engineWriter\) DeleteStructureForDocs\(
+internal/ingestion/knowledge_compile/writer.go:1101:"id": ghostIDs, "kb_id": kb
+internal/ingestion/knowledge_compile/writer.go:1344:^func \(w engineWriter\) StripMergedSources\(
+internal/ingestion/knowledge_compile/writer.go:1491:eng.DeleteChunks\(ctx, map
+internal/ingestion/knowledge_compile/writer.go:1509:^func \(w engineWriter\) artifactRowAfterUpdate\(
+internal/ingestion/knowledge_compile/writer.go:1513:w.eng.GetChunk\(ctx, baseName, id
+internal/ingestion/knowledge_compile/artifact_version.go:140:^func \(w engineWriter\) recordArtifactVersions\(
+internal/ingestion/knowledge_compile/rc644_qdrant_integration_test.go:50:^func rc644Setup\(
+internal/service/nlp/datasetnav.go:160:^func \(s \*NavService\) docEngine\(\)
+internal/service/nlp/datasetnav.go:168:return engine.CompileStore\(de\), nil
+internal/service/nlp/datasetnav.go:1219:^func \(s \*NavService\) cleanupEmptyCluster\(
+internal/service/nlp/datasetnav.go:1256:de.DeleteChunks\(ctx,
+internal/service/nlp/datasetnav.go:1340:^func \(s \*NavService\) maybeSplitCluster\(
+internal/service/nlp/datasetnav.go:1472:de.DeleteChunks\(ctx,
+internal/service/nlp/datasetnav.go:1812:^func \(s \*NavService\) deleteNavDoc\(
+internal/service/nlp/datasetnav.go:1838:de.DeleteChunks\(ctx, map
+internal/service/nlp/datasetnav.go:1850:^func \(s \*NavService\) RemoveDoc\(
+internal/ingestion/task/knowledge_compiler_wiring.go:85:^func InitKnowledgeCompilerDeps\(db \*gorm.DB, eng engine.DocEngine\)
+internal/ingestion/task/knowledge_compiler_wiring.go:87:kcWiringDeps.SourceEngine = eng
+internal/ingestion/task/knowledge_compiler_wiring.go:88:kcWiringDeps.Engine = engine.CompileStore\(eng\)
+internal/ingestion/task/knowledge_compiler_wiring.go:467:^func replaceLockedDirtyWikiProducts\(
+internal/ingestion/task/knowledge_compiler_wiring.go:481:existing, err := docEngine.Search\(
+internal/ingestion/task/knowledge_compiler_wiring.go:622:docEngine.DeleteChunks\(ctx, map\[string\]any\{"id": staleIDs
+internal/ingestion/task/fork_compile_qdrant_integration_test.go:35:^func TestRC650X4P1_ForkSourcesOnTheBoundedEngine\(
+internal/service/datasetartifact/service.go:131:return engine.CompileStore\(engine.Get\(\)\)
+internal/service/datasetartifact/service.go:444:^func \(s \*DatasetArtifactService\) GetWikiPage\(
+internal/service/datasetartifact/service.go:467:loadWikiPageBody\(ctx, compileEngine\(\)
+internal/service/datasetartifact/service.go:495:^func loadWikiPageBody\(
+internal/service/datasetartifact/service.go:774:^func \(s \*DatasetArtifactService\) DeleteWikiPages\(
+internal/service/datasetartifact/service.go:778:docEngine := compileEngine\(\)
+internal/engine/compile_store.go:19:^func CompileStore\(e DocEngine\) DocEngine
+internal/engine/fork_qdrant_router.go:107:^func \(r \*forkQdrantRouter\) surfaceOfDataset\(
+internal/engine/qdrant/docengine.go:315:^func \(e \*DocEngine\) DeleteChunks\(
+internal/engine/qdrant/chunkstore_search.go:142:SelectFields
+internal/engine/qdrant_integration.go:27:^func NewQdrantEngineForIntegration\(
+internal/engine/qdrant_integration.go:40:No text-write fence

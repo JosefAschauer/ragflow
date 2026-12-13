@@ -1,5 +1,14 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13q): spike binary observed; X1b cell table
+
+- **Spike binary** at `c5ce6f8265` (production code = X1a merge `7b7b8f712d`): `wp17run.sh build --go` exit 0,
+  copied to `build-wp17/bin-rc650x1a/ragflow_server` (sha256 `29f6c545…b241b`). Linker Ubuntu LLD 20.1.8. `--api`,
+  `--ingestor`, `--admin`, `--migrate` with `--help` print the usage (rc 0). Not deployed.
+- **X1b cell table** `audits/rc650_x1b_cell_table.md`: fifteen cells (A54 split in three, P1.6 added) over five package
+  runs, a decoy row with the same id in the tenant collection per cell, and a kill rule by pin name. Brief and gate
+  follow; one Terra r1 pass on the table, brief and gate before the implementer starts.
+
 ## 2026-12-13 (13p): RC-650 X1a merged; X3 review closed
 
 - **X1a merged** (`7b7b8f712d`, branch `rc650/x1` `d865945b64` + `96ee7514a3`).
@@ -12,7 +21,7 @@
     `audits/rc650_x1a_brief_review_terra_r1.md` and the diff `audits/rc650_x1a_review_terra_r1.md`, both SHIP WITH
     FIXES and folded. Rebase entry L110.
   - Behaviour change: nav and wiki-graph keyword searches are refused for fork datasets too.
-  - Not yet observed: the binary build and `--help` on spike.
+  - The binary build and `--help` on spike: observed in 13q.
 - **Binding on X1b:** the E5 handle swap (mutant `e5-swap`, cell B4). P2's discard rule does not see `v := CompileStore(de); _ = v`, `defer` or a tuple assignment: a known limit.
 - **X3 fix r1** `9f6c2f99fc` (Terra r1 F1-F3): 4/4 mutants killed, gates green. Review closed. X3 merges with or after
   X5, after the full lab-runtime sidecar suite.
