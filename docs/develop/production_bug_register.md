@@ -12774,8 +12774,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       skips only active tasks and COMPLETED ones). The fork purge sweep deletes the same record for those documents
       (`internal/ingestion/service/fork_document.go:428-494`). Prod's FAIL/CANCEL settle purge deletes the metadata
       (`api/db/services/document_service.py:2758` `_settle_purge` → `_purge_store_steps`, `:2386-2388`). (2)
-      `POST /datasets/:id/documents/parse` (`IngestDocuments`, `document_ingest.go:37-72`) creates tasks with no clear
-      and no status filter. Prod's same route deletes the metadata on every re-parse (`api/apps/restful_apis/document_api.py:1876`
+      `POST /datasets/:id/documents/parse` (`IngestDocuments`, `document_ingest.go:37-72`) starts a document with no
+      clear; `createAndEnqueueWithKBCache` restarts only a CREATED, FAILED or STOPPED task and refuses the others
+      (`internal/service/ingestion_task_service.go:1106-1134`). Prod's same route deletes the metadata on every re-parse (`api/apps/restful_apis/document_api.py:1876`
       → `_delete_document_indexes_for_reparse`, `:103`). What remains is the redelivery leg. Metadata the user writes
       after the run started (batch route or a meta-only PATCH) is deleted when an attempt whose lease was lost is
       redelivered. Prod keeps it. The purge goes through the router (`engine.Get()`, `fork_document.go:104`): on a fork

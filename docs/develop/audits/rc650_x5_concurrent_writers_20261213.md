@@ -145,7 +145,8 @@
 >   (`document_metadata.go:874-879`). No entry.
 > - **RC-723 restart trigger traced; narrowed to the redelivery leg.** With `delete=false` the ingest route starts a
 >   FAILED or STOPPED document without a clear (`document_ingest.go:193-216`), and `POST …/documents/parse`
->   (`IngestDocuments`, `:37-72`) clears nothing for any status. Both reach the runner's purge. Prod deletes the
+>   (`IngestDocuments`, `:37-72`) clears nothing; it restarts only a CREATED, FAILED or STOPPED task
+>   (`ingestion_task_service.go:1106-1134`, the others are refused). Both reach the runner's purge. Prod deletes the
 >   metadata in both cases too: the FAIL/CANCEL settle purge (`document_service.py:2758` → `:2386-2388`) and the parse
 >   route's re-parse wipe (`document_api.py:1876` → `:103`). Only the redelivery leg diverges. RC-723 updated, class C.
 > - **The discard-context rule does not lean on the run-start purge.** The purge's engine is the router
