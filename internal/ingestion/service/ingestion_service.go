@@ -87,10 +87,14 @@ type Ingestor struct {
 	tasksMu              sync.RWMutex
 	pendingCompileEvents map[string]pendingDocumentCompileEvent
 	compileEventsMu      sync.Mutex
-	activeWorkers        atomic.Int32 // number of worker goroutines currently in workerLoop
-	activeLeases         map[*Heartbeat]*activeLease
-	leasesMu             sync.Mutex
-	stopLeases           atomic.Bool
+	// forkCompileSlots holds each running delivery's compile slot by task id
+	// (fork_document.go); it is allocated on the first open.
+	forkCompileSlots map[string]*forkCompileSlot
+	forkCompileMu    sync.Mutex
+	activeWorkers    atomic.Int32 // number of worker goroutines currently in workerLoop
+	activeLeases     map[*Heartbeat]*activeLease
+	leasesMu         sync.Mutex
+	stopLeases       atomic.Bool
 
 	// pendingEnrichment is the enrichment row a fork run created, by ingestion
 	// task id, published once completeTask returned (fork_enrichment.go).
@@ -730,6 +734,11 @@ func (e *Ingestor) handleAndExecute(w *worker, handle common.TaskHandle) {
 			e.renewDuplicateHandle(hb, handle, taskMessage.TaskID)
 			return
 		}
+		// This delivery's compile slot (fork_document.go): opened only by the
+		// delivery that owns the claim, removed by a defer that runs before
+		// releaseRun and removes the entry only while it is still this slot.
+		closeSlot := e.openForkCompileSlot(task.ID, leaseCtx)
+		defer closeSlot()
 		// The running lifecycle event emitted by PrepareValidatedRun must name
 		// the worker that claimed this task, so we carry the per-task worker
 		// identity on the context here (before the call) rather than only on the
@@ -1072,6 +1081,7 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 				return false
 			}
 			common.Info(fmt.Sprintf("Task %s cancelled during pipeline", task.ID))
+			e.discardForkCompileDetached(ctx, task.ID)
 			e.markTerminalProgress(task)
 			stopped := e.markStopped(ctx, task.ID)
 			if stopped {
@@ -1082,6 +1092,7 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			common.Info(fmt.Sprintf("Task %s timed out during pipeline", task.ID))
+			e.discardForkCompileDetached(ctx, task.ID)
 			e.markTerminalProgress(task)
 			ok := e.markFailed(ctx, task.ID, "Task timed out.")
 			if ok {
@@ -1091,6 +1102,7 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 			return ok
 		}
 		common.Error(fmt.Sprintf("Task %s failed", task.ID), err)
+		e.discardForkCompileDetached(ctx, task.ID)
 		ok := e.markFailed(ctx, task.ID, fmt.Sprintf("Task failed: %v", err))
 		if ok {
 			e.recordTerminalPipelineLog(ctx, task, string(entity.TaskStatusFail), fmt.Sprintf("Task failed: %v", err), err)
@@ -1109,15 +1121,24 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 		e.clearPendingCompileEvent(task.ID)
 		return false
 	}
+	if settled == entity.TaskStatusDone {
+		// The attempt's rows are the DONE generation's now: a panic below must
+		// not let the recover discard them.
+		e.keepForkCompileRows(task.ID)
+	}
 	// completeTask may settle a concurrently stopped task to STOPPED instead of
 	// COMPLETED. Both the run row and the progress snapshot must carry the
 	// status that was actually persisted, not an unconditional DONE.
 	e.recordTerminalPipelineLog(ctx, task, string(settled), "Task completed.")
 	e.markProgressTerminal(ctx, task, string(settled))
 	if settled == entity.TaskStatusDone {
+		// The earlier generation's rows this run did not rewrite go before the
+		// event, whose consumer reads the document's rows.
+		e.deleteForkCompileStale(ctx, task.ID)
 		e.publishPendingCompileEvent(ctx, task)
 	} else {
 		e.clearPendingCompileEvent(task.ID)
+		e.discardForkCompileDetached(ctx, task.ID)
 	}
 	e.publishPendingEnrichment(ctx, task)
 
@@ -1143,6 +1164,7 @@ func (e *Ingestor) failVisionGenerationChanged(ctx context.Context, task *entity
 		return false
 	}
 	common.Warn(fmt.Sprintf("Task %s: %v", task.ID, err))
+	e.discardForkCompileDetached(ctx, task.ID)
 	e.markTerminalProgress(task)
 	ok := e.markFailed(ctx, task.ID, visionGenerationChangedMessage)
 	if ok {
@@ -1337,6 +1359,7 @@ func (e *Ingestor) settleMessage(ctx context.Context, taskCtx *taskpkg.TaskConte
 				e.clearPendingCompileEvent(taskID)
 				e.clearPendingEnrichment(taskID)
 				e.clearPendingVisionStamp(taskID)
+				e.discardForkCompileDetached(ctx, taskID)
 				common.Error(fmt.Sprintf("task %s panicked: %v", taskID, r), fmt.Errorf("%v", r))
 				e.markFailed(ctx, taskID, fmt.Sprintf("Task panicked: %v", r))
 				e.recordTerminalPipelineLog(ctx, task, string(entity.TaskStatusFail), fmt.Sprintf("Task panicked: %v", r))
