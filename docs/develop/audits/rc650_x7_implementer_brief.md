@@ -99,11 +99,13 @@ inside SCOPE; otherwise stop and report it. An empty section is a valid answer.
 
 - **L1 (K11) Closed forwarding list, parity cell.** `recRouter` wraps the router (`inner`), records every
   `DocEngine` verb with its condition and ids, and forwards **exactly the router's six optional methods** (above) to
-  `inner`. `recView` wraps the view and forwards **none**. The `compileStoreOf` swap is as K11. `forkrun.Purgers`
+  `inner`. `recView` wraps the view and forwards exactly the view's one optional method, `RefuseDatasetFeature`
+  (`compile_store.go:104-114`; Terra r1 F3). The view's comment at `:29`, which says it implements none, is wrong but
+  outside X7's scope. The `compileStoreOf` swap is as K11. `forkrun.Purgers`
   returns `EnginePurger{DB, Engine: <the bare router>, Objects: <fake storage>}`, **never the recorder**: the purge's
   calls are not X7 passes, and its own assertions need the real router. **New integration cell P715k:** for each of the
   six interfaces plus `engine.ChunkGrouper` and `types.RowWalker`, `recRouter` satisfies it iff the router does, and
-  `recView` satisfies none. Mutant `si-recrouter-no-vision`.
+  `recView` iff the real view does. Mutant `si-recrouter-no-vision`.
 - **L2 (P7.2d) Mutant.** Given the no-op fact, an "errors on a missing collection" mutant cannot fail on Qdrant. The
   table's harness note "the kill comes from the ungated compile-side calls" is superseded. P7.2d's mutant is
   `si-create-compile-store`: `deleteDocEngineData` calls `compileStore().CreateChunkStore` before S, and P7.2d's
@@ -121,7 +123,10 @@ inside SCOPE; otherwise stop and report it. An empty section is a valid answer.
   | `EnginePurger` engine | scope + `en-purger-on-view` (X1P2: a new `CompileStore` site) |
 
   In P72u the compile fake's `ChunkStoreExists` is false and **every other compile-fake verb returns an error**. The
-  router fake answers `ChunkStoreExists` true and has a row with an image. The cell asserts that `clearParseResults`
+  router fake answers `ChunkStoreExists` true and has a row with an image. `deleteDocumentChunkImages` returns before
+  its `Search` when no storage backend is set (`document_parse.go:1049-1052`; Terra r1 F4), so P72u installs a storage
+  fake with `storage.GetStorageFactory().SetStorage(…)` and restores it in `t.Cleanup`, as
+  `document_parser_selection_test.go:443-447` does. The cell asserts that `clearParseResults`
   returns nil, the compile fake records no call after `ChunkStoreExists`, and the router fake records the images
   `Search` and the source delete.
 - **L4 (K6) Non-comparable handles.** New unit cell P714c: `docEngine` is a DocEngine **value** whose type is not
@@ -132,6 +137,18 @@ inside SCOPE; otherwise stop and report it. An empty section is a valid answer.
   the context as a parameter; `Reset` passes `leaseCtx`. Every error `Reset` returns wraps its cause with `%w`. After
   X7, `TestForkResetStopsWithALostLease` may meet the cancellation at bump 2 (the lease is lost inside `Purge`), so the
   `%w` is what keeps it green.
+- **L8 (Terra r1 F2) `Reset` order: `Purge` before the compiled passes.** This supersedes K5's order and the table's
+  P7.5o sequence. `Guard.Purge` can refuse (a held visual-graph fence: `ErrLeaseUnavailable`, a 102 that promises
+  nothing was written; `TestForkPatchConfigResetRefusedOnceThenRetryEndsReset`, `fork_rc120_test.go:27`). With K5's
+  order, helper A would already have published `doc_deleted` and deleted the compiled products. `Purge` deletes only
+  fork-store rows, so the compile-store variants are still there after it. The order is now `recheckWritten` → bump 1
+  → `Purge` → (if `compileExists`) helper A → bump 2 → (if `compileExists`) the final compiled delete →
+  `resetForkDocument`. That is `clearParseResults`' own order. `RESET-COMPILED-PASS-FAILED` keeps its meaning:
+  `Purge`, and whatever ran before the failing step, stands, and the re-planned reset purges again (idempotent).
+  P75o asserts this sequence. **New unit cell P76r:** a fork PATCH reset whose `Purge` is refused
+  (`useHeldVGFence`, `document_test.go:6006`) on a compiled document with distinct router and compile fakes → the 102
+  answer, no compile-store call after the gate, no `doc_deleted`, compile rows intact. Mutant
+  `su-helper-before-purge` (K5's original order) must fail P75o and P76r.
 - **L6 `Reset` scope.** `Reset` reads no store set: its passes are compile-store only (K5). Its one gate is
   `compileStore().ChunkStoreExists` (skipped when `compileStore()` is nil). Bumps 1 and 2 run whatever the gate says, as
   in `clearParseResults`.
@@ -161,19 +178,20 @@ Exactly the table's C1-C10 with K1-K13, plus L1-L7. Re-read the table rows befor
 - **C7/C8** one helper A (variant read → publish → compiled delete → generated delete) and one final step (final
   compiled delete), each called from both `clearParseResults` and `Reset`. `clearParseResults`: store set before
   bump 1 (only when `docEngine != nil`), per-handle gates (K2), and a non-fork dataset keeps today's sequence exactly.
-  `Reset`: the K5 order (L6).
+  `Reset`: the L8 order (L6).
 - **C9** `NewQdrantEngineForIntegrationFenced(endpoint, db, fence)`. `NewQdrantEngineForIntegration` calls it with
   nil, and the refusal rules for the endpoint stay as they are.
 - **C10** rows per L7.
 
 ## Pins
 
-Ids: the table's `P7.x` without the dot (`P7.2u` → `P72u`, `P7.10e` → `P710e`). New in this brief: P714c (L4) and
-P715k (L1).
+Ids: the table's `P7.x` without the dot (`P7.2u` → `P72u`, `P7.10e` → `P710e`). New in this brief: P714c (L4), P715k (L1)
+and P76r (L8).
 
 | Id | Tier, file | Cells |
 |---|---|---|
-| P72u P74o P74p P74s P75o P76 P76b P78f P79u P710e P710p P711t P711 | unit `rc650_x7_test.go` | as the table, with its harness preconditions; P72u per L3 |
+| P72u P74o P74p P74s P75o P76 P76b P78f P79u P710e P710p P711t P711 | unit `rc650_x7_test.go` | as the table, with its harness preconditions; P72u per L3; P75o per L8 |
+| P76r | unit `rc650_x7_test.go` | L8 |
 | P714c | unit `rc650_x7_test.go` | L4 |
 | P71 P72 P72d P73 P74 P75 P77 P78 P710 | integration `rc650_x7_qdrant_integration_test.go` (`//go:build integration`) | as the table, through `NewQdrantEngineForIntegrationFenced` with an admitting fence; P77, P78, P710 count calls with `recRouter`/`recView` (L1) |
 | P715k | integration, same file | L1 parity |
@@ -211,17 +229,18 @@ fail).
 | id | Mutation | Must fail |
 |---|---|---|
 | `si-variants-on-source` | variant read on `docEngine` | P71 |
-| `si-compiled-delete-on-source` | compiled delete on `docEngine` | P71 |
+| `si-compiled-delete-on-source` | `deleteDocumentCompiledChunks` passes `s.docEngine` (inside that function, so both of its calls move; at helper A's call alone the final delete would mask it, Terra r1 F5) | P71 |
 | `su-no-compile-gate` | remove the `compileExists` gate | P72u |
 | `su-source-delete-on-compile` | `deleteSourceChunks` passes `s.compileStore()` | P72u |
 | `su-images-on-compile` | `deleteDocumentChunkImages` searches `s.compileStore()` | P72u |
-| `si-sweep-source-only` | S without the compile store | P73, P74 |
+| `su-sweep-source-only` | S without the compile store (S2 still loops both, so P73/P74's end state cannot catch it; Terra r1 F1) | P74p |
 | `su-sweep-order-swapped` | compile store swept first | P74o |
 | `su-publish-before-compile-sweep` | `doc_deleted` published before the compile sweep | P74p |
 | `su-s2-source-only` | S2 sweeps `docEngine` only | P74s |
 | `si-create-compile-store` | `deleteDocEngineData` creates the compile store before S (L2) | P72d |
 | `si-reset-no-helper` | `Reset` without helper A | P75 |
 | `su-bump2-before-purge` | `Reset`'s bump 2 before `Purge` | P75o |
+| `su-helper-before-purge` | helper A before `Purge` (K5's original order) | P75o, P76r |
 | `su-reset-continue-after-error` | `Reset` continues after a compiled-pass error | P76 |
 | `su-reset-variants-once-per-patch` | the variants are read once per PATCH and reused by the second `Reset` | P76b |
 | `si-generated-on-router` | the generated delete goes to the router only | P77 |
@@ -256,6 +275,26 @@ Fixed shape per failure (UNIT, VERDICT, REASON, EVIDENCE, SCOPE). Otherwise:
 - the final `compile_sites.tsv` diff;
 - "Brief challenges" (K11 first);
 - the trial numbers you can see (tool calls, wall time, pins and cells, mutants, STOPs).
+
+## Review record
+
+Terra r1 (`rc650_x7_brief_review_terra_r1.md`; Codex gpt-6.1-terra, high, extended by the reviewer agent):
+ACCEPT-WITH-EDITS. The lead verified and folded:
+- F1: mutant moved to `su` on P74p.
+- F2: L8. The lead verified `Guard.Purge` (`forkrun/purge.go:610-617`) and the refusal pin.
+- F3: L1 parity with the real view.
+- F4: P72u gets a storage fake.
+- F5: placement of the mutant.
+- F6: the gate's `mutants` step now runs a control first. Every listed cell must PASS on the clean HEAD in its tier,
+  or the step stops.
+- F7: KEEP counts non-comment lines only.
+
+Recorded, not fixed:
+- F8: the TSV check gates where rows are, not their exact list. The pin decides each row, the report carries the
+  final diff, and the diff review reads it.
+- F9: the sweep ignores curl failures. It can only leave lab collections behind and changes no verdict.
+
+No second brief round: the verdict is ACCEPT-WITH-EDITS, and the round cap applies.
 
 ## Base dry run (lead)
 

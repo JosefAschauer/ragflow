@@ -43,7 +43,7 @@ ALLOW=(
   internal/engine/qdrant_integration.go internal/engine/testdata/compile_sites.tsv
   $SD/rc650_x7_test.go $SD/rc650_x7_qdrant_integration_test.go
 )
-# Lines X7 keeps on docEngine in an allowlisted file (each must occur exactly once). The other "stays on docEngine"
+# Lines X7 keeps on docEngine in an allowlisted file (each must occur exactly once outside a comment). The other "stays on docEngine"
 # sites live in files outside the allowlist.
 KEEP_FILE=$SD/document_parse.go
 KEEP_LINES=(
@@ -53,7 +53,7 @@ KEEP_LINES=(
 declare -A PKGDIR=([sd]=$SD [en]=internal/engine [si]=$SD)
 # X7 cells whose PASS line each run must show.
 declare -A CELLS=(
-  [sd]="X7P72u X7P74o X7P74p X7P74s X7P75o X7P76 X7P76b X7P78f X7P79u X7P710e X7P710p X7P711t X7P711 X7P714c"
+  [sd]="X7P72u X7P74o X7P74p X7P74s X7P75o X7P76 X7P76r X7P76b X7P78f X7P79u X7P710e X7P710p X7P711t X7P711 X7P714c"
   [en]="X1P1 X1P2 X1P5"
   [si]="X7P71 X7P72 X7P72d X7P73 X7P74 X7P75 X7P77 X7P78 X7P710 X7P715k")
 # Cited pins (full names) that must PASS unchanged, also on the base dry run.
@@ -69,9 +69,9 @@ declare -A CITED=(
 declare -A MUT_CELLS=(
   [si-variants-on-source]="X7P71" [si-compiled-delete-on-source]="X7P71"
   [su-no-compile-gate]="X7P72u" [su-source-delete-on-compile]="X7P72u" [su-images-on-compile]="X7P72u"
-  [si-sweep-source-only]="X7P73 X7P74" [su-sweep-order-swapped]="X7P74o" [su-publish-before-compile-sweep]="X7P74p"
+  [su-sweep-source-only]="X7P74p" [su-sweep-order-swapped]="X7P74o" [su-publish-before-compile-sweep]="X7P74p"
   [su-s2-source-only]="X7P74s" [si-create-compile-store]="X7P72d"
-  [si-reset-no-helper]="X7P75" [su-bump2-before-purge]="X7P75o" [su-reset-continue-after-error]="X7P76"
+  [si-reset-no-helper]="X7P75" [su-bump2-before-purge]="X7P75o" [su-helper-before-purge]="X7P75o X7P76r" [su-reset-continue-after-error]="X7P76"
   [su-reset-variants-once-per-patch]="X7P76b"
   [si-generated-on-router]="X7P77" [si-toggle-load-view-update-router]="X7P78" [su-revert-router-only]="X7P78f"
   [su-rename-probe-on-compile]="X7P79u" [si-non-fork-both-stores]="X7P710" [su-gate-source-only]="X7P710e"
@@ -167,7 +167,7 @@ go)
   tsvbad=$(git -C "$WT" diff -U0 "$BASE" -- internal/engine/testdata/compile_sites.tsv | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^[+-]service/document/' || true)
   [ -z "$tsvbad" ] || stop tsv "compile_sites.tsv rows outside service/document/ changed: $(echo "$tsvbad" | head -3 | tr '\n' ' ')"
   for l in "${KEEP_LINES[@]}"; do
-    n=$(grep -cF -- "$l" "$WT/$KEEP_FILE")
+    n=$(grep -F -- "$l" "$WT/$KEEP_FILE" | grep -cvE '^[[:space:]]*//')
     [ "$n" = 1 ] || stop keep "$KEEP_FILE must keep exactly one '$l' (found $n): that site stays on docEngine"
   done
   echo "ok   step=scope+gofmt+tsv+keep ${#touched[@]} files"
@@ -194,6 +194,18 @@ mutants)
   [ ${#patches[@]} -gt 0 ] || stop mutants "no patches in $MUT"
   for id in "${!MUT_CELLS[@]}"; do [ -f "$MUT/$id.patch" ] || stop mutants "missing patch $MUT/$id.patch"; done
   go_mounts; qd_init; bad=0; : > "$EV/mutants.tsv"
+  # Control: every cell a mutant names must PASS on the clean HEAD in its tier first, so a broken service (qdrant-go,
+  # MySQL) or a flaky cell is a STOP here, never a KILLED verdict below.
+  declare -A CTRL=()
+  for id in "${!MUT_CELLS[@]}"; do k=${MUT_KEY[${id%%-*}]:-}; [ -n "$k" ] && CTRL[$k]="${CTRL[$k]:-} ${MUT_CELLS[$id]}"; done
+  for k in "${!CTRL[@]}"; do
+    cells=$(echo ${CTRL[$k]} | tr ' ' '\n' | sort -u | tr '\n' ' '); log="$EV/control_$k.log"; re=$(cells_re "$cells")
+    if [ "$k" = si ]; then qd_newrun; it_run "$log" -run "$re"; else unit_run "$log" "$k" -run "$re"; fi
+    pkg_block "$log" "ragflow/${PKGDIR[$k]}"
+    for c in $cells; do grep -q -- "^--- PASS: TestRC650${c}_" "$log.blk" || stop mutants-control "cell $c does not PASS on HEAD in tier $k; log $log"; done
+    grep -q -- '--- FAIL: ' "$log.blk" && stop mutants-control "a FAIL on HEAD in tier $k; log $log"
+    echo "ok   step=mutants-control $k: $cells"
+  done
   for p in "${patches[@]}"; do
     id=$(basename "$p" .patch); log="$EV/mutant_$id.log"; pre=${id%%-*}; key=${MUT_KEY[$pre]:-}
     [ -n "${MUT_CELLS[$id]:-}" ] && [ -n "$key" ] || { echo -e "$id\tINVALID (not in MUT_CELLS)" | tee -a "$EV/mutants.tsv"; bad=1; continue; }
