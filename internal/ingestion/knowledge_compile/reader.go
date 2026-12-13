@@ -104,10 +104,6 @@ func enabledDocumentIDs(ctx context.Context, db *gorm.DB, datasetID string) ([]s
 // an engine fails fast instead of silently reporting "no products".
 type engineReader struct {
 	eng engine.DocEngine
-	// db is the injected MySQL handle backing enabledDocumentIDs. It is wired by
-	// WithStorage; a zero-value reader has a nil db and enabledDocumentIDs
-	// reports "status unavailable" (the previous engine-only behavior).
-	db *gorm.DB
 }
 
 // compiledSelectFields are the columns needed to reconstruct a Product. Every
@@ -444,6 +440,9 @@ func (r engineReader) LoadMergedWikiPages(ctx context.Context, tenant, kb string
 	return pages, nil
 }
 
+// LoadDocumentWikiPagesBySlugs returns every document-level Wiki page row on the
+// slugs, whatever its document's status. The consumer decides which rows belong
+// in a merged page (selectWikiPagesForMerge).
 func (r engineReader) LoadDocumentWikiPagesBySlugs(ctx context.Context, tenant, kb string, slugs []string) ([]kccommon.Product, error) {
 	if r.eng == nil {
 		return nil, errEngineNotConfigured
@@ -452,20 +451,10 @@ func (r engineReader) LoadDocumentWikiPagesBySlugs(ctx context.Context, tenant, 
 	if len(slugs) == 0 {
 		return nil, nil
 	}
-	enabledIDs, statusAvailable, err := enabledDocumentIDs(ctx, r.db, kb)
-	if err != nil {
-		return nil, fmt.Errorf("load enabled Wiki documents: %w", err)
-	}
-	if statusAvailable && len(enabledIDs) == 0 {
-		return nil, nil
-	}
 	filter := map[string]interface{}{
 		"available_int": 0,
 		"type_kwd":      compileKwdWikiPage,
 		"slug_kwd":      slugs,
-	}
-	if statusAvailable {
-		filter["doc_id"] = enabledIDs
 	}
 	var pages []kccommon.Product
 	req := &types.SearchRequest{

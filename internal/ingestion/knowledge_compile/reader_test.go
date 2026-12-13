@@ -50,13 +50,12 @@ func TestWikiReadersFilterDisabledDocuments(t *testing.T) {
 		"available_int": 0, "content_with_weight": "page content", "slug_kwd": "entity/page",
 		"page_type_kwd": "entity", "title_kwd": "page", "source_doc_ids": []string{"active-doc"},
 	}}}
-	r := engineReader{eng: eng, db: db}
+	r := engineReader{eng: eng}
 	if _, err := r.LoadDocumentWikiPagesBySlugs(t.Context(), "tenant", "kb1", []string{"entity/page"}); err != nil {
 		t.Fatalf("load document Wiki pages: %v", err)
 	}
-	wikiFilter, ok := eng.lastSearchReq.Filter["doc_id"]
-	if !ok || !reflect.DeepEqual(wikiFilter, []string{"active-doc"}) {
-		t.Fatalf("document Wiki filter = %#v, want active document IDs", wikiFilter)
+	if wikiFilter, ok := eng.lastSearchReq.Filter["doc_id"]; ok {
+		t.Fatalf("document Wiki filter has doc_id = %#v, want no status filter (the consumer decides)", wikiFilter)
 	}
 
 	w := engineWriter{eng: eng, db: db}
