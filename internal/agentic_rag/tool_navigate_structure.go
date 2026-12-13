@@ -42,10 +42,17 @@ import (
 	"go.uber.org/zap"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	enginetypes "ragflow/internal/engine/types"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/service/nav"
 )
+
+// navigateStructureForkGuard refuses navigate_structure and navigate_tree over
+// fork-profile datasets before any reader, router or engine call. A package var
+// so a test can swap it; production never sees nil.
+var navigateStructureForkGuard = forkprofile.Guard(dao.ErrForkNavigation)
 
 const navigateStructureToolName = "navigate_structure"
 
@@ -982,6 +989,9 @@ func (g *NavigateStructureTool) invokableRun(ctx context.Context, argumentsInJSO
 	}
 	if len(datasetIDs) == 0 {
 		return navStructEmpty("no bound datasets"), nil
+	}
+	if err := navigateStructureForkGuard(ctx, nil, datasetIDs); err != nil {
+		return "", fmt.Errorf("navigate_structure: %w", err)
 	}
 
 	reader := getStructureReader()

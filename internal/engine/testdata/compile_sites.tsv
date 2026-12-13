@@ -119,6 +119,7 @@ service/datasetartifact/service.go::compileEngine::engine.CompileStore::1	view-i
 service/datasetartifact/service.go::compileEngine::engine.Get::1	compile
 service/datasetartifact/service.go::loadWikiPageBody::GetChunk::1	compile
 service/datasetartifact/structure_graph.go::DatasetArtifactService.structureSourceOrder::engine.Get::1	source
+service/datasetartifact/structure_graph.go::DatasetArtifactService.structureSourceOrder::GetChunk::1	source
 service/datasetartifact/structure_graph.go::graphRowSearch::Search::1	compile
 service/datasetartifact/structure_graph.go::visitGraphTemplateGroups::engine.VisitChunkGroups::1	compile
 service/document/document.go::NewDocumentService::engine.Get::1	both

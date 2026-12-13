@@ -24,8 +24,10 @@ import (
 	"strings"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/service/nav"
 	"ragflow/internal/tokenizer"
 	"ragflow/internal/utility"
@@ -683,8 +685,17 @@ func isHexString(s string) bool {
 	return true
 }
 
-// Search runs query KNN over nav rows and returns routed doc ids.
+// navForkGuard refuses navigation over fork-profile datasets: their compile
+// rows live in the fork store, which the nav view reads nothing from. A package
+// var so a test can swap it; production never sees nil.
+var navForkGuard = forkprofile.Guard(dao.ErrForkNavigation)
+
+// Search runs query KNN over nav rows and returns routed doc ids. A fork-profile
+// dataset is refused with dao.ErrForkNavigation before any embedding or engine call.
 func (s *NavService) Search(ctx context.Context, tenantID, kbID, query string, embd []float32, docScope []string, topK int) ([]nav.NavHit, error) {
+	if err := navForkGuard(ctx, nil, []string{kbID}); err != nil {
+		return nil, err
+	}
 	if topK <= 0 {
 		topK = 8
 	}
@@ -872,6 +883,12 @@ func navIntersectScope(docIDs []string, allowed map[string]struct{}) []string {
 // document with no nav_doc row is absent from the result.
 func (s *NavService) SummariesByDocIDs(ctx context.Context, tenantID, kbID string, docIDs []string) map[string]string {
 	if len(docIDs) == 0 {
+		return map[string]string{}
+	}
+	// The method has no error result: a fork-profile dataset (or a failed
+	// profile read) answers empty, as an engine error does below.
+	if err := navForkGuard(ctx, nil, []string{kbID}); err != nil {
+		common.WarnCtx(ctx, "datasetnav: summaries skipped", zap.String("kb_id", kbID), zap.Error(err))
 		return map[string]string{}
 	}
 	chunks, _, err := s.navSearch(ctx, tenantID, kbID,

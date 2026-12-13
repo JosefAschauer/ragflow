@@ -159,6 +159,9 @@ func (g *NavigateTreeTool) invokableRun(ctx context.Context, argumentsInJSON str
 		// the conversation's allowed datasets.
 		return navTreeEmpty(navTreeReasonNoStructure, "no bound datasets"), nil
 	}
+	if err := navigateStructureForkGuard(ctx, nil, datasetIDs); err != nil {
+		return "", fmt.Errorf("navigate_tree: %w", err)
+	}
 
 	// The router IS the retrieval backend for this tool; it is always non-nil,
 	// and reports "no compiled tree" by returning a nil slice when no NavService
