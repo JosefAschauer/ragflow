@@ -119,9 +119,11 @@ their backstop and add nothing for them.
 - RC-649's, per store: `ROWS-REMAIN` (compile store), `SOURCES-REMAIN` (router), `DIRTY-BUMP-FAILED`,
   `FINAL-BUMP-FAILED`. Unchanged meaning.
 - `STORE-SET-FAILED` (new, K6; reachable only when the handles differ): the fork-profile read fails.
-  `clearParseResults` and `deleteDocEngineData` return it before bump 1 / B1 with no row deleted in either store; the
-  fork purge and the task cleanup that precede those points have run, which is the state today's B1 failure leaves
-  (Terra r1 F4), and the retry is safe. The toggle returns it before its first update; the caller's
+  `clearParseResults` and `deleteDocEngineData` return it before bump 1 / B1 with no row deleted in either store.
+  In `clearParseResults` the read sits after admission and `beforePurge` and before bump 1, so neither the bump nor
+  `forkGuard.Purge()` (`:490`) nor the task cleanup has run: nothing changed (lead r2 pre-check: the r1 fold said the
+  purge had run, which holds only for the delete path). In `deleteDocEngineData` the callers' `Purge` and the task
+  cleanup precede the call, which is the state today's B1 failure leaves (Terra r1 F4). The retry is safe in both. The toggle returns it before its first update; the caller's
   existing revert path runs. In the revert itself the restore reports it as a text-availability restore failure (today's
   shape).
 - `RESET-COMPILED-PASS-FAILED` (new): a step of K5 before `resetForkDocument` fails. `Reset` returns the error, the
@@ -157,7 +159,7 @@ before merge; the mutant column names it.
 | P7.10e | unit | non-router engine (ES-type fake, `ChunkStoreExists` false) | `clearParseResults` returns after the single gate with no other engine call, as today | gate only the source passes |
 | P7.10p | unit | fork-profile dataset on a **non-router** fake engine (`document_vision_status_test.go` shape) | one store, one gate, no profile read for the store set; that test's two text updates per toggle unchanged | select stores by profile only (four updates) |
 | P7.11t | unit | `STORE-SET-FAILED` on the toggle, forward and in `revertStatusToggle` | forward: error before any update, status reverted; revert: reported as a text-availability restore failure | swallow the profile error |
-| P7.11 | unit | `STORE-SET-FAILED` in `clearParseResults` and `deleteDocEngineData` | error before bump 1 / B1; no bump and no engine call recorded | read the profile after bump 1 |
+| P7.11 | unit | `STORE-SET-FAILED` in `clearParseResults` and `deleteDocEngineData` | error before bump 1 / B1; no bump and no engine call recorded; in `clearParseResults` also no `Purge` (recording purger) | read the profile after bump 1 |
 | P7.12 | unit | inventory pin `TestRC650X1P2_SiteInventory` with the C10 rows | green | an unclassified site |
 
 Existing pins re-run by the gate, expected green unchanged: R1, R2, F1c, R7, F1d, N1b, R8b,

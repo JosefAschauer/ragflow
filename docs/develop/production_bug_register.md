@@ -11755,6 +11755,28 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       compensat -- internal`: only the forkindex attempt compensation). The Go re-parse failure path for a virtual
       document was not traced. Re-check trigger: a Go re-parse unit that adds cleanup compensation, or a census
       showing virtual-document re-parse on a go-live route.
+    - **Prod fix (relay 2026-12-13, prod session 70): LIVE as prod main `f9882c2df0` (records `09b4985f77`),
+      invariant 328; invariant 329 (manual-add guard) went live with it.** Record: prod
+      `docs/develop/audits/aftermath_cleanup_20261204/design_rc647_virtual_b2_wipe.md` §6, §11.
+      - Every document compensation takes one bounded Redis purge lease (2 s socket timeout, no retry) before its
+        transaction, never inside `DB.atomic()`, and releases it after.
+      - A VIRTUAL document that takes B2 now gets the purge's full store pass under that lease (derived rows, images
+        found through the remaining rows, text including manual chunks, vision, metadata). The purge is split into
+        the wrapper `_purge_document_chunks` (acquire, `_purge_under_lease`, release in `finally`) and
+        `_purge_under_lease` (A1).
+      - The four async routes (`chunk_api.py`, `canvas_app.py`, `agent_api.py`, `document_api.py`) run the
+        compensation off the event loop (A3).
+      - Three outcome texts replace "will be purged" (`document_api.py:1737`, `:1891`, `:2052` and the W7 print):
+        clean (documented exceptions may remain), did not complete, not wiped (A4).
+      - A lease renewal with no answer within 2 s ends the purge as "did not complete". LEASE-ORPHAN: an acquire
+        reply lost after the SET, with both deletes failing, leaves the key for up to 1200 s, and starts, adds and
+        deletes are refused meanwhile. Its twin on the plain purge path is RC-729.
+      - Cutover check: `innodb_lock_wait_timeout` 50 s, so 3 × T_w = 150 s, below the 1200 s lease. At cutover prod
+        had 0 VIRTUAL documents, 0 VIRTUAL files and 0 CANCEL documents, so no residue needed recovery.
+      - Invariant 329 also live: the `manual_chunk_write` gate (U1), the `add_chunk` worker (U2), the
+        `prepare_insert`/`upsert_prepared` seam (U6), `purge_lease_client` with its strict probe (U7), and strict
+        existence in `store_chunk_image` (IMG-1).
+      - Production status: **fixed**. Lab stays **D**, unchanged. Design §6 candidates are RC-726 to RC-728.
   - **RC-648 (lab Go and prod Go, upstream-authored `c677e9af36` (#18161), pre-existing and engine-independent; found
     by the RC-644 enumeration review sol r1 F3, 2026-12-11, `audits/rc644_review_sol_r1.md`; lead-read
     `writer.go:1080-1153,1327-1418`): a structure kind's `kg_build_meta` build marker outlives its last entity.**
@@ -12807,6 +12829,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Code read; not reproduced. Prod parity not checked. Lab: **C** (not reachable on the lab's engine). Fix direction
       (not designed): `IncludeUnavailable: true` on the toggle scan, with an Infinity off→on pin. Not folded into X7.
       Record: `audits/rc650_x7_cell_table_review_terra_r1.md`, `audits/rc650_x7_cell_table.md` K13.
+  - **RC-726 to RC-729: prod relay 2026-12-13 (prod session 70, RC-647 design §6 and §11), relayed unnumbered by
+    prod; prod's reading, not lead-validated by the lab.** All four are prod Python and pre-existing. Lab: **D** for
+    each. The vendored `document_service.py` keeps the pre-RC-647 `_purge_document_chunks` (`:1722`), with no purge
+    lease and no compensation, and Go owns the document re-parse and delete routes (RC-647's lab line). Re-check
+    trigger: a Go re-parse unit that adds cleanup compensation or a purge lease.
+    - **RC-726 (Q5): B1 partial wipe.** B1's predicate has no type term (prod `document_service.py` ~`:1993`). A
+      non-VIRTUAL UNSTART document with manual chunks and no ingestion row therefore takes B1 at W4, W5 or W6, with
+      part of its stores wiped and nothing written. Prod: **operator decision (scope)**.
+    - **RC-727: a NOT-WIPED outcome on a VIRTUAL document has no automatic retry (D5).** Prod owner: open.
+    - **RC-728: on non-VIRTUAL documents the compensation holds the purge lease with no purge behind it (design
+      §4.1).** Prod owner: open.
+    - **RC-729 (B-c): an acquire inside the purge wrapper that raises after Redis stored the key drops its lease
+      object.** The key then stays for 1200 s; the purge answers "busy", and every reader acts on "held". Sites:
+      prod `_purge_document_chunks` acquire ~`:2140-2145` and `:2181-2185`, `rag/utils/redis_conn.py:616-619`. It
+      reaches every settle purge and every removal today. LEASE-ORPHAN (RC-647 prod fix) is its twin on the
+      compensation path. Prod owner: open.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

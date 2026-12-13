@@ -1,0 +1,20 @@
+# RC-650 X2b anchors (lead, 2026-12-13 session 13zd, at spike 0a4a70f30c; code identical to f879595af8). path:line:ERE
+internal/service/datasetartifact/service.go:117:^func \(s \*DatasetArtifactService\) compiledSearchEngine\(\) engine\.DocEngine
+internal/service/datasetartifact/service.go:1450:^func \(s \*DatasetArtifactService\) GetWikiAlteration\(ctx context\.Context, tenantID, datasetID string\)
+internal/service/datasetartifact/service.go:1485:Select\("id", "status", "pipeline_id", "parser_config"\)
+internal/service/datasetartifact/service.go:1524:ok, err := s\.wikiTemplateEligible\(ctx, tenantID, documents\[i\]\.ParserConfig, pipelineID, canvasByID\)
+internal/service/datasetartifact/service.go:1554:^func \(s \*DatasetArtifactService\) wikiTemplateEligible\(
+internal/service/datasetartifact/service.go:1662:^func templateKind\(template entity\.CompilationTemplate\) string
+internal/service/datasetartifact/service_wiki_alteration_test.go:99:^func newWikiAlterationTest\(t \*testing\.T\)
+internal/service/datasetartifact/service_wiki_alteration_test.go:344:Callback\(\)\.Query\(\)\.Before\("gorm:query"\)\.Register\("wiki_force_err_"
+internal/forkprofile/compile_binding.go:38:^func ReadCompileBinding\(ctx context\.Context, db \*gorm\.DB, tenantID, kbID, docID string\) \(CompileBinding, error\)
+internal/forkprofile/compile_binding.go:53:effective = map\[string\]any\(docConfig\.ParserConfig\)
+internal/forkprofile/compile_binding.go:76:^func resolveTemplateIDs\(ctx context\.Context, db \*gorm\.DB, tenantID string, groupIDs \[\]string\)
+internal/forkprofile/compile_binding.go:102:^func groupQuery\(db \*gorm\.DB, tenantID, groupID string\) \*gorm\.DB
+internal/forkprofile/compile_binding.go:108:^func templatesQuery\(db \*gorm\.DB, groupID string\) \*gorm\.DB
+internal/forkprofile/forkprofile.go:46:^func Of\(ctx context\.Context, db \*gorm\.DB, kbID string\) \(\*entity\.ForkDatasetProfile, error\)
+internal/dao/fork_profile.go:248:^func \(ForkProfileDAO\) GetDocumentConfig\(ctx context\.Context, db \*gorm\.DB, docID string\)
+internal/dao/compilation_template.go:107:^func \(dao \*CompilationTemplateDAO\) GetTemplate\(
+internal/dao/compilation_template.go:110:Where\("id = \? AND status = \? AND tenant_id = \?",
+internal/ingestion/task/fork_compile_run.go:86:binding, err := forkprofile\.ReadCompileBinding\(ctx, in\.DB, tenantID, kbID, docID\)
+internal/entity/compilation_template.go:27:Kind +string +`gorm:"column:kind
