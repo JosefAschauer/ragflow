@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13zb): RC-650 X5 merged; RC-724
+
+- **X5 merged** (`ffe6751380`; `rc650/x5` A `343196d25f` shared helpers + RC-718 wiki mode overlay, B `a308b0a8f8`
+  compile after the fork run with attempt slot, record, fence and K11 stale delete, C `99d45108bd` F4 keep a DONE
+  attempt's rows + r1 pins, D `7fa19cc347` test-only r2 pins). Implemented by a Sonnet implementer on
+  `audits/rc650_x5_implementer_brief.md` and `audits/rc650_x5_cell_table.md`.
+- Reviews: r1 `audits/rc650_x5_diff_review_r1.md` (gpt-6-astra, ACCEPT-WITH-EDITS; F4 MAJOR regression from B, a panic
+  after DONE let the recover's discard delete the DONE document's rows, lead-verified, folded in C with F1-F3 pins).
+  r2 `audits/rc650_x5_diff_review_neon_r2.md` (Neon, SHIP, 3 pin gaps; the lead showed the 3 named mutants survive C).
+  Round cap reached; operator chose a test-only fix round with the gate as acceptance (`audits/rc650_x5_fix_r2_brief.md`).
+  13z's "lease loss cannot be driven in a test" was wrong: D drives it with `synctest`.
+- **Lead-observed at D / the merge** (merged tree `8456900b` has the same code as D; the spike had no code change since
+  base `3c53e14a40`): `x5_gate.sh go` ok (10 files); `unit` tk sv kc en whole packages ok, every listed pin PASS;
+  `qdrant` tq whole package ok on qdrant-go, X5P52 X5P53 PASS, 2 pre-existing SKIPs; mutants 39/39 KILLED
+  (`$EV/mutants.tsv`, 13za). Beyond the gate: `internal/ingestion/service` whole package at the integration tag ok
+  (embedded NATS enrichment and dispatcher tests PASS); the same run pulled in `internal/deepdoc/native`, red only on
+  missing golden PNGs under `testdata/` (environmental, not mounted; package untouched by X5). Evidence
+  `build-wp17/rc650x5-evidence/`.
+- **Spike binary** at `ffe6751380`: `wp17run.sh build --go` exit 0, `build-wp17/bin-rc650x5/ragflow_server` (sha256
+  `2210e284…0ee792`), Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin`, `--migrate` with `--help` rc 0. Not deployed.
+- **RC-724** (register, pre-existing, found by D's R2-1 pin): a panic after a lost run lease settles the task FAILED.
+- Rebase L113. Next: X7, then X3 (its DONE list carries the deploy-time `wikiMapVectorSizeResolver` check); X2b in
+  parallel.
+
 ## 2026-12-13 (13v): Terra's added X5 writers lead-verified; RC-722, RC-723
 
 - Lead verification of Terra r1's R-7, R-8, R-9, C-1, C-2 and C-3, of its could-not-settle answers 1-3 and 5, and of

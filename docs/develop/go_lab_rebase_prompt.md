@@ -5596,3 +5596,34 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
 - Test harness: `TestMain` in `internal/service/nlp/rc650_x9_test.go` and `internal/agentic_rag/rc650_x9_test.go`
   sets `forkmode.Set(false)` for the package (undecided mode counts as on; the pins turn it on per test). A later
   `TestMain` in either package merges into these.
+
+## L113 — A bound fork document compiles after its run; attempt-scoped discard and stale delete at DONE (register RC-650 X5, RC-718; 2026-12-13)
+
+- `internal/ingestion/task/fork_compile_run.go` `CompileForkDocument`: reads a bound fork document's source rows on
+  the router and writes its compiled rows and wiki MAP active states on the compile store view
+  (`engine.CompileStore`). `internal/ingestion/service/fork_document.go` `runForkDocument` calls it (through the
+  `forkCompileDocument` var) between the metadata replay and the staged compile event, so the DONE publish carries the
+  variants and task types. A rebase that takes upstream's fork run keeps this call and its position.
+- Slot and record (`ingestion_service.go`, `fork_document.go`): each delivery owns a `forkCompileSlot` (the run
+  lease's own context, not the task root's, and a `ForkCompileRecord`), opened right after `claimTask` succeeds and
+  removed by a defer before `releaseRun`; the open replaces an entry, the close removes it only while it is still that
+  slot. The compile records every new compiled id before `InsertChunks` and every new MAP key before its put;
+  `StaleIDs` is set last, only after every write succeeded.
+- Fence: `discardForkCompileDetached` deletes the record's `NewIDs` on a live, bounded, detached context at every
+  clear site (user cancel, timeout, plain failure, non-DONE settle, vision-generation refusal, recovered panic, the
+  compile's own failure) and deletes nothing when the slot's lease context is done (lost lease or root cancel). At DONE,
+  `keepForkCompileRows` hands `NewIDs` to the DONE generation (a later panic deletes nothing) and
+  `deleteForkCompileStale` deletes `StaleIDs` under the same fence before the compile event is published.
+  `task.DeleteForkCompileIDs` pages the delete (1000 per page, `kb_id` on every page, stops on error).
+- Shared helpers: `loadCompiledState` and `staleCompiledIDs` (`pipeline_executor.go`) serve both the pipeline
+  reconcile and the fork compile. `internal/engine/testdata/compile_sites.tsv`: nine new rows (`runForkDocument`,
+  `forkCompileDeleter`, `CompileForkDocument`, `DeleteForkCompileIDs`) and the `loadDocumentCompiledState` Search row
+  becomes `loadCompiledState::Search::1 compile` (was `unreachable-on-fork`).
+- RC-718: `knowledge_compiler/component.go` `overlayTemplateConfig` maps a template's wiki `mode` (`topic` → plan,
+  `entity` → no plan) when no earlier source set the switch; exact strings, as prod compares them.
+- Pins (unit): `internal/ingestion/task` `TestRC650X5P51_NotBound`, `P513_DatasetLanguage`,
+  `P514_StaleSetAndReconcile`, `P54_CompileRun`, `P54_DeleteForkCompileIDs`; `internal/ingestion/service`
+  `TestRC650X5P55_CompileAfterTheRun`, `P59_SlotAndRecord`, `P59_DiscardAndStaleDelete`, `P511_ClearSiteInventory`;
+  `knowledge_compiler` `TestRC650X5P512_ModeOverlay`; `internal/engine` `TestRC650X1P2_SiteInventory`. Integration
+  (qdrant-go): `internal/ingestion/task` `TestRC650X5P52_BoundWikiTemplate`, `P53_BoundTreeTemplate`. Cell table
+  `audits/rc650_x5_cell_table.md`; 39 mutants in `audits/scripted_steps_20261212/x5_gate.sh`.
