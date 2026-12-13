@@ -45,8 +45,18 @@ no read. S6 (`rc653_u5_test.go:225`) covers this only for status winners. Propos
 completion winner fails the batch", with the mutant "the read error is ignored when the batch has no status winner".
 
 **Implementation constraint (goes into the brief as a hard fact):** D1's "every winner" means status and completion
-winners only. A batch whose winners are all `doc_deleted`/`doc_disabled`-by-event issues no query. `newExitHarness`
-(`rc649_exit_test.go:131-151`) has no `document` table and processes `doc_deleted` batches.
+winners only. `doc_enabled` and `doc_disabled` are both status events (`isStatusEvent`, `consumer.go:681-683`) and keep
+their read (`TestRC653S2_DisabledWinnerReadsEnabled`, `rc653_u5_test.go:173-181`). Only a batch with neither a status
+nor a completion winner, which in practice is a delete-only batch, issues no query. `newExitHarness`
+(`rc649_exit_test.go:131-151`) has no `document` table and processes `doc_deleted` batches. (Terra r1 #2 corrected an
+earlier wording that exempted `doc_disabled`.)
+
+**Consumers without a database that the first census missed** (Terra r1 #1). Both use a plain `fakeReader` and process
+only `doc_deleted`/`doc_disabled` batches, so neither D1 nor D2 reaches them. Effect: none.
+- `rc644Env.consumer` (`rc644_qdrant_integration_test.go:120`, batches at `:205`, `:214`, `:290`; integration).
+- `rc649_retraction_test.go:31` (R6, unit).
+- Tests that build `Consumer` as a struct literal (`dataset_log_test`, `rebuild_variants_test`, `pr7_window_fix_test`,
+  `structure_merge_test`, `wiki_merge_test`, `scheduler_test`) never call `processBatch`. The fix cannot reach them.
 
 **Integration tests that start the production consumer** (`Ingestor.start` → `startDatasetKnowledgeCompile` →
 `newKnowledgeCompileConsumer`, `ingestion_service.go:348/547/569`):
@@ -99,6 +109,12 @@ whose batch also holds a `doc_deleted` (`consumer.go:826,848`). This reaches con
   (`consumer.go:1614-1624`). It only calls `removeMergedWikiLinksToPages` for the key.
 - **Expected to stay green.** A first draft of this file said they reverse; Neon r2 (a) corrected that and the lead
   re-read confirms it. Run them on the integration tier to confirm.
+- **They no longer guard preservation (Terra r1 #3).** They stay green only because `rc672Reader` returns nil from
+  both the slug load and `LoadMergedWikiPages`. Once fold #5 makes the key affected, the test cannot see the seeded
+  merged page. So "an unchanged contribution keeps its merged page" goes unchecked there.
+  - The preservation property under fold #5 is pinned by **P13**, whose reader serves live merged pages (N1).
+  - P13 asserts that x ends on k after an identical-signature replace.
+  - B4/B5 stay as they are. Their structure assertions are still valid.
 
 **Production cost, accepted and recorded as design E3:** an identical-signature re-parse re-merges every key of the
 document. On a shared slug that is an LLM rewrite. The narrower alternative is recorded in E3 and not taken.
@@ -123,6 +139,16 @@ document. On a shared slug that is an LLM rewrite. The narrower alternative is r
   two reversals above, rewritten as pins.
 - **Integration tier:**
   - `rc653_u5_qdrant_integration_test.go` (S8);
+  - `rc672_u4b_qdrant_integration_test.go` (B1-B11, B4/B5 named; Terra r1 #3);
   - `rc649_p0_integration_test.go`;
-  - `service/document` `TestRC649F1c` (qdrant-go plus the mysql runner, as their headers state).
+  - `service/document` `TestRC649F1c` (qdrant-go plus the mysql runner, as their headers state; run id at most 21
+    characters, because its `user_tenant` id is `user-1_u7it<run>` in a 32-character column).
+- All of the above are steps of `rc710_gate.sh` (`go`, `qdrant`, `mysql`).
+
+## Review
+
+Terra r1 (Codex gpt-6.1-terra, high, 2026-12-13): Codex returned REQUEST CHANGES; the lead rates it APPROVE WITH
+CHANGES. Three Medium findings, all verified against the code and folded above (#1 census, #2 query constraint, #3
+B4/B5 guard). No test listed as unaffected was shown to fail. Record: `res/rc710/review_rc710_enum_terra_r1*.md`.
+This is one round; no second round is planned, because the folds are additive corrections.
 - Any further failure is unlisted churn. Report it against this file before changing the test.

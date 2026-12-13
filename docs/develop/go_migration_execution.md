@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-710 enumeration reviewed (Terra r1, folded); gate and implementer brief ready
+
+- **Terra r1 on the enumeration:** Codex said REQUEST CHANGES; after checking each finding against the code, the
+  lead rates it APPROVE WITH CHANGES. Three Medium findings, all valid and folded:
+  - the census missed `rc644Env.consumer` and R6 (both unaffected);
+  - the query constraint wrongly exempted `doc_disabled`;
+  - B4/B5 stay green but no longer guard preservation, which P13 now pins.
+  - No test listed as unaffected was shown to fail.
+- **Gate:** `audits/rc649_acceptance_20261212/rc710_gate.sh` (`go` / `qdrant` / `mysql` / `mutants`).
+  - The dry-run on the unchanged base is green: qdrant 12 PASS (S8, B1-B11), P0 3/3, F1c 1/1.
+  - The dry-run found two defects in the gate itself, both fixed: a prefix-only PASS match for S8, and a run id too
+    long for F1c (its `user_tenant` id `user-1_u7it<run>` must fit 32 characters).
+- **Brief:** `res/rc710/impl_brief.md`, including M12 (N4: forced keys without slugs). The branch `rc710/fix` is
+  created at `4922fafa18`.
+- **Next:** launch the implementer (Sonnet), then Terra r1 on the diff, then the deploy (handover 13i).
+
 ## 2026-12-13: RC-710 design closed (Neon r2 folded); churn enumeration written
 
 - **Neon r2 on the folds:** APPROVE WITH CHANGES, 5/5 findings valid.
