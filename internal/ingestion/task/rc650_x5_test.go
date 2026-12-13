@@ -150,6 +150,7 @@ type x5Engine struct {
 	attempted []string
 	deletes   []map[string]any
 	deleteIdx []string
+	deleteDS  []string
 	failOn    map[string]error
 	partial   bool
 	drift     bool
@@ -263,10 +264,11 @@ func (e *x5Engine) InsertChunks(_ context.Context, rows []map[string]any, _, _, 
 	return nil, nil
 }
 
-func (e *x5Engine) DeleteChunks(_ context.Context, condition map[string]any, indexName, _ string) (int64, error) {
+func (e *x5Engine) DeleteChunks(_ context.Context, condition map[string]any, indexName, datasetID string) (int64, error) {
 	e.mu.Lock()
 	e.deletes = append(e.deletes, condition)
 	e.deleteIdx = append(e.deleteIdx, indexName)
+	e.deleteDS = append(e.deleteDS, datasetID)
 	e.mu.Unlock()
 	return 0, e.call("delete")
 }
@@ -646,6 +648,10 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 			if asCompiledKwd(row) == "" || enginetypes.IsNavigationRow(row) || row["available_int"] == 0 {
 				t.Errorf("row %v is not a visible compiled row", row)
 			}
+			// The persisted kind is the canonical one: structure is stored as graph.
+			if got := asCompiledKwd(row); got != "graph" {
+				t.Errorf("row %v: compile_kwd %q; want the canonical graph", row["id"], got)
+			}
 		}
 	})
 
@@ -854,8 +860,8 @@ func TestRC650X5P54_DeleteForkCompileIDs(t *testing.T) {
 		var all []string
 		for i, want := range []int{1000, 1000, 1} {
 			page, _ := eng.deletes[i]["id"].([]string)
-			if len(page) != want || eng.deletes[i]["kb_id"] != x5KB || eng.deleteIdx[i] != "ragflow_"+x5Tenant {
-				t.Errorf("page %d: %d ids, filter %v, index %q; want %d ids, kb_id %s, index ragflow_%s", i, len(page), eng.deletes[i], eng.deleteIdx[i], want, x5KB, x5Tenant)
+			if len(page) != want || eng.deletes[i]["kb_id"] != x5KB || eng.deleteIdx[i] != "ragflow_"+x5Tenant || eng.deleteDS[i] != x5KB {
+				t.Errorf("page %d: %d ids, filter %v, index %q, dataset %q; want %d ids, kb_id %s, index ragflow_%s, dataset %s", i, len(page), eng.deletes[i], eng.deleteIdx[i], eng.deleteDS[i], want, x5KB, x5Tenant, x5KB)
 			}
 			all = append(all, page...)
 		}

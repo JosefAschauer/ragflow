@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -17,8 +18,11 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	taskpkg "ragflow/internal/ingestion/task"
+	"ragflow/internal/ingestion/testutil"
 )
 
 // RC-650 X5 pins on the ingestor's side: the post-run compile (C3), the
@@ -406,11 +410,65 @@ func TestRC650X5P59_DiscardAndStaleDelete(t *testing.T) {
 		}
 		// The task's root context shares the ingestor context's done channel; the
 		// lease context is its own cancel-cause child, the only one a lost lease
-		// cancels. The renewal period is five minutes, so the loss itself cannot
-		// be driven in a test; the helper cell above pins what the fence does with it.
+		// cancels. The lost-lease cell above drives the loss itself.
 		if held == nil || held == r.f.ingestor.ctx.Done() {
 			t.Fatalf("slot context done channel %v, ingestor root %v; want the lease's own context", held, r.f.ingestor.ctx.Done())
 		}
+	})
+
+	t.Run("a lost run lease: the A5 discard deletes nothing", func(t *testing.T) {
+		// The fixture of TestLostRunLeaseCancelsTheRunningAttempt: the lease lapses in
+		// fake time (renew false). The attempt fills the slot's record as the compile
+		// does and blocks until its context ends with the lapse, so the discard site
+		// runs after the lease is lost: only a slot context that the lapse cancels
+		// fences it. The fork runner (whose admission state is process-wide and not
+		// bubble-safe) is replaced by the runDocumentTask override.
+		synctest.Test(t, func(t *testing.T) {
+			forkmodetest.On(t)
+			db := testutil.SetupTestDB(t)
+			t.Cleanup(testutil.ReplaceDBForTest(t, db))
+			_, kbID, _, taskID := testutil.SeedTestData(t, db)
+			x5SetTaskStatus(t, db, taskID, common.SCHEDULED)
+			if err := db.Create(&entity.ForkDatasetProfile{KbID: kbID, Profile: entity.ForkProfileV1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: false}, nil })
+			var mu sync.Mutex
+			var deletes []x5Delete
+			previous := forkCompileDeleter
+			forkCompileDeleter = func(ctx context.Context, tenantID, kbID string, ids []string) error {
+				mu.Lock()
+				defer mu.Unlock()
+				deletes = append(deletes, x5Record(ctx, tenantID, kbID, ids))
+				return nil
+			}
+			t.Cleanup(func() { forkCompileDeleter = previous })
+			ingestor := newUnitIngestor("test-x5-lease-lost", 1)
+			filled, lost := false, false
+			ingestor.runDocumentTask = func(ctx context.Context, task *entity.IngestionTask) error {
+				slot := ingestor.forkCompileSlotOf(task.ID)
+				if slot == nil {
+					t.Error("no compile slot for the running delivery")
+					return nil
+				}
+				x5Fill(&slot.rec)
+				filled = true
+				<-ctx.Done()
+				lost = forkrun.LeaseLost(ctx, nil)
+				panic("the attempt panicked after its run lease was lost")
+			}
+			handle := &subjectTaskHandle{msg: common.TaskMessage{TaskID: taskID, TaskType: common.TaskTypeIngestionTask}, subject: "high.tasks.RAGFLOW"}
+			ingestor.handleAndExecute(nil, handle)
+			if !filled || !lost {
+				t.Fatalf("record filled %v, attempt ended by a lost lease %v; want both", filled, lost)
+			}
+			mu.Lock()
+			got := append([]x5Delete(nil), deletes...)
+			mu.Unlock()
+			if len(got) != 0 {
+				t.Fatalf("deletes %+v after the run lease was lost; want none (a newer delivery may own the rows)", got)
+			}
+		})
 	})
 
 	t.Run("D8 a delivery whose compile never ran discards nothing", func(t *testing.T) {
@@ -518,6 +576,22 @@ func TestRC650X5P59_SlotAndRecord(t *testing.T) {
 		// F2: the delete runs on its own live, bounded context, not the stopped task's.
 		if !deletes[0].live || !deletes[0].deadline {
 			t.Fatalf("delete context live %v, with deadline %v after a user stop; want a detached context with a deadline", deletes[0].live, deletes[0].deadline)
+		}
+	})
+
+	t.Run("the stale delete on a cancelled task context runs detached: live, with a deadline", func(t *testing.T) {
+		deletes = nil
+		e := &Ingestor{}
+		e.openForkCompileSlot("stopped", t.Context())
+		x5Fill(&e.forkCompileSlotOf("stopped").rec)
+		stopped, stop := context.WithCancel(t.Context())
+		stop()
+		e.deleteForkCompileStale(stopped, "stopped")
+		if len(deletes) != 1 || !reflect.DeepEqual(deletes[0].ids, x5Stale) {
+			t.Fatalf("deletes %+v; want one delete of StaleIDs while the lease context is live", deletes)
+		}
+		if !deletes[0].live || !deletes[0].deadline {
+			t.Fatalf("delete context live %v, with deadline %v; want a detached context with a deadline", deletes[0].live, deletes[0].deadline)
 		}
 	})
 

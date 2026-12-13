@@ -216,8 +216,8 @@ func x5NonWikiTemplate(t *testing.T, kind string, chat kc.ChatInvoker) {
 		t.Fatal("no compiled row in the compile collection")
 	}
 	for _, row := range rows {
-		if row["available_int"] == float64(0) {
-			t.Errorf("%s row %s is hidden", kind, x5RowID(row))
+		if row["available_int"] != float64(1) {
+			t.Errorf("%s row %s available_int %v; want visible (1)", kind, x5RowID(row), row["available_int"])
 		}
 		if row["type_kwd"] == "wiki_map_active" {
 			t.Errorf("MAP active row %s for a template with no state", x5RowID(row))
