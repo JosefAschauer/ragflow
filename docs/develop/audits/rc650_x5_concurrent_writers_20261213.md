@@ -27,6 +27,100 @@
 >   are X5-scope candidates, not outside writers. Still unresolved: item 6 (sidecar vision writes) and item 7 (nothing
 >   executed).
 
+> Lead note (13v, lead-read at HEAD 37fb7804e7; `internal/` unchanged since Terra's 5713261f04): Terra's added
+> writers, one verdict each. "Holds" = the cited spans were read and say what Terra says.
+> - **R-7 holds.** `WriteParserConfig` runs on `e.guard.Context(e.ctx)` (`fork_document_update.go:524`); the plan always
+>   adds StepWriteConfig for a `parser_config` body and adds StepReset only for an OCR/template-group change, a
+>   pipeline or a same-method chunk_method (`forksettings/document.go:552-584`). The unleased write and the
+>   enrichment-due marker are by design (comment `:516-521`, S6 §2 W-a: the marker pass waits for no parse in flight).
+>   New row 27, no register entry pending the twin read.
+> - **R-8 holds** (status set: see gap list). Cancel branch `document_ingest.go:265-291`: `CancelDocParse`
+>   (`document_parse.go:1019-1040`) passes for an active task (after `RequestStop`) and for STOPPED, then the route
+>   writes `progress: 0`, `restored_version: nil` and the `enable_vision_rag` fork config (`applyForkVisionToggle`,
+>   `fork_document_update.go:672-693`, own tx, no lease). toggleOnly (`:195-201`, `:245-249`) is COMPLETED-only, no
+>   lease. The ingest `WithGuard` (`:239`) is `PrepareForkReparseWith`'s guard, `req.Delete` branch only (Q4.3 holds).
+>   Row 16 splits; new row 28. **Not X5 scope**: nothing here touches the staged compile event; it only triggers the
+>   run's user-cancel path (clear-sites A1c), which X5 already covers.
+> - **R-9 pagerank holds**: `writeDatasetPagerankChunks` (`dataset/update.go:709-716`) writes `{kb_id}`/`{pagerank_fea}`
+>   or `{exists}`/`{remove}`, both admitted (`docengine.go:627-639`), after the commit (`fork_routes.go:810-815`), no
+>   lease. New row 29. **R-9 converge: refuted as a writer of D's points.** `runForkVisionConverge`
+>   (`fork_vision_converge.go:131-158`) reads the profile row and calls `VisionQuantizationState` /
+>   `SetVisionQuantization` on the collection: a collection-config write, no point write.
+> - **C-1 holds as a writer** (`router.go:462`; handler `dataset_artifact.go:815-835`, permission only;
+>   `datasetartifact/service.go:1680-1705` searches `doc_id=D, compiled_graph_kwd=graph` and deletes by id+kb_id through
+>   `compileEngine()`). Prod has the twin route (`chunk_api.py:1176`, DELETE). **Superseded below: the delete matches no
+>   row (RC-722), so it is not an overlap.** Row 30.
+> - **C-2 holds.** The batch metadata routes (`router.go:463-464`) take `doc_metadata_<D>` per document
+>   (`document_metadata.go:874-879`). Connector sync (`sync_document.go:218-310`) has two legs. auto_parse:
+>   `StartParseDocuments` with RerunWithDelete; `Publish` (doc row name/location/size, file row, `writeSyncMetadata`)
+>   runs after `clearParseResults` returned and released its guard (`document_parse.go:181-192`, `:461-465`) and
+>   before the enqueue. Without auto_parse: publish + commit under `lockDocumentParse` only (`sync_document.go:300-305`).
+>   `SetDocumentMetadata` takes `doc_metadata_<D>` itself (`document_metadata.go:44-49`). New rows 31, 32.
+> - **C-3 holds, re-read as ordering.** The run's purge (`runner.go:427-439` -> `purge.go:204-212`) deletes `{id: D}`
+>   metadata without `doc_metadata_<D>`. Inside one run the purge precedes `replayForkMetadata` (`doc_state.go:344-360`),
+>   so the lock would change nothing: an outside metadata write that lands before the purge is lost with or without
+>   it. The purge runs only when the ledger has prior rows or a purge-open row (`runner.go:427-436`); a re-parse's clear
+>   already emptied the ledger, so this leg is a redelivery or a run without a clear. Row 7 and row 17 cells change.
+>   **Not X5 scope** (metadata, not the compile event).
+> - **Q4.1 holds**: `DeleteTx` defers `forkGuard.Release()` (`user_delete.go:167`) and the admin caller runs
+>   `CleanupUserExternal` after it returns (`admin/service.go:328-334`), after the rows are committed as deleted.
+>   **Q4.3 holds** (above). **Q4.5 holds**: the only non-test `UpsertDoc` / `RemoveDoc` calls are `consumer.go:2122`,
+>   `:2144`, inside `withWriteLock` (`upsertNavLocked` :2116, `removeNavLocked` :2134).
+> - **Q4.2**: `deleteDocumentFull`'s non-test callers are `document_crud.go:236` and `:331`; `purgeDocumentAt`'s only
+>   caller is `PurgeDocument` (`purge.go:98`). `runDocumentTask` = `defaultRunDocumentTask` (`ingestion_service.go:272`,
+>   called at `:1061`). See the gap list for the `PurgeDocument` callers.
+> - **Dirty revision.** Sites read: `deleteDocEngineData` bumps before and after its sweep (`document_crud.go:634`,
+>   `:641`; callers `:405` deleteDocumentFull, `:480` RemoveDocumentKeepFile, both under `forkrun_<D>`);
+>   `MarkWikiDocumentDirty` creates the row or `Revision++` on an existing one (`wiki_dirty.go:84-158`, `:139`), with
+>   non-test callers `chunk.go:2305` (`markWikiDirty`) and `wiki_refresh.go:271` (dead). `markWikiDirty` is called at
+>   `chunk.go:1427` (SwitchChunks), `:1740` (UpdateChunk), `:1875` (RemoveChunks) and `:2275` (AddChunk). The run still
+>   bumps nothing. Completeness: see the gap list.
+>
+> **Gaps closed (13v):**
+> - R-8 status set: `IsActiveTaskStatus` = CREATED, SCHEDULED, RUNNING, STOPPING (`common/constants.go:78-84`); the
+>   cancel branch writes after `RequestStop` for those and with no stop for STOPPED. It overlaps a run for RUNNING and
+>   STOPPING (and a SCHEDULED task that starts meanwhile).
+> - **C-1 is not an overlap; it is a parity defect, registered as RC-722.** `checkDocumentGraphWrite` is the `!ee`
+>   stub returning nil (`handler/dataset_artifact_permission_stub.go:20`). The service filters on
+>   `compiled_graph_kwd`, which no Go writer and no prod Python sets (`git grep` over `internal/`, non-test: the filter
+>   at `datasetartifact/service.go:1688` is the only hit; prod grep: none). The web sends `{template_id}`
+>   (`web/src/services/document-structure-service.ts:43-50`), which Go ignores; prod requires it and deletes by
+>   `compile_kwd` / `compilation_template_ids` + `knowledge_graph_kwd` graph, entity, relation
+>   (`chunk_api.py:1176-1227`). Go answers `{deleted: 0}` and deletes nothing. Row 30 overlap: NO (writes nothing).
+> - C-2 batch routes: the shared `handleBatchUpdateDocumentMetadatas` (`handler/document.go:2025-2039`) and the
+>   service (`document_metadata.go:774-960`) have no fork refusal or guard; the metadata verbs are the ones the run
+>   itself uses on fork documents (`doc_state.go:335`, `:357`), so they are admitted.
+> - C-2 sync without auto_parse: no RUNNING or fork check on the publish (`sync_document.go:60-125`, `:237-305`): it
+>   moves D's row to the new source while a run may parse the old one. The replaced objects are kept while D's task
+>   is RUNNING or STOPPING (`retireSyncObjects` with `checkRun = !AutoParse`, `:359-370`), so the run's source
+>   survives. Without auto_parse no re-parse is requested at all, so the run's output from the old source is what the
+>   document would hold anyway. Designed overlap, no entry.
+> - Q4.2: `PurgeDocument`'s non-test callers are `Guard.Purge` (`purge.go:612`, under the guard's lease),
+>   `runner.go:438` (inside the run's lease) and the purge sweep (`fork_document.go:492`, on the `HoldRunLease`
+>   context `held`). Each holds `forkrun_<D>`; `purgeDocumentAt` inherits it (Terra's correction holds).
+> - Dirty revision, complete set (non-test `git grep` of the function names and `revision + 1`): the raw bump is only
+>   `BumpWikiDocumentDirtyRevision` (`wiki_dirty.go:169-178`), reached only via `bumpDocumentWikiDirty`
+>   (`document_parse.go:562-564`) from clearParseResults and deleteDocEngineData, both under `forkrun_<D>`;
+>   `markWikiDocumentDirty`'s `Revision++` (`:139`) is reached from `MarkWikiDocumentDirty` (chunk `markWikiDirty`;
+>   `wiki_refresh.go:271` is dead) and `MarkWikiDocumentDirtyNow` (no non-test caller). On a fork dataset only
+>   RemoveChunks (`chunk.go:1875`) gets there: UpdateChunk (`:1740`) and AddChunk (`:2275`) are refused first
+>   (`:1494`, `:1952`) and SwitchChunks (`:1427`) fails at the engine (RC-720). `knowledge_compiler_wiring.go:434`
+>   is `revision = revision` (a row lock, not a bump).
+> - **Item-5 premise re-derived for X6.** The old premise ("only clearParseResults bumps") was too narrow, but the
+>   conclusion stands: the bumpers are clear and delete (both under `forkrun_<D>`) and a user chunk delete (no lease),
+>   and **the run bumps nothing**. So the dirty revision never fences the dirty worker against the run's own new
+>   sources. X6 must add that fence itself: either the run bumps D's revision when it commits its sources, or the
+>   worker defers a claim while D has an active task or a held `forkrun_<D>`. The X6 brief chooses; the lead leans
+>   to the run-side bump (it reuses the existing fence at `knowledge_compiler_wiring.go:447-453`).
+> - Register: RC-121 already covers the reset-path form of C-3 (PATCH `meta_fields` + reset loses the metadata); C-3's
+>   run-side leg (redelivery or a run without a clear) is the same class with a narrower trigger: no new entry. R-7,
+>   R-8, R-9 pagerank and C-2's metadata legs follow prod's shape where read (no lock in prod's routes); their twins
+>   are not all read, so they carry no entry. New entry: RC-722 (C-1).
+>
+> **For the X5 table:** none of R-7, R-8, R-9, C-1, C-2 or C-3 touches the staged compile event, so none is an X5 row
+> to fix. R-8 is the trigger of the run's user-cancel path (clear-sites A1c), already in X5. Rows 27-32 below are
+> inputs for X6 and for the parity census, not X5 fixes.
+
 # X5 concurrent writers for doc D (HEAD 3041499684), read-only enumeration
 
 ## Answer
@@ -79,6 +173,12 @@
 | 24 | Chat feedback updateChunkWeight (chat_session.go:957; UpdateChunks :1016 by chunk id; applyChunkFeedback :793; UpdateMessageFeedback :712, :720) | api | one source chunk of D, by chunk id | NONE seen | NO | UNRESOLVED (fork gating of the chat feedback path not verified) |
 | 25 | Vision availability: SetVisionDocAvailability (purge.go:347; qdrant vision_lifecycle.go:209) callers document_parse.go:1143, document_dataset_update.go:163 | api | vision points for D | same as rows 5 and 6 | NO on those paths | YES on those paths |
 | 26 | Vision sidecar (Python, vision_sidecar/) writes | ing/other | vision points | NOT INSPECTED in this pass | UNRESOLVED | UNRESOLVED |
+| 27 | (13v, R-7) fork PATCH config write without a reset: WriteParserConfig (fork_document_update.go:523-540) | api | fork document config row; enrichment-due marker | row lock in UpdateDocumentConfig's tx only; guard nil => request ctx | NO | YES by design (S6 W-a); the run keeps the config it read at start |
+| 28 | (13v, R-8) ingest cancel branch (document_ingest.go:265-291) and toggleOnly (:195-201, :245-249) | api | doc row progress, restored_version; fork config enable_vision_rag | NONE (CancelDocParse only reads the task and requests the stop) | NO | cancel: YES on RUNNING/STOPPING; toggleOnly: COMPLETED only, NO with a run of the same task |
+| 29 | (13v, R-9) fork dataset PATCH pagerank: writeDatasetPagerankChunks (dataset/update.go:709-716) from fork_routes.go:810-815 | api | pagerank_fea on every source row of the dataset | NONE | NO | YES (dataset-wide payload write); the vision converge (:806-808) writes collection config only |
+| 30 | (13v, C-1) structure-graph delete (router.go:462; datasetartifact/service.go:1680-1705) | api | none in practice (filter field no writer sets) | NONE | NO | NO: deletes nothing (RC-722) |
+| 31 | (13v, C-2) batch metadata routes (router.go:463-464; document_metadata.go:774-960) | api | metadata store id=D | doc_metadata_<D> per document (:874-879) | NO | YES (lost to the run's purge if before it, C-3; serialized with replayForkMetadata) |
+| 32 | (13v, C-2) connector sync update (sync_document.go:237-310) | syncer path in api | doc row name/location/size/type, file row, metadata, retired source objects | auto_parse: the clear's guard, released before Publish (document_parse.go:181-192); no auto_parse: lockDocumentParse only | auto_parse: NO at Publish; no auto_parse: NO | auto_parse: NO (clear refused a RUNNING task, enqueue follows); no auto_parse: YES by design (old objects kept while RUNNING/STOPPING, sync_document.go:359-370) |
 
 ## Findings to act on (for the lead)
 - F-1 (READ): SwitchChunks (chunk.go:1322) and RemoveChunks (chunk.go:1784) write fork source rows for D with NO fork refusal and NO forkrun lease. Compare UpdateChunk, which is refused (chunk.go:1494).

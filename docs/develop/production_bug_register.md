@@ -12733,6 +12733,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     to A if the go-live review counts feedback weighting as a parity feature in use). Trigger: a feedback census on
     prod, or a fix to RC-720's bounded update shapes (same function, same fix site). Record:
     `audits/rc650_x5_concurrent_writers_review_terra_r1.md` (could-not-settle item 4).
+  - **RC-722 (lab Go, pre-existing; RC-650 X5 writer verification of Terra r1 C-1, 2026-12-13, lead-read): deleting a
+    document's structure graph deletes nothing.** The web sends `DELETE .../documents/<doc>/structure/graph` with
+    `{template_id}` (`web/src/services/document-structure-service.ts:43-50`). Go's `DeleteDocumentGraph`
+    (`internal/service/datasetartifact/service.go:1680-1705`, handler `internal/handler/dataset_artifact.go:815-835`)
+    ignores the body and searches `doc_id = D` with `compiled_graph_kwd = graph`. No Go writer sets that field: a
+    non-test `git grep` over `internal/` finds only this filter (`:1688`), and prod sets it nowhere either. The route
+    answers `{deleted: 0}` with success, and the graph stays. Prod: not affected. `delete_document_structure_graph`
+    (`api/apps/restful_apis/chunk_api.py:1176-1227`) requires `template_id`. For `raptor` it deletes
+    `compile_kwd = raptor_graph`, for `legacy:<kwd>` it deletes by `compile_kwd`, and otherwise by
+    `compilation_template_ids`, in each case with `knowledge_graph_kwd` graph, then entity and relation. Code read; not
+    reproduced. Whether lab fork documents hold per-document structure graph rows on Qdrant today is not settled
+    (RC-644 stops the dataset-level structure compiles). Lab: **C, provisional** (a silent no-op of a user action; it
+    moves to A once per-document structure graphs render on the go-live engine). Fix shape: port prod's
+    `template_id` branches over the fields the Go structure writer sets (`knowledge_compile/writer.go`), pinned
+    against the real compile store. Record: `audits/rc650_x5_concurrent_writers_20261213.md` (lead note 13v, row 30).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

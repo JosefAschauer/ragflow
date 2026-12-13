@@ -1,5 +1,17 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13v): Terra's added X5 writers lead-verified; RC-722
+
+- Lead verification of Terra r1's R-7, R-8, R-9, C-1, C-2 and C-3, of its could-not-settle answers 1-3 and 5, and of
+  the dirty-revision bump sites: lead note 13v and rows 27-32 in `audits/rc650_x5_concurrent_writers_20261213.md`.
+  R-7, R-8, R-9 pagerank, C-2 and C-3 hold; the R-9 converge writes collection config only. **None touches the staged
+  compile event, so none is an X5 fix row.** R-8 triggers the run's user-cancel path, which X5 already covers.
+- **RC-722 (C, provisional):** C-1's structure-graph delete deletes nothing. It filters on `compiled_graph_kwd`,
+  which no writer sets, and ignores the web's `template_id`.
+- **X6 item 5, premise re-derived:** the dirty revision is bumped by clear and delete (both leased) and by
+  RemoveChunks (no lease), never by the run. X6 must fence the worker against the run itself: either the run bumps
+  the revision at its source commit (lead's lean) or the worker defers while a task is active.
+
 ## 2026-12-13 (13s): X9 merged; X5 pre-reads 1, 2, 6, 7; RC-718
 
 - **X9 merged** (`93f43a937b`; `rc650/x9` `114c90ae23`). Implementer (Sonnet) green at gate steps 7, 8, 9, 12 on its
