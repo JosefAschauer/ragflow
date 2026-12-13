@@ -5530,3 +5530,101 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   `ingestion/knowledge_compile` `TestRC649R6RetractionDeletesNoDocumentRows` and the P0 pins
   (`rc649_p0_integration_test.go`). Design `audits/rc649_fix_design_20261211.md` §2.1 and its "Fold of the U1 diff
   review r1".
+
+## L110 — The compile store is the dataset's own ChunkStore collection, reached through engine.CompileStore (register RC-650 X1; 2026-12-13)
+
+- On the lab's qdrant router a fork-profile dataset's chunk verbs go to the bounded engine and an upstream dataset's to
+  its ChunkStore collection. Compile-side code (the compile consumer, the dirty Wiki compile's writes, navigation, the
+  dataset artifact service) addresses the dataset's own ChunkStore collection whatever its profile. `engine.CompileStore`
+  (`internal/engine/compile_store.go`) returns a view for that: on a `*forkQdrantRouter`, the eight dataset chunk verbs
+  go to the store when the dataset id is non-blank and the index is a tenant text collection, with no profile read; a
+  mixed scope reads the store; a search on a dataset index without `kb_ids` is `ErrSearchWithoutDatasets`; every other
+  method is the router's. Any other engine, and nil, comes back as is. The view implements none of the router's five
+  optional interfaces.
+- Four injections in upstream files, each one statement; a rebase keeps each and its row in
+  `internal/engine/testdata/compile_sites.tsv`:
+  - `internal/ingestion/service/ingestion_service.go` `newKnowledgeCompileConsumer`:
+    `knowledge_compile.WithStorage(engine.CompileStore(e.deps.Engine), e.deps.DB)`;
+  - `internal/ingestion/task/knowledge_compiler_wiring.go` `InitKnowledgeCompilerDeps`: `kcWiringDeps` holds two
+    handles, `SourceEngine` (the process engine, the router; read by `loadActiveSourceChunks`, the only source read)
+    and `Engine` (`engine.CompileStore` of it; the compile's reads and writes);
+  - `internal/service/nlp/datasetnav.go` `docEngine`: `return engine.CompileStore(de), nil` (the injected `s.engine`
+    stays as is);
+  - `internal/service/datasetartifact/service.go` `compileEngine()` (`engine.CompileStore(engine.Get())`), used by
+    `compiledSearchEngine` when no engine is injected and by the five direct sites; `structure_graph.go`
+    `graphRowSearch` takes the engine as its second parameter: the eleven compile callers (ten in `structure_graph.go`, one in `service.go` `ListDocumentStructureClaims`) pass `compileEngine()`, and
+    `structureSourceOrder` passes `engine.Get()`, so it stays on the router until X9 gives it its own fork read.
+- The view refuses features through the gate for every dataset (`RefuseDatasetFeature`): the nav keyword search
+  (`refuseKeywordSearch`) and the wiki-graph keyword search are refused by name for a fork-profile dataset too, since
+  the compile store does not serve their field set.
+- A rebase must keep the view off every retrieval route: the retrieval and agentic read sites (E9, E13) stay on the
+  router. A discarded view (`engine.CompileStore(x)` as a statement) or a swap of the two `kcWiringDeps` handles
+  undoes the fix; the first fails P2, the second only a real router tells apart (X1b).
+- Pins: `internal/engine` `TestRC650X1P1_ViewRouting`, `TestRC650X1P2_SiteInventory`, `TestRC650X1P5_ViewSurface`;
+  `internal/ingestion/task` `TestRC650X1P4_DirtyCompileReadsTheSourceEngine`. Design
+  `audits/rc650_fix_design_20261213.md` X1 and `audits/rc650_x1a_implementer_brief.md`.
+- Qdrant pins (X1b, integration tier on qdrant-go, `rc650_x1b_qdrant_integration_test.go` in `internal/engine`,
+  `ingestion/knowledge_compile`, `ingestion/task`, `service/datasetartifact`, `service/nlp`): one
+  `TestRC650X1B<cell>_*` per compile site of `audits/rc650_x1b_cell_table.md`, each with a same-id decoy row in the
+  tenant collection; `TestRC650X1BB4_*` goes through the real `InitKnowledgeCompilerDeps` and fails on the handle swap.
+
+## L111 — A nav cluster split stamps doc_id on its split rows (register RC-717; 2026-12-13)
+
+- `internal/service/nlp/datasetnav.go` `maybeSplitCluster`: the two split `nav_cluster` rows carry
+  `"doc_id": kbID`, as the create path does. The Qdrant chunk store and the ES engine skip a row without `doc_id` and
+  return nil, so without it the split deletes the original cluster and leaves its rehomed children without a parent
+  row. Prod's `_maybe_split_cluster` builds the rows with `_make_nav_cluster_row` (`doc_id = kb_id`). A rebase that
+  takes upstream's split row keeps this field. Pin: `internal/service/nlp`
+  `TestRC650X1BA54c_SplitReplacesTheCompiledCluster` (integration, qdrant-go).
+
+
+## L112 — Navigation refuses fork datasets; structure source order reads the fork store (register RC-650 X9; 2026-12-13)
+
+- `internal/service/nlp/datasetnav.go`: `NavService.Search` starts with the package guard `navForkGuard`
+  (`forkprofile.Guard(dao.ErrForkNavigation)`) and returns its error; `SummariesByDocIDs` runs the same guard after
+  its empty-input return and answers an empty map with a Warn. `internal/agentic_rag/tool_navigate_structure.go` and
+  `tool_navigate_tree.go` `invokableRun` run `navigateStructureForkGuard` on the whole bound slice after the
+  empty-scope return, so the model reads the named refusal, not "nav-tree descent failed". A rebase that takes
+  upstream's versions of these entries keeps the guards. Pins: `internal/service/nlp` `TestRC650X9P94a`-`P94d`,
+  `internal/agentic_rag` `TestRC650X9P97a`/`P97c`, `internal/service/nav` `TestRC650X9P93n` (unit).
+- `internal/service/datasetartifact/structure_graph.go` `structureSourceOrder`: on a fork dataset
+  (`forkprofile.Scope` = `ForkAll`) it reads each source id by `GetChunk` on `ragflow_<tenant>` through the router,
+  skips absent rows and keeps a zero `chunk_order_int`; other datasets keep `graphRowSearch`. One row in
+  `internal/engine/testdata/compile_sites.tsv` (`…structureSourceOrder::GetChunk::1 source`). Pins:
+  `internal/service/datasetartifact` `TestRC650X9P91`, `P92`, `P95a`, `P95b`, `P96`; `wikisearch` `TestRC650X9P93w`,
+  `agentic_rag` `TestRC650X9P93c` (integration, qdrant-go). `TestRC644P14ForkProfileDatasetRefusedByName` is deleted
+  (X9P92 replaces it: a never-compiled fork dataset answers empty).
+- Test harness: `TestMain` in `internal/service/nlp/rc650_x9_test.go` and `internal/agentic_rag/rc650_x9_test.go`
+  sets `forkmode.Set(false)` for the package (undecided mode counts as on; the pins turn it on per test). A later
+  `TestMain` in either package merges into these.
+
+## L113 — A bound fork document compiles after its run; attempt-scoped discard and stale delete at DONE (register RC-650 X5, RC-718; 2026-12-13)
+
+- `internal/ingestion/task/fork_compile_run.go` `CompileForkDocument`: reads a bound fork document's source rows on
+  the router and writes its compiled rows and wiki MAP active states on the compile store view
+  (`engine.CompileStore`). `internal/ingestion/service/fork_document.go` `runForkDocument` calls it (through the
+  `forkCompileDocument` var) between the metadata replay and the staged compile event, so the DONE publish carries the
+  variants and task types. A rebase that takes upstream's fork run keeps this call and its position.
+- Slot and record (`ingestion_service.go`, `fork_document.go`): each delivery owns a `forkCompileSlot` (the run
+  lease's own context, not the task root's, and a `ForkCompileRecord`), opened right after `claimTask` succeeds and
+  removed by a defer before `releaseRun`; the open replaces an entry, the close removes it only while it is still that
+  slot. The compile records every new compiled id before `InsertChunks` and every new MAP key before its put;
+  `StaleIDs` is set last, only after every write succeeded.
+- Fence: `discardForkCompileDetached` deletes the record's `NewIDs` on a live, bounded, detached context at every
+  clear site (user cancel, timeout, plain failure, non-DONE settle, vision-generation refusal, recovered panic, the
+  compile's own failure) and deletes nothing when the slot's lease context is done (lost lease or root cancel). At DONE,
+  `keepForkCompileRows` hands `NewIDs` to the DONE generation (a later panic deletes nothing) and
+  `deleteForkCompileStale` deletes `StaleIDs` under the same fence before the compile event is published.
+  `task.DeleteForkCompileIDs` pages the delete (1000 per page, `kb_id` on every page, stops on error).
+- Shared helpers: `loadCompiledState` and `staleCompiledIDs` (`pipeline_executor.go`) serve both the pipeline
+  reconcile and the fork compile. `internal/engine/testdata/compile_sites.tsv`: nine new rows (`runForkDocument`,
+  `forkCompileDeleter`, `CompileForkDocument`, `DeleteForkCompileIDs`) and the `loadDocumentCompiledState` Search row
+  becomes `loadCompiledState::Search::1 compile` (was `unreachable-on-fork`).
+- RC-718: `knowledge_compiler/component.go` `overlayTemplateConfig` maps a template's wiki `mode` (`topic` → plan,
+  `entity` → no plan) when no earlier source set the switch; exact strings, as prod compares them.
+- Pins (unit): `internal/ingestion/task` `TestRC650X5P51_NotBound`, `P513_DatasetLanguage`,
+  `P514_StaleSetAndReconcile`, `P54_CompileRun`, `P54_DeleteForkCompileIDs`; `internal/ingestion/service`
+  `TestRC650X5P55_CompileAfterTheRun`, `P59_SlotAndRecord`, `P59_DiscardAndStaleDelete`, `P511_ClearSiteInventory`;
+  `knowledge_compiler` `TestRC650X5P512_ModeOverlay`; `internal/engine` `TestRC650X1P2_SiteInventory`. Integration
+  (qdrant-go): `internal/ingestion/task` `TestRC650X5P52_BoundWikiTemplate`, `P53_BoundTreeTemplate`. Cell table
+  `audits/rc650_x5_cell_table.md`; 39 mutants in `audits/scripted_steps_20261212/x5_gate.sh`.

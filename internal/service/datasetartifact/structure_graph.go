@@ -25,6 +25,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/tokenizer"
 )
 
@@ -65,8 +66,7 @@ type DocumentStructureGraphResponse struct {
 }
 
 // graphRowSearch runs one raw-row search over the tenant's document index.
-func graphRowSearch(ctx context.Context, tenantID, datasetID string, selectFields []string, filter map[string]interface{}, orderBy *types.OrderByExpr, offset, limit int, matchExprs []interface{}) (map[string]map[string]interface{}, int64, error) {
-	docEngine := engine.Get()
+func graphRowSearch(ctx context.Context, docEngine engine.DocEngine, tenantID, datasetID string, selectFields []string, filter map[string]interface{}, orderBy *types.OrderByExpr, offset, limit int, matchExprs []interface{}) (map[string]map[string]interface{}, int64, error) {
 	if docEngine == nil {
 		return nil, 0, fmt.Errorf("document engine is not initialized")
 	}
@@ -105,7 +105,7 @@ func graphRowSearch(ctx context.Context, tenantID, datasetID string, selectField
 }
 
 func visitGraphTemplateGroups(ctx context.Context, tenantID, datasetID string, filter map[string]any, visit func(map[string]any)) error {
-	return engine.VisitChunkGroups(ctx, engine.Get(), types.ChunkGroupRequest{
+	return engine.VisitChunkGroups(ctx, compileEngine(), types.ChunkGroupRequest{
 		IndexName:    fmt.Sprintf("ragflow_%s", tenantID),
 		DatasetID:    datasetID,
 		Fields:       []string{"compile_kwd", "compilation_template_ids", "compilation_template_kind_kwd"},
@@ -509,14 +509,14 @@ func (s *DatasetArtifactService) buildBucket(ctx context.Context, tenantID, data
 	// lets the engine walk the result set in a single cursor pass (search_after
 	// past index.max_result_window) instead of re-skipping from the start on
 	// every offset page. Asc("id") is the stable cursor search_after needs.
-	_, total, err := graphRowSearch(ctx, tenantID, datasetID, []string{"id"}, bothCond, nil, 0, 1, nil)
+	_, total, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID, []string{"id"}, bothCond, nil, 0, 1, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	fieldMap := map[string]map[string]interface{}{}
 	if total > 0 {
 		orderBy := (&types.OrderByExpr{}).Asc("id")
-		fieldMap, _, err = graphRowSearch(ctx, tenantID, datasetID, graphAllFields, bothCond, orderBy, 0, int(total), nil)
+		fieldMap, _, err = graphRowSearch(ctx, compileEngine(), tenantID, datasetID, graphAllFields, bothCond, orderBy, 0, int(total), nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -601,9 +601,34 @@ func (s *DatasetArtifactService) structureSourceOrder(ctx context.Context, tenan
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	de := engine.Get()
+	scope, err := forkprofile.Scope(ctx, dao.DB, []string{datasetID})
+	if err != nil {
+		return nil, err
+	}
+	if scope == dao.ForkAll {
+		// The bounded fork store refuses a filtered search; its by-id read
+		// serves each source row whole. A missing row, or one of another
+		// dataset, reads as nil and is absent from the map.
+		order := make(map[string]int, len(ids))
+		for _, id := range ids {
+			got, err := de.GetChunk(ctx, fmt.Sprintf("ragflow_%s", tenantID), id, []string{datasetID})
+			if err != nil {
+				return nil, err
+			}
+			row, _ := got.(map[string]any)
+			if row == nil {
+				continue
+			}
+			if raw, ok := row["chunk_order_int"]; ok && raw != nil {
+				order[id] = intValue(raw)
+			}
+		}
+		return order, nil
+	}
 	// One fetch at the exact id count; Asc("id") keeps the engine's cursor
 	// pagination (search_after) available past index.max_result_window.
-	page, _, err := graphRowSearch(ctx, tenantID, datasetID, []string{"id", "chunk_order_int"},
+	page, _, err := graphRowSearch(ctx, de, tenantID, datasetID, []string{"id", "chunk_order_int"},
 		map[string]interface{}{"id": ids}, (&types.OrderByExpr{}).Asc("id"), 0, len(ids), nil)
 	if err != nil {
 		return nil, err
@@ -743,7 +768,7 @@ func (s *DatasetArtifactService) GetDocumentGraph(ctx context.Context, in Docume
 		"doc_id":              []string{in.DocumentID},
 		"knowledge_graph_kwd": []string{"entity"},
 	}
-	_, entityTotal, err := graphRowSearch(ctx, in.TenantID, in.DatasetID, []string{"id"}, entityCountFilter, nil, 0, 1, nil)
+	_, entityTotal, err := graphRowSearch(ctx, compileEngine(), in.TenantID, in.DatasetID, []string{"id"}, entityCountFilter, nil, 0, 1, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -962,7 +987,7 @@ func (s *DatasetArtifactService) GetDatasetStructure(ctx context.Context, in Dat
 		"scope_kwd":           []string{"dataset"},
 		"compile_kwd":         []string{types.CanonicalCompilationKind(resolved)},
 	}
-	_, entityTotal, err := graphRowSearch(ctx, in.TenantID, in.DatasetID, []string{"id"}, entityCountFilter, nil, 0, 1, nil)
+	_, entityTotal, err := graphRowSearch(ctx, compileEngine(), in.TenantID, in.DatasetID, []string{"id"}, entityCountFilter, nil, 0, 1, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -971,7 +996,7 @@ func (s *DatasetArtifactService) GetDatasetStructure(ctx context.Context, in Dat
 		"scope_kwd":           []string{"dataset"},
 		"compile_kwd":         []string{types.CanonicalCompilationKind(resolved)},
 	}
-	_, relationTotal, err := graphRowSearch(ctx, in.TenantID, in.DatasetID, []string{"id"}, relationCountFilter, nil, 0, 1, nil)
+	_, relationTotal, err := graphRowSearch(ctx, compileEngine(), in.TenantID, in.DatasetID, []string{"id"}, relationCountFilter, nil, 0, 1, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1339,7 +1364,7 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 		// common engine abstraction. Scan the scoped entity rows instead so
 		// prefix/contains matches are not limited by the BM25 candidate cap.
 		for offset := 0; ; offset += 1000 {
-			nameMap, total, err := graphRowSearch(ctx, tenantID, datasetID, topFields, baseEntityCond, nil, offset, 1000, nil)
+			nameMap, total, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID, topFields, baseEntityCond, nil, offset, 1000, nil)
 			if err != nil {
 				return nil, nil, nil, err
 			}
@@ -1374,7 +1399,7 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 			TopN:         graphKeywordCandidates,
 			ExtraOptions: map[string]interface{}{"original_query": keywords, types.MatchTextFieldsCoverRows: true},
 		}
-		topMap, _, err := graphRowSearch(ctx, tenantID, datasetID, topFields, baseEntityCond, nil, 0, graphKeywordCandidates, []interface{}{textExpr})
+		topMap, _, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID, topFields, baseEntityCond, nil, 0, graphKeywordCandidates, []interface{}{textExpr})
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -1438,7 +1463,7 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 				cond := copyFilter(scope)
 				cond["knowledge_graph_kwd"] = []string{"relation"}
 				cond[field] = terms
-				relMap, _, err := graphRowSearch(ctx, tenantID, datasetID, graphRelationFields, cond, nil, 0, graphExpansionCap, nil)
+				relMap, _, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID, graphRelationFields, cond, nil, 0, graphExpansionCap, nil)
 				if err != nil {
 					return nil, nil, nil, err
 				}
@@ -1486,7 +1511,7 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 			cond := copyFilter(scope)
 			cond["knowledge_graph_kwd"] = []string{"relation"}
 			cond["to_entity_kwd"] = slices.Sorted(maps.Keys(ancestorFrontier))
-			relMap, _, err := graphRowSearch(ctx, tenantID, datasetID, graphRelationFields, cond, nil, 0, graphExpansionCap-len(relations), nil)
+			relMap, _, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID, graphRelationFields, cond, nil, 0, graphExpansionCap-len(relations), nil)
 			if err != nil {
 				return nil, nil, nil, err
 			}
@@ -1523,7 +1548,7 @@ func (s *DatasetArtifactService) keywordSubgraph(ctx context.Context, tenantID, 
 		cond := copyFilter(scope)
 		cond["knowledge_graph_kwd"] = []string{"entity"}
 		cond["name_kwd"] = slices.Sorted(maps.Keys(neighborNamesLower))
-		nbMap, _, err := graphRowSearch(ctx, tenantID, datasetID, graphEntityFields, cond, nil, 0, graphExpansionCap, nil)
+		nbMap, _, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID, graphEntityFields, cond, nil, 0, graphExpansionCap, nil)
 		if err != nil {
 			return nil, nil, nil, err
 		}

@@ -1,0 +1,33 @@
+# RC-650 X9 anchors (lead 13r, spike 968aa94193). path:line:ERE
+internal/service/nlp/datasetnav.go:687:^func \(s \*NavService\) Search\(ctx context.Context, tenantID, kbID, query string
+internal/service/nlp/datasetnav.go:873:^func \(s \*NavService\) SummariesByDocIDs\(
+internal/service/nlp/retrieval.go:66:forkprofile.Guard\(dao.ErrForkRetrieval\)
+internal/agentic_rag/tool_navigate_structure.go:722:^func readStructureDocCore\(
+internal/agentic_rag/tool_navigate_structure.go:979:datasetIDs, err := resolveDatasetScope\(g.datasetIDs, args.DatasetIDs\)
+internal/agentic_rag/tool_navigate_structure.go:983:if len\(datasetIDs\) == 0 \{
+internal/agentic_rag/tool_navigate_structure.go:987:reader := getStructureReader\(\)
+internal/agentic_rag/tool_navigate_structure.go:1012:docIDs = routeDocIDsForQuery\(
+internal/agentic_rag/compiled_knowledge.go:66:^func datasetsHaveCompiledKnowledge\(
+internal/agentic_rag/compiled_knowledge.go:153:^var claimRowsPresent = datasetsHaveClaims
+internal/agent/tool/dataset_navigation.go:102:forkprofile.Guard\(dao.ErrForkNavigation\)
+internal/agent/tool/retrieval_fork_test.go:149:^func TestDatasetNavigationIsRefusedBeforeTheNavSearch
+internal/service/datasetartifact/structure_graph.go:589:^func \(s \*DatasetArtifactService\) structureSourceOrder\(
+internal/service/datasetartifact/structure_graph.go:605:graphRowSearch\(ctx, engine.Get\(\), tenantID, datasetID
+internal/service/datasetartifact/rc644_structure_qdrant_integration_test.go:372:^func TestRC644P14ForkProfileDatasetRefusedByName
+internal/service/wikisearch/engine_service.go:42:^func NewEngineService\(
+internal/service/wikisearch/engine_service.go:76:engine.RefuseDatasetFeature\(ctx, s.engine, engine.FeatureWikiSearch
+internal/service/nav/nav_service_router.go:62:^func \(NavServiceRouter\) Route\(
+internal/service/nav/chunk_agg_router.go:199:^func ChunkAggSummarize\(\)
+internal/engine/fork_qdrant_router.go:221:^func \(r \*forkQdrantRouter\) surfaceOfScope\(
+internal/engine/fork_qdrant_router.go:417:^func \(r \*forkQdrantRouter\) RefuseDatasetFeature\(
+internal/engine/qdrant/docengine.go:563:^func \(e \*DocEngine\) GetChunk\(
+internal/engine/compile_sites_test.go:290:^func TestRC650X1P2_SiteInventory
+internal/engine/testdata/compile_sites.tsv:121:structureSourceOrder::engine.Get::1	source
+internal/server/bootstrap/agent.go:94:wikisearch.SetService\(wikisearch.NewEngineService\(engine.Get\(\)\)\)
+internal/forkprofile/forkprofile.go:76:^func Guard\(refusal error\) dao.ForkGuard
+internal/forkprofile/forkprofile.go:22:^func Scope\(
+internal/agentic_rag/tool_navigate_tree.go:126:^func \(g \*NavigateTreeTool\) invokableRun\(
+internal/agentic_rag/tool_navigate_tree.go:157:if len\(datasetIDs\) == 0 \{
+internal/agentic_rag/tool_navigate_tree.go:166:router := nav.NewNavServiceRouter\(\)
+internal/agentic_rag/tool_navigate_tree.go:179:router.Route\(ctx, tenants\[kbID\], kbID
+internal/agentic_rag/helper.go:87:^func guardedToolRun\(

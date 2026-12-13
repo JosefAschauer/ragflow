@@ -1,0 +1,32 @@
+# RC-650 X1a anchors (lead, 2026-12-13 session 13p, at 1d9d22631e). path:line:ERE
+internal/engine/fork_qdrant_router.go:40:^type forkQdrantRouter struct \{
+internal/engine/fork_qdrant_router.go:100:^func \(r \*forkQdrantRouter\) surfaceOf\(
+internal/engine/fork_qdrant_router.go:240:^func \(r \*forkQdrantRouter\) GetChunk\(
+internal/engine/fork_qdrant_router.go:257:^func \(r \*forkQdrantRouter\) Search\(
+internal/engine/fork_qdrant_router.go:274:^func searchesDatasetIndex\(
+internal/engine/fork_qdrant_router.go:417:^func \(r \*forkQdrantRouter\) RefuseDatasetFeature\(
+internal/engine/fork_qdrant_router_test.go:179:^func newRouterFixture\(t \*testing.T\) \*routerFixture \{
+internal/engine/backends_default.go:84:return newQdrantEngine\(client, forkindex.TextWriteFence
+internal/engine/global.go:66:^func Get\(\) DocEngine \{
+internal/ingestion/service/ingestion_service.go:572:knowledge_compile.WithStorage\(e.deps.Engine, e.deps.DB\),
+internal/ingestion/ingestor/server.go:119:Engine: engine.Get\(\),
+internal/ingestion/task/knowledge_compiler_wiring.go:67:^var kcWiringDeps struct \{
+internal/ingestion/task/knowledge_compiler_wiring.go:78:^func InitKnowledgeCompilerDeps\(db \*gorm.DB, eng engine.DocEngine\) \{
+internal/ingestion/task/knowledge_compiler_wiring.go:361:^func loadActiveSourceChunks\(
+internal/ingestion/task/knowledge_compiler_wiring.go:362:docEngine := kcWiringDeps.Engine
+internal/ingestion/task/knowledge_compiler_wiki_reconcile_test.go:154:InitKnowledgeCompilerDeps\(db, eng\)
+internal/ingestion/task/wiki_products_vectorless_test.go:76:kcWiringDeps.DB, kcWiringDeps.Engine = db, wikiStoreEngine
+internal/server/bootstrap/agent.go:80:task.InitKnowledgeCompilerDeps\(dao.DB, engine.Get\(\)\)
+internal/service/nlp/datasetnav.go:164:de := engine.Get\(\)
+internal/service/datasetartifact/service.go:117:^func \(s \*DatasetArtifactService\) compiledSearchEngine\(\) engine.DocEngine \{
+internal/service/datasetartifact/service.go:125:return engine.Get\(\)
+internal/service/datasetartifact/service.go:461:loadWikiPageBody\(ctx, engine.Get\(\),
+internal/service/datasetartifact/service.go:772:docEngine := engine.Get\(\)
+internal/service/datasetartifact/service.go:1676:docEngine := engine.Get\(\)
+internal/service/datasetartifact/service.go:1837:docEngine := engine.Get\(\)
+internal/service/datasetartifact/structure_graph.go:68:^func graphRowSearch\(ctx context.Context, tenantID, datasetID string,
+internal/service/datasetartifact/structure_graph.go:69:docEngine := engine.Get\(\)
+internal/service/datasetartifact/structure_graph.go:108:return engine.VisitChunkGroups\(ctx, engine.Get\(\),
+internal/service/datasetartifact/structure_graph.go:590:^func \(s \*DatasetArtifactService\) structureSourceOrder\(
+internal/service/datasetartifact/structure_graph.go:606:page, _, err := graphRowSearch\(ctx, tenantID, datasetID, \[\]string\{"id", "chunk_order_int"\},
+internal/ingestion/arch_test.go:151:^func fileForbiddenHits\(

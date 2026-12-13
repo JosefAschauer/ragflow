@@ -1,0 +1,95 @@
+# RC-650 X7 anchors (lead, 13zf, at spike 2e9478af6f). path:line:ERE, relative to the worktree.
+# The service and its engine handle
+internal/service/document/document.go:66:docEngine: +engine\.Get\(\),
+internal/engine/compile_store.go:19:^func CompileStore\(e DocEngine\) DocEngine \{
+internal/engine/compile_store.go:21:case \*forkQdrantRouter:
+internal/engine/compile_store.go:190:func \(v \*compileStoreView\) GetType\(\) string
+# clearParseResults (C7)
+internal/service/document/document_parse.go:441:^func \(s \*DocumentService\) clearParseResults\(
+internal/service/document/document_parse.go:488:bumpDocumentWikiDirty\(ctx, doc\.ID\)
+internal/service/document/document_parse.go:491:forkGuard\.Purge\(\)
+internal/service/document/document_parse.go:505:if s\.docEngine == nil \{
+internal/service/document/document_parse.go:510:exists, err := s\.docEngine\.ChunkStoreExists\(ctx, indexName, doc\.KbID\)
+internal/service/document/document_parse.go:521:s\.documentKnowledgeCompileTypes\(ctx, tenantID, doc\.KbID, doc\.ID\)
+internal/service/document/document_parse.go:530:s\.deleteDocumentCompiledChunks\(ctx, tenantID, doc\.KbID, doc\.ID\)
+internal/service/document/document_parse.go:533:s\.deleteDocumentGeneratedChunks\(ctx, tenantID, doc\.KbID, doc\.ID\)
+internal/service/document/document_parse.go:536:s\.deleteDocumentChunkImages\(ctx, indexName, doc\.KbID, doc\.ID\)
+internal/service/document/document_parse.go:539:s\.deleteSourceChunks\(ctx, tenantID, doc\.KbID, doc\.ID\)
+internal/service/document/document_parse.go:546:bumpDocumentWikiDirty\(ctx, doc\.ID\)
+internal/service/document/document_parse.go:549:s\.deleteDocumentCompiledChunks\(ctx, tenantID, doc\.KbID, doc\.ID\)
+internal/service/document/document_parse.go:562:^var bumpWikiDirtyRevision = knowledge_compile\.BumpWikiDocumentDirtyRevision
+internal/service/document/document_parse.go:1057:result, err := s\.docEngine\.Search\(batchCtx, &enginetypes\.SearchRequest\{
+internal/service/document/document_parse.go:1136:s\.updateDocumentChunkAvailability\(ctx, kb\.TenantID, doc\.KbID, doc\.ID, status\)
+internal/service/document/document_parse.go:1143:forkrun\.SetVisionDocAvailability\(ctx, s\.docEngine, kb\.TenantID, doc\.KbID, doc\.ID, status\)
+# Delete paths (C6)
+internal/service/document/document_crud.go:384:forkGuard\.Purge\(\)
+internal/service/document/document_crud.go:401:s\.documentKnowledgeCompileTypes\(ctx, kb\.TenantID, kb\.ID, docID\)
+internal/service/document/document_crud.go:453:s\.documentKnowledgeCompileTypes\(ctx, kb\.TenantID, kb\.ID, docID\)
+internal/service/document/document_crud.go:465:forkGuard\.Purge\(\)
+internal/service/document/document_crud.go:629:^func \(s \*DocumentService\) deleteDocEngineData\(
+internal/service/document/document_crud.go:637:s\.sweepDocumentChunks\(ctx, docID, indexName, kbID\)
+internal/service/document/document_crud.go:673:^func \(s \*DocumentService\) sweepDocumentChunks\(
+internal/service/document/document_crud.go:675:s\.docEngine\.DeleteChunks\(deleteCtx,
+internal/service/document/document_crud.go:680:s\.docEngine\.DeleteChunks\(retryCtx,
+# Toggle, row helpers, variants (C2-C5)
+internal/service/document/wiki_refresh.go:41:^func \(s \*DocumentService\) updateDocumentChunkAvailability\(
+internal/service/document/wiki_refresh.go:52:s\.docEngine\.UpdateChunks\(ctx,
+internal/service/document/wiki_refresh.go:71:^func \(s \*DocumentService\) loadAvailabilityToggleChunkIDs\(
+internal/service/document/wiki_refresh.go:75:s\.docEngine\.Search\(searchCtx,
+internal/service/document/wiki_refresh.go:167:s\.docEngine\.Search\(searchCtx,
+internal/service/document/wiki_refresh.go:220:s\.docEngine\.DeleteChunks\(batchCtx,
+internal/service/document/wiki_refresh.go:237:^func \(s \*DocumentService\) deleteSourceChunks\(
+internal/service/document/wiki_refresh.go:248:^func \(s \*DocumentService\) deleteDocumentCompiledChunks\(
+internal/service/document/wiki_refresh.go:254:^func \(s \*DocumentService\) deleteDocumentGeneratedChunks\(
+internal/service/document/wiki_refresh.go:259:s\.docEngine\.DeleteChunks\(batchCtx,
+internal/service/document/knowledge_compile_status.go:37:^func \(s \*DocumentService\) publishKnowledgeCompileStatusChange\(
+internal/service/document/knowledge_compile_status.go:67:^func \(s \*DocumentService\) documentKnowledgeCompileTypes\(
+internal/service/document/document_dataset_update.go:131:if doc\.ChunkNum > 0 \{
+internal/service/document/document_dataset_update.go:141:s\.updateDocumentChunkAvailability\(ctx, kb\.TenantID, doc\.KbID, docID, statusInt\)
+internal/service/document/document_dataset_update.go:163:forkrun\.SetVisionDocAvailability\(ctx, s\.docEngine,
+internal/service/document/document_dataset_update.go:251:s\.updateDocumentChunkAvailability\(restoreCtx, tenantID, datasetID, documentID, previous\)
+internal/service/document/document_dataset_update.go:258:forkrun\.SetVisionDocAvailability\(restoreCtx, s\.docEngine,
+internal/service/document/document_dataset_update.go:1036:probe, ok := s\.docEngine\.\(indexedChunkProbe\)
+# Reset (C8)
+internal/service/document/fork_document_update.go:375:nothing was purged
+internal/service/document/fork_document_update.go:396:^func \(e \*forkPatchEffects\) Reset\(r forksettings\.Reset\)
+internal/service/document/fork_document_update.go:401:leaseCtx := e\.guard\.Context\(e\.ctx\)
+internal/service/document/fork_document_update.go:405:e\.guard\.Purge\(\)
+internal/service/document/fork_document_update.go:408:e\.s\.resetForkDocument\(leaseCtx, e\.doc\.ID, e\.doc\.KbID\)
+internal/service/document/fork_document_update.go:494:^func \(s \*DocumentService\) resetForkDocument\(
+internal/forksettings/document.go:402:effects\.Reset\(s\.Reset\)
+internal/forksettings/document.go:579:if configReset && pyvalue\.Lower\(doc\.ParserID\) == pyvalue\.Lower\(method\)
+# Fork purge, vision, profile, fence
+internal/ingestion/forkrun/purge.go:75:docEngine\.\(interface\{ VisionStore\(\) \*qdrant\.Client \}\)
+internal/ingestion/forkrun/purge.go:191:p\.Engine\.DeleteChunks\(ctx, map\[string\]any\{"doc_id": docID\}, index, kbID\)
+internal/ingestion/forkrun/purge.go:200:p\.Engine\.\(ownerDetacher\)
+internal/ingestion/forkrun/purge.go:488:EnginePurger\{DB: dao\.DB, Engine: docEngine, Objects: objects\}
+internal/forkprofile/forkprofile.go:46:^func Of\(ctx context\.Context, db \*gorm\.DB, kbID string\)
+internal/dao/fork_profile.go:28:errors\.Is\(err, gorm\.ErrRecordNotFound\)
+internal/forkmode/forkmode.go:44:mode\.Load\(\) != off
+internal/engine/qdrant/docengine.go:47:^type TextWriteFence func\(ctx context\.Context, collection string\) error
+internal/engine/qdrant_integration.go:27:^func NewQdrantEngineForIntegration\(endpoint string, db func\(\) \*gorm\.DB\) \(DocEngine, error\)
+internal/engine/qdrant_integration.go:42:router := newQdrantEngine\(client, nil\)
+internal/engine/fork_qdrant_router.go:413:func \(r \*forkQdrantRouter\) VisionStore\(\) \*qdrant\.Client
+internal/engine/fork_qdrant_router.go:417:func \(r \*forkQdrantRouter\) RefuseDatasetFeature\(
+# Fixtures and cited pins
+internal/service/document/document_test.go:561:^func setupServiceTestDB\(
+internal/service/document/document_test.go:597:&entity\.ForkDatasetProfile\{\},
+internal/service/document/document_test.go:617:&entity\.WikiDocumentDirty\{\},
+internal/service/document/document_test.go:189:^type fakeChatDocEngine struct\{\}
+internal/service/document/document_reparse_test.go:238:^func newReparseFixture\(t \*testing\.T\) \*reparseFixture
+internal/service/document/document_reparse_test.go:279:^func \(f \*reparseFixture\) forkDataset\(kbID string\)
+internal/service/document/fork_document_update_test.go:77:^func forkPatchFixture\(
+internal/service/document/fork_document_update_test.go:486:^func TestForkPatchRenameOnQdrant\(
+internal/service/document/fork_reset_test.go:126:^func TestForkPatchTwoResetsReleaseOnce\(
+internal/service/document/fork_reset_test.go:456:^func TestForkResetStopsWithALostLease\(
+internal/service/document/rc649_cleanup_qdrant_integration_test.go:61:^func rc649CleanupFixture\(
+internal/service/document/rc649_cleanup_qdrant_integration_test.go:83:^func TestRC649R1CleanupOnTheUpstreamChunkStore\(
+internal/service/document/rc649_cleanup_qdrant_integration_test.go:163:^func TestRC649R2CleanupOnTheBoundedEngine\(
+internal/service/document/rc649_delete_fence_integration_test.go:44:^func TestRC649F1cDocumentDeleteFenceOnTheRealConsumer\(
+internal/service/document/rc649_delete_fence_integration_test.go:200:svc\.docEngine = &rc649FinalSweepHook\{DocEngine: eng,
+internal/service/document/rc649_bump_lock_mysql_integration_test.go:26:^func TestRC649R8bCleanupWaitsForTheHeldProductWrite\(
+internal/service/document/document_vision_status_test.go:75:^func seedVisionStatusDoc\(
+internal/engine/compile_sites_test.go:290:^func TestRC650X1P2_SiteInventory\(
+internal/engine/compile_store_test.go:62:^func TestRC650X1P1_ViewRouting\(
+internal/engine/compile_store_test.go:210:^func TestRC650X1P5_ViewSurface\(

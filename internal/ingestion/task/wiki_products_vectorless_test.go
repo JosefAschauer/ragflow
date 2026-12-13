@@ -73,7 +73,8 @@ func TestDirtyWikiProductsVectorlessRefusalReachesTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous := kcWiringDeps
-	kcWiringDeps.DB, kcWiringDeps.Engine = db, wikiStoreEngine{store: qdrant.NewChunkStore(client)}
+	storeEngine := wikiStoreEngine{store: qdrant.NewChunkStore(client)}
+	kcWiringDeps.DB, kcWiringDeps.SourceEngine, kcWiringDeps.Engine = db, storeEngine, storeEngine
 	t.Cleanup(func() { kcWiringDeps = previous })
 
 	rows := []map[string]any{{"id": "w1", "doc_id": "d1", "kb_id": "kb1", "type_kwd": "wiki_page", "slug_kwd": "entity/alpha",

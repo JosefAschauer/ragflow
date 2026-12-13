@@ -1,0 +1,27 @@
+# RC-650 X2 anchors (lead, 2026-12-13 session 13o, at 9190d45342). path:line:ERE
+internal/forksettings/normalise.go:36:^const templateGroupKey = "compilation_template_group_id"
+internal/forksettings/normalise.go:40:^func normalizeGroupIDList\(raw any\) \[\]any
+internal/forksettings/normalise.go:67:^func templateGroupIDs\(parserConfig map\[string\]any\) \[\]any
+internal/forksettings/normalise.go:94:ids := templateGroupIDs\(parserConfig\)
+internal/forksettings/normalise.go:105:pyEqual\(templateGroupIDs\(oldConfig\), templateGroupIDs\(newConfig\)\)
+internal/forksettings/golden_test.go:57:"templateGroupIDs, normalizeGroupIDList"
+internal/forksettings/golden_test.go:681:"_parser_config_compilation_template_group_ids": func
+internal/forksettings/golden_test.go:682:templateGroupIDs\(obj\(in\["parser_config"\]\)\)
+internal/forksettings/document.go:508:^func planDocumentPatch\(
+internal/forksettings/apply_dataset.go:46:^func DatasetConfigForDocument\(stored, datasetConfig map\[string\]any\)
+internal/forksettings/parser_config.go:397:^func \(d \*configDelta\) merge\(stored map\[string\]any\)
+internal/forksettings/dataset.go:258:^func DatasetParserConfigBlock\(req, stored map\[string\]any\) error
+internal/forksettings/create.go:17:^func DatasetParserConfig\(method string, requested map\[string\]any, tenantLLMID string, env Env\)
+internal/forksettings/create.go:38:^func UploadSnapshot\(datasetConfig, override map\[string\]any\) map\[string\]any
+internal/ingestion/forkrun/runner.go:1090:^func PlanConfigs\(profile \*entity.ForkDatasetProfile, docConfig \*entity.ForkDocumentConfig\)
+internal/forkprofile/forkprofile.go:46:^func Of\(ctx context.Context, db \*gorm.DB, kbID string\)
+internal/dao/fork_profile.go:248:^func \(ForkProfileDAO\) GetDocumentConfig\(ctx context.Context, db \*gorm.DB, docID string\)
+internal/dao/compilation_template.go:47:ResolveGroupTemplateIDs\(ctx context.Context, db \*gorm.DB, tenantID string, groupIDs \[\]string\)
+internal/dao/compilation_template.go:69:not found for tenant
+internal/dao/compilation_template.go:96:resolved to no valid templates
+internal/ingestion/task/knowledge_compiler_wiring.go:276:^func loadWikiCompilerParams\(ctx context.Context, doc \*entity.Document\)
+vision_sidecar/vendor/rag/svr/task_executor_refactor/chunk_post_processor.py:479:^def _parser_config_compilation_template_ids\(parser_config, tenant_id: str\)
+vision_sidecar/vendor/rag/svr/task_executor_refactor/chunk_post_processor.py:494:^def _resolve_ingestion_chat_llm_id\(ctx\)
+vision_sidecar/vendor/api/db/services/compilation_template_group_service.py:221:def resolve_template_ids\(cls, group_id: str, tenant_id: str\)
+vision_sidecar/vendor/api/db/services/compilation_template_group_service.py:231:if not group:
+vision_sidecar/vendor/rag/advanced_rag/knowlege_compile/runner.py:140:if not kind or kind == "wiki":

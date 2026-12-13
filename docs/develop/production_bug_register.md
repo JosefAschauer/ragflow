@@ -3217,6 +3217,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Broader, intent unverified: even run one after the other, every reset or `delete: true` re-parse deletes the user's
     `meta_fields` by design (doc-meta delete in the reset and in `_delete_document_indexes_for_reparse`). Check
     upstream intent before treating that as a defect.
+  - 13w (RC-650 X5 writer R-7, lead-read): the lab's config-only fork PATCH is leg (c) against a running parse.
+    `WriteParserConfig` (`internal/service/document/fork_document_update.go:523-540`) runs on the request context
+    when the plan has no reset step (`forksettings/document.go:552-584`). The run keeps the config it read at its
+    start, and the enrichment-due marker is written on purpose (comment `:516-521`, S6 W-a). Prod's leg (c) is the
+    same. No new entry.
   - **Solution direction:** every document PATCH that writes meta_fields, name or parser config takes the document's
     run lease (lab), or a row lock that the reset and the parse start also take (prod). Pin: concurrent meta-only and
     resetting PATCHes keep both effects.
@@ -11273,6 +11278,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         caller that catches `LookupError` tells a missing dataset from a missing document.
       - Lab class unchanged: **D**. The sidecar refuses RAPTOR (`vision_sidecar/canonical_plan.py:413-417`, and
         `canonical_index.py:73` refuses any phase but index); the REST routes are Go-owned.
+    - **(b) and K28 (prod relay 2026-12-13, manual-add design §2, §10):** K29 (release, add, plain zero; E1 and E3) is
+      (b)'s case. K28 (E3: wipe, add, zero at `:1882`) is half covered here. Its counter half is (b)'s C2 window. Its
+      **store half** (the chunk stays indexed beside the new parse while the document counter reads 0) **stays
+      open** until prod's later U3 unit. Invariant 329 does not close it. Lab class unchanged (**D**).
   - **RC-621 (prod, pre-existing; relayed 2026-12-10 from the RC-596 enumeration, W1c): RAPTOR credits `len(chunks)`
     even when `insert_chunks` failed or was cancelled.** `task_handler.py:525-564`, executor live path (`TE_RUN_MODE`
     default "0"). Static, INFERRED. Prod: the RC-596 unit. Lab: **D**. The sidecar never runs RAPTOR: the plan
@@ -11349,6 +11358,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D**. `_stop_unreceived_txn` is not in the vendored tree (combine-branch code); the stop and chunk-add
       routes are REST routes that Go owns, and Go applies the document counters. Go's stop-versus-manual-add counter
       path: not read.
+    - **Widened (prod relay 2026-12-13, manual-add design §2, §10; K26):** the entry no longer depends on "after the
+      stop route's wipe". An X4 exit with **no** wipe (K26) zeroes `chunk_num` under a manual chunk that is already
+      indexed: the same function, the same drift, the same owner. In prod's design this is sequential resets (Q15),
+      not a guard matter. Prod owner: the RC-596 counter unit. Lab class unchanged (**D**).
   - **RC-633 (prod, introduced by the W2-X4 build, LIVE since 2026-12-10 20:53Z as an accepted gap; relayed 2026-12-10 as RR-8 from RC-578 residual B "W2
     applies X4"; an operator-accepted regression in one schedule): a delete can leave a late manual chunk indexed
     as an orphan.**
@@ -11388,6 +11401,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       member's re-run wipes under the owner, so the held VIRTUAL W2 path deletes owned rows for a member too. The
       RR-9 manual-add gap (`chunk_api.py:1319-1327`, no purge-lease check) then reaches team-member re-runs as well.
       Still an accepted gap; class unchanged (D for the lab).
+    - **Prod status (relay 2026-12-13, manual-add design §10): partly fixed.** Invariant 329, live as prod main
+      `f9882c2df0` since 2026-12-13 21:25Z, closes **S2, S3 and RR-8** (the manual add now checks the purge lease).
+      **S1 stays open.** **S4** (the unheld start) also stays open: it is reached through E1, E3 and E4 until the
+      later U3 unit (X1a, RC-689). Lab class unchanged (**D**).
   - **RC-634 (prod, pre-existing; relayed 2026-12-10, found by prod's sol diff review r1 on W2-X4, lead-verified): on
     a team-shared dataset, three re-parse routes and the stop route wipe the requester's tenant stores instead of
     the dataset owner's.**
@@ -11750,6 +11767,28 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       compensat -- internal`: only the forkindex attempt compensation). The Go re-parse failure path for a virtual
       document was not traced. Re-check trigger: a Go re-parse unit that adds cleanup compensation, or a census
       showing virtual-document re-parse on a go-live route.
+    - **Prod fix (relay 2026-12-13, prod session 70): LIVE as prod main `f9882c2df0` (records `09b4985f77`),
+      invariant 328; invariant 329 (manual-add guard) went live with it.** Record: prod
+      `docs/develop/audits/aftermath_cleanup_20261204/design_rc647_virtual_b2_wipe.md` §6, §11.
+      - Every document compensation takes one bounded Redis purge lease (2 s socket timeout, no retry) before its
+        transaction, never inside `DB.atomic()`, and releases it after.
+      - A VIRTUAL document that takes B2 now gets the purge's full store pass under that lease (derived rows, images
+        found through the remaining rows, text including manual chunks, vision, metadata). The purge is split into
+        the wrapper `_purge_document_chunks` (acquire, `_purge_under_lease`, release in `finally`) and
+        `_purge_under_lease` (A1).
+      - The four async routes (`chunk_api.py`, `canvas_app.py`, `agent_api.py`, `document_api.py`) run the
+        compensation off the event loop (A3).
+      - Three outcome texts replace "will be purged" (`document_api.py:1737`, `:1891`, `:2052` and the W7 print):
+        clean (documented exceptions may remain), did not complete, not wiped (A4).
+      - A lease renewal with no answer within 2 s ends the purge as "did not complete". LEASE-ORPHAN: an acquire
+        reply lost after the SET, with both deletes failing, leaves the key for up to 1200 s, and starts, adds and
+        deletes are refused meanwhile. Its twin on the plain purge path is RC-729.
+      - Cutover check: `innodb_lock_wait_timeout` 50 s, so 3 × T_w = 150 s, below the 1200 s lease. At cutover prod
+        had 0 VIRTUAL documents, 0 VIRTUAL files and 0 CANCEL documents, so no residue needed recovery.
+      - Invariant 329 also live: the `manual_chunk_write` gate (U1), the `add_chunk` worker (U2), the
+        `prepare_insert`/`upsert_prepared` seam (U6), `purge_lease_client` with its strict probe (U7), and strict
+        existence in `store_chunk_image` (IMG-1).
+      - Production status: **fixed**. Lab stays **D**, unchanged. Design §6 candidates are RC-726 to RC-728.
   - **RC-648 (lab Go and prod Go, upstream-authored `c677e9af36` (#18161), pre-existing and engine-independent; found
     by the RC-644 enumeration review sol r1 F3, 2026-12-11, `audits/rc644_review_sol_r1.md`; lead-read
     `writer.go:1080-1153,1327-1418`): a structure kind's `kg_build_meta` build marker outlives its last entity.**
@@ -12004,7 +12043,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - MAJOR units: U2 (B2's parser-config apply writes the key with no admission), U4 (source-chunk order and
         filter parity), U6 (deletion paths), U8 (selector scopes do not all fail closed; nav `RemoveDoc` is refused
         by the bounded engine), U10 (chunk switch and remove mark wiki dirty on fork datasets, `chunk.go:1427`,
-        `:1875`).
+        `:1875`; 2026-12-13: the switch leg is not reached today, the bounded engine refuses the switch, RC-720).
       - Next: the shape X design folds U1-U10, after RC-649's design.
     - **Sequencing settled 2026-12-13 (lab session 13l, lead-read):** the prerequisite named by review U7 is the
       ordering of a stale `doc_deleted` reclaim against a fresh parse. RC-649 U1-U6 cover it, and they have landed and
@@ -12204,6 +12243,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       traced prod counterpart. The K8/K9 SDK-stop variants are unreachable in prod's current deployment (one API process;
       `add_chunk` spans are loop-synchronous). W7 metadata does take the Redis lock `doc_metadata_<id>`
       (`doc_metadata_service.py:531`), so r0's "no lock" was wrong. Side findings: RC-675 to RC-677.
+    - **Prod twin closed (relay 2026-12-13):** the twin (H1 of K7 and K11) is closed by invariant 329, live as prod
+      main `f9882c2df0` since 21:25Z. The lab entry is Go, and it stays open as **C**.
   - **RC-675 (prod, pre-existing; side finding of the manual-add guard enumeration r1, prod `b7661e979e`): chunk token
     accounting drifts.** `rm_chunk` takes a literal 1 off the tokens per delete call, a re-add credits +1 each time,
     and `update_chunk` leaves `token_num` unchanged. Lab: **D** for the vendored routes, which the lab does not serve; Go owns the chunk
@@ -12636,6 +12677,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     2026-12-13: `wiki_document_dirty` holds 0 rows, so it is not running now. Prod twin not read (prod's Go has no
     bounded engine). Lab: **B, rides RC-650** (its U10 answer must stop the unbound loop). Record:
     `audits/rc650_enumeration_delta_20261213.md` N1.
+    - Correction 2026-12-13 (RC-720, lead-read): the switch leg is not reached today. The bounded engine refuses the
+      switch, and the error returns at `chunk.go:1415`, before `markWikiDirty`. The remove leg stands. Fixing RC-720
+      re-opens the switch leg, so RC-650's U10 answer must still cover the switch.
   - **RC-714 (lab Go, regression from `9c04d6159f` (RC-653 P3); RC-650 enumeration delta N2, 2026-12-13, Terra r1
     confirmed): a reverted status toggle on a fork-profile document fails the dataset's compile.**
     `publishRevertedStatus` publishes with nil variants (`document_dataset_update.go:283-290`), and the publish
@@ -12658,6 +12702,174 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     the document holds (`consumer.go:751-754`, `:835-839`). RC-650's X5 adds a discard for fork documents only. Prod
     twin not read. Lab: **C**: upstream-kind datasets have no prod census use. Trigger: X5's `DiscardForkCompile`
     lands, so the same helper can serve the pipeline's settle. Record: `audits/rc650_fix_design_20261213.md` X5.
+  - **RC-717 (lab Go, pre-existing; RC-650 X1b pin A54c, 2026-12-13, run on qdrant-go): a nav cluster split loses
+    both split clusters.** `NavService.maybeSplitCluster` deletes the original cluster, rehomes its children under
+    `<name>:A` / `<name>:B`, then inserts the two split rows without `doc_id` (`service/nlp/datasetnav.go:1507-1520`).
+    The Qdrant chunk store and the ES engine skip a row without `doc_id` with a warning and return nil
+    (`engine/qdrant/chunkstore.go:349-353`, `engine/elasticsearch/chunk.go:279`), so the call succeeds and the tree
+    keeps children whose parent row does not exist. The create path stamps `doc_id = kb` for this reason
+    (`datasetnav.go:1114`). Not fork-specific. Prod: not affected: `_maybe_split_cluster` builds the rows with
+    `_make_nav_cluster_row`, which sets `doc_id = kb_id` (`rag/advanced_rag/knowlege_compile/dataset_nav.py:492`,
+    `:1307-1316`). Lab: **A**, fixed in RC-650 X1b by stamping `doc_id = kbID` on the split row; pin
+    `TestRC650X1BA54c_SplitReplacesTheCompiledCluster`. Record: `audits/rc650_x1b_cell_table.md` A54c.
+  - **RC-718 (lab Go, pre-existing; RC-650 X5 pre-read item 1, 2026-12-13, lead-read): a wiki template's `mode` never
+    reaches the Go Compiler, so a topic-mode template compiles in entity mode.** The web UI saves the wiki mode as
+    `config.mode` ∈ {`entity`, `topic`} (`web/src/components/compilation-template-group/schema.ts:73`,
+    `template-configuration.tsx:201-205`). The Go Compiler layers the template config onto its param in
+    `overlayTemplateConfig` (`ingestion/component/knowledge_compiler/component.go:361-394`, called with `spec.Config`
+    at `:177`), which reads only the booleans `no_plan` and `plan` (`:377-383`). `wikiMode` returns `topic` only when
+    `Plan` is true (`wiki/wiki.go:677-682`, `common/types.go:294-296`), and nothing in the compiler packages reads
+    `mode`. Not fork-specific. Prod: not affected. Prod's wiki runs in the Python task type `wiki`, which requires
+    `config.mode` on every eligible template and resets the wiki state when it changes
+    (`rag/svr/task_executor_refactor/dataset_wiki_generator.py:1027-1070`); prod's Go Compiler has the same
+    `plan`-only read (`component.go:353-356`) but is not on prod's wiki route. Lab: **B, rides RC-650 X5**: X5
+    (ruling (a) on pre-read item 1) runs fork wiki templates through this Compiler, so X5 maps `mode` onto `Plan`
+    when the DSL leaves `plan` unset, and states what a mode change does to existing wiki state. Record:
+    `audits/rc650_x5x6_preread_20261213.md` item 1.
+  - **RC-719 (lab Go, pre-existing; RC-650 X5 pre-read item 1 follow-up, 2026-12-13, lead-read): a wiki mode change
+    does not reset the dataset's wiki state.** Prod detects a mode switch (or an embedding-model change) against the
+    stored mode and resets all wiki-derived state before a first build
+    (`rag/svr/task_executor_refactor/dataset_wiki_generator.py:1046-1070`, `_wiki_reset_all_wiki_state`). Go stores no
+    dataset wiki mode and compares nothing: the mode comes from `Plan` per compile (`component.go:377-383`,
+    `wiki/wiki.go:677-682`), and a cached MAP extract is relabelled with the current mode (`wiki_map_cache.go:108`). So
+    after a switch only the documents compiled afterwards are re-planned; documents not re-run keep their old-mode
+    PLAN state (INFERRED from `wiki_incremental_state.go:60-94`; the consumer REDUCE was not traced). Go's handling of
+    an embedding-model change was not read. Not fork-specific; RC-718's mapping makes `mode` reach the Compiler, which
+    is what makes a switch possible. Lab: **C**: no lab template has `config.mode = topic` (lab MySQL 2026-12-13:
+    five wiki templates, all `entity`, none with `plan`/`no_plan`), so RC-718 changes no current compile. Trigger: the
+    first topic-mode template, or a mode edit on a dataset that holds wiki state. Record:
+    `audits/rc650_x5x6_preread_20261213.md` "13t lead reads".
+  - **RC-720 (lab Go, pre-existing; RC-650 X5 concurrent-writer review, Terra r1, 2026-12-13, lead-read): a chunk
+    switch on a fork-profile dataset always fails.** `ChunkService.SwitchChunks` writes each target with condition
+    `{id, doc_id}` and value `{id, available_int}` (`internal/service/chunk/chunk.go:1404-1410`). The router sends a
+    fork-profile dataset to the bounded engine (`internal/engine/fork_qdrant_router.go:180-181`). `UpdateChunks`
+    dispatches on the value first, and a two-key value falls through to `unsupported("chunk update ...")`
+    (`engine/qdrant/docengine.go:640-641`). A value of `{available_int}` alone would next fail on the condition:
+    `{id, doc_id}` is refused for every shape except delete (`:239-240`). The engine admits only `{id: [..]}` or
+    `{doc_id}` with exactly `{available_int}` (comment `:600-605`). The error returns at `chunk.go:1415`, before
+    `markWikiDirty` (`:1427`), so RC-713's switch leg is not reached on fork datasets (its remove leg stands). The
+    refusal is not intended: rebase decision DC refuses chunk add and edit only, and records that "`SwitchChunks`
+    (`:1322`) still toggles availability" (`go_lab_rebase_prompt.md` R03). Code read; not reproduced (no switch PATCH
+    was sent to a lab fork document). No route gate or fork refusal answers first (Terra r1: `ToggleDataset` is `allowAll()`,
+    `router.go:374`). The Go tests mock the engine (`chunk_test.go:2715`), so nothing pins the bounded path. Prod:
+    not affected. `switch_chunks` checks each id and updates `{id}` with `{available_int}`, then the vision regions
+    (`api/apps/restful_apis/chunk_api.py:1531-1580`). Prod-use census inconclusive (read-only, prod Qdrant
+    2026-12-13): 404,203 of 693,047 points in the main text collection carry `available_int = 0`, which a
+    count cannot separate from fork-internal rows. Lab: **A, provisional** (a fork feature that fails outright on the
+    go-live route; full fork parity). Fix shape (not designed; the admitted condition shapes were not read): a value of
+    `{available_int}` alone with a condition the bounded availability shape admits, pinned against the real bounded
+    engine. It goes to C if a
+    payload breakdown shows prod users never switch chunks. A working switch is again a writer of D's rows that takes
+    no run lease (like RC-430's toggles), and it reaches `markWikiDirty` (RC-713's loop): the fix must keep both in
+    view. Record: `audits/rc650_x5_concurrent_writers_review_terra_r1.md` (F-1).
+  - **RC-721 (lab Go, pre-existing; RC-650 X5 concurrent-writer review item 4, 2026-12-13, lead-read): chat feedback
+    never changes a chunk's weight on a fork-profile dataset.** `updateChunkWeight` writes `{pagerank_fea: w}` under
+    condition `{id: chunkID}` (`internal/service/chat_session.go:1011-1016`). The bounded engine admits a
+    `pagerank_fea` value only under exactly `{kb_id: dataset}` (`engine/qdrant/docengine.go:627-631`), so it answers
+    `unsupported`, and the caller only logs a Warn (`chat_session.go:1017`). The feedback is lost without a visible
+    error. Prod: not affected. `ChunkFeedbackService` (`api/db/services/chunk_feedback_service.py:190-245`, called from
+    `chat_api.py:1449`, `:1455`) has no atomic adjust for Qdrant and falls back to `conn.update({id}, {pagerank_fea})`.
+    Prod's Qdrant `update` scrolls by any condition and writes any payload value (`rag/utils/qdrant_conn.py:1870ff`).
+    Code read; not reproduced. Lab: **C, provisional** (a silent ranking signal, not a failed user action; it moves
+    to A if the go-live review counts feedback weighting as a parity feature in use). Trigger: a feedback census on
+    prod, or a fix to RC-720's bounded update shapes (same function, same fix site). Record:
+    `audits/rc650_x5_concurrent_writers_review_terra_r1.md` (could-not-settle item 4).
+  - **RC-722 (upstream Go, pre-existing; the filter came with upstream `72ea8b06dd` "feat(ee-sync)"; RC-650 X5 writer
+    verification of Terra r1 C-1, 2026-12-13, lead-read): deleting a
+    document's structure graph deletes nothing.** The web sends `DELETE .../documents/<doc>/structure/graph` with
+    `{template_id}` (`web/src/services/document-structure-service.ts:43-50`). Go's `DeleteDocumentGraph`
+    (`internal/service/datasetartifact/service.go:1680-1705`, handler `internal/handler/dataset_artifact.go:815-835`)
+    ignores the body and searches `doc_id = D` with `compiled_graph_kwd = graph`. No Go writer sets that field: a
+    non-test `git grep` over `internal/` finds only this filter (`:1688`), and prod sets it nowhere either. A writer
+    may exist in the enterprise tree, and the permission check here is the `!ee` stub
+    (`internal/handler/dataset_artifact_permission_stub.go:20`). Expected answer: zero rows found, `{deleted: 0}`, and
+    the graph stays. This was not observed, and `searchCompiled`'s handling of the filter on the lab store is not read. Prod: not affected. `delete_document_structure_graph`
+    (`api/apps/restful_apis/chunk_api.py:1176-1227`) requires `template_id`. For `raptor` it deletes
+    `compile_kwd = raptor_graph`, for `legacy:<kwd>` it deletes by `compile_kwd`, and otherwise by
+    `compilation_template_ids`, in each case with `knowledge_graph_kwd` graph, then entity and relation. Code read; not
+    reproduced. Whether lab fork documents hold per-document structure graph rows on Qdrant today is not settled
+    (RC-644 stops the dataset-level structure compiles). Lab: **C, provisional** (a silent no-op of a user action; it
+    moves to A once per-document structure graphs render on the go-live engine). Fix shape: port prod's
+    `template_id` branches over the fields the Go structure writer sets (`knowledge_compile/writer.go`), pinned
+    against the real compile store. Check upstream first, as for RC-609. Record:
+    `audits/rc650_x5_concurrent_writers_20261213.md` (lead note 13v, row 30).
+  - **RC-723 (lab Go, pre-existing; RC-650 X5 writer verification of Terra r1 C-3, 2026-12-13, lead-read): a fork
+    run that purges its prior output also deletes the user's document metadata.** When the ledger has prior rows or
+    a purge-open row (`internal/ingestion/forkrun/runner.go:427-439`), the run calls `PurgeDocument`. `purgeDocumentAt`
+    deletes the whole metadata record `{id: D}` (`internal/ingestion/forkrun/purge.go:204-212`), with no
+    `doc_metadata_<D>` lock. `replayForkMetadata` (`internal/ingestion/service/doc_state.go:344-360`) then writes back
+    only the run's own metadata, so the user's `meta_fields` are gone. A re-parse's clear empties the ledger first, so
+    the trigger is a redelivered attempt or a run started without a clear. Prod's executor never deletes metadata:
+    `rag/svr/task_executor.py` uses only `document_metadata_lock`, `get_document_metadata`, `update_document_metadata`
+    and `merge_extracted_metadata`. A side effect of the missing lock: the batch metadata route re-reads and writes
+    back under the lock (`internal/service/document/document_metadata.go:874-879`), so a purge landing between that
+    read and write is undone.
+    - **13w, the trigger narrowed to the redelivery leg (lead-read in both trees).** Two starts without a clear reach
+      the purge, and prod deletes the metadata on both, before the run: (1) the ingest route with `delete=false`
+      starts a FAILED or STOPPED document with no clear (`internal/service/document/document_ingest.go:193-216`; it
+      skips only active tasks and COMPLETED ones). The fork purge sweep deletes the same record for those documents
+      (`internal/ingestion/service/fork_document.go:428-494`). Prod's FAIL/CANCEL settle purge deletes the metadata
+      (`api/db/services/document_service.py:2758` `_settle_purge` → `_purge_store_steps`, `:2386-2388`). (2)
+      `POST /datasets/:id/documents/parse` (`IngestDocuments`, `document_ingest.go:37-72`) starts a document with no
+      clear; `createAndEnqueueWithKBCache` restarts only a CREATED, FAILED or STOPPED task and refuses the others
+      (`internal/service/ingestion_task_service.go:1106-1134`). Prod's same route deletes the metadata on every re-parse (`api/apps/restful_apis/document_api.py:1876`
+      → `_delete_document_indexes_for_reparse`, `:103`). What remains is the redelivery leg. Metadata the user writes
+      after the run started (batch route or a meta-only PATCH) is deleted when an attempt whose lease was lost is
+      redelivered. Prod keeps it. The purge goes through the router (`engine.Get()`, `fork_document.go:104`): on a fork
+      dataset it deletes source rows only, never compile rows.
+    - Code read; not reproduced. Lab: **C** (user data loss on the redelivery window only; the restart legs match
+      prod). Fix direction (not designed): a run-side purge that keeps the user's metadata, as prod's executor does,
+      or one that takes the metadata lock and keeps the user's keys. Record:
+      `audits/rc650_x5_concurrent_writers_20261213.md` (lead notes 13v and 13w, row 17).
+  - **RC-724 (lab Go, pre-existing; RC-650 X5 fix round 2, found by the implementer's R2-1 pin, lead-read 2026-12-13):
+    a panic in an attempt whose fork run lease is already lost still marks the task FAILED and lets it settle.**
+    `settleMessage`'s recover (`internal/ingestion/service/ingestion_service.go:1329-1344` on `rc650/x5`, `:1341` on
+    the spike) calls `markFailed` with no lease check. `markFailed` (`:1036-1044`) writes FAILED unconditionally.
+    `leaseAbandoned` (`:1366`) covers shutdown only, so the DB-terminal check then acks. The normal error path is fenced:
+    `runTask` returns early on `forkrun.LeaseLost` and leaves the task for redelivery (`:1073-1076`). After a lost
+    lease, a newer delivery (another ingestor process) may own the task, and this write turns its RUNNING task FAILED.
+    Observed in a unit cell: lease lapsed, then a panic, giving task FAILED and 1 ack (the implementer's first R2-1 draft).
+    - Code read plus that cell; the cross-process overwrite is not reproduced. Prod parity not checked. Lab: **C,
+      provisional** (it needs a panic after a lease loss). Fix direction (not designed): fence the recover's `markFailed`
+      the way the error path is fenced (lease lost, so Nack and no status write). Record:
+      `audits/rc650_x5_fix_r2_brief.md` and the X5d report in `handover_20261213za_lab_rc650_x5_r2.md`.
+  - **RC-725 (lab Go, pre-existing upstream code; found by the RC-650 X7 cell-table review, Terra r1, lead-read
+    2026-12-13): on Infinity a document re-enabled after a disable keeps its rows hidden.**
+    `loadAvailabilityToggleChunkIDs` (`internal/service/document/wiki_refresh.go:71-107`) scans the document's rows
+    without `IncludeUnavailable`. Infinity adds the default availability filter in that case
+    (`internal/engine/infinity/chunk.go:1530-1532`, `shouldDefaultAvailableFilter`), so the off→on toggle finds none of
+    the rows the disable hid and sets nothing back to `available_int 1`. Neither Qdrant store applies a default
+    availability filter, so the lab (Qdrant) is not reached. ES not checked.
+    - Code read; not reproduced. Prod parity not checked. Lab: **C** (not reachable on the lab's engine). Fix direction
+      (not designed): `IncludeUnavailable: true` on the toggle scan, with an Infinity off→on pin. Not folded into X7.
+      Record: `audits/rc650_x7_cell_table_review_terra_r1.md`, `audits/rc650_x7_cell_table.md` K13.
+  - **RC-726 to RC-729: prod relay 2026-12-13 (prod session 70, RC-647 design §6 and §11), relayed unnumbered by
+    prod; prod's reading, not lead-validated by the lab.** All four are prod Python and pre-existing. Lab: **D** for
+    each. The vendored `document_service.py` keeps the pre-RC-647 `_purge_document_chunks` (`:1722`), with no purge
+    lease and no compensation, and Go owns the document re-parse and delete routes (RC-647's lab line). Re-check
+    trigger: a Go re-parse unit that adds cleanup compensation or a purge lease.
+    - **RC-726 (Q5): B1 partial wipe.** B1's predicate has no type term (prod `document_service.py` ~`:1993`). A
+      non-VIRTUAL UNSTART document with manual chunks and no ingestion row therefore takes B1 at W4, W5 or W6, with
+      part of its stores wiped and nothing written. Prod: **operator decision (scope)**.
+    - **RC-727: a NOT-WIPED outcome on a VIRTUAL document has no automatic retry (D5).** Prod owner: open.
+    - **RC-728: on non-VIRTUAL documents the compensation holds the purge lease with no purge behind it (design
+      §4.1).** Prod owner: open.
+    - **RC-729 (B-c): an acquire inside the purge wrapper that raises after Redis stored the key drops its lease
+      object.** The key then stays for 1200 s; the purge answers "busy", and every reader acts on "held". Sites:
+      prod `_purge_document_chunks` acquire ~`:2140-2145` and `:2181-2185`, `rag/utils/redis_conn.py:616-619`. It
+      reaches every settle purge and every removal today. LEASE-ORPHAN (RC-647 prod fix) is its twin on the
+      compensation path. Prod owner: open.
+  - **RC-730 (lab Go, found by the RC-650 X7 diff review, Astra r1 F1, lead-verified 2026-12-13): a purge refused by
+    the visual-graph fence (the 102) still bumps the document's Wiki dirty revision.** Bump 1 commits before `Purge`
+    in `forkPatchEffects.Reset` (`internal/service/document/fork_document_update.go:415-420`, L8's prescribed order)
+    and in `clearParseResults` (`document_parse.go:499-504`, order since RC-649 U1). So the 102's "nothing written"
+    does not cover the dirty counter. Effect: a dirty Wiki compile already in flight has its product write refused
+    and is claimed again, a wasted compile (possibly an LLM call), repeated on every refused retry. No product, config
+    or document state changes. P76r cannot see it: its bump recorder writes no SQL (`rc650_x7_test.go:264-268`).
+    - Code read; not reproduced at runtime. Prod parity not checked. Lab: **C** (low; waste only, no data loss or
+      wrong answer). Fix direction (not designed): move bump 1 after a successful `Purge` in both places, checking
+      that bump 2 still fences a compile that claims between them; or reword L8. Re-check trigger: a unit that
+      touches the reset or re-parse cleanup order. Record: `audits/rc650_x7_review_astra_r1.md` F1.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

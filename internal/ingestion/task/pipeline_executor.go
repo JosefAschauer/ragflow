@@ -885,9 +885,15 @@ func (s *PipelineExecutor) loadDocumentCompiledState(ctx context.Context) ([]str
 	if s == nil || s.taskCtx == nil || s.deps == nil || s.deps.Engine == nil {
 		return nil, nil, nil, nil
 	}
-	docEngine := s.deps.Engine
+	return loadCompiledState(ctx, s.deps.Engine, s.taskCtx.Tenant.ID, s.taskCtx.Doc.KbID, s.taskCtx.Doc.ID)
+}
+
+// loadCompiledState lists the compiled products one document holds on eng: their
+// ids, execution variants and task types. The pipeline reads it on its engine
+// and the fork compile on the compile view.
+func loadCompiledState(ctx context.Context, docEngine engine.DocEngine, tenantID, kbID, docID string) ([]string, []string, []string, error) {
 	const pageSize = 1000
-	indexName := fmt.Sprintf("ragflow_%s", s.taskCtx.Tenant.ID)
+	indexName := fmt.Sprintf("ragflow_%s", tenantID)
 	oldIDs := make([]string, 0)
 	oldProducts := make([]map[string]any, 0)
 	for offset := 0; ; offset += pageSize {
@@ -895,11 +901,11 @@ func (s *PipelineExecutor) loadDocumentCompiledState(ctx context.Context) ([]str
 		finish := agentruntime.TrackIO(ctx, "Indexer", "Search compiled products", fmt.Sprintf("offset=%d limit=%d", offset, pageSize))
 		result, err := docEngine.Search(ctx, &enginetypes.SearchRequest{
 			IndexNames:   []string{indexName},
-			KbIDs:        []string{s.taskCtx.Doc.KbID},
+			KbIDs:        []string{kbID},
 			Offset:       offset,
 			Limit:        pageSize,
 			SelectFields: []string{"id", "compile_kwd", "compilation_template_kind_kwd", "type_kwd"},
-			Filter:       map[string]any{"doc_id": []string{s.taskCtx.Doc.ID}},
+			Filter:       map[string]any{"doc_id": []string{docID}},
 		})
 		finish()
 		hits := 0
@@ -933,16 +939,9 @@ func (s *PipelineExecutor) loadDocumentCompiledState(ctx context.Context) ([]str
 	return oldIDs, compiledVariants(oldProducts), compiledTaskTypes(oldProducts), nil
 }
 
-// reconcileDocumentCompiledProducts advances the document-level compiler
-// generation only after the new pipeline output has been persisted. Reparse
-// preparation keeps the previous compiled rows so a failed run does not erase
-// the last usable document Wiki; this method removes rows absent from the new
-// successful generation immediately before the dataset completion event.
-func (s *PipelineExecutor) reconcileDocumentCompiledProducts(ctx context.Context, oldIDs []string, chunks []map[string]any) error {
-	if s == nil || s.taskCtx == nil || s.deps == nil || s.deps.Engine == nil {
-		return nil
-	}
-	docEngine := s.deps.Engine
+// staleCompiledIDs returns the ids of oldIDs that the compiled rows of chunks do
+// not carry, in oldIDs order.
+func staleCompiledIDs(oldIDs []string, chunks []map[string]any) []string {
 	newIDs := make(map[string]struct{})
 	for _, chunk := range chunks {
 		if strings.TrimSpace(asCompiledKwd(chunk)) == "" {
@@ -958,6 +957,20 @@ func (s *PipelineExecutor) reconcileDocumentCompiledProducts(ctx context.Context
 			staleIDs = append(staleIDs, id)
 		}
 	}
+	return staleIDs
+}
+
+// reconcileDocumentCompiledProducts advances the document-level compiler
+// generation only after the new pipeline output has been persisted. Reparse
+// preparation keeps the previous compiled rows so a failed run does not erase
+// the last usable document Wiki; this method removes rows absent from the new
+// successful generation immediately before the dataset completion event.
+func (s *PipelineExecutor) reconcileDocumentCompiledProducts(ctx context.Context, oldIDs []string, chunks []map[string]any) error {
+	if s == nil || s.taskCtx == nil || s.deps == nil || s.deps.Engine == nil {
+		return nil
+	}
+	docEngine := s.deps.Engine
+	staleIDs := staleCompiledIDs(oldIDs, chunks)
 	const pageSize = 1000
 	indexName := fmt.Sprintf("ragflow_%s", s.taskCtx.Tenant.ID)
 	for start := 0; start < len(staleIDs); start += pageSize {

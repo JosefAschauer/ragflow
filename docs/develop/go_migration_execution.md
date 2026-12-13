@@ -1,5 +1,160 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13zb): RC-650 X5 merged; RC-724
+
+- **X5 merged** (`ffe6751380`; `rc650/x5` A `343196d25f` shared helpers + RC-718 wiki mode overlay, B `a308b0a8f8`
+  compile after the fork run with attempt slot, record, fence and K11 stale delete, C `99d45108bd` F4 keep a DONE
+  attempt's rows + r1 pins, D `7fa19cc347` test-only r2 pins). Implemented by a Sonnet implementer on
+  `audits/rc650_x5_implementer_brief.md` and `audits/rc650_x5_cell_table.md`.
+- Reviews: r1 `audits/rc650_x5_diff_review_r1.md` (gpt-6-astra, ACCEPT-WITH-EDITS; F4 MAJOR regression from B, a panic
+  after DONE let the recover's discard delete the DONE document's rows, lead-verified, folded in C with F1-F3 pins).
+  r2 `audits/rc650_x5_diff_review_neon_r2.md` (Neon, SHIP, 3 pin gaps; the lead showed the 3 named mutants survive C).
+  Round cap reached; operator chose a test-only fix round with the gate as acceptance (`audits/rc650_x5_fix_r2_brief.md`).
+  13z's "lease loss cannot be driven in a test" was wrong: D drives it with `synctest`.
+- **Lead-observed at D / the merge** (merged tree `8456900b` has the same code as D; the spike had no code change since
+  base `3c53e14a40`): `x5_gate.sh go` ok (10 files); `unit` tk sv kc en whole packages ok, every listed pin PASS;
+  `qdrant` tq whole package ok on qdrant-go, X5P52 X5P53 PASS, 2 pre-existing SKIPs. Mutants 39/39 KILLED: the
+  implementer's run at D, its `$EV/mutants.tsv` lead-read in 13za (not rerun by the lead).
+- **Integration reach beyond the gate** (lead, at the merge's code): `internal/ingestion/service` whole package at the
+  integration tag ok (embedded NATS enrichment and dispatcher tests PASS); `internal/engine` whole package at the
+  integration tag on qdrant-go ok (`TestRC650X1BP16` PASS). The importers of `ingestion/service`
+  (`ingestion/ingestor`, `server/api`) have no integration tests. Both runs also pulled in `internal/deepdoc/native`,
+  red on 13 tests: each failure reads `open testdata/<name>.png: no such file or directory`, and the two concurrency
+  tests' nil-pointer panic comes from an ignored `Decode` error on the same missing files (`native_integration_test.go:585-588`).
+  This is environmental (golden PNGs not mounted); X5 does not touch the package. Evidence `build-wp17/rc650x5-evidence/`
+  (`integ_sv.log`, `integ_en.log`).
+- **Spike binary** at `ffe6751380`: `wp17run.sh build --go` exit 0, `build-wp17/bin-rc650x5/ragflow_server` (sha256
+  `2210e284…0ee792`), Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin`, `--migrate` with `--help` rc 0. Not deployed.
+- **RC-724** (register, pre-existing, found by D's R2-1 pin): a panic after a lost run lease settles the task FAILED.
+- Rebase L113. Next: X7, then X3 (its DONE list carries the deploy-time `wikiMapVectorSizeResolver` check); X2b in
+  parallel.
+
+## 2026-12-13 (13v): Terra's added X5 writers lead-verified; RC-722, RC-723
+
+- Lead verification of Terra r1's R-7, R-8, R-9, C-1, C-2 and C-3, of its could-not-settle answers 1-3 and 5, and of
+  the dirty-revision bump sites: lead note 13v and rows 27-32 in `audits/rc650_x5_concurrent_writers_20261213.md`
+  (stale cells of rows 3, 7, 13, 16, 17, 21 and 24 corrected). R-7, R-8, R-9 pagerank, C-2 and C-3 hold; the R-9
+  converge writes collection config only. Ruling to confirm at the X5 table: none touches the staged compile event,
+  so none is an X5 fix row. R-8 triggers the run's user-cancel path, which X5 already covers.
+- **RC-723 (C, provisional):** C-3. The run's prior-output purge deletes the user's metadata record; prod's executor
+  never deletes metadata.
+- **RC-722 (C, provisional):** C-1's structure-graph delete deletes nothing. It filters on `compiled_graph_kwd`,
+  which no writer sets, and ignores the web's `template_id`.
+- **X6 item 5, premise re-derived:** the dirty revision is bumped by clear and delete (both leased) and by
+  RemoveChunks (no lease), never by the run. X6 must fence the worker against the run itself: either the run bumps
+  the revision at its source commit (lead's lean) or the worker defers while a task is active.
+
+## 2026-12-13 (13s): X9 merged; X5 pre-reads 1, 2, 6, 7; RC-718
+
+- **X9 merged** (`93f43a937b`; `rc650/x9` `114c90ae23`). Implementer (Sonnet) green at gate steps 7, 8, 9, 12 on its
+  first mutant run. Lead rerun at `fd3d2ee7b4`: `go`, `unit` (nl ar at en nv), `qdrant` (da nl aq ws) whole packages
+  ok, 18/18 mutants killed by every listed cell; P14 gone, `da` fully green. Terra diff r1 SHIP
+  (`audits/rc650_x9_review_terra_r1.md`): F1 Low (pins bound only fork-last) folded by a `{fork, plain}` binding,
+  proven by a last-id-only guard mutant failing X9P97a and X9P97c; Codex's Medium on X9P93w rejected (the view
+  refuses `QueryPages`, so `err == nil` separates router from view). Lead reran `go` and `unit ar` after the amend.
+  Rebase L112. Cell-table notes added after merge (P93w control, `TestMain`).
+- **X5 pre-reads** (`audits/rc650_x5x6_preread_20261213.md`): item 1 closed, ruling (a); the mode check failed and
+  is **RC-718** (B, rides X5: Go reads `plan`/`no_plan`, never the UI's and prod's `config.mode`). Item 2 closed
+  (model fallback prod vs Go). Item 6: clear-site enumeration `audits/rc650_x5_clear_sites_20261213.md` (explorer,
+  lead-checked), review pending. Item 7: alteration eligibility unblocked, follow-up unit X2b after X9.
+
+## 2026-12-13 (13r): X9 planned and brief-reviewed; P14 red since X1a; X5 pre-reads
+
+- **P14 red on spike since the X1a merge** `7b7b8f712d`: `TestRC644P14ForkProfileDatasetRefusedByName` expects the
+  bounded refusal; with the structure route on the compile-store view a never-compiled fork dataset answers empty (the
+  intended X9 behaviour, P9.2). A stale pin, not a defect; missed because the X1 gates ran named pins only. Lead
+  whole-package run of `kc tk nl en da` at `968aa94193` (integration tag, qdrant-go): one other red,
+  `TestDatasetNav_AvailableIntZero_Isolation`, which needs Elasticsearch (environmental). Evidence
+  `build-wp17/rc650x9-evidence/full/`. From X9 on, gates run whole packages.
+- **X9 cell table** `audits/rc650_x9_cell_table.md` (binding; corrects the design's X9 page in five places, K1-K5),
+  brief `audits/rc650_x9_implementer_brief.md`, gate `scripted_steps_20261212/x9_gate.sh` (whole packages, named ES
+  skips), anchors 32/32. Production changes C1-C6: `ErrForkNavigation` guard in `NavService.Search` and
+  `SummariesByDocIDs`, at the `navigate_structure` and `navigate_tree` entries; `structureSourceOrder` reads a fork
+  dataset's source order by `GetChunk` on the router; one TSV row. Terra brief r1 SHIP WITH FIXES, F1-F10 verified and
+  folded (`audits/rc650_x9_brief_review_terra_r1.md`). Worktree `/home/jo/rf/ragflow_go-rc650x9` (`rc650/x9` at
+  `968aa94193`). Implementer not yet launched.
+- **X5/X6 pre-reads** `audits/rc650_x5x6_preread_20261213.md`: `writer.go:498` rows carry `doc_id: kb` (closed); prod
+  runs wiki as a dataset-level task, not in the per-document compile (template-kind ruling open, lead leaning: upstream
+  Go's per-document Compiler with wiki MAP state).
+
+## 2026-12-13 (13q): spike binary observed; X1b merged; RC-717
+
+- **X1b merged** (`cd5946406e`; `rc650/x1b` `755de43abb` RC-717 fix, `c3161c0704` pins, `73e9aa228c` Terra r1 F1).
+  Lead rerun: 15 pins PASS on qdrant-go in five packages, 14/14 mutants killed by every listed cell; RC-717 line
+  removed or a wrong `doc_id` makes A54c fail. Terra diff r1 SHIP WITH FIXES (F1 folded, F2 NIT recorded). Rebase L110
+  (X1b pins), L111 (RC-717). Handover `audits/handover_20261213q_lab_rc650_x1b.md`.
+
+- **Spike binary** at `c5ce6f8265` (production code = X1a merge `7b7b8f712d`): `wp17run.sh build --go` exit 0,
+  copied to `build-wp17/bin-rc650x1a/ragflow_server` (sha256 `29f6c545…b241b`). Linker Ubuntu LLD 20.1.8. `--api`,
+  `--ingestor`, `--admin`, `--migrate` with `--help` print the usage (rc 0). Not deployed.
+- **X1b cell table** `audits/rc650_x1b_cell_table.md`: fifteen cells (A54 split in three, P1.6 added) over five package
+  runs, a decoy row with the same id in the tenant collection per cell, and a kill rule by pin name. Brief and gate
+  follow; one Terra r1 pass on the table, brief and gate before the implementer starts.
+- **Terra r1** (`audits/rc650_x1b_brief_review_terra_r1.md`): SHIP WITH FIXES, folded and lead-verified. F1 (A54b
+  plants no nav_doc row, so `:1256` is the first delete), F6/F7 (A37 version context and row type; A25 page fields),
+  F4 (P16 mutant answers `ErrUnsupported`), gate F2 (any SKIP line fails), F3 (`qd_init` before any patch, the trap
+  exits), F5 (scope over every non-docs file). Gate dry run re-run: five packages ok.
+- **RC-717** (registered, class A): pin A54c found that `maybeSplitCluster` inserts the split clusters without
+  `doc_id`, which the Qdrant and ES stores skip silently. Prod builds them with `doc_id = kb_id`. Lead fix on
+  `rc650/x1b` `755de43abb` (one line); `qdrant nl` 3/3 PASS and the nlp unit tier ok on it. The next free number is
+  **RC-718**.
+
+## 2026-12-13 (13p): RC-650 X1a merged; X3 review closed
+
+- **X1a merged** (`7b7b8f712d`, branch `rc650/x1` `d865945b64` + `96ee7514a3`).
+  - What it adds: `engine.CompileStore` (`internal/engine/compile_store.go`) and the four injections (E2
+    `ingestion_service.go`, E5 inside `InitKnowledgeCompilerDeps` with `kcWiringDeps.SourceEngine`, E8 `datasetnav.go`,
+    E11 `compileEngine()` and `graphRowSearch(ctx, docEngine, …)` with `structureSourceOrder` on the router until X9).
+  - The site inventory pin P2 reads `internal/engine/testdata/compile_sites.tsv`, 163 rows, generated by the lead
+    from the reviewed inventory r2 plus the X4 row `readForkSourcePages` and the X1a delta.
+  - Evidence: gate go green on six packages, 22/22 mutants killed (`build-wp17/rc650x1-evidence/`). Reviews: the brief
+    `audits/rc650_x1a_brief_review_terra_r1.md` and the diff `audits/rc650_x1a_review_terra_r1.md`, both SHIP WITH
+    FIXES and folded. Rebase entry L110.
+  - Behaviour change: nav and wiki-graph keyword searches are refused for fork datasets too.
+  - The binary build and `--help` on spike: observed in 13q.
+- **Binding on X1b:** the E5 handle swap (mutant `e5-swap`, cell B4). P2's discard rule does not see `v := CompileStore(de); _ = v`, `defer` or a tuple assignment: a known limit.
+- **X3 fix r1** `9f6c2f99fc` (Terra r1 F1-F3): 4/4 mutants killed, gates green. Review closed. X3 merges with or after
+  X5, after the full lab-runtime sidecar suite.
+- Handover: `audits/handover_20261213p_lab_rc650_x1a.md`.
+
+## 2026-12-13 (13o): RC-650 X1 inventory, X2 and X4 built, X3 running
+
+- **Re-anchor:** production code unchanged since the design's `6fee37f7a8` (the delta to `9190d45342` is docs only).
+  Briefs, gates and anchors under `audits/rc650_x{1_inventory,2,3,4}_*brief.md` and
+  `audits/scripted_steps_20261212/{x2,x3,x4}_gate.sh`, `rc650x{2,4}_anchors.txt`. Each gate was dry-run on base.
+- **Lead reads that correct the design** (prod's vendored code):
+  - X4: a missing sort key sorts last, not as zero. A list compares as a tuple. A row is available when `available_int`
+    is missing or ≥ 1. `must_not exists` also excludes `""`.
+  - X2: prod resolves a missing, foreign or invalid group to nothing. Go's `ResolveGroupTemplateIDs` errors there, so
+    X2 does not use it.
+  - The cross-boundary golden for the group-id predicate already exists (design P2.2/P3.2), so X2 and X3 are decoupled.
+  - **For X5/X6:** prod's per-document compile (`load_active_templates`, `knowlege_compile/runner.py:140`) skips the
+    `wiki` and `artifacts` kinds. The X5 and X6 briefs must decide which kinds Go compiles for a fork document.
+- **Moved out of X2:** the `knowledge_compiler_wiring.go:214` read moves to X6. The `datasetartifact/service.go:1518`
+  alteration eligibility (with P2.4) moves to a follow-up after X1 merges, because X1 edits the same file.
+- **X4** `69c3784fe3` on `rc650/x4` (Sonnet; 21 tool calls, about 6.5 min, 76k tokens): 4 unit pins (about 37 cells)
+  and 1 qdrant-go pin. 13/13 mutants killed after one fix cycle: `tk-unstable` first survived because `sort.Slice` is
+  stable up to 12 rows. Terra review pending (`scratchpad x4_review_terra.md`).
+- **X2** `fbdd105a27` on `rc650/x2` (Sonnet; 32 tool calls, about 5 min, 111k tokens): P1, P3 (7 writers × 5 shapes),
+  P5 (MySQL) and P6. 14/14 mutants killed. Step-3 reads: no migration writes the key; the frontend sends a scalar at the
+  top level. Terra review pending.
+- **X1 inventory** `audits/rc650_x1_site_inventory_20261213.md` (Sonnet; 156 rows, 13 challenges). Lead rulings R1-R10
+  are in its §7. An amendment pass applies them to a scratchpad r2; the review (Terra) comes after it, and the X1 code
+  brief after the review.
+- **Merged to spike (13o, lead):**
+  - **X2:** `6ad270e0fd`, branch head `98b521761a`. Terra r1: SHIP WITH FIXES, one MINOR test cell (the per-key
+    `llm_id` fallback) and 2 NITs folded; 15/15 mutants killed.
+  - **X4:** `a50942c692`, branch head `88fd546b44`. Terra r1: SHIP WITH FIXES, F1-F5 folded; 17/17 mutants killed.
+    The F2 restart on a Total change was lead-read.
+  - Both gates were re-run green on spike after the merges.
+  - **Residual for X6:** a balanced delete-and-insert of the same `doc_id` between two pages keeps the Total, so a row can
+    still be skipped. This binds the X6 brief's lease decision (§2.14 #11).
+- **X1 inventory r2** (`11253e4a17`): 163 rows, 0 unsure, new class `unreachable-on-fork`, and `purge.go` in scope.
+  Terra r1 (Codex SHIP, plus one MINOR from the reviewing agent's own check, folded). The reviewer's go/ast scan matched all
+  163 keys and lines; the scanner is kept as `audits/rc650_x1_astscan/main.go`. **The X1 code brief is next.**
+- **X3** brief written. Host and lab gates are green on base; the implementer is running in `/home/jo/rf/ragflow_go-rc650x3`.
+  **It merges only together with or after X5** (merging is a deploy of the live-mounted sidecar).
+
 ## 2026-12-13: RC-650 design reviewed (Terra r1, Neon r2) and folded; review closed; implementer briefs next
 
 - **Terra r1** (`audits/rc650_design_review_terra_r1.md`, codex gpt-6.1-terra): APPROVE WITH CHANGES, 3 MAJOR in X5, all
