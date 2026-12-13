@@ -12785,6 +12785,18 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       prod). Fix direction (not designed): a run-side purge that keeps the user's metadata, as prod's executor does,
       or one that takes the metadata lock and keeps the user's keys. Record:
       `audits/rc650_x5_concurrent_writers_20261213.md` (lead notes 13v and 13w, row 17).
+  - **RC-724 (lab Go, pre-existing; RC-650 X5 fix round 2, found by the implementer's R2-1 pin, lead-read 2026-12-13):
+    a panic in an attempt whose fork run lease is already lost still marks the task FAILED and lets it settle.**
+    `settleMessage`'s recover (`internal/ingestion/service/ingestion_service.go:1329-1344` on `rc650/x5`, `:1341` on
+    the spike) calls `markFailed` with no lease check. `markFailed` (`:1036-1044`) writes FAILED unconditionally.
+    `leaseAbandoned` (`:1366`) covers shutdown only, so the DB-terminal check then acks. The normal error path is fenced:
+    `runTask` returns early on `forkrun.LeaseLost` and leaves the task for redelivery (`:1073-1076`). After a lost
+    lease, a newer delivery (another ingestor process) may own the task, and this write turns its RUNNING task FAILED.
+    Observed in a unit cell: lease lapsed, then a panic, giving task FAILED and 1 ack (the implementer's first R2-1 draft).
+    - Code read plus that cell; the cross-process overwrite is not reproduced. Prod parity not checked. Lab: **C,
+      provisional** (it needs a panic after a lease loss). Fix direction (not designed): fence the recover's `markFailed`
+      the way the error path is fenced (lease lost, so Nack and no status write). Record:
+      `audits/rc650_x5_fix_r2_brief.md` and the X5d report in `handover_20261213za_lab_rc650_x5_r2.md`.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
