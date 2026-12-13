@@ -4,11 +4,15 @@
 
 - **Code:** spike `3be8eab435`, replacing `5751b44e…` (`ec2f045219`). Build: LLD 20.1.8, help ok for all four modes.
 - **No `--migrate`:** the delta has no entity, migration, schema, template, web or docker path.
-- **Preflight:** 0 active `ingestion_task`, 0 `artifact_enrichment`, compile backlog and inflight 0.
+- **Tree:** equals the gated `d155488d10`, so the U5 and U6 gates carry over.
+- **Preflight:** 0 active `ingestion_task`; `task` rows below 1 are the 31 failed (-1) `artifact_enrichment` and the
+  3 idle `visual_graph_due` rows; compile backlog and inflight 0.
 - **Backups:** DB dump `ragflow_go.pre-rc649u5u6-20261213T101537Z.sql.gz` and the old binary.
 - **Result:** api, ingestor and admin run `98d8478a…`, RestartCount 0. The log scan is 0 on every item, error-level
-  lines included. The MySQL scan is clean. The retrieval smoke gives 3/3 code 0.
-- **Not run:** the optional live RC-653 toggle check, which would start a compile batch on the shared fixture.
+  lines included, also on a re-check 4 min after start. The MySQL scan is clean. The retrieval smoke gives 3/3 code 0.
+- **Installed and healthy; the U5/U6 paths have not yet run on the lab.** A6 and A8 are their first live exercise.
+- **Not run:** the optional live RC-653 toggle check (a toggle publishes a status event that the consumer claims as a
+  batch on the shared fixture).
 - Record: `audits/rc649_u5u6_deploy_20261213/README.md`.
 - **Remaining:** A6 and A8. U7 stays blocked (OQ11). RC-673 waits on prod's RC-643.
 
