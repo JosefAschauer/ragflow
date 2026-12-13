@@ -321,8 +321,8 @@ func TestRC650X1BA54c_SplitReplacesTheCompiledCluster(t *testing.T) {
 	splits := map[string]bool{}
 	for _, name := range []string{title + ":A", title + ":B"} {
 		row := env.payload(env.compile(kb), navClusterID(env.tenant, kb, name))
-		if row == nil || row["title_kwd"] != name || row["parent_kwd"] != navRootParent || row["type_kwd"] != "nav_cluster" {
-			t.Errorf("split cluster %s = %v, want a nav_cluster under %s in the compile collection", name, row, navRootParent)
+		if row == nil || row["title_kwd"] != name || row["parent_kwd"] != navRootParent || row["type_kwd"] != "nav_cluster" || row["doc_id"] != kb {
+			t.Errorf("split cluster %s = %v, want a nav_cluster under %s with doc_id %s in the compile collection", name, row, navRootParent, kb)
 			continue
 		}
 		splits[name] = true
