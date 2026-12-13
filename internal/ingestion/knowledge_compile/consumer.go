@@ -17,6 +17,7 @@ package knowledge_compile
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -675,6 +676,30 @@ func filterWikiPageCandidates(candidates []kccommon.Product) []kccommon.Product 
 	return filtered
 }
 
+// isStatusEvent reports a document status event: the toggle of a document
+// between available and unavailable.
+func isStatusEvent(et EventType) bool {
+	return et == EventTypeEnabled || et == EventTypeDisabled
+}
+
+// documentStatuses reads the status of the documents in one query. A document
+// without a row is absent from the result; a NULL status is a present row whose
+// value is not Valid.
+func (c *Consumer) documentStatuses(ctx context.Context, docIDs []string) (map[string]sql.NullString, error) {
+	var rows []struct {
+		ID     string
+		Status sql.NullString
+	}
+	if err := c.db.WithContext(ctx).Table("document").Select("id", "status").Where("id IN ?", docIDs).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	statuses := make(map[string]sql.NullString, len(rows))
+	for _, row := range rows {
+		statuses[row.ID] = row.Status
+	}
+	return statuses, nil
+}
+
 // processBatch reconciles each document to its last event, then recomputes and
 // writes the dataset-level merged products for the claimed closed batch. It
 // returns an error if any reader/dedup/writer step fails so the caller can
@@ -714,6 +739,18 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// out of order across batches. The LAST event for a doc (by backlog append
 	// order) decides its class: a doc re-ingested after its deletion is merged,
 	// and a completion shadowed by a later deletion is retracted.
+	//
+	// A status event (doc_enabled, doc_disabled) is the exception: a toggle's
+	// events are published in an order unrelated to the order its status writes
+	// commit, and a reverted toggle leaves its event behind, so the last event
+	// does not say what the document is now. When the consumer has a database, a
+	// status winner is classified by the document's current status, read once
+	// for the batch: "0" retracts it, any other status (NULL included) merges
+	// it, and a document whose row is gone is dropped unless its batch also holds
+	// a doc_deleted, which retracts it. A status winner that merges loads every
+	// product the document holds (nil Variants), whatever variants its events
+	// named, because the event no longer says which products the status change
+	// concerns.
 	//
 	// A completed doc dispatches the union of the Variants of its trailing run of
 	// doc_completed/doc_enabled entries, the entries after its last doc_deleted
@@ -755,7 +792,45 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		}
 		st.winEvent = et
 	}
+	// statuses stays nil without a database or a status winner: the event type
+	// then decides, as for every other winner.
+	var statuses map[string]sql.NullString
+	if c.db != nil {
+		var statusIDs []string
+		for docID, st := range byDoc {
+			if isStatusEvent(st.winEvent) {
+				statusIDs = append(statusIDs, docID)
+			}
+		}
+		if len(statusIDs) > 0 {
+			sort.Strings(statusIDs)
+			var err error
+			if statuses, err = c.documentStatuses(ctx, statusIDs); err != nil {
+				return fmt.Errorf("knowledge_compile: read document status for dataset %s: %w", kb, err)
+			}
+		}
+	}
 	for docID, st := range byDoc {
+		if statuses != nil && isStatusEvent(st.winEvent) {
+			status, found := statuses[docID]
+			switch {
+			case !found && st.sawDeleted:
+				deleted = append(deleted, docID)
+			case !found:
+				// The row is gone: its deletion retracts the document.
+			case status.Valid && status.String == "0":
+				disabled = append(disabled, BacklogEntry{DocID: docID, EventType: string(EventTypeDisabled)})
+			default:
+				completed = append(completed, BacklogEntry{DocID: docID, EventType: string(EventTypeEnabled)})
+				if st.sawDeleted {
+					replaced = append(replaced, docID)
+				}
+				if st.sawDeleted || st.sawDisabled {
+					navRetracted = append(navRetracted, docID)
+				}
+			}
+			continue
+		}
 		switch st.winEvent {
 		case EventTypeDeleted:
 			deleted = append(deleted, docID)
