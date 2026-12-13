@@ -12555,6 +12555,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       the consumer removes it (`wiki_contribution.go:444-458`), and re-parse publishes that cleanup only when its
       variants are non-empty (`document_parse.go:525-527`). Explorer reading, not lead-verified. Prod twin not read.
       Lab: **C**.
+  - **RC-710 (lab Go, found by RC-649 A6 on binary `98d8478a…` (U5+U6), 2026-12-13; cause not traced, U5 involvement
+    open): after rapid sequential toggles of a wiki document ending enabled, the merged wiki pages lack the document.**
+    - Run `audits/rc649_acceptance_20261212/a6.sh`, series S-1 on W/d2 (requests E, D, E, D, E, each sent when the
+      previous returned; api publishes 10:31:24.284-25.373). End: d2 status 1, chunk available, merged entities and
+      relations list d2, but the 3 merged `wiki_page` rows do not (`res/a6/cmp_s1.txt`; page content hashes equal
+      `E_REF`).
+    - Batches: `[E]` 24.285 loaded `products: 9` and wrote 3 rows; `[D, E, D]` 25.120 logged `completed_docs: 1,
+      disabled_docs: 0`, then `mergeStructureDataset entry products: 0`, `merged_rows_written: 0`; `[E]` 25.647, with
+      no toggle in flight, also `products: 0`, `merged_rows_written: 0` (`res/a6/ingestor_log.txt`). Every other
+      enable in the run (E_REF, ov_restore, A6b 4.1, 4.3) loaded 9 and restored d2 everywhere; d2's own 8 compiled
+      rows were present in every snapshot.
+    - Open: why the product load returned 0 in the last two batches (candidates, unverified: the
+      `wiki_contribution_state` row's removal and re-add across the overlapping batches, cf. RC-709; a status read that
+      saw the next enable's commit at 25.120); whether base (event-type rule) ends the same way; the prod twin. Lab
+      class: open (A or B candidate: merged wiki pages miss an enabled document until its next event) until a
+      diagnosis unit decides it.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

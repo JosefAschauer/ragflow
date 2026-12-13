@@ -1,0 +1,77 @@
+a6 start 2026-12-13T10:31:15.020Z
+{"run": "rc649a6", "mode": "script", "fixtures": 0}
+R0: d2 in merged 10/10, d2 chunk avail 1
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+D_REF: status 0, d2 in merged 0/10, chunk avail 0
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+E_REF: status 1, d2 in merged 10/10, chunk avail 1
+gate references: PASS
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+s0: status 0, d2 in merged 0/10, chunk avail 0, vs d_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+  api publishes: 10:31:20.723 doc_disabled;10:31:20.981 doc_enabled;10:31:21.216 doc_disabled;10:31:21.541 doc_enabled;10:31:21.788 doc_disabled;
+10:31:20.725 att=1 [('263233', 'doc_disabled')]
+10:31:21.552 att=1 [('263233', 'doc_enabled'), ('263233', 'doc_disabled'), ('263233', 'doc_enabled')]
+10:31:22.418 att=1 [('263233', 'doc_disabled')]
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+s1: status 1, d2 in merged 7/10, chunk avail 1, vs e_ref: FAIL (merged rows a=10 b=10 key_diff=3 content_diff=0)
+  api publishes: 10:31:24.284 doc_enabled;10:31:24.528 doc_disabled;10:31:24.760 doc_enabled;10:31:25.066 doc_disabled;10:31:25.373 doc_enabled;
+10:31:24.285 att=1 [('263233', 'doc_enabled')]
+10:31:25.120 att=1 [('263233', 'doc_disabled'), ('263233', 'doc_enabled'), ('263233', 'doc_disabled')]
+10:31:25.647 att=1 [('263233', 'doc_enabled')]
+status=0: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+status=1: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+ov1: status 0, d2 in merged 0/10, chunk avail 0, vs d_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+  api publishes: 10:31:27.882 doc_disabled;
+10:31:27.884 att=1 [('263233', 'doc_disabled')]
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+status=0: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+status=1: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+ov2: status 0, d2 in merged 0/10, chunk avail 0, vs d_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+  api publishes: 10:31:32.697 doc_disabled;
+10:31:32.699 att=1 [('263233', 'doc_disabled')]
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+status=0: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+status=1: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+ov3: status 0, d2 in merged 0/10, chunk avail 0, vs d_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+  api publishes: 10:31:37.516 doc_disabled;
+10:31:37.518 att=1 [('263233', 'doc_disabled')]
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+status=0: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+status=1: {"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+ov4: status 0, d2 in merged 0/10, chunk avail 0, vs d_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+  api publishes: 10:31:42.332 doc_disabled;
+10:31:42.334 att=1 [('263233', 'doc_disabled')]
+after rounds: status 0, d2 chunk avail 0
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+ov_restore: status 1, d2 in merged 10/10, chunk avail 1, vs e_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+ingestor stopped, exit 0
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+4.1 SQL status=1 row_count=1; status 1; backlog: 263233:doc_disabled 
+ingestor started 2026-12-13T10:31:50.802Z
+a6b1: status 1, d2 in merged 10/10, chunk avail 0, vs e_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+10:31:53.117 att=1 [('263233', 'doc_disabled')]
+ingestor stopped, exit 0
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"0"}}}
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+4.2 SQL status=0 row_count=1; status 0; backlog: 263233:doc_disabled 263233:doc_enabled 
+ingestor started 2026-12-13T10:31:57.636Z
+a6b2: status 0, d2 in merged 0/10, chunk avail 1, vs d_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+10:31:59.926 att=1 [('263233', 'doc_disabled'), ('263233', 'doc_enabled')]
+{"code":0,"message":"success","data":{"26323311770044aca8680a17cbab2516":{"status":"1"}}}
+a6b3: status 1, d2 in merged 10/10, chunk avail 1, vs e_ref: PASS (merged rows a=10 b=10 key_diff=0 content_diff=0)
+10:32:03.149 att=1 [('263233', 'doc_enabled')]
+stub: {"run": "rc649a6", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a6.bodies.jsonl", "requests": 48, "hits": 48, "misses": 0, "statuses": {"200": 48}, "kinds": {"batch": 48}, "distinct_hashes": 3, "multiset_sha256": "ee9f43c1f10853337d8a0916ab80b5ac63216d95dd898e6b77ab181216e378b0", "seconds": 50.2}
+final row: completed 0 0 0; d2 status 1
+ragflow-go-app-ingestor-1 since T0: errlvl=0 panic/traceback/drift=0 inflight_not_empty=0
+ragflow-go-app-api-1 since T0: errlvl=0 panic/traceback/drift=0 inflight_not_empty=0
+ragflow-go-app-admin-1 since T0: errlvl=0 panic/traceback/drift=0 inflight_not_empty=0
+a6 end 2026-12-13T10:32:05.782Z

@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-649 A6 and A8 on the lab (A8 pass; A6 discriminator pass, S-1 fail → RC-710)
+
+- **Scenario first:** `audits/rc649_acceptance_20261212/a6_a8_scenario.md`. Terra r1 approved it with fixes, and
+  F1-F3 were folded (`audits/rc649_a6_a8_scenario_review_r1.md`).
+  - The design rows as written do not discriminate, so each scenario got a discriminating cell: A6b, an induced
+    status/event mismatch, and A8's U6 path keyed on compiled rows.
+  - Scripts: `a6.sh`, `a8.sh`, `snap.py`.
+  - The MySQL root statement-digest probe was refused by the permission layer and was not used.
+- **Backup:** DB dump `ragflow_go.pre-rc649a6a8-20261213T103109Z.sql.gz`. All model calls went to the stub, with 0
+  misses.
+- **A8 PASS:** 8 U6 data points. Each settled STOPPED after the pipeline completed and wrote its compiled rows, with
+  0 `doc_completed` published. Also 4 mid-pipeline cancels and 3 positive controls (exactly 1 `doc_completed` each).
+- **A6: the U5 status read is proven live, but the S-1 series fails.**
+  - A6b passes in both directions: the consumer follows `document.status`, not the event type.
+  - S-0 passes. The overlapping rounds pass, but none produced an inversion.
+  - **S-1 (E, D, E, D, E) fails.** The 3 merged wiki pages lack the enabled d2, and the last two batches logged
+    `products: 0`. Registered as **RC-710** (lab, cause open, U5 involvement open).
+- **Fixture:** ends consistent (d2 = `E_REF`). d5 `61334349…` added to W.
+- Scan: 0 error-level, panic, traceback or drift lines; 0 `inflight not empty after ack`.
+- **Record:** README rows A6 and A8.
+- **Remaining:** RC-710 diagnosis unit. Start by reproducing S-1 on the lab, then decide whether base behaves the same
+  (a U5 regression or pre-existing). RC-649 acceptance stays open on A6 until then. U7 stays blocked (OQ11). RC-673
+  waits on prod's RC-643.
+
 ## 2026-12-13: RC-649 U5 and U6 deployed to the lab (binary `98d8478a…`)
 
 - **Code:** spike `3be8eab435`, replacing `5751b44e…` (`ec2f045219`). Build: LLD 20.1.8, help ok for all four modes.

@@ -1,0 +1,87 @@
+a8 start 2026-12-13T10:33:14.970Z
+{"run": "rc649a8", "mode": "script", "fixtures": 0}
+DOC_D5=61334349269a4718851fb3b17bad9f73
+[cal1] start 2026-12-13T10:33:15.332Z X=none
+  parse t0=1797157995.370813456 t1=1797157995.629358807 {"code":0,"message":"success"}
+  task 8cb8bf73d63b496f8fe21d19a0cf4730 status=COMPLETED path=done doc_completed_published=1 claimed=1 compiled_rows=8 runlog=[3 1 NULL] elapsed=1.049 -> PASS
+    2026-12-13 10:33:16.678+00:00	info	ingestor_server	Task 8cb8bf73d63b496f8fe21d19a0cf4730 completed	{"pid": 50}
+[cal2] start 2026-12-13T10:33:23.923Z X=none
+  parse t0=1797158003.963880534 t1=1797158004.406852111 {"code":0,"message":"success"}
+  task 409630bb06064547a8b2424992cb48bf status=COMPLETED path=done doc_completed_published=1 claimed=1 compiled_rows=8 runlog=[3 2 NULL] elapsed=0.851 -> PASS
+    2026-12-13 10:33:25.258+00:00	info	ingestor_server	Task 409630bb06064547a8b2424992cb48bf completed	{"pid": 50}
+calibration: request return -> completed line: 1.049 s, 0.851 s
+[sw1] start 2026-12-13T10:33:32.717Z X=0.15
+  parse t0=1797158012.760481998 t1=1797158013.182539657 {"code":0,"message":"success"}
+stop t2=1797158013.334740026 t3=1797158013.355016017 {"code":0,"message":"success","data":{"success_count":1}}
+  task a2a546b7be814250a9880fb95cd96bac status=STOPPED path=cancel doc_completed_published=0 claimed=0 compiled_rows=0 runlog=[2 3 NULL] elapsed= -> PASS
+    2026-12-13 10:33:33.686+00:00	info	ingestor_server	Task a2a546b7be814250a9880fb95cd96bac cancel detected during polling, cancelling pipeline	{"pid": 50}
+    2026-12-13 10:33:33.691+00:00	info	ingestor_server	Task a2a546b7be814250a9880fb95cd96bac cancelled during pipeline	{"pid": 50}
+[sw2] start 2026-12-13T10:33:41.645Z X=0.25
+  parse t0=1797158021.684331078 t1=1797158021.940505025 {"code":0,"message":"success"}
+stop t2=1797158022.191750552 t3=1797158022.199944232 {"code":0,"message":"success","data":{"success_count":1}}
+  task f6f49fb0d1c343d2b8af8392ea19cd2a status=STOPPED path=cancel doc_completed_published=0 claimed=0 compiled_rows=0 runlog=[2 4 NULL] elapsed= -> PASS
+    2026-12-13 10:33:42.443+00:00	info	ingestor_server	Task f6f49fb0d1c343d2b8af8392ea19cd2a cancel detected during polling, cancelling pipeline	{"pid": 50}
+    2026-12-13 10:33:42.449+00:00	info	ingestor_server	Task f6f49fb0d1c343d2b8af8392ea19cd2a cancelled during pipeline	{"pid": 50}
+[sw3] start 2026-12-13T10:33:50.488Z X=0.35
+  parse t0=1797158030.534839607 t1=1797158030.794458199 {"code":0,"message":"success"}
+stop t2=1797158031.146737629 t3=1797158031.154317286 {"code":0,"message":"success","data":{"success_count":1}}
+  task febe8d29afb7489eb245fe0d1b97896f status=STOPPED path=cancel doc_completed_published=0 claimed=0 compiled_rows=0 runlog=[2 5 NULL] elapsed= -> PASS
+    2026-12-13 10:33:51.298+00:00	info	ingestor_server	Task febe8d29afb7489eb245fe0d1b97896f cancel detected during polling, cancelling pipeline	{"pid": 50}
+    2026-12-13 10:33:51.304+00:00	info	ingestor_server	Task febe8d29afb7489eb245fe0d1b97896f cancelled during pipeline	{"pid": 50}
+[sw4] start 2026-12-13T10:33:59.426Z X=0.45
+  parse t0=1797158039.464188509 t1=1797158039.727050781 {"code":0,"message":"success"}
+stop t2=1797158040.178265950 t3=1797158040.185683528 {"code":0,"message":"success","data":{"success_count":1}}
+  task 56cc20cf51944c81a2fca87f848cd812 status=STOPPED path=cancel doc_completed_published=0 claimed=0 compiled_rows=0 runlog=[2 6 NULL] elapsed= -> PASS
+    2026-12-13 10:34:00.229+00:00	info	ingestor_server	Task 56cc20cf51944c81a2fca87f848cd812 cancel detected during polling, cancelling pipeline	{"pid": 50}
+    2026-12-13 10:34:00.235+00:00	info	ingestor_server	Task 56cc20cf51944c81a2fca87f848cd812 cancelled during pipeline	{"pid": 50}
+[sw5] start 2026-12-13T10:34:08.469Z X=0.55
+  parse t0=1797158048.507096908 t1=1797158048.766478206 {"code":0,"message":"success"}
+stop t2=1797158049.317661343 t3=1797158049.325165313 {"code":0,"message":"success","data":{"success_count":1}}
+  task ff4de9b731a641aa96f2987f01541a7a status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 7 NULL] elapsed=0.851 -> PASS
+    2026-12-13 10:34:09.617+00:00	info	ingestor_server	Task ff4de9b731a641aa96f2987f01541a7a completed	{"pid": 50}
+[sw6] start 2026-12-13T10:34:17.622Z X=0.65
+  parse t0=1797158057.666149826 t1=1797158058.118840519 {"code":0,"message":"success"}
+stop t2=1797158058.770094137 t3=1797158058.777689176 {"code":0,"message":"success","data":{"success_count":1}}
+  task 4f776db33de44b5ba4ad89d75c4175b1 status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 8 NULL] elapsed=0.885 -> PASS
+    2026-12-13 10:34:19.004+00:00	info	ingestor_server	Task 4f776db33de44b5ba4ad89d75c4175b1 completed	{"pid": 50}
+[sw7] start 2026-12-13T10:34:27.061Z X=0.75
+  parse t0=1797158067.099424153 t1=1797158067.547815903 {"code":0,"message":"success"}
+stop t2=1797158068.299010835 t3=1797158068.307187976 {"code":0,"message":"success","data":{"success_count":1}}
+  task 528788fb0b124d8b9c512bd3a1c63317 status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 9 NULL] elapsed=0.891 -> PASS
+    2026-12-13 10:34:28.439+00:00	info	ingestor_server	Task 528788fb0b124d8b9c512bd3a1c63317 completed	{"pid": 50}
+[sw8] start 2026-12-13T10:34:36.604Z X=0.85
+  parse t0=1797158076.644611678 t1=1797158077.091717948 {"code":0,"message":"success"}
+stop t2=1797158077.942928640 t3=1797158077.951662504 {"code":0,"message":"success","data":{"success_count":1}}
+  task 40c1ce7ff6384d6cbbfe67ad7ba6ecf1 status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 10 NULL] elapsed=0.894 -> PASS
+    2026-12-13 10:34:37.986+00:00	info	ingestor_server	Task 40c1ce7ff6384d6cbbfe67ad7ba6ecf1 completed	{"pid": 50}
+[sw9] start 2026-12-13T10:34:43.194Z X=0.55
+  parse t0=1797158083.233431670 t1=1797158083.665912663 {"code":0,"message":"success"}
+stop t2=1797158084.217067328 t3=1797158084.224745210 {"code":0,"message":"success","data":{"success_count":1}}
+  task fc555e07d6f441a29b0a241f9902e850 status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 11 NULL] elapsed=0.889 -> PASS
+    2026-12-13 10:34:44.555+00:00	info	ingestor_server	Task fc555e07d6f441a29b0a241f9902e850 completed	{"pid": 50}
+[sw10] start 2026-12-13T10:34:52.504Z X=0.55
+  parse t0=1797158092.542863105 t1=1797158092.972845315 {"code":0,"message":"success"}
+stop t2=1797158093.524080938 t3=1797158093.532364136 {"code":0,"message":"success","data":{"success_count":1}}
+  task 0d725b1cfdd44011b7d6791d3bdaffe5 status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 12 NULL] elapsed=0.898 -> PASS
+    2026-12-13 10:34:53.871+00:00	info	ingestor_server	Task 0d725b1cfdd44011b7d6791d3bdaffe5 completed	{"pid": 50}
+[sw11] start 2026-12-13T10:35:01.829Z X=0.55
+  parse t0=1797158101.867828167 t1=1797158102.303354646 {"code":0,"message":"success"}
+stop t2=1797158102.854502269 t3=1797158102.862014462 {"code":0,"message":"success","data":{"success_count":1}}
+  task b0ccfe5030fd4c6ea2029655827c4aff status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 13 NULL] elapsed=0.904 -> PASS
+    2026-12-13 10:35:03.207+00:00	info	ingestor_server	Task b0ccfe5030fd4c6ea2029655827c4aff completed	{"pid": 50}
+[sw12] start 2026-12-13T10:35:11.159Z X=0.55
+  parse t0=1797158111.197639971 t1=1797158111.637484727 {"code":0,"message":"success"}
+stop t2=1797158112.188734742 t3=1797158112.196524472 {"code":0,"message":"success","data":{"success_count":1}}
+  task ca816f8d24e1447e8b611ae448a2b54f status=STOPPED path=U6 doc_completed_published=0 claimed=0 compiled_rows=8 runlog=[3 14 NULL] elapsed=0.894 -> PASS
+    2026-12-13 10:35:12.531+00:00	info	ingestor_server	Task ca816f8d24e1447e8b611ae448a2b54f completed	{"pid": 50}
+U6 hits: 8, cancel: 4, done: 2, nack: 0, settle_nocompile: 0, other: 0
+[final] start 2026-12-13T10:35:20.486Z X=none
+  parse t0=1797158120.525326071 t1=1797158120.973947065 {"code":0,"message":"success"}
+  task 8c89967ce9864f41afeed1b849be5d79 status=COMPLETED path=done doc_completed_published=1 claimed=1 compiled_rows=8 runlog=[3 15 NULL] elapsed=0.89 -> PASS
+    2026-12-13 10:35:21.864+00:00	info	ingestor_server	Task 8c89967ce9864f41afeed1b849be5d79 completed	{"pid": 50}
+stub: {"run": "rc649a8", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc649a8.bodies.jsonl", "requests": 61, "hits": 61, "misses": 0, "statuses": {"200": 61}, "kinds": {"batch": 61}, "distinct_hashes": 7, "multiset_sha256": "eb045883149a65c17dd6bf29057ff1d47480b6cab6fa4d50063bcdbc3d100b70", "seconds": 134.2}
+final row: completed 0 0 0; d5: 1 1 1
+ragflow-go-app-ingestor-1 since T0: errlvl=0 panic/traceback/drift=0
+ragflow-go-app-api-1 since T0: errlvl=0 panic/traceback/drift=0
+ragflow-go-app-admin-1 since T0: errlvl=0 panic/traceback/drift=0
+a8 end 2026-12-13T10:35:29.635Z
