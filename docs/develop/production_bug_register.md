@@ -12859,6 +12859,17 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       prod `_purge_document_chunks` acquire ~`:2140-2145` and `:2181-2185`, `rag/utils/redis_conn.py:616-619`. It
       reaches every settle purge and every removal today. LEASE-ORPHAN (RC-647 prod fix) is its twin on the
       compensation path. Prod owner: open.
+  - **RC-730 (lab Go, found by the RC-650 X7 diff review, Astra r1 F1, lead-verified 2026-12-13): a purge refused by
+    the visual-graph fence (the 102) still bumps the document's Wiki dirty revision.** Bump 1 commits before `Purge`
+    in `forkPatchEffects.Reset` (`internal/service/document/fork_document_update.go:415-420`, L8's prescribed order)
+    and in `clearParseResults` (`document_parse.go:499-504`, order since RC-649 U1). So the 102's "nothing written"
+    does not cover the dirty counter. Effect: a dirty Wiki compile already in flight has its product write refused
+    and is claimed again, a wasted compile (possibly an LLM call), repeated on every refused retry. No product, config
+    or document state changes. P76r cannot see it: its bump recorder writes no SQL (`rc650_x7_test.go:264-268`).
+    - Code read; not reproduced at runtime. Prod parity not checked. Lab: **C** (low; waste only, no data loss or
+      wrong answer). Fix direction (not designed): move bump 1 after a successful `Purge` in both places, checking
+      that bump 2 still fences a compile that claims between them; or reword L8. Re-check trigger: a unit that
+      touches the reset or re-parse cleanup order. Record: `audits/rc650_x7_review_astra_r1.md` F1.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
