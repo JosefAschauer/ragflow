@@ -65,13 +65,14 @@ func (s *DocumentService) publishKnowledgeCompileStatusEvent(ctx context.Context
 }
 
 func (s *DocumentService) documentKnowledgeCompileTypes(ctx context.Context, tenantID, datasetID, documentID string) ([]string, []string, error) {
-	if s.docEngine == nil {
+	compile := s.compileStore()
+	if compile == nil {
 		return nil, nil, nil
 	}
 	seenVariants := make(map[string]struct{})
 	seenTaskTypes := make(map[string]struct{})
 	fields := []string{"compile_kwd", "compilation_template_kind_kwd", "type_kwd"}
-	err := engine.VisitChunkGroups(ctx, s.docEngine, types.ChunkGroupRequest{
+	err := engine.VisitChunkGroups(ctx, compile, types.ChunkGroupRequest{
 		IndexName:          fmt.Sprintf("ragflow_%s", tenantID),
 		DatasetID:          datasetID,
 		Fields:             fields,
