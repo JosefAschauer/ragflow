@@ -83,10 +83,10 @@ ingestion/task/knowledge_compiler_wiring.go::replaceLockedDirtyWikiProducts::Del
 ingestion/task/knowledge_compiler_wiring.go::replaceLockedDirtyWikiProducts::InsertChunks::1	compile
 ingestion/task/knowledge_compiler_wiring.go::replaceLockedDirtyWikiProducts::Search::1	compile
 ingestion/task/pipeline_executor.go::NewPipelineExecutor::DeleteChunks::1	unreachable-on-fork
-ingestion/task/pipeline_executor.go::PipelineExecutor.loadDocumentCompiledState::Search::1	unreachable-on-fork
 ingestion/task/pipeline_executor.go::PipelineExecutor.reconcileDocumentCompiledProducts::DeleteChunks::1	unreachable-on-fork
 ingestion/task/pipeline_executor.go::insertChunksForIngestion::InsertChunks::1	unreachable-on-fork
 ingestion/task/pipeline_executor.go::insertFinalChunksForIngestion::InsertChunks::1	unreachable-on-fork
+ingestion/task/pipeline_executor.go::loadCompiledState::Search::1	compile
 server/bootstrap/agent.go::NewAgentServices::engine.Get::1	router-on-purpose
 server/bootstrap/agent.go::NewAgentServices::engine.Get::2	both
 server/bootstrap/agent.go::NewAgentServices::engine.Get::3	router-on-purpose

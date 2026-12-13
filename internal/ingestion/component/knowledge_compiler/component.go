@@ -382,6 +382,19 @@ func overlayTemplateConfig(param *common.Param, cfg map[string]any) {
 			param.Plan = &v
 		}
 	}
+	// The wiki mode string of a template config, compared exactly as the fork
+	// compiler does: topic plans, entity does not. Anything else leaves the
+	// switch unset (entity, Go's default); an earlier source always wins.
+	if param.Plan == nil {
+		switch cfg["mode"] {
+		case "topic":
+			planned := true
+			param.Plan = &planned
+		case "entity":
+			unplanned := false
+			param.Plan = &unplanned
+		}
+	}
 	// llm_id / embedding_model are optional per-call overrides documented on
 	// Invoke. The template config supplies defaults, so only apply them when
 	// the caller has not already provided an explicit value (the caller wins).
