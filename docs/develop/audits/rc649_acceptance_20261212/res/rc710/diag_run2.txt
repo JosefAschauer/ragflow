@@ -1,0 +1,71 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+✓ office_oxide v0.1.17 native library found at /home/alice/ragflow-native-libs/office_oxide/v0.1.17
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static/v7809
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide/v0.3.78
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/v0.1.17/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/v0.1.17/lib/liboffice_oxide.a "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libpdfium.a"             "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libc++.a"             "/src/.cache/pdfium/archives/3fd520ef5d1a9bddc47abf4962698b318a9bd0801c79e606a1567a043ac1b4ab/libc++abi.a"             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/v0.3.78/lib/linux_amd64/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestRC710Diag
+=== RUN   TestRC710Diag/control_status_rule
+    rc710_diag_test.go:168: RC710 control_status_rule: inconsistent_after_batches=[] end_stored_pages=1 end_merged_pages_with_d=true
+=== RUN   TestRC710Diag/control_event_rule
+    rc710_diag_test.go:168: RC710 control_event_rule: inconsistent_after_batches=[] end_stored_pages=1 end_merged_pages_with_d=true
+=== RUN   TestRC710Diag/s1_status_rule
+    rc710_diag_test.go:168: RC710 s1_status_rule: inconsistent_after_batches=[1 2 3] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:170: stored contribution and merged pages disagree after batches [1 2 3]
+    rc710_diag_test.go:173: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+=== RUN   TestRC710Diag/s1_event_rule
+    rc710_diag_test.go:168: RC710 s1_event_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=true
+    rc710_diag_test.go:170: stored contribution and merged pages disagree after batches [1 2]
+=== RUN   TestRC710Diag/split_status_rule
+    rc710_diag_test.go:168: RC710 split_status_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:170: stored contribution and merged pages disagree after batches [1 2]
+    rc710_diag_test.go:173: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+=== RUN   TestRC710Diag/split_event_rule
+    rc710_diag_test.go:168: RC710 split_event_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:170: stored contribution and merged pages disagree after batches [1 2]
+    rc710_diag_test.go:173: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+=== RUN   TestRC710Diag/completed_disabled_status_rule
+    rc710_diag_test.go:168: RC710 completed_disabled_status_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:170: stored contribution and merged pages disagree after batches [1 2]
+    rc710_diag_test.go:173: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+=== RUN   TestRC710Diag/completed_disabled_event_rule
+    rc710_diag_test.go:168: RC710 completed_disabled_event_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:170: stored contribution and merged pages disagree after batches [1 2]
+    rc710_diag_test.go:173: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+--- FAIL: TestRC710Diag (0.02s)
+    --- PASS: TestRC710Diag/control_status_rule (0.00s)
+    --- PASS: TestRC710Diag/control_event_rule (0.00s)
+    --- FAIL: TestRC710Diag/s1_status_rule (0.00s)
+    --- FAIL: TestRC710Diag/s1_event_rule (0.00s)
+    --- FAIL: TestRC710Diag/split_status_rule (0.00s)
+    --- FAIL: TestRC710Diag/split_event_rule (0.00s)
+    --- FAIL: TestRC710Diag/completed_disabled_status_rule (0.00s)
+    --- FAIL: TestRC710Diag/completed_disabled_event_rule (0.00s)
+=== RUN   TestRC710DiagSharedSlug
+=== RUN   TestRC710DiagSharedSlug/status_rule
+    rc710_diag_test.go:255: RC710 shared_slug status_rule: x_on_page_after_b2=false end_x_on_page=false end_x_stored_pages=1 end_d_on_page=true
+    rc710_diag_test.go:258: x ends enabled with a stored contribution (1 pages) but the merged page does not carry it
+=== RUN   TestRC710DiagSharedSlug/event_rule
+    rc710_diag_test.go:255: RC710 shared_slug event_rule: x_on_page_after_b2=false end_x_on_page=false end_x_stored_pages=1 end_d_on_page=true
+    rc710_diag_test.go:258: x ends enabled with a stored contribution (1 pages) but the merged page does not carry it
+--- FAIL: TestRC710DiagSharedSlug (0.01s)
+    --- FAIL: TestRC710DiagSharedSlug/status_rule (0.00s)
+    --- FAIL: TestRC710DiagSharedSlug/event_rule (0.00s)
+FAIL
+FAIL	ragflow/internal/ingestion/knowledge_compile	0.045s
+FAIL
