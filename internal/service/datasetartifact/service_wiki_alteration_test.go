@@ -99,8 +99,10 @@ func installQueryProbe(t *testing.T, db *gorm.DB) *queryProbe {
 func newWikiAlterationTest(t *testing.T) (*DatasetArtifactService, *queryProbe) {
 	t.Helper()
 	db := setupServiceTestDB(t)
-	if err := db.AutoMigrate(&entity.CompilationTemplate{}); err != nil {
-		t.Fatalf("migrate compilation_template: %v", err)
+	// The fork tables: GetWikiAlteration reads the dataset's fork profile.
+	if err := db.AutoMigrate(&entity.CompilationTemplate{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{},
+		&entity.CompilationTemplateGroup{}); err != nil {
+		t.Fatalf("migrate compilation_template and the fork tables: %v", err)
 	}
 	pushServiceDB(t, db)
 	probe := installQueryProbe(t, db)

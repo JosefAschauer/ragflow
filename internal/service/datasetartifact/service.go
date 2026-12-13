@@ -32,6 +32,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	kccommon "ragflow/internal/ingestion/component/knowledge_compiler/common"
 	"ragflow/internal/service/nav"
 	"ragflow/internal/tokenizer"
@@ -1446,7 +1447,10 @@ type WikiAlteration struct {
 	EligibleDocIDs      []string `json:"eligible_doc_ids"`
 }
 
-// GetWikiAlteration returns the wiki alteration summary for a dataset.
+// GetWikiAlteration returns the wiki alteration summary for a dataset. A fork
+// document's eligibility is its compile binding, judged as the compile judges
+// it (the template's Kind column, tenant and status); every other dataset keeps
+// the upstream parser_config and pipeline rule.
 func (s *DatasetArtifactService) GetWikiAlteration(ctx context.Context, tenantID, datasetID string) (*WikiAlteration, error) {
 	involved := map[string]struct{}{}
 	// Scope the read to merged dataset-level pages, the same availability scope
@@ -1512,6 +1516,38 @@ func (s *DatasetArtifactService) GetWikiAlteration(ctx context.Context, tenantID
 		}
 	}
 
+	// A fork document's eligibility is its compile binding, not the upstream
+	// parser_config keys; a dataset without a fork profile keeps the upstream
+	// rule.
+	profile, err := forkprofile.Of(ctx, dao.DB, datasetID)
+	if err != nil {
+		return nil, fmt.Errorf("read the fork profile of dataset %s for wiki alteration: %w", datasetID, err)
+	}
+	var eligible map[string]struct{}
+	if profile != nil {
+		eligible, err = s.forkWikiEligible(ctx, tenantID, datasetID, documents)
+	} else {
+		eligible, err = s.upstreamWikiEligible(ctx, tenantID, documents, canvasByID)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	removedIDs := setDifference(involved, eligible)
+	newlyUploadedIDs := setDifference(eligible, involved)
+	return &WikiAlteration{
+		Removed:             len(removedIDs),
+		NewlyUploaded:       len(newlyUploadedIDs),
+		RemovedDocIDs:       removedIDs,
+		NewlyUploadedDocIDs: newlyUploadedIDs,
+		InvolvedDocIDs:      append([]string{}, slices.Sorted(maps.Keys(involved))...),
+		EligibleDocIDs:      append([]string{}, slices.Sorted(maps.Keys(eligible))...),
+	}, nil
+}
+
+// upstreamWikiEligible is the eligibility of the documents of a dataset
+// without a fork profile: wikiTemplateEligible on every enabled document.
+func (s *DatasetArtifactService) upstreamWikiEligible(ctx context.Context, tenantID string, documents []entity.Document, canvasByID map[string]entity.UserCanvas) (map[string]struct{}, error) {
 	eligible := make(map[string]struct{}, len(documents))
 	for i := range documents {
 		if documents[i].Status != nil && *documents[i].Status == "0" {
@@ -1529,17 +1565,52 @@ func (s *DatasetArtifactService) GetWikiAlteration(ctx context.Context, tenantID
 			eligible[documents[i].ID] = struct{}{}
 		}
 	}
+	return eligible, nil
+}
 
-	removedIDs := setDifference(involved, eligible)
-	newlyUploadedIDs := setDifference(eligible, involved)
-	return &WikiAlteration{
-		Removed:             len(removedIDs),
-		NewlyUploaded:       len(newlyUploadedIDs),
-		RemovedDocIDs:       removedIDs,
-		NewlyUploadedDocIDs: newlyUploadedIDs,
-		InvolvedDocIDs:      append([]string{}, slices.Sorted(maps.Keys(involved))...),
-		EligibleDocIDs:      append([]string{}, slices.Sorted(maps.Keys(eligible))...),
-	}, nil
+// forkWikiEligible is the eligibility of the documents of a fork dataset: an
+// enabled document is eligible when its compile binding
+// (forkprofile.ReadCompileBindings) holds a template that loads, as the
+// compile loads it (id, the tenant, valid status), whose Kind column,
+// trimmed and lower-cased, is "wiki". The upstream parser_config keys and the
+// pipeline canvas are not read. The bindings and the templates are read once
+// for the whole document set.
+func (s *DatasetArtifactService) forkWikiEligible(ctx context.Context, tenantID, datasetID string, documents []entity.Document) (map[string]struct{}, error) {
+	var docIDs []string
+	for i := range documents {
+		if documents[i].Status == nil || *documents[i].Status != "0" {
+			docIDs = append(docIDs, documents[i].ID)
+		}
+	}
+	bindings, err := forkprofile.ReadCompileBindings(ctx, dao.DB, tenantID, datasetID, docIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read the compile bindings of dataset %s for wiki alteration: %w", datasetID, err)
+	}
+	union := map[string]struct{}{}
+	for _, binding := range bindings {
+		for _, id := range binding.TemplateIDs {
+			union[id] = struct{}{}
+		}
+	}
+	wiki := map[string]bool{}
+	if len(union) > 0 {
+		var templates []entity.CompilationTemplate
+		if err := dao.DB.WithContext(ctx).Select("id", "kind").
+			Where("id IN ? AND tenant_id = ? AND status = ?", slices.Sorted(maps.Keys(union)), tenantID, string(entity.StatusValid)).
+			Find(&templates).Error; err != nil {
+			return nil, fmt.Errorf("load the bound templates of dataset %s for wiki alteration: %w", datasetID, err)
+		}
+		for _, template := range templates {
+			wiki[template.ID] = strings.ToLower(strings.TrimSpace(template.Kind)) == "wiki"
+		}
+	}
+	eligible := make(map[string]struct{}, len(docIDs))
+	for _, docID := range docIDs {
+		if slices.ContainsFunc(bindings[docID].TemplateIDs, func(id string) bool { return wiki[id] }) {
+			eligible[docID] = struct{}{}
+		}
+	}
+	return eligible, nil
 }
 
 // wikiTemplateEligible reports whether a document is configured for wiki
