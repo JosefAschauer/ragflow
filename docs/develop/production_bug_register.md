@@ -12644,6 +12644,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     with no variants, so nothing re-arms it. Reach: a status toggle whose availability update fails after the status
     commit. Consumer outcome INFERRED (not run). Lab: **B, rides RC-650** (shape X's consumer scope makes the event
     correct, or the corrective publish is suppressed for datasets without a compile store). Record: same delta, N2.
+  - **RC-715 (lab Go, pre-existing; RC-650 fix design X8, 2026-12-13, design-read, not lead re-read): admin user delete
+    leaves a deleted document's contribution in a surviving dataset's compiled products.** The delete publishes
+    `doc_deleted` with nil variants (`user_delete.go:301`), and `PublishDeleted` drops an event without variants (delta
+    F34). The surviving dataset's products keep the document until its next merging batch. Not fork-specific: the same
+    for upstream-kind datasets. Prod twin not read. Lab: **C**: upstream-kind datasets have no prod census use, and
+    fork datasets have no compile bindings today. Trigger: the next change to `user_delete.go`'s per-document cleanup,
+    or the first fork compile binding. Record: `audits/rc650_fix_design_20261213.md` X8 "Not changed, reported".
+  - **RC-716 (lab Go, pre-existing; RC-650 fix design X5, 2026-12-13, design-read): an upstream-kind pipeline run
+    that settles STOPPED keeps its compiled rows, and a later status toggle can merge them.** The STOPPED settle clears
+    the staged compile event (`ingestion_service.go:1116-1120`) but does not delete the rows the run already wrote. A
+    status toggle reads the document's variants, publishes a status event, and the status winner merges every product
+    the document holds (`consumer.go:751-754`, `:835-839`). RC-650's X5 adds a discard for fork documents only. Prod
+    twin not read. Lab: **C**: upstream-kind datasets have no prod census use. Trigger: X5's `DiscardForkCompile`
+    lands, so the same helper can serve the pipeline's settle. Record: `audits/rc650_fix_design_20261213.md` X5.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
