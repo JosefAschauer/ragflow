@@ -12733,13 +12733,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     to A if the go-live review counts feedback weighting as a parity feature in use). Trigger: a feedback census on
     prod, or a fix to RC-720's bounded update shapes (same function, same fix site). Record:
     `audits/rc650_x5_concurrent_writers_review_terra_r1.md` (could-not-settle item 4).
-  - **RC-722 (lab Go, pre-existing; RC-650 X5 writer verification of Terra r1 C-1, 2026-12-13, lead-read): deleting a
+  - **RC-722 (upstream Go, pre-existing; the filter came with upstream `72ea8b06dd` "feat(ee-sync)"; RC-650 X5 writer
+    verification of Terra r1 C-1, 2026-12-13, lead-read): deleting a
     document's structure graph deletes nothing.** The web sends `DELETE .../documents/<doc>/structure/graph` with
     `{template_id}` (`web/src/services/document-structure-service.ts:43-50`). Go's `DeleteDocumentGraph`
     (`internal/service/datasetartifact/service.go:1680-1705`, handler `internal/handler/dataset_artifact.go:815-835`)
     ignores the body and searches `doc_id = D` with `compiled_graph_kwd = graph`. No Go writer sets that field: a
-    non-test `git grep` over `internal/` finds only this filter (`:1688`), and prod sets it nowhere either. The route
-    answers `{deleted: 0}` with success, and the graph stays. Prod: not affected. `delete_document_structure_graph`
+    non-test `git grep` over `internal/` finds only this filter (`:1688`), and prod sets it nowhere either. A writer
+    may exist in the enterprise tree, and the permission check here is the `!ee` stub
+    (`internal/handler/dataset_artifact_permission_stub.go:20`). Expected answer: zero rows found, `{deleted: 0}`, and
+    the graph stays. This was not observed, and `searchCompiled`'s handling of the filter on the lab store is not read. Prod: not affected. `delete_document_structure_graph`
     (`api/apps/restful_apis/chunk_api.py:1176-1227`) requires `template_id`. For `raptor` it deletes
     `compile_kwd = raptor_graph`, for `legacy:<kwd>` it deletes by `compile_kwd`, and otherwise by
     `compilation_template_ids`, in each case with `knowledge_graph_kwd` graph, then entity and relation. Code read; not
@@ -12747,7 +12750,25 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (RC-644 stops the dataset-level structure compiles). Lab: **C, provisional** (a silent no-op of a user action; it
     moves to A once per-document structure graphs render on the go-live engine). Fix shape: port prod's
     `template_id` branches over the fields the Go structure writer sets (`knowledge_compile/writer.go`), pinned
-    against the real compile store. Record: `audits/rc650_x5_concurrent_writers_20261213.md` (lead note 13v, row 30).
+    against the real compile store. Check upstream first, as for RC-609. Record:
+    `audits/rc650_x5_concurrent_writers_20261213.md` (lead note 13v, row 30).
+  - **RC-723 (lab Go, pre-existing; RC-650 X5 writer verification of Terra r1 C-3, 2026-12-13, lead-read): a fork
+    run that purges its prior output also deletes the user's document metadata.** When the ledger has prior rows or
+    a purge-open row (`internal/ingestion/forkrun/runner.go:427-439`), the run calls `PurgeDocument`. `purgeDocumentAt`
+    deletes the whole metadata record `{id: D}` (`internal/ingestion/forkrun/purge.go:204-212`), with no
+    `doc_metadata_<D>` lock. `replayForkMetadata` (`internal/ingestion/service/doc_state.go:344-360`) then writes back
+    only the run's own metadata, so the user's `meta_fields` are gone. A re-parse's clear empties the ledger first, so
+    the trigger is a redelivered attempt or a run started without a clear (INFERRED: a FAILED or STOPPED document
+    restarted with `delete=false`). Prod: not affected. Its executor never deletes metadata: `rag/svr/task_executor.py`
+    uses only `document_metadata_lock`, `get_document_metadata`, `update_document_metadata` and
+    `merge_extracted_metadata`. Prod deletes metadata only in the API reset (`api/apps/services/document_api_service.py:285`),
+    and RC-121 (fixed) writes the PATCH's metadata after that reset. A side effect of the missing lock: the batch
+    metadata route re-reads and writes back under the lock (`internal/service/document/document_metadata.go:874-879`),
+    so a purge landing between that read and write is undone. Code read; not reproduced; the restart trigger is
+    not traced. Lab: **C, provisional** (user data loss on a narrow trigger; it moves to A if a plain restart reaches
+    it). Fix direction (not designed): a run-side purge that keeps the user's metadata, as prod's executor does, or
+    one that takes the metadata lock and keeps the user's keys. Record:
+    `audits/rc650_x5_concurrent_writers_20261213.md` (lead note 13v, row 17).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
