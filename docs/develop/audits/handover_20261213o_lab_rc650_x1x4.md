@@ -7,6 +7,9 @@ This replaces 13n. The next free register number is **RC-717**. The 12c rules st
 
 ## State (see the ledger, 13o checkpoint)
 
+**Update (end of 13o):** X2 and X4 are MERGED to spike (`6ad270e0fd`, `a50942c692`; gates green on spike). The X1 inventory r2 is reviewed and committed (`11253e4a17`). Only X3 was still running: read `build-wp17/rc650x3-evidence/report.md` and `mutants.tsv`, verify, then route its review (Terra). **Next unit: the X1 code brief.** The rows below describe the state before the merges.
+
+
 | Unit | Branch / commit | State | Where the result is |
 |---|---|---|---|
 | X4 source loader | `rc650/x4` `69c3784fe3` | Terra r1: SHIP WITH FIXES (`audits/rc650_x4_review_terra_r1.md`); fix round 1 (F1, F2 Total-change restart and dedupe, F4, F5, F3 wording) sent to the implementer | `build-wp17/rc650x4-evidence/report_r1.md`, `mutants.tsv`; new commit on `rc650/x4` |

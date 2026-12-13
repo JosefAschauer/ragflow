@@ -24,6 +24,17 @@
 - **X1 inventory** `audits/rc650_x1_site_inventory_20261213.md` (Sonnet; 156 rows, 13 challenges). Lead rulings R1-R10
   are in its §7. An amendment pass applies them to a scratchpad r2; the review (Terra) comes after it, and the X1 code
   brief after the review.
+- **Merged to spike (13o, lead):**
+  - **X2:** `6ad270e0fd`, branch head `98b521761a`. Terra r1: SHIP WITH FIXES, one MINOR test cell (the per-key
+    `llm_id` fallback) and 2 NITs folded; 15/15 mutants killed.
+  - **X4:** `a50942c692`, branch head `88fd546b44`. Terra r1: SHIP WITH FIXES, F1-F5 folded; 17/17 mutants killed.
+    The F2 restart on a Total change was lead-read.
+  - Both gates were re-run green on spike after the merges.
+  - **Residual for X6:** a balanced delete-and-insert of the same `doc_id` between two pages keeps the Total, so a row can
+    still be skipped. This binds the X6 brief's lease decision (§2.14 #11).
+- **X1 inventory r2** (`11253e4a17`): 163 rows, 0 unsure, new class `unreachable-on-fork`, and `purge.go` in scope.
+  Terra r1 (Codex SHIP, plus one MINOR from the reviewing agent's own check, folded). The reviewer's go/ast scan matched all
+  163 keys and lines; the scanner is kept as `audits/rc650_x1_astscan/main.go`. **The X1 code brief is next.**
 - **X3** brief written. Host and lab gates are green on base; the implementer is running in `/home/jo/rf/ragflow_go-rc650x3`.
   **It merges only together with or after X5** (merging is a deploy of the live-mounted sidecar).
 
