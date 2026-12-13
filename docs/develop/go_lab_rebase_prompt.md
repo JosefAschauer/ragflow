@@ -5551,7 +5551,7 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
     stays as is);
   - `internal/service/datasetartifact/service.go` `compileEngine()` (`engine.CompileStore(engine.Get())`), used by
     `compiledSearchEngine` when no engine is injected and by the five direct sites; `structure_graph.go`
-    `graphRowSearch` takes the engine as its second parameter: the ten compile callers pass `compileEngine()`, and
+    `graphRowSearch` takes the engine as its second parameter: the eleven compile callers (ten in `structure_graph.go`, one in `service.go` `ListDocumentStructureClaims`) pass `compileEngine()`, and
     `structureSourceOrder` passes `engine.Get()`, so it stays on the router until X9 gives it its own fork read.
 - The view refuses features through the gate for every dataset (`RefuseDatasetFeature`): the nav keyword search
   (`refuseKeywordSearch`) and the wiki-graph keyword search are refused by name for a fork-profile dataset too, since
