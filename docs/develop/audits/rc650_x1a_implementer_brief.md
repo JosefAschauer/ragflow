@@ -78,7 +78,7 @@ stop and report it. An empty section is a valid answer.
    - `compiledSearchEngine` returns it when no engine is injected; the injected test engine still wins, unwrapped.
    - The five direct sites (`service.go:461`, `:772`, `:1676`, `:1837`, `structure_graph.go:108`) call
      `compileEngine()`.
-   - `graphRowSearch` takes the engine as its second parameter (after `ctx`) and keeps its nil check. The ten compile
+   - `graphRowSearch` takes the engine as its second parameter (after `ctx`) and keeps its nil check. The eleven compile
      callers pass `compileEngine()`; `structureSourceOrder` passes `engine.Get()`, so it stays on the router (the X9
      ruling).
 3. **Keyword searches on fork datasets are refused after X1a** (design P1.5, Terra r1 F4). `refuseKeywordSearch`
