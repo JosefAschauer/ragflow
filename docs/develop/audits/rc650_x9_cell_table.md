@@ -148,3 +148,15 @@ environmental, not X9.
 Terra r1 (`rc650_x9_brief_review_terra_r1.md`): SHIP WITH FIXES. F1-F10 lead-verified against the code and folded
 (F3 adds C6, X9P97c, `ar-tree-noguard`; F2 drops `nv-summ-fallthrough`; F4 narrows the cited-pin claim; F6 and F10 fix
 the gate). One round; the next review is the diff review.
+
+## After implementation (lead, 13s; merged `93f43a937b`)
+
+Corrections the implementer found, accepted by Terra diff r1 (`rc650_x9_review_terra_r1.md`, SHIP):
+- **X9P93w control.** On qdrant the view side of `QueryPages` cannot be positive: the compile-store view refuses the
+  `wiki_search` feature, and the chunk store refuses its text match. The pin keeps `QueryPages` (router: empty, nil
+  error) and adds a filter-only search (router 0 rows, view 1 row), which kills `ws-router-store`.
+- **Fork mode in the existing unit tests.** Undecided mode counts as on, so C1-C3 broke 21 existing `nlp` and
+  `agentic_rag` tests. A `TestMain` in each new unit file sets fork mode off for the package; the pins turn it on.
+- **Pins X9P97a/X9P97c** also bind `{fork, plain}` (Terra F1): a guard on the last id only fails both (lead mutant).
+- Harness notes for the next qdrant fork pin: the bounded engine refuses `DropChunkStore` once a profile row exists,
+  so delete the profile row first; rows planted through the router need `doc_id` and `available_int`.

@@ -5576,3 +5576,23 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   takes upstream's split row keeps this field. Pin: `internal/service/nlp`
   `TestRC650X1BA54c_SplitReplacesTheCompiledCluster` (integration, qdrant-go).
 
+
+## L112 — Navigation refuses fork datasets; structure source order reads the fork store (register RC-650 X9; 2026-12-13)
+
+- `internal/service/nlp/datasetnav.go`: `NavService.Search` starts with the package guard `navForkGuard`
+  (`forkprofile.Guard(dao.ErrForkNavigation)`) and returns its error; `SummariesByDocIDs` runs the same guard after
+  its empty-input return and answers an empty map with a Warn. `internal/agentic_rag/tool_navigate_structure.go` and
+  `tool_navigate_tree.go` `invokableRun` run `navigateStructureForkGuard` on the whole bound slice after the
+  empty-scope return, so the model reads the named refusal, not "nav-tree descent failed". A rebase that takes
+  upstream's versions of these entries keeps the guards. Pins: `internal/service/nlp` `TestRC650X9P94a`-`P94d`,
+  `internal/agentic_rag` `TestRC650X9P97a`/`P97c`, `internal/service/nav` `TestRC650X9P93n` (unit).
+- `internal/service/datasetartifact/structure_graph.go` `structureSourceOrder`: on a fork dataset
+  (`forkprofile.Scope` = `ForkAll`) it reads each source id by `GetChunk` on `ragflow_<tenant>` through the router,
+  skips absent rows and keeps a zero `chunk_order_int`; other datasets keep `graphRowSearch`. One row in
+  `internal/engine/testdata/compile_sites.tsv` (`…structureSourceOrder::GetChunk::1 source`). Pins:
+  `internal/service/datasetartifact` `TestRC650X9P91`, `P92`, `P95a`, `P95b`, `P96`; `wikisearch` `TestRC650X9P93w`,
+  `agentic_rag` `TestRC650X9P93c` (integration, qdrant-go). `TestRC644P14ForkProfileDatasetRefusedByName` is deleted
+  (X9P92 replaces it: a never-compiled fork dataset answers empty).
+- Test harness: `TestMain` in `internal/service/nlp/rc650_x9_test.go` and `internal/agentic_rag/rc650_x9_test.go`
+  sets `forkmode.Set(false)` for the package (undecided mode counts as on; the pins turn it on per test). A later
+  `TestMain` in either package merges into these.

@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13s): X9 merged; X5 pre-reads 1, 2, 6, 7; RC-718
+
+- **X9 merged** (`93f43a937b`; `rc650/x9` `114c90ae23`). Implementer (Sonnet) green at gate steps 7, 8, 9, 12 on its
+  first mutant run. Lead rerun at `fd3d2ee7b4`: `go`, `unit` (nl ar at en nv), `qdrant` (da nl aq ws) whole packages
+  ok, 18/18 mutants killed by every listed cell; P14 gone, `da` fully green. Terra diff r1 SHIP
+  (`audits/rc650_x9_review_terra_r1.md`): F1 Low (pins bound only fork-last) folded by a `{fork, plain}` binding,
+  proven by a last-id-only guard mutant failing X9P97a and X9P97c; Codex's Medium on X9P93w rejected (the view
+  refuses `QueryPages`, so `err == nil` separates router from view). Lead reran `go` and `unit ar` after the amend.
+  Rebase L112. Cell-table notes added after merge (P93w control, `TestMain`).
+- **X5 pre-reads** (`audits/rc650_x5x6_preread_20261213.md`): item 1 closed, ruling (a); the mode check failed and
+  is **RC-718** (B, rides X5: Go reads `plan`/`no_plan`, never the UI's and prod's `config.mode`). Item 2 closed
+  (model fallback prod vs Go). Item 6: clear-site enumeration `audits/rc650_x5_clear_sites_20261213.md` (explorer,
+  lead-checked), review pending. Item 7: alteration eligibility unblocked, follow-up unit X2b after X9.
+
 ## 2026-12-13 (13r): X9 planned and brief-reviewed; P14 red since X1a; X5 pre-reads
 
 - **P14 red on spike since the X1a merge** `7b7b8f712d`: `TestRC644P14ForkProfileDatasetRefusedByName` expects the
