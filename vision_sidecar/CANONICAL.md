@@ -366,7 +366,7 @@ Each check is the fork's own predicate or its exact inline expression:
 | `chat_llm_id` | A document that runs a chat extra and whose effective chat id (`canonical.chat_llm_id`) is no string of at most 512 characters (a list, a dict, a number; no model row can be named by a longer one). |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
 
-KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:430-431`). In the fork it gates no
+KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:437-438`). In the fork it gates no
 document's parse: it queues the dataset's settle-time build (`DocumentService._maybe_queue_visual_graph`,
 `document_service.py:2155`, called from the settle at `:1995-1999`). The lab runs that build per dataset in
 visual-graph mode (below), started by Go's sweep (rebase invariant L40).
