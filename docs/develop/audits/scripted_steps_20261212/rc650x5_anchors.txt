@@ -41,3 +41,11 @@ internal/ingestion/component/knowledge_compiler/component.go:287:result := merge
 internal/ingestion/component/knowledge_compiler/component.go:361:^func overlayTemplateConfig\(param \*common.Param, cfg map\[string\]any\)
 internal/engine/compile_store.go:19:^func CompileStore\(e DocEngine\) DocEngine
 internal/service/ingestion_task_service.go:1097:^func \(s \*IngestionTaskService\) createAndEnqueueWithKBCache\(
+# 13x additions (Neon r2 fold)
+internal/ingestion/forkrun/vg_lease.go:157:held, cancel := context\.WithCancelCause\(holdCtx\)
+internal/ingestion/forkrun/vg_lease.go:176:cancel\(errLeaseLost\)
+internal/ingestion/service/ingestion_service.go:677:defer releaseRun\(\)
+internal/ingestion/service/ingestion_service.go:740:runCtx = ingestprogress\.WithAttempt\(leaseCtx, 
+internal/ingestion/service/ingestion_service.go:777:e\.executeTaskWithHeartbeat\(taskRootCtx, taskCtx, hb\)
+internal/engine/qdrant/chunkstore.go:404:return nil, err
+internal/ingestion/knowledge_compile/wiki_map_store.go:84:"id": +state\.Key,
