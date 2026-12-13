@@ -11846,7 +11846,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     batch, and RC-649's in-order retry cannot close it. Lab: **B, rides with the RC-649 unit** (its §2.6 claim must
     narrow); the design decides the fix or a split. RC-649 design r2: fixed by U5 (consumer reconcile plus a corrective
     event from `revertStatusToggle`). **2026-12-13: U5 merged into spike as `d155488d10` (fix commits `9c04d6159f`,
-    `2edfe68419`; S8 pin fixes `292e78662a`, `c2f5e2a90c`); not yet deployed. Pins 19/19 PASS (kc 12, ds 6, S8 on
+    `2edfe68419`; S8 pin fixes `292e78662a`, `c2f5e2a90c`); deployed to the lab the same day (binary `98d8478a…`,
+    `audits/rc649_u5u6_deploy_20261213/README.md`). Pins 19/19 PASS (kc 12, ds 6, S8 on
     qdrant-go); mutants 21/21 KILLED. Reviews: Terra r1 and Neon r2, test-only findings, fixed. The F2 fix is unreviewed
     (round cap); the operator approved the merge and deploy.** Part of it stays open (design C5, narrowed): a toggle whose store write fails and
     whose status restore then fails because MySQL fails probably loses the corrective event too (same database, D6).
@@ -12010,7 +12011,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Reach: the upstream-kind wiki path that RC-644 makes go-live.
     - Lab: **B, rides with the RC-649 unit** (the event and queue contract). Its design decides between settling the
       status first and a durable publish.
-    - **First half fixed 2026-12-13 as RC-649 U6, merged to spike `d10292db46` (not deployed yet; deploys with U5).**
+    - **First half fixed 2026-12-13 as RC-649 U6, merged to spike `d10292db46`; deployed with U5 the same day (binary `98d8478a…`).**
       - `e6293b4e2b`: `runTask` publishes the staged compile event only when `settled` is DONE, and clears it
         otherwise. Pins G1-G4; mutants M1 (unconditional), M2 (inverted) and M4 (DONE or CANCEL) are KILLED.
       - Review r1 (Terra) F1, fixed in `4b996378f1`: `MarkCompleted` returned nil for a task that was already STOPPED

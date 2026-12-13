@@ -1,0 +1,10 @@
+inflight_total
+0
+backlog_total
+0
+state	claim_attempts	COUNT(*)
+completed	0	8
+status	COUNT(*)
+COMPLETED	214
+FAILED	18
+STOPPED	4

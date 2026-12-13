@@ -1,5 +1,17 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-649 U5 and U6 deployed to the lab (binary `98d8478a…`)
+
+- **Code:** spike `3be8eab435`, replacing `5751b44e…` (`ec2f045219`). Build: LLD 20.1.8, help ok for all four modes.
+- **No `--migrate`:** the delta has no entity, migration, schema, template, web or docker path.
+- **Preflight:** 0 active `ingestion_task`, 0 `artifact_enrichment`, compile backlog and inflight 0.
+- **Backups:** DB dump `ragflow_go.pre-rc649u5u6-20261213T101537Z.sql.gz` and the old binary.
+- **Result:** api, ingestor and admin run `98d8478a…`, RestartCount 0. The log scan is 0 on every item, error-level
+  lines included. The MySQL scan is clean. The retrieval smoke gives 3/3 code 0.
+- **Not run:** the optional live RC-653 toggle check, which would start a compile batch on the shared fixture.
+- Record: `audits/rc649_u5u6_deploy_20261213/README.md`.
+- **Remaining:** A6 and A8. U7 stays blocked (OQ11). RC-673 waits on prod's RC-643.
+
 ## 2026-12-13: RC-649 U5 (RC-653) merged (not deployed); deploy of U5 and U6 approved
 
 - **U5:** `rc649/u5` merged into spike as `d155488d10`.

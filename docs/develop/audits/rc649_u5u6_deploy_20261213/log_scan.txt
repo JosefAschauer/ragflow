@@ -1,0 +1,11 @@
+reclaimed expired inflight lease: api=0 ing=0 adm=0
+claim folded unacked inflight entries: api=0 ing=0 adm=0
+inflight not empty after ack: api=0 ing=0 adm=0
+Qdrant delete verification failed: api=0 ing=0 adm=0
+batch processing failed: api=0 ing=0 adm=0
+failed after the claim attempt cap: api=0 ing=0 adm=0
+byte drift: api=0 ing=0 adm=0
+[Tt]raceback: api=0 ing=0 adm=0
+panic: api=0 ing=0 adm=0
+error lines: api=0 ing=0 adm=0
+warn lines: api=1 ing=2 adm=0
