@@ -12534,6 +12534,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - The G4 fixture (`TestStoppingRunSettlesStoppedAndIsSwept`) stages an enrichment row. `assertSlotsEmpty` passes
       there because the slot is deleted on publish, not because nothing was published. Not measured.
     - Open question: is enrichment after a stop intended? Prod twin not read. Lab: **C** until that is answered.
+  - **RC-708 (lab Go, pre-existing, untraced effect; RC-649 U5 lead enumeration 2026-12-13): a pipeline run whose
+    output is nil or has no chunks leaves the document's earlier compiled rows in place.**
+    - `processOutput` returns before `reconcileDocumentCompiledProducts` on a nil output and on zero chunks
+      (`pipeline_executor.go:437-449`, lead-read; reconcile call `:504`). Only a re-parse with `RerunWithDelete`
+      clears them first (`document_parse.go:180-181`, lead-read).
+    - Not traced: whether the zero-chunk result reaches the `doc_state` backup (`ingestion_service/doc_state.go`
+      `:112-159`), which may remove them for non-fork datasets; fork profiles skip it (explorer reading).
+    - Not a U5 stop: base's status event already names every stored compiled variant (`documentKnowledgeCompileTypes`,
+      `IncludeUnavailable: true`), and the consumer's load is a subset of those rows, so a toggle routes these rows on
+      base too (`audits/rc649_u5_delta_20261213.md`, addendum A1). Prod twin not read. Lab: **C**.
+  - **RC-709 (lab Go, pre-existing, untraced effect; RC-649 U5 lead enumeration 2026-12-13): a re-parse with no
+    resolved variants leaves the document's `wiki_contribution_state` row.**
+    - The row (`compile_kwd=wiki`, `doc_id "wiki_contribution:<docID>"`, `wiki_contribution.go:176-180`) lies outside
+      the re-parse `doc_id` filter (`wiki_refresh.go:173`) and the reconcile filter (`pipeline_executor.go:902`). Only
+      the consumer removes it (`wiki_contribution.go:444-458`), and re-parse publishes that cleanup only when its
+      variants are non-empty (`document_parse.go:525-527`). Explorer reading, not lead-verified. Prod twin not read.
+      Lab: **C**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

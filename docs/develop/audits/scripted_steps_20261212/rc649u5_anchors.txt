@@ -1,0 +1,31 @@
+# RC-649 U5 / RC-653 (rc649_fix_design_20261211.md §2.5 r3 as amended by rc649_u5_delta_20261213.md) anchors
+# (path:line:ERE), checked by wt_setup.sh against the worktree at 75a9a9654e (spike/go-qdrant-rc1).
+internal/ingestion/knowledge_compile/consumer.go:86:db \*gorm\.DB
+internal/ingestion/knowledge_compile/consumer.go:682:^func \(c \*Consumer\) processBatch\(
+internal/ingestion/knowledge_compile/consumer.go:723:type docState struct
+internal/ingestion/knowledge_compile/consumer.go:758:for docID, st := range byDoc
+internal/ingestion/knowledge_compile/consumer.go:762:case EventTypeDisabled:
+internal/ingestion/knowledge_compile/consumer.go:772:if st\.sawDeleted \{
+internal/ingestion/knowledge_compile/consumer.go:815:wikiOnly := len\(completed\) > 0
+internal/ingestion/knowledge_compile/consumer.go:1681:^func productsForVariants\(
+internal/ingestion/knowledge_compile/wiki_contribution.go:374:len\(entry\.Variants\) > 0 && !variantsContain\(entry\.Variants, "wiki"\)
+internal/ingestion/knowledge_compile/event.go:125:^func PublishDeleted\(
+internal/ingestion/knowledge_compile/event.go:137:^func PublishEnabled\(
+internal/ingestion/knowledge_compile/event.go:147:^func PublishDisabled\(
+internal/ingestion/task/pipeline_executor.go:504:s\.reconcileDocumentCompiledProducts\(ctx, oldCompiledProductIDs, chunks\)
+internal/service/document/document_dataset_update.go:125:s\.documentDAO\.UpdateByID\(ctx, dao\.DB, docID, map\[string\]interface\{\}\{"status": status\}\)
+internal/service/document/document_dataset_update.go:134:s\.revertStatusToggle\(ctx, kb\.TenantID, doc\.KbID, docID, status, previousStatus, false, false\)
+internal/service/document/document_dataset_update.go:144:s\.revertStatusToggle\(ctx, kb\.TenantID, doc\.KbID, docID, status, previousStatus, true, false\)
+internal/service/document/document_dataset_update.go:165:s\.revertStatusToggle\(ctx, kb\.TenantID, doc\.KbID, docID, status, previousStatus, true, true\)
+internal/service/document/document_dataset_update.go:177:s\.publishKnowledgeCompileStatusChange\(ctx, kb\.TenantID, doc\.KbID, docID, statusInt\)
+internal/service/document/document_dataset_update.go:202:^const statusRevertTimeout = 30 \* time\.Second
+internal/service/document/document_dataset_update.go:215:^func \(s \*DocumentService\) revertStatusToggle\(
+internal/service/document/document_parse.go:1121:^func \(s \*DocumentService\) updateDocumentStatusOnly\(
+internal/service/document/document_parse.go:1138:s\.revertStatusToggle\(ctx, kb\.TenantID, doc\.KbID, doc\.ID, statusStr, previousStatus, true, false\)
+internal/service/document/document_parse.go:1145:s\.revertStatusToggle\(ctx, kb\.TenantID, doc\.KbID, doc\.ID, statusStr, previousStatus, true, true\)
+internal/service/document/document_parse.go:1152:s\.publishKnowledgeCompileStatusChange\(ctx, kb\.TenantID, doc\.KbID, doc\.ID, status\)
+internal/service/document/document_parse.go:573:publishCtx, cancel := context\.WithTimeout\(context\.WithoutCancel\(ctx\), 15\*time\.Second\)
+internal/service/document/knowledge_compile_status.go:37:^func \(s \*DocumentService\) publishKnowledgeCompileStatusChange\(
+internal/service/document/document_vision_status_test.go:386:^func TestDocumentStatusToggleRevertReportsAFailedStatusRestore\(
+internal/service/document/document_vision_status_test.go:447:^func TestDocumentStatusToggleRestoresOnTextFailure\(
+internal/entity/document.go:49:Status +\*string +`gorm:"column:status;size:1;index;default:'1'"
