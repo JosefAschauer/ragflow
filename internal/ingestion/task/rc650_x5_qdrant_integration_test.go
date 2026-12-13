@@ -39,7 +39,7 @@ type x5QdrantFix struct {
 // snapshot rows), binds a template of the given kind through the fork profile,
 // plants the document's source rows in the tenant collection and wires the
 // compiler's model and vector-size seams.
-func x5QdrantSetup(t *testing.T, kb, kind string, snapshot ...map[string]any) *x5QdrantFix {
+func x5QdrantSetup(t *testing.T, kb, kind string, chat kc.ChatInvoker, snapshot ...map[string]any) *x5QdrantFix {
 	t.Helper()
 	env := x1bSetup(t)
 	env.dataset(kb)
@@ -74,7 +74,7 @@ func x5QdrantSetup(t *testing.T, kb, kind string, snapshot ...map[string]any) *x
 	const dim = 2
 	kc.SetDepsResolver(func(_ context.Context, tenantID, _, _ string) (kc.Deps, error) {
 		store := knowledge_compile.NewWikiMapVersionStoreWithVectorSizeResolver(env.db, env.view, func(context.Context) (int, error) { return dim, nil })
-		return kc.Deps{Chat: x5Chat{}, Embed: x5Embed{dim: dim}, WikiMapVersions: store.(kc.WikiMapVersionStore), TenantID: tenantID,
+		return kc.Deps{Chat: chat, Embed: x5Embed{dim: dim}, WikiMapVersions: store.(kc.WikiMapVersionStore), TenantID: tenantID,
 			ModelContextLen: kc.DefaultLLMContextLength}, nil
 	})
 	previousSize := forkCompileVectorSize
@@ -152,7 +152,7 @@ func TestRC650X5P52_BoundWikiTemplate(t *testing.T) {
 		return map[string]any{"id": id, "doc_id": x5QdrantDoc, "type_kwd": "wiki_page", "compile_kwd": "wiki", "available_int": 0,
 			"slug_kwd": "entity/" + id, "content_with_weight": "an earlier generation"}
 	}
-	f := x5QdrantSetup(t, "x5p52", "wiki", snapshot("x5-old-1"), snapshot("x5-old-2"))
+	f := x5QdrantSetup(t, "x5p52", "wiki", x5Chat{}, snapshot("x5-old-1"), snapshot("x5-old-2"))
 	res := f.run(t)
 	if !slices.Equal(res.Variants, []string{"wiki"}) {
 		t.Fatalf("variants %v; want wiki", res.Variants)
@@ -196,10 +196,19 @@ func TestRC650X5P52_BoundWikiTemplate(t *testing.T) {
 // P53: a bound non-wiki template writes visible rows, names its variant, needs
 // no active state and writes no navigation row.
 func TestRC650X5P53_BoundTreeTemplate(t *testing.T) {
-	f := x5QdrantSetup(t, "x5p53", "tree")
+	for _, tc := range []struct {
+		kind string
+		chat kc.ChatInvoker
+	}{{"tree", x5Chat{}}, {"structure", x5StructureChat{}}} {
+		t.Run(tc.kind, func(t *testing.T) { x5NonWikiTemplate(t, tc.kind, tc.chat) })
+	}
+}
+
+func x5NonWikiTemplate(t *testing.T, kind string, chat kc.ChatInvoker) {
+	f := x5QdrantSetup(t, "x5p53"+kind, kind, chat)
 	res := f.run(t)
-	if !slices.Equal(res.Variants, []string{"tree"}) {
-		t.Fatalf("variants %v; want tree", res.Variants)
+	if !slices.Equal(res.Variants, []string{kind}) {
+		t.Fatalf("variants %v; want %s", res.Variants, kind)
 	}
 	f.assertCompileCollection(t)
 	rows := f.rows()
@@ -208,7 +217,7 @@ func TestRC650X5P53_BoundTreeTemplate(t *testing.T) {
 	}
 	for _, row := range rows {
 		if row["available_int"] == float64(0) {
-			t.Errorf("tree row %s is hidden", x5RowID(row))
+			t.Errorf("%s row %s is hidden", kind, x5RowID(row))
 		}
 		if row["type_kwd"] == "wiki_map_active" {
 			t.Errorf("MAP active row %s for a template with no state", x5RowID(row))

@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -148,6 +149,7 @@ type x5Engine struct {
 	inserted  []map[string]any
 	attempted []string
 	deletes   []map[string]any
+	deleteIdx []string
 	failOn    map[string]error
 	partial   bool
 	drift     bool
@@ -261,9 +263,10 @@ func (e *x5Engine) InsertChunks(_ context.Context, rows []map[string]any, _, _, 
 	return nil, nil
 }
 
-func (e *x5Engine) DeleteChunks(_ context.Context, condition map[string]any, _, _ string) (int64, error) {
+func (e *x5Engine) DeleteChunks(_ context.Context, condition map[string]any, indexName, _ string) (int64, error) {
 	e.mu.Lock()
 	e.deletes = append(e.deletes, condition)
+	e.deleteIdx = append(e.deleteIdx, indexName)
 	e.mu.Unlock()
 	return 0, e.call("delete")
 }
@@ -367,7 +370,7 @@ type x5Fix struct {
 	versions  *x5Versions
 	in        ForkCompileInput
 	rec       ForkCompileRecord
-	chat      x5Chat
+	chat      kc.ChatInvoker
 	sizeErr   error
 	depsErr   error
 	templates []string
@@ -424,7 +427,7 @@ func x5Setup(t *testing.T, tpls ...x5Tpl) *x5Fix {
 	doc := entity.Document{ID: x5Doc, KbID: x5KB, Status: &one, ParserConfig: entity.JSONMap{}}
 	mustCreate(&doc)
 
-	f := &x5Fix{t: t, db: db, source: &x5Engine{source: x5SourceRows}, compile: &x5Engine{}}
+	f := &x5Fix{t: t, db: db, source: &x5Engine{source: x5SourceRows}, compile: &x5Engine{}, chat: x5Chat{}}
 	f.versions = &x5Versions{eng: f.compile}
 	f.in = ForkCompileInput{DB: db, Source: f.source, Compile: f.compile, Tenant: &entity.Tenant{ID: x5Tenant},
 		KB: &entity.Knowledgebase{ID: x5KB}, Doc: &doc}
@@ -479,6 +482,31 @@ func (f *x5Fix) noDeletes() {
 	f.t.Helper()
 	if len(f.source.deletes) != 0 || len(f.compile.deletes) != 0 {
 		f.t.Errorf("DeleteChunks issued: source %v, compile %v", f.source.deletes, f.compile.deletes)
+	}
+}
+
+// x5StructureChat answers the structure variant's three call shapes with one
+// entity pair and one relation, citing the first source row.
+type x5StructureChat struct{}
+
+func (x5StructureChat) Chat(_ context.Context, req kc.ChatRequest) (*kc.ChatResponse, error) {
+	items := func(rows ...map[string]any) *kc.ChatResponse {
+		for _, row := range rows {
+			row["source_chunk_ids"] = []string{"s1"}
+		}
+		body, _ := json.Marshal(map[string]any{"items": rows})
+		return &kc.ChatResponse{Content: string(body)}
+	}
+	switch {
+	case strings.HasPrefix(req.UserPrompt, "Pair "):
+		return &kc.ChatResponse{Content: `{"pairs":[]}`}, nil
+	case strings.HasPrefix(req.UserPrompt, "Item A (existing):"):
+		return &kc.ChatResponse{Content: `{"duplicated":false,"merged":null}`}, nil
+	case strings.Contains(req.SystemPrompt, "## Known Entities:"):
+		return items(map[string]any{"type": "linked", "source": "Fox", "target": "Dog", "description": "the fox passes the dog"}), nil
+	default:
+		return items(map[string]any{"type": "animal", "name": "Fox", "description": "a quick fox"},
+			map[string]any{"type": "animal", "name": "Dog", "description": "a lazy dog"}), nil
 	}
 }
 
@@ -600,6 +628,23 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 		for _, row := range f.compile.inserted {
 			if asCompiledKwd(row) == "" || enginetypes.IsNavigationRow(row) {
 				t.Errorf("row %v is not a compiled row", row["id"])
+			}
+		}
+	})
+
+	t.Run("a structure template returns no state and no error; its rows are visible compiled rows", func(t *testing.T) {
+		f := x5Setup(t, x5Tpl{id: "tpl-structure", kind: "structure"})
+		f.chat = x5StructureChat{}
+		res := f.mustRun()
+		if !reflect.DeepEqual(res.Variants, []string{"structure"}) || len(f.compile.inserted) == 0 {
+			t.Fatalf("variants %v, inserted %d", res.Variants, len(f.compile.inserted))
+		}
+		if f.compile.opCount("map-get")+f.compile.opCount("map-put") != 0 {
+			t.Errorf("MAP ops %v for a template with no state", f.compile.ops)
+		}
+		for _, row := range f.compile.inserted {
+			if asCompiledKwd(row) == "" || enginetypes.IsNavigationRow(row) || row["available_int"] == 0 {
+				t.Errorf("row %v is not a visible compiled row", row)
 			}
 		}
 	})
@@ -788,4 +833,49 @@ func TestRC650X5P513_DatasetLanguage(t *testing.T) {
 			t.Errorf("%s language: content_ltks %q; want the default (English) tokens", name, got)
 		}
 	}
+}
+
+// TestRC650X5P54_DeleteForkCompileIDs pins the delete's paging: pages of 1000,
+// each carrying the id list and the dataset, on the tenant's index, stopping at
+// the first error.
+func TestRC650X5P54_DeleteForkCompileIDs(t *testing.T) {
+	ids := make([]string, 2001)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("id-%04d", i)
+	}
+	t.Run("2001 ids go in pages of 1000, 1000 and 1", func(t *testing.T) {
+		eng := &x5Engine{}
+		if err := DeleteForkCompileIDs(t.Context(), eng, x5Tenant, x5KB, ids); err != nil {
+			t.Fatal(err)
+		}
+		if len(eng.deletes) != 3 {
+			t.Fatalf("%d delete calls; want 3", len(eng.deletes))
+		}
+		var all []string
+		for i, want := range []int{1000, 1000, 1} {
+			page, _ := eng.deletes[i]["id"].([]string)
+			if len(page) != want || eng.deletes[i]["kb_id"] != x5KB || eng.deleteIdx[i] != "ragflow_"+x5Tenant {
+				t.Errorf("page %d: %d ids, filter %v, index %q; want %d ids, kb_id %s, index ragflow_%s", i, len(page), eng.deletes[i], eng.deleteIdx[i], want, x5KB, x5Tenant)
+			}
+			all = append(all, page...)
+		}
+		if !slices.Equal(all, ids) {
+			t.Error("the pages do not cover the ids in order")
+		}
+	})
+	t.Run("an error on page 2 stops with no page 3", func(t *testing.T) {
+		eng := &x5Engine{failOn: map[string]error{}}
+		// The error is read before the hook runs, so arming it on the first call fails the second.
+		eng.hook = func(string) {
+			eng.mu.Lock()
+			eng.failOn["delete"] = errors.New("engine down")
+			eng.mu.Unlock()
+		}
+		if err := DeleteForkCompileIDs(t.Context(), eng, x5Tenant, x5KB, ids); err == nil {
+			t.Fatal("no error from a failed page")
+		}
+		if len(eng.deletes) != 2 {
+			t.Fatalf("%d delete calls; want 2 (stop at the failed page)", len(eng.deletes))
+		}
+	})
 }

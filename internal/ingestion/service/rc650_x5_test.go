@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,14 @@ var x5New, x5Stale = []string{"new-1", "new-2"}, []string{"stale-1"}
 type x5Delete struct {
 	tenant, kb string
 	ids        []string
+	// live and deadline describe the deleter's context: the discard must run on
+	// a live context with its own deadline, whatever state the task's is in.
+	live, deadline bool
+}
+
+func x5Record(ctx context.Context, tenantID, kbID string, ids []string) x5Delete {
+	_, deadline := ctx.Deadline()
+	return x5Delete{tenant: tenantID, kb: kbID, ids: append([]string(nil), ids...), live: ctx.Err() == nil, deadline: deadline}
 }
 
 // x5Publisher records what the DONE publish carries and how many deletes had
@@ -90,10 +99,10 @@ func x5NewRun(t *testing.T) *x5Run {
 		r.mu.Unlock()
 		return compile(ctx, in, rec)
 	}
-	forkCompileDeleter = func(_ context.Context, tenantID, kbID string, ids []string) error {
+	forkCompileDeleter = func(ctx context.Context, tenantID, kbID string, ids []string) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.deletes = append(r.deletes, x5Delete{tenant: tenantID, kb: kbID, ids: append([]string(nil), ids...)})
+		r.deletes = append(r.deletes, x5Record(ctx, tenantID, kbID, ids))
 		return r.deleteErr
 	}
 	previousScheduler := knowledge_compile.DefaultPublisher()
@@ -156,6 +165,9 @@ func x5OneDelete(t *testing.T, r *x5Run, want []string) {
 	got := r.deleted()
 	if len(got) != 1 || !reflect.DeepEqual(got[0].ids, want) || got[0].tenant != x5Tenant || got[0].kb != x5KB {
 		t.Fatalf("deletes %+v; want exactly one of %v on %s/%s", got, want, x5Tenant, x5KB)
+	}
+	if !got[0].live || !got[0].deadline {
+		t.Fatalf("delete context live %v, with deadline %v; want both", got[0].live, got[0].deadline)
 	}
 }
 
@@ -351,6 +363,56 @@ func TestRC650X5P59_DiscardAndStaleDelete(t *testing.T) {
 		x5OneDelete(t, r, x5New)
 	})
 
+	t.Run("F4 a panic after DONE keeps the DONE attempt's rows", func(t *testing.T) {
+		r := x5NewRun(t)
+		var mu sync.Mutex
+		var calls [][]string
+		forkCompileDeleter = func(_ context.Context, _, _ string, ids []string) error {
+			mu.Lock()
+			calls = append(calls, append([]string(nil), ids...))
+			mu.Unlock()
+			if slices.Contains(ids, x5Stale[0]) {
+				panic("the stale delete failed hard")
+			}
+			return nil
+		}
+		if status := r.deliver(); status != common.COMPLETED {
+			t.Fatalf("task %s; want COMPLETED", status)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(calls) == 0 || !slices.Contains(calls[0], x5Stale[0]) {
+			t.Fatalf("delete calls %v; want the stale delete first", calls)
+		}
+		for _, ids := range calls {
+			for _, id := range x5New {
+				if slices.Contains(ids, id) {
+					t.Fatalf("delete calls %v: the DONE document's row %s was deleted", calls, id)
+				}
+			}
+		}
+	})
+
+	t.Run("F1 the slot holds the run lease's context, not the task's root", func(t *testing.T) {
+		r := x5NewRun(t)
+		var held <-chan struct{}
+		r.compile = func(_ context.Context, _ taskpkg.ForkCompileInput, rec *taskpkg.ForkCompileRecord) (taskpkg.ForkCompileResult, error) {
+			x5Fill(rec)
+			held = r.f.ingestor.forkCompileSlotOf(r.f.taskID).leaseCtx.Done()
+			return taskpkg.ForkCompileResult{Variants: []string{"wiki"}}, nil
+		}
+		if status := r.deliver(); status != common.COMPLETED {
+			t.Fatalf("task %s; want COMPLETED", status)
+		}
+		// The task's root context shares the ingestor context's done channel; the
+		// lease context is its own cancel-cause child, the only one a lost lease
+		// cancels. The renewal period is five minutes, so the loss itself cannot
+		// be driven in a test; the helper cell above pins what the fence does with it.
+		if held == nil || held == r.f.ingestor.ctx.Done() {
+			t.Fatalf("slot context done channel %v, ingestor root %v; want the lease's own context", held, r.f.ingestor.ctx.Done())
+		}
+	})
+
 	t.Run("D8 a delivery whose compile never ran discards nothing", func(t *testing.T) {
 		r := x5NewRun(t)
 		r.compile = func(context.Context, taskpkg.ForkCompileInput, *taskpkg.ForkCompileRecord) (taskpkg.ForkCompileResult, error) {
@@ -391,8 +453,8 @@ func TestRC650X5P59_DiscardAndStaleDelete(t *testing.T) {
 func TestRC650X5P59_SlotAndRecord(t *testing.T) {
 	var deletes []x5Delete
 	previous := forkCompileDeleter
-	forkCompileDeleter = func(_ context.Context, tenantID, kbID string, ids []string) error {
-		deletes = append(deletes, x5Delete{tenant: tenantID, kb: kbID, ids: append([]string(nil), ids...)})
+	forkCompileDeleter = func(ctx context.Context, tenantID, kbID string, ids []string) error {
+		deletes = append(deletes, x5Record(ctx, tenantID, kbID, ids))
 		return nil
 	}
 	t.Cleanup(func() { forkCompileDeleter = previous })
@@ -452,6 +514,10 @@ func TestRC650X5P59_SlotAndRecord(t *testing.T) {
 		e.discardForkCompileDetached(stopped, "live")
 		if len(deletes) != 1 || !reflect.DeepEqual(deletes[0].ids, x5New) {
 			t.Fatalf("deletes %+v; want the attempt's NewIDs even when the task's own context is done (a user stop)", deletes)
+		}
+		// F2: the delete runs on its own live, bounded context, not the stopped task's.
+		if !deletes[0].live || !deletes[0].deadline {
+			t.Fatalf("delete context live %v, with deadline %v after a user stop; want a detached context with a deadline", deletes[0].live, deletes[0].deadline)
 		}
 	})
 

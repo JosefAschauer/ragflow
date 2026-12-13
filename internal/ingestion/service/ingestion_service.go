@@ -1121,6 +1121,11 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 		e.clearPendingCompileEvent(task.ID)
 		return false
 	}
+	if settled == entity.TaskStatusDone {
+		// The attempt's rows are the DONE generation's now: a panic below must
+		// not let the recover discard them.
+		e.keepForkCompileRows(task.ID)
+	}
 	// completeTask may settle a concurrently stopped task to STOPPED instead of
 	// COMPLETED. Both the run row and the progress snapshot must carry the
 	// status that was actually persisted, not an unconditional DONE.

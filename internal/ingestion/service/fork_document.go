@@ -413,6 +413,15 @@ func (e *Ingestor) discardForkCompileDetached(ctx context.Context, taskID string
 	}
 }
 
+// keepForkCompileRows hands the attempt's rows to the DONE generation: once the
+// task has settled DONE they are the document's current rows, so a later panic
+// in the settle path must not discard them. StaleIDs stay for the K11 delete.
+func (e *Ingestor) keepForkCompileRows(taskID string) {
+	if slot := e.forkCompileSlotOf(taskID); slot != nil {
+		slot.rec.NewIDs = nil
+	}
+}
+
 // deleteForkCompileStale deletes the rows of the document's earlier generation
 // that the finished compile did not rewrite (StaleIDs), after the task settled
 // DONE and before its event is published. It runs under the discard's fence; a
