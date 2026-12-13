@@ -1506,6 +1506,7 @@ func (s *NavService) maybeSplitCluster(ctx context.Context, tenantID, kbID, clus
 		}
 		row := map[string]interface{}{
 			"id":                  navClusterID(tenantID, kbID, spl.name),
+			"doc_id":              kbID, // as the create path (:1114): an engine skips a row without doc_id
 			"compile_kwd":         splitCompileKind,
 			"scope_kwd":           "dataset",
 			"available_int":       0,

@@ -5562,3 +5562,17 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
 - Pins: `internal/engine` `TestRC650X1P1_ViewRouting`, `TestRC650X1P2_SiteInventory`, `TestRC650X1P5_ViewSurface`;
   `internal/ingestion/task` `TestRC650X1P4_DirtyCompileReadsTheSourceEngine`. Design
   `audits/rc650_fix_design_20261213.md` X1 and `audits/rc650_x1a_implementer_brief.md`.
+- Qdrant pins (X1b, integration tier on qdrant-go, `rc650_x1b_qdrant_integration_test.go` in `internal/engine`,
+  `ingestion/knowledge_compile`, `ingestion/task`, `service/datasetartifact`, `service/nlp`): one
+  `TestRC650X1B<cell>_*` per compile site of `audits/rc650_x1b_cell_table.md`, each with a same-id decoy row in the
+  tenant collection; `TestRC650X1BB4_*` goes through the real `InitKnowledgeCompilerDeps` and fails on the handle swap.
+
+## L111 — A nav cluster split stamps doc_id on its split rows (register RC-717; 2026-12-13)
+
+- `internal/service/nlp/datasetnav.go` `maybeSplitCluster`: the two split `nav_cluster` rows carry
+  `"doc_id": kbID`, as the create path does. The Qdrant chunk store and the ES engine skip a row without `doc_id` and
+  return nil, so without it the split deletes the original cluster and leaves its rehomed children without a parent
+  row. Prod's `_maybe_split_cluster` builds the rows with `_make_nav_cluster_row` (`doc_id = kb_id`). A rebase that
+  takes upstream's split row keeps this field. Pin: `internal/service/nlp`
+  `TestRC650X1BA54c_SplitReplacesTheCompiledCluster` (integration, qdrant-go).
+
