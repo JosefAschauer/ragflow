@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13r): X9 planned and brief-reviewed; P14 red since X1a; X5 pre-reads
+
+- **P14 red on spike since the X1a merge** `7b7b8f712d`: `TestRC644P14ForkProfileDatasetRefusedByName` expects the
+  bounded refusal; with the structure route on the compile-store view a never-compiled fork dataset answers empty (the
+  intended X9 behaviour, P9.2). A stale pin, not a defect; missed because the X1 gates ran named pins only. Lead
+  whole-package run of `kc tk nl en da` at `968aa94193` (integration tag, qdrant-go): one other red,
+  `TestDatasetNav_AvailableIntZero_Isolation`, which needs Elasticsearch (environmental). Evidence
+  `build-wp17/rc650x9-evidence/full/`. From X9 on, gates run whole packages.
+- **X9 cell table** `audits/rc650_x9_cell_table.md` (binding; corrects the design's X9 page in five places, K1-K5),
+  brief `audits/rc650_x9_implementer_brief.md`, gate `scripted_steps_20261212/x9_gate.sh` (whole packages, named ES
+  skips), anchors 32/32. Production changes C1-C6: `ErrForkNavigation` guard in `NavService.Search` and
+  `SummariesByDocIDs`, at the `navigate_structure` and `navigate_tree` entries; `structureSourceOrder` reads a fork
+  dataset's source order by `GetChunk` on the router; one TSV row. Terra brief r1 SHIP WITH FIXES, F1-F10 verified and
+  folded (`audits/rc650_x9_brief_review_terra_r1.md`). Worktree `/home/jo/rf/ragflow_go-rc650x9` (`rc650/x9` at
+  `968aa94193`). Implementer not yet launched.
+- **X5/X6 pre-reads** `audits/rc650_x5x6_preread_20261213.md`: `writer.go:498` rows carry `doc_id: kb` (closed); prod
+  runs wiki as a dataset-level task, not in the per-document compile (template-kind ruling open, lead leaning: upstream
+  Go's per-document Compiler with wiki MAP state).
+
 ## 2026-12-13 (13q): spike binary observed; X1b merged; RC-717
 
 - **X1b merged** (`cd5946406e`; `rc650/x1b` `755de43abb` RC-717 fix, `c3161c0704` pins, `73e9aa228c` Terra r1 F1).
