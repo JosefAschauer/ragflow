@@ -122,7 +122,13 @@ func (s *DatasetArtifactService) compiledSearchEngine() engine.DocEngine {
 	if s != nil && s.docEngine != nil {
 		return s.docEngine
 	}
-	return engine.Get()
+	return compileEngine()
+}
+
+// compileEngine is the engine compile-side reads and writes use: the compile store of the process engine (see
+// engine.CompileStore).
+func compileEngine() engine.DocEngine {
+	return engine.CompileStore(engine.Get())
 }
 
 // walkCompiled visits every row a compiled read matches, one page at a time.
@@ -458,7 +464,7 @@ func (s *DatasetArtifactService) GetWikiPage(ctx context.Context, tenantID, data
 		return nil, nil
 	}
 	c := chunks[0]
-	content, err := loadWikiPageBody(ctx, engine.Get(), wikiIndexName(tenantID), datasetID, c)
+	content, err := loadWikiPageBody(ctx, compileEngine(), wikiIndexName(tenantID), datasetID, c)
 	if err != nil {
 		return nil, err
 	}
@@ -769,7 +775,7 @@ func (s *DatasetArtifactService) DeleteWikiPages(ctx context.Context, tenantID, 
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	docEngine := engine.Get()
+	docEngine := compileEngine()
 	if docEngine == nil {
 		return nil, fmt.Errorf("document engine is not initialized")
 	}
@@ -1673,7 +1679,7 @@ func setDifference(left, right map[string]struct{}) []string {
 
 // DeleteDocumentGraph deletes the structure graph of a single document.
 func (s *DatasetArtifactService) DeleteDocumentGraph(ctx context.Context, tenantID, datasetID, documentID string) (int, error) {
-	docEngine := engine.Get()
+	docEngine := compileEngine()
 	if docEngine == nil {
 		return 0, fmt.Errorf("document engine is not initialized")
 	}
@@ -1834,7 +1840,7 @@ func skillSourceGroupRequest(tenantID, datasetID, kwd string) types.ChunkGroupRe
 
 // DeleteSkills deletes skills of a dataset, optionally scoped by keyword.
 func (s *DatasetArtifactService) DeleteSkills(ctx context.Context, tenantID, datasetID, kwd string) (int, error) {
-	docEngine := engine.Get()
+	docEngine := compileEngine()
 	if docEngine == nil {
 		return 0, fmt.Errorf("document engine is not initialized")
 	}
@@ -1978,7 +1984,7 @@ func (s *DatasetArtifactService) ListDocumentStructureClaims(ctx context.Context
 		}
 	}
 
-	rows, total, err := graphRowSearch(ctx, tenantID, datasetID,
+	rows, total, err := graphRowSearch(ctx, compileEngine(), tenantID, datasetID,
 		[]string{"content_with_weight", "source_chunk_ids"}, filter, nil, offset, limit, nil)
 	if err != nil {
 		return nil, 0, err

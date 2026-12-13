@@ -5529,3 +5529,36 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   `ingestion/knowledge_compile` `TestRC649R6RetractionDeletesNoDocumentRows` and the P0 pins
   (`rc649_p0_integration_test.go`). Design `audits/rc649_fix_design_20261211.md` §2.1 and its "Fold of the U1 diff
   review r1".
+
+## L110 — The compile store is the dataset's own ChunkStore collection, reached through engine.CompileStore (register RC-650 X1; 2026-12-13)
+
+- On the lab's qdrant router a fork-profile dataset's chunk verbs go to the bounded engine and an upstream dataset's to
+  its ChunkStore collection. Compile-side code (the compile consumer, the dirty Wiki compile's writes, navigation, the
+  dataset artifact service) addresses the dataset's own ChunkStore collection whatever its profile. `engine.CompileStore`
+  (`internal/engine/compile_store.go`) returns a view for that: on a `*forkQdrantRouter`, the eight dataset chunk verbs
+  go to the store when the dataset id is non-blank and the index is a tenant text collection, with no profile read; a
+  mixed scope reads the store; a search on a dataset index without `kb_ids` is `ErrSearchWithoutDatasets`; every other
+  method is the router's. Any other engine, and nil, comes back as is. The view implements none of the router's five
+  optional interfaces.
+- Four injections in upstream files, each one statement; a rebase keeps each and its row in
+  `internal/engine/testdata/compile_sites.tsv`:
+  - `internal/ingestion/service/ingestion_service.go` `newKnowledgeCompileConsumer`:
+    `knowledge_compile.WithStorage(engine.CompileStore(e.deps.Engine), e.deps.DB)`;
+  - `internal/ingestion/task/knowledge_compiler_wiring.go` `InitKnowledgeCompilerDeps`: `kcWiringDeps` holds two
+    handles, `SourceEngine` (the process engine, the router; read by `loadActiveSourceChunks`, the only source read)
+    and `Engine` (`engine.CompileStore` of it; the compile's reads and writes);
+  - `internal/service/nlp/datasetnav.go` `docEngine`: `return engine.CompileStore(de), nil` (the injected `s.engine`
+    stays as is);
+  - `internal/service/datasetartifact/service.go` `compileEngine()` (`engine.CompileStore(engine.Get())`), used by
+    `compiledSearchEngine` when no engine is injected and by the five direct sites; `structure_graph.go`
+    `graphRowSearch` takes the engine as its second parameter: the eleven compile callers (ten in `structure_graph.go`, one in `service.go` `ListDocumentStructureClaims`) pass `compileEngine()`, and
+    `structureSourceOrder` passes `engine.Get()`, so it stays on the router until X9 gives it its own fork read.
+- The view refuses features through the gate for every dataset (`RefuseDatasetFeature`): the nav keyword search
+  (`refuseKeywordSearch`) and the wiki-graph keyword search are refused by name for a fork-profile dataset too, since
+  the compile store does not serve their field set.
+- A rebase must keep the view off every retrieval route: the retrieval and agentic read sites (E9, E13) stay on the
+  router. A discarded view (`engine.CompileStore(x)` as a statement) or a swap of the two `kcWiringDeps` handles
+  undoes the fix; the first fails P2, the second only a real router tells apart (X1b).
+- Pins: `internal/engine` `TestRC650X1P1_ViewRouting`, `TestRC650X1P2_SiteInventory`, `TestRC650X1P5_ViewSurface`;
+  `internal/ingestion/task` `TestRC650X1P4_DirtyCompileReadsTheSourceEngine`. Design
+  `audits/rc650_fix_design_20261213.md` X1 and `audits/rc650_x1a_implementer_brief.md`.

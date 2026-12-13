@@ -165,7 +165,7 @@ func (s *NavService) docEngine() (engine.DocEngine, error) {
 	if de == nil {
 		return nil, fmt.Errorf("document engine is not initialized")
 	}
-	return de, nil
+	return engine.CompileStore(de), nil
 }
 
 // navIndexName returns the tenant document index name (ragflow_<tenantID>).

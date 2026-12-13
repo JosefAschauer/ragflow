@@ -57,27 +57,35 @@ import (
 // (pipeline / downstream tokenizer) handles any persistence, exactly as it does
 // for ordinary chunks.
 
-// kcWiringDeps binds the relational handle and document engine the
+// kcWiringDeps binds the relational handle and the document-engine handles the
 // knowledge-compiler composition-root wiring reads. The task package is the
 // composition root for ingestion runs, so these are bound once at the server
 // assembly point via InitKnowledgeCompilerDeps rather than read from the package
-// globals (arch_test.go guards that rule). A nil Engine makes the Wiki dirty
-// compiler and the Deps resolver fail loud; a nil DB makes the resolver panic on
-// a missing Infinity chunk table, which the runner surfaces as a failed compile.
+// globals (arch_test.go guards that rule). SourceEngine is the store the dirty
+// compile reads its source chunks from (the process engine itself, the router on
+// the lab's qdrant). Engine is the compile store (engine.CompileStore of it),
+// which the compile reads and writes its own rows through. A nil SourceEngine or
+// Engine makes the Wiki dirty compiler and the Deps resolver fail loud; a nil DB
+// makes the resolver panic on a missing Infinity chunk table, which the runner
+// surfaces as a failed compile.
 var kcWiringDeps struct {
-	DB     *gorm.DB
-	Engine engine.DocEngine
+	DB           *gorm.DB
+	SourceEngine engine.DocEngine
+	Engine       engine.DocEngine
 }
 
 // InitKnowledgeCompilerDeps binds the relational handle and document engine used
 // by the knowledge-compiler composition-root wiring (Wiki dirty compiler, Wiki
 // map version store, knowledge-compiler Deps resolver). The server assembly
 // point passes the process-wide db and engine here instead of the wiring reading
-// kcWiringDeps.DB / kcWiringDeps.Engine directly. Call it once during server startup, before any
-// ingestion run.
+// the package globals. The engine is bound twice: as the source store
+// (kcWiringDeps.SourceEngine, as is) and as the compile store
+// (kcWiringDeps.Engine, engine.CompileStore of it). Call it once during server
+// startup, before any ingestion run.
 func InitKnowledgeCompilerDeps(db *gorm.DB, eng engine.DocEngine) {
 	kcWiringDeps.DB = db
-	kcWiringDeps.Engine = eng
+	kcWiringDeps.SourceEngine = eng
+	kcWiringDeps.Engine = engine.CompileStore(eng)
 }
 
 func init() {
@@ -359,7 +367,7 @@ func resolveWikiTemplateIDs(ctx context.Context, tenantID string, params map[str
 }
 
 func loadActiveSourceChunks(ctx context.Context, request knowledge_compile.WikiDirtyRequest) ([]map[string]any, error) {
-	docEngine := kcWiringDeps.Engine
+	docEngine := kcWiringDeps.SourceEngine
 	if docEngine == nil {
 		return nil, fmt.Errorf("Wiki dirty compile: document engine is unavailable")
 	}
