@@ -1238,13 +1238,14 @@ func (e *Ingestor) completeOrSettle(ctx context.Context, taskID string, stamp *i
 		}
 		return "", err
 	}
-	if err := e.ingestionTaskSvc.MarkCompleted(ctx, taskID); err != nil {
+	persisted, err := e.ingestionTaskSvc.MarkCompleted(ctx, taskID)
+	if err != nil {
 		if isTerminalTransitionError(err) {
 			return e.settleToTerminal(ctx, taskID)
 		}
 		return "", err
 	}
-	return entity.TaskStatusDone, nil
+	return terminalRunStatus(taskID, persisted)
 }
 
 // isTerminalTransitionError reports whether err is a state-machine transition

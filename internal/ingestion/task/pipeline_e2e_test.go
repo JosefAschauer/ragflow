@@ -319,8 +319,12 @@ func TestPipelineE2E_PipelineExecutor(t *testing.T) {
 
 			// Verify final task status can be marked completed
 			ingestSvc := service.NewIngestionTaskService()
-			if err = ingestSvc.MarkCompleted(ctx, taskID); err != nil {
+			persisted, err := ingestSvc.MarkCompleted(ctx, taskID)
+			if err != nil {
 				t.Fatalf("MarkCompleted failed: %v", err)
+			}
+			if persisted != common.COMPLETED {
+				t.Fatalf("MarkCompleted returned %q, want %q", persisted, common.COMPLETED)
 			}
 
 			finalTask, err := dao.NewIngestionTaskDAO().GetByID(ctx, db, taskID)

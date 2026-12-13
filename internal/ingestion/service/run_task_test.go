@@ -333,3 +333,58 @@ func TestRunTask_SuccessfulCompletion(t *testing.T) {
 		t.Fatalf("compile publishes %d, staged event held %v; want one published, slot empty", compile.PublishedCount(), compileSlotHolds(ingestor, taskID))
 	}
 }
+
+// TestRunTask_AlreadyTerminalTaskPublishesNoCompileEvent: a task that is
+// already STOPPED or FAILED when the pipeline finishes keeps its status, and
+// the staged compile event is cleared, not published.
+func TestRunTask_AlreadyTerminalTaskPublishesNoCompileEvent(t *testing.T) {
+	cases := []struct {
+		name      string
+		status    string
+		wantRunOp entity.TaskStatus
+	}{
+		{"stopped", common.STOPPED, entity.TaskStatusCancel},
+		{"failed", common.FAILED, entity.TaskStatusFail},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testutil.SetupTestDB(t)
+			cleanup := testutil.ReplaceDBForTest(t, db)
+			defer cleanup()
+			_, _, docID, taskID := testutil.SeedTestData(t, db, testutil.WithPipelineID("flow-1"))
+
+			compile := recordCompilePublishes(t)
+			ingestor := newUnitIngestor("test", 1)
+			ingestor.runDocumentTask = func(ctx context.Context, task *entity.IngestionTask) error {
+				stageCompileEvent(ingestor, task.ID)
+				if err := db.Model(&entity.IngestionTask{}).Where("id = ?", task.ID).Update("status", tc.status).Error; err != nil {
+					t.Fatalf("set task %s: %v", tc.status, err)
+				}
+				return nil
+			}
+
+			ingestor.runTask(t.Context(), &entity.IngestionTask{
+				ID: taskID, DocumentID: docID, DatasetID: "kb-1", Status: common.RUNNING,
+				PipelineLogID: testutil.StrPtr("run-" + taskID),
+			})
+
+			task, err := dao.NewIngestionTaskDAO().GetByID(t.Context(), db, taskID)
+			if err != nil {
+				t.Fatalf("load task: %v", err)
+			}
+			if task.Status != tc.status {
+				t.Fatalf("task status = %s, want %s kept", task.Status, tc.status)
+			}
+			if compile.PublishedCount() != 0 || compileSlotHolds(ingestor, taskID) {
+				t.Fatalf("compile publishes %d, staged event held %v; want none", compile.PublishedCount(), compileSlotHolds(ingestor, taskID))
+			}
+			var run entity.PipelineOperationLog
+			if err := db.First(&run, "id = ?", "run-"+taskID).Error; err != nil {
+				t.Fatalf("load pipeline log: %v", err)
+			}
+			if run.OperationStatus != string(tc.wantRunOp) {
+				t.Fatalf("run status = %q, want %q", run.OperationStatus, tc.wantRunOp)
+			}
+		})
+	}
+}
