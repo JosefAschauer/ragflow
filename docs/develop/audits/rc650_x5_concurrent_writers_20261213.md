@@ -18,8 +18,14 @@
 >   (status toggles take no run lease, **C**). Prod's `batch_update_document_status` and `rm_chunk` take no lock
 >   either (`chunk_api.py:1347`, `document_api.py:2259`).
 > - F-2 rename leg: corrected by Terra (SQL-only on fork datasets). Prod twin not read, no new entry.
-> - Not yet folded into the table below: Terra's R-7, R-8, R-9, C-1, C-2, C-3 and its could-not-settle answers. The X5
->   cell table takes them from the review file.
+> - Row 3 (SwitchChunks) reads "NO today (refused, RC-720); YES once RC-720 is fixed". Row 24 (chat feedback) reads
+>   "NO (refused by the bounded engine)", registered as **RC-721 (C, provisional)**.
+> - **Not lead-verified, and blocking the X5 cell table:** Terra's R-7, R-8, R-9, C-1, C-2 and C-3, its could-not-settle
+>   answers 1-3 and 5, and the corrected dirty-revision bump sites (`document_crud.go:634`, `:641`; `wiki_dirty.go:139`
+>   via `chunk.go:2305`). The item-5 rule for X6 was premised on "only clearParseResults bumps" and must be re-derived.
+>   C-3 (the run's own purge deletes D's metadata without `doc_metadata_<D>`) and R-8 (writes on a RUNNING document)
+>   are X5-scope candidates, not outside writers. Still unresolved: item 6 (sidecar vision writes) and item 7 (nothing
+>   executed).
 
 # X5 concurrent writers for doc D (HEAD 3041499684), read-only enumeration
 
