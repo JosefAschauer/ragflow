@@ -193,6 +193,10 @@ func (s *recordingStore) Get(ctx context.Context, tenantID, datasetID, documentI
 	return s.inner.Get(ctx, tenantID, datasetID, documentID)
 }
 
+func (s *recordingStore) GetMany(ctx context.Context, tenantID, datasetID string, documentIDs []string) (map[string]wikiDocumentContribution, error) {
+	return s.inner.GetMany(ctx, tenantID, datasetID, documentIDs)
+}
+
 func (s *recordingStore) Put(ctx context.Context, tenantID, datasetID string, contribution wikiDocumentContribution) error {
 	s.mu.Lock()
 	s.ops = append(s.ops, "put "+contribution.DocumentID)

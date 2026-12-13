@@ -744,13 +744,14 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 	// events are published in an order unrelated to the order its status writes
 	// commit, and a reverted toggle leaves its event behind, so the last event
 	// does not say what the document is now. When the consumer has a database, a
-	// status winner is classified by the document's current status, read once
-	// for the batch: "0" retracts it, any other status (NULL included) merges
-	// it, and a document whose row is gone is dropped unless its batch also holds
-	// a doc_deleted, which retracts it. A status winner that merges loads every
+	// status winner and a doc_completed winner are classified by the document's
+	// current status, read once for the batch: "0" retracts it (a disabled
+	// document does not merge), any other status (NULL included) merges it, and a
+	// document whose row is gone is dropped unless its batch also holds a
+	// doc_deleted, which retracts it. A status winner that merges loads every
 	// product the document holds (nil Variants), whatever variants its events
 	// named, because the event no longer says which products the status change
-	// concerns.
+	// concerns; a completion winner keeps the Variants of its events.
 	//
 	// A completed doc dispatches the union of the Variants of its trailing run of
 	// doc_completed/doc_enabled entries, the entries after its last doc_deleted
@@ -792,13 +793,15 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		}
 		st.winEvent = et
 	}
-	// statuses stays nil without a database or a status winner: the event type
-	// then decides, as for every other winner.
+	// statuses stays nil without a database, or when no winner is a status or
+	// completion winner (a delete-only batch reads nothing): the event type then
+	// decides.
+	isStatusRead := func(et EventType) bool { return isStatusEvent(et) || et == EventTypeCompleted }
 	var statuses map[string]sql.NullString
 	if c.db != nil {
 		var statusIDs []string
 		for docID, st := range byDoc {
-			if isStatusEvent(st.winEvent) {
+			if isStatusRead(st.winEvent) {
 				statusIDs = append(statusIDs, docID)
 			}
 		}
@@ -810,8 +813,16 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 			}
 		}
 	}
+	// completionVariants is the Variants a completion winner dispatches: the
+	// union of its trailing run, or nil (all products) when any entry named none.
+	completionVariants := func(st *docState) []string {
+		if st.allVariants {
+			return nil
+		}
+		return st.variants
+	}
 	for docID, st := range byDoc {
-		if statuses != nil && isStatusEvent(st.winEvent) {
+		if statuses != nil && isStatusRead(st.winEvent) {
 			status, found := statuses[docID]
 			switch {
 			case !found && st.sawDeleted:
@@ -821,7 +832,11 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 			case status.Valid && status.String == "0":
 				disabled = append(disabled, BacklogEntry{DocID: docID, EventType: string(EventTypeDisabled)})
 			default:
-				completed = append(completed, BacklogEntry{DocID: docID, EventType: string(EventTypeEnabled)})
+				entry := BacklogEntry{DocID: docID, EventType: string(EventTypeEnabled)}
+				if st.winEvent == EventTypeCompleted {
+					entry = BacklogEntry{DocID: docID, EventType: string(st.winEvent), Variants: completionVariants(st)}
+				}
+				completed = append(completed, entry)
 				if st.sawDeleted {
 					replaced = append(replaced, docID)
 				}
@@ -839,11 +854,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		case EventTypeCompleted, EventTypeEnabled:
 			// The variants route this doc to the matching dataset-level compile
 			// paths (A0-4).
-			variants := st.variants
-			if st.allVariants {
-				variants = nil
-			}
-			completed = append(completed, BacklogEntry{DocID: docID, EventType: string(st.winEvent), Variants: variants})
+			completed = append(completed, BacklogEntry{DocID: docID, EventType: string(st.winEvent), Variants: completionVariants(st)})
 			if st.sawDeleted {
 				replaced = append(replaced, docID)
 			}
@@ -881,7 +892,7 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		retractedDocIDs = append(retractedDocIDs, entry.DocID)
 	}
 	retractedDocIDs = common.DeduplicateSorted(retractedDocIDs)
-	wikiDiff, err := c.prepareWikiContributionDiff(ctx, tenant, kb, completed, retractedDocIDs)
+	wikiDiff, err := c.prepareWikiContributionDiff(ctx, tenant, kb, completed, retractedDocIDs, replaced)
 	if err != nil {
 		return err
 	}
@@ -1031,11 +1042,11 @@ func (c *Consumer) processBatch(ctx context.Context, tenant, kb, token string, e
 		if err != nil {
 			return err
 		}
-		for _, page := range pages {
-			if _, affected := wikiDiff.affectedKeys[wikiPageMergeKey(page)]; affected {
-				incoming = append(incoming, page)
-			}
+		pages, err = c.selectWikiPagesForMerge(ctx, tenant, kb, pages, wikiDiff, retractedDocIDs)
+		if err != nil {
+			return err
 		}
+		incoming = append(incoming, pages...)
 	}
 
 	// Route Tree and PageIndex products to the dataset-navigation tree. Wiki,

@@ -205,6 +205,10 @@ func TestNewWikiContributionStoreWithoutEngineFailsFast(t *testing.T) {
 			_, _, err := store.Get(ctx, "tenant-1", "kb-1", "doc-1")
 			return err
 		}},
+		{"GetMany", func() error {
+			_, err := store.GetMany(ctx, "tenant-1", "kb-1", []string{"doc-1"})
+			return err
+		}},
 		{"Put", func() error {
 			return store.Put(ctx, "tenant-1", "kb-1", wikiDocumentContribution{DocumentID: "doc-1"})
 		}},

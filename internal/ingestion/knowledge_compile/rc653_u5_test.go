@@ -241,19 +241,9 @@ func TestRC653S6_ReadErrorFailsTheBatch(t *testing.T) {
 	}
 }
 
-// S7: completion and deletion winners are classified by their event type,
-// whatever the status row says.
-func TestRC653S7_CompletionAndDeletionKeepTheirEventClass(t *testing.T) {
-	t.Run("doc_completed_status_0", func(t *testing.T) {
-		h := newRC653Harness(t, rc672TreeRoot("d1"))
-		h.setDoc(t, "d1", "0")
-		if err := h.process(rc653Event("d1", EventTypeCompleted)); err != nil {
-			t.Fatalf("processBatch: %v", err)
-		}
-		if h.retracted("d1") || !h.merged("d1") {
-			t.Fatalf("retracted %v merged %v; want the completion merged", h.retracted("d1"), h.merged("d1"))
-		}
-	})
+// S7: a deletion winner is classified by its event type, whatever the status
+// row says.
+func TestRC653S7_DeletionKeepsItsEventClass(t *testing.T) {
 	t.Run("doc_deleted_status_1", func(t *testing.T) {
 		h := newRC653Harness(t, rc672TreeRoot("d1"))
 		h.setDoc(t, "d1", "1")
