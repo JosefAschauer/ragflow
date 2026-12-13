@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-649 U5 (RC-653) merged (not deployed); deploy of U5 and U6 approved
+
+- **U5:** `rc649/u5` merged into spike as `d155488d10`.
+  - `9c04d6159f` is the publisher: a reverted toggle publishes a corrective status event.
+  - `2edfe68419` is the consumer: status winners are classified by `document.status`.
+  - `292e78662a` and `c2f5e2a90c` are the S8 pin fixes for review findings F1 and F2.
+  - The implementer was Sonnet.
+- **Gate (lead re-run):** `u5_gate.sh` `go` ok (kc 12/12, ds 6/6); `qdrant` S8 PASS; mutants 21/21 KILLED.
+  - The gate's `pins_check` lacked `local id`, so the mutant step was void. The implementer found it and the lead
+    fixed it in `e2bcca68a1`.
+  - The U3c, U4 and U4b gates are not affected.
+- **Reviews:**
+  - Terra r1: F1 only, test-only (`audits/rc653_u5_diff_review_r1.md`).
+  - Neon r2: F1 closed, F2 opened by the F1 fix, test-only, then fixed (`..._r2.md`, lead resolution at its end).
+  - No production-code defect was found.
+  - The operator approved the merge and the deploy with the F2 fix unreviewed (round cap).
+- **Migration:** none; neither U5 nor the U6 merge touches entity, migration or schema files.
+- **Remaining:** deploy U5 and U6 together (api and ingestor), then A6 and A8. U7 stays blocked.
+
 ## 2026-12-13: RC-649 U6 merged (not deployed); U5 design delta reviewed
 
 - **U6 (RC-654, first half):** `rc649/u6` merged into spike as `d10292db46`.
