@@ -12695,6 +12695,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     five wiki templates, all `entity`, none with `plan`/`no_plan`), so RC-718 changes no current compile. Trigger: the
     first topic-mode template, or a mode edit on a dataset that holds wiki state. Record:
     `audits/rc650_x5x6_preread_20261213.md` "13t lead reads".
+  - **RC-720 (lab Go, pre-existing; RC-650 X5 concurrent-writer review, Terra r1, 2026-12-13, lead-read): a chunk
+    switch on a fork-profile dataset always fails.** `ChunkService.SwitchChunks` writes each target with condition
+    `{id, doc_id}` and value `{id, available_int}` (`internal/service/chunk/chunk.go:1404-1410`). The router sends a
+    fork-profile dataset to the bounded engine (`internal/engine/fork_qdrant_router.go:180-181`), which refuses the
+    request twice: the condition fails `parseChunkCondition` for a non-delete shape (`engine/qdrant/docengine.go:239-240`),
+    and a two-key value falls through to `unsupported("chunk update ...")` (`:640-641`). The first error returns at
+    `chunk.go:1415`, before `markWikiDirty` (`:1427`), so RC-713's switch leg is not reached on fork datasets (its
+    remove leg stands). No route gate or fork refusal answers first (Terra r1: `ToggleDataset` is `allowAll()`,
+    `router.go:374`). The Go tests mock the engine (`chunk_test.go:2715`), so nothing pins the bounded path. Prod:
+    not affected. `switch_chunks` checks each id and updates `{id}` with `{available_int}`, then the vision regions
+    (`api/apps/restful_apis/chunk_api.py:1531-1580`). Prod-use census inconclusive (read-only, prod Qdrant
+    2026-12-13): 404,203 of 693,047 points in the main text collection carry `available_int = 0`, which a
+    count cannot separate from fork-internal rows. Lab: **A, provisional** (a fork feature that fails outright on the
+    go-live route; full fork parity). Fix shape (not designed; the admitted condition shapes were not read): a value of
+    `{available_int}` alone with a condition the bounded availability shape admits, pinned against the real bounded
+    engine. It goes to C if a
+    payload breakdown shows prod users never switch chunks. Record: `audits/rc650_x5_concurrent_writers_review_terra_r1.md`
+    (F-1).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

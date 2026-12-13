@@ -9,6 +9,18 @@
 > regular-tier review before the X5/X6 briefs use it, and F-1..F-3 need a prod-twin read and a class before they are
 > registered.
 
+> Lead note (13u, after Terra r1 `rc650_x5_concurrent_writers_review_terra_r1.md`, ACCEPT-WITH-EDITS): the register
+> mapping of F-1..F-3, lead-read at HEAD 5713261f04:
+> - F-1 SwitchChunks: no overlap on fork datasets. The bounded engine refuses the switch outright
+>   (`docengine.go:239-240`, `:640-641`), which is a parity defect, registered as **RC-720 (A, provisional)**.
+> - F-1 RemoveChunks during a fork parse: already **RC-431 (C)**.
+> - F-3, and F-2's enabled leg (`updateDocumentStatusOnly` from the fork PATCH): already RC-430's lab residual
+>   (status toggles take no run lease, **C**). Prod's `batch_update_document_status` and `rm_chunk` take no lock
+>   either (`chunk_api.py:1347`, `document_api.py:2259`).
+> - F-2 rename leg: corrected by Terra (SQL-only on fork datasets). Prod twin not read, no new entry.
+> - Not yet folded into the table below: Terra's R-7, R-8, R-9, C-1, C-2, C-3 and its could-not-settle answers. The X5
+>   cell table takes them from the review file.
+
 # X5 concurrent writers for doc D (HEAD 3041499684), read-only enumeration
 
 ## Answer
