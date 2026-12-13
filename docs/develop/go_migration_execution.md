@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-649 U6 merged (not deployed); U5 design delta reviewed
+
+- **U6 (RC-654, first half):** `rc649/u6` merged into spike as `d10292db46`.
+  - `e6293b4e2b`: the gate. `4b996378f1`: review r1 F1, `MarkCompleted` returns the persisted status.
+  - Pins G1-G5: 9/9 PASS. Mutants M1, M2, M4 and M5 are KILLED.
+  - Unit tiers `internal/ingestion/service` and `internal/service` are ok, and the e2e file compiles.
+  - Reviews: Terra r1 CHANGES (F1 fixed); Neon r2 APPROVE.
+  - Not deployed: the ingestor binary goes out together with U5, so the lab takes one stop for both.
+- **U5:** design delta `audits/rc649_u5_delta_20261213.md` (OQ16 (a) premise confirmed, S12 confirmed, S11 and the
+  early lookup dropped, S13 and S14 new). Terra r1 APPROVE WITH FIXES; F1-F3 are folded.
+- **Register:** RC-654 (first half fixed), RC-706 (kept out of U5: N2), RC-707 new (enrichment published after a
+  non-DONE settle).
+- **Remaining:** U5 implementation, then the deploy of U5 together with U6, then A6 and A8.
+
 ## 2026-12-12: RC-672 lab acceptance on S passes (U4b design §4 item 5)
 
 - **Scenario:** `audits/rc649_acceptance_20261212/r672_scenario.md`, reviewed by Terra r1

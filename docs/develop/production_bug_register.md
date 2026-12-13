@@ -12007,6 +12007,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Reach: the upstream-kind wiki path that RC-644 makes go-live.
     - Lab: **B, rides with the RC-649 unit** (the event and queue contract). Its design decides between settling the
       status first and a durable publish.
+    - **First half fixed 2026-12-13 as RC-649 U6, merged to spike `d10292db46` (not deployed yet; deploys with U5).**
+      - `e6293b4e2b`: `runTask` publishes the staged compile event only when `settled` is DONE, and clears it
+        otherwise. Pins G1-G4; mutants M1 (unconditional), M2 (inverted) and M4 (DONE or CANCEL) are KILLED.
+      - Review r1 (Terra) F1, fixed in `4b996378f1`: `MarkCompleted` returned nil for a task that was already STOPPED
+        or FAILED, and the unstamped branch of `completeOrSettle` mapped that to DONE. It now returns the persisted
+        status, which goes through `terminalRunStatus`. Pin G5 (stopped, failed); mutant M5 KILLED.
+      - Review r2 (Neon): APPROVE, no findings (`audits/rc649_u6_review_r{1,2}.md`). Unit tiers `ingestion/service`
+        and `internal/service` are ok; the e2e file compiles.
+      - Second half (a lost publish, durable enqueue) is U7, blocked on OQ11. Related: RC-707 (enrichment).
   - **RC-644 diff review sol r2 (final round), 2026-12-11** (`audits/rc644_diff_review_sol_r2.md`): **APPROVE WITH
     NOTES.** r1 F1/F3/F4/F5 are closed. The document-route language question is not a defect. Lead-read chain:
     - the executor sets `inputs["lang"]` from `KB.Language` (`internal/ingestion/task/pipeline_executor.go:1585`);
