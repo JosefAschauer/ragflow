@@ -58,7 +58,9 @@ declare -A MUT_CELLS=(
   [sv-k11-after-publish]="X5P59" [sv-k11-no-fence]="X5P59" [sv-slot-before-claim]="X5P511"
   [sv-f1-no-discard]="X5P55 X5P511" [sv-no-slot-compiles]="X5P55" [sv-no-variants]="X5P55"
   [en-tsv-row]="X1P2" [en-compile-on-source]="X1P2"
-  [tq-no-hidden]="X5P52" [tq-insert-on-source]="X5P52 X5P53")
+  [tq-no-hidden]="X5P52" [tq-insert-on-source]="X5P52 X5P53"
+  [sv-done-keeps-newids]="X5P59" [sv-slot-root-ctx]="X5P59" [sv-discard-no-detach]="X5P59"
+  [tk-delete-first-page]="X5P54")
 # Tier of a mutant's package run: tq = integration (qdrant), the rest unit.
 declare -A MUT_TIER=([tk]=unit [sv]=unit [kc]=unit [en]=unit [tq]=qdrant)
 
