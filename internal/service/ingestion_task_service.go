@@ -726,20 +726,22 @@ func (s *IngestionTaskService) stopUnstartedTask(ctx context.Context, taskID, st
 	return stopped, nil
 }
 
-func (s *IngestionTaskService) MarkCompleted(ctx context.Context, taskID string) error {
+// MarkCompleted returns the persisted status: COMPLETED after its own
+// transition, or the terminal status the task already held.
+func (s *IngestionTaskService) MarkCompleted(ctx context.Context, taskID string) (string, error) {
 	task, err := s.GetTask(ctx, taskID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if task.Status == common.COMPLETED || task.Status == common.STOPPED || task.Status == common.FAILED {
-		return nil // already terminal, idempotent — mirrors MarkStopped
+		return task.Status, nil // already terminal, idempotent — mirrors MarkStopped
 	}
 	updated, err := s.transition(ctx, taskID, common.COMPLETED)
 	if err != nil {
-		return err
+		return "", err
 	}
 	s.emitLifecycleEvent(ctx, updated, common.COMPLETED, "")
-	return nil
+	return common.COMPLETED, nil
 }
 
 // ErrVisionGenerationChanged is the DONE gate's refusal: the dataset's vision

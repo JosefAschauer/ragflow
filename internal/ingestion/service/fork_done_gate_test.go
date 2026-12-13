@@ -737,6 +737,10 @@ func TestStoppingRunSettlesStoppedAndIsSwept(t *testing.T) {
 			if terminal, ok := f.ingestor.safeGetTerminal(t.Context(), f.taskID); !ok || !terminal {
 				t.Fatal("a STOPPED task must be acked")
 			}
+			if f.compile.PublishedCount() != 0 {
+				t.Fatalf("compile publishes %d; a STOPPED task publishes none", f.compile.PublishedCount())
+			}
+			f.assertSlotsEmpty(t, "stopped")
 			vision := sweepNow(t, f)
 			want := []int64{gateDatasetGeneration}
 			if stamp != gateDatasetGeneration {
