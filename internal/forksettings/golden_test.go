@@ -54,7 +54,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"_merge_parser_config":                                         {"bcd647d3ae5b53a2f1decf274aa1b876eedc93fe570936f18ed09aa59bf2a495", "mergeParserConfig"},
 	"_normalize_legacy_raptor_config":                              {"c13a59c2b086ae4095f1f7f8d536c30ee2a317fc6f9c9759fcbe810fe396215f", "NormalizeLegacyRaptorConfig"},
 	"_normalize_parser_config_compilation_template_group_ids":      {"b3aeaa432afc36ccbb690ac21068d89264b985246256ed820b8f37f64695b929", "normalizeTemplateGroupIDs"},
-	"_parser_config_compilation_template_group_ids":                {"58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22", "templateGroupIDs, normalizeGroupIDList"},
+	"_parser_config_compilation_template_group_ids":                {"58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22", "TemplateGroupIDs, normalizeGroupIDList"},
 	"_propagate_vision_settings_to_unparsed_documents":             {"b3daa8fb7c9246bec7a8efc8ae2c549a15ce0f80a874072c625d6c2d24170125", "visionSettingsWanted, PropagateVisionSettings"},
 	"_run_sync apply_kb block":                                     {"3a95b9f5ca1945410dae3d8b5f8bad00570e4d28caca9f8dc33a186d239dde1f", "ApplyKB"},
 	"_vision_change_decision":                                      {"abad41b8aaf83016cbf1946073faca2437945375faf095cb74abd40d3a29c90b", "VisionChangeDecision (the lab's stage rule RC-333)"},
@@ -679,7 +679,7 @@ func goldenRunners() map[string]runner {
 			return result{out: req}
 		},
 		"_parser_config_compilation_template_group_ids": func(t *testing.T, g *golden, in map[string]any) result {
-			return result{out: templateGroupIDs(obj(in["parser_config"]))}
+			return result{out: TemplateGroupIDs(obj(in["parser_config"]))}
 		},
 		"_normalize_parser_config_compilation_template_group_ids": func(t *testing.T, g *golden, in map[string]any) result {
 			config := in["parser_config"]
