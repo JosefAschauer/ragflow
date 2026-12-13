@@ -1,7 +1,11 @@
 # RC-650 X7 cell table (lead, 2026-12-13, session 13zc): document-service passes on two stores
 
 Terra r1 (`rc650_x7_cell_table_review_terra_r1.md`, APPROVE WITH CHANGES, F1-F10) verified by the lead and folded
-(K6 rewritten, K11-K13 added, pins added).
+(K6 rewritten, K11-K13 added, pins added). Neon r2 (`rc650_x7_cell_table_review_neon_r2.md`, REVISE, R2-1 to R2-8,
+round cap reached): every finding was verified against the code and folded. K11 was rewritten (R2-1 BLOCKER), and
+K6's `sameEngine` now uses `reflect.Value.Comparable` (R2-2). P7.11's fault is placed after the guard (R2-3). P7.4s was
+added for S2 (R2-4). The failure-state wording, P7.6b, P7.10p and the harness preconditions were corrected
+(R2-5 to R2-8).
 
 Source: `rc650_fix_design_20261213.md` `### X7`. This table is binding on the X7 brief and **supersedes the X7 page
 where the two differ**: the page was written at `6fee37f7a8`, before X1a/X1b, X5 and X9 merged, and several of its
@@ -19,7 +23,7 @@ premises do not hold at spike `f879595af8` (section "Corrections"). Class: RC-65
   (only ES `elasticsearch/group.go:45` and Infinity `infinity/group.go:19`). `VisitChunkGroups` therefore falls back to
   `Search` on the view (`engine/group.go:33-63`).
 - **`clearParseResults`** (`document_parse.go:441-554`): RUNNING/STOPPING refusal, `GuardForkDocuments`, admission,
-  `beforePurge`, bump 1 (`:487`), `forkGuard.Purge()` (`:490`), task reset and counters on `leaseCtx`, preview cleanup,
+  `beforePurge`, bump 1 (`:488`), `forkGuard.Purge()` (`:491`), task reset and counters on `leaseCtx`, preview cleanup,
   then `if s.docEngine == nil { return nil }` (`:505`), **one** `ChunkStoreExists` gate on the router (`:509-516`,
   `!exists` → `return nil`), variant read (`:521`), publish (`:524-528`), compiled delete (`:530`), generated delete
   (`:533`), images (`:536`), source delete (`:539`), bump 2 (`:546`), final compiled delete (`:549`).
@@ -41,7 +45,7 @@ premises do not hold at spike `f879595af8` (section "Corrections"). Class: RC-65
 - **Fork purge deletes every text row of the document in the fork store**: `EnginePurger.purgeDocumentAt`
   `DeleteChunks({doc_id})` (`ingestion/forkrun/purge.go:191`), behind a text-collection existence check (`:151`). The
   purger engine is `engine.Get()`, which is the router (`Purgers`, `:482-489`). Every X7 path runs `Purge` before its
-  engine passes: `clearParseResults` `:490`, `Reset` `:405`, `deleteDocumentFull` `:384`, `RemoveDocumentKeepFile`
+  engine passes: `clearParseResults` `:491`, `Reset` `:405`, `deleteDocumentFull` `:384`, `RemoveDocumentKeepFile`
   `:465`.
 - **No compiled row of a fork document exists in the fork store**: the structure compile was refused for fork documents
   until X3 (which merges after X7), and every compile writer addresses the view since X1a/X5 (inventory pin). Any stray
@@ -53,9 +57,11 @@ premises do not hold at spike `f879595af8` (section "Corrections"). Class: RC-65
   verified).
 - **Fork mode in the unit tier is unset, which counts as enabled** (`forkmode/forkmode.go:43-45`: `Enabled` is
   `mode != off`). A unit fixture with a `ForkDatasetProfile` on a fake engine is therefore a fork dataset on a
-  **non-router** engine (`document_vision_status_test.go:75-87`, which expects two text updates per toggle).
+  **non-router** engine (`document_vision_status_test.go:75-87`, which expects one text update per toggle, two across off and on; Neon r2 R2-7).
 - **One PATCH can run two resets** (`chunkMethodSteps` plus a config reset, `forksettings/document.go:569-581`,
-  `:606-613`); each is a `Reset` call.
+  `:609-617`); each is a `Reset` call. Two resets need a **pipeline document** whose PATCH keeps the same
+  `chunk_method` and carries a config reset (`:579-581` with the `PipelineID` step at `:612-614`; as
+  `TestForkPatchTwoResetsReleaseOnce`, `fork_reset_test.go:126-131`). A changed `chunk_method` plans one reset.
 - **Rename** (`checkRename`, `document_dataset_update.go:1023-1051`) asserts `s.docEngine.(indexedChunkProbe)`; a
   fork document with points is `errRenameIndexed`. `TestForkPatchRenameOnQdrant` (`fork_document_update_test.go:476`)
   pins the qdrant rename with the real adapter.
@@ -80,11 +86,11 @@ premises do not hold at spike `f879595af8` (section "Corrections"). Class: RC-65
 | K3 | the generated delete (`available_int 0`, C5/D2) runs on "both" | **compile store only.** On the fork store every row of the document is gone by `Purge` before this pass (Facts), and `deleteSourceChunks` (hidden source rows included) follows on the router. A router call would be a dead pass. TSV row 142 becomes `compile` |
 | K4 | the delete paths' `{doc_id}` sweeps run on "both" in no stated order | both, **router first, compile store last**, for S and for S2. The callers' variant snapshot is read from the compile store before the call, and `doc_deleted` goes only where S succeeded. If the compile store were swept first and the router sweep then failed, the retry would read no variants and never publish `doc_deleted` (the RC-670 shape). With the router first, a failed router sweep leaves the compile rows and the retry's snapshot intact |
 | K5 | `Reset` order "bump, variant read, `doc_deleted`, compiled delete, generated delete, `Purge`, bump, final compiled delete" | `recheckWritten` **stays first** (its refusal promises nothing was purged). Then bump 1, then (if `compileExists`) variant read → publish → compiled delete → generated delete, then `Purge`, bump 2, then (if `compileExists`) the final compiled delete, then `resetForkDocument`. All on `leaseCtx`. Any error returns before `resetForkDocument` and before the PATCH's writes (`RESET-COMPILED-PASS-FAILED`); the same PATCH re-plans the same reset |
-| K6 | "both" passes decide fork-ness with `forkprofile.Of` (unstated where) | **stores by handle identity first, profile second** (Terra r1 F1). `documentRowStores(ctx, datasetID) ([]engine.DocEngine, error)`: `cs := s.compileStore()`; if `sameEngine(cs, s.docEngine)` (same dynamic type, comparable, `==`; never a panicking interface compare) → `[s.docEngine]` with **no profile read**; else `forkprofile.Of(ctx, dao.DB, datasetID)`: error → returned; no profile → `[cs]`; profile → `[s.docEngine, cs]` (router first, K4). The K2 gates use the same rule (one gate when the handles are the same). So any non-router engine, profiled or not, keeps today's single store and single gate. Read **once per entry**: `clearParseResults` before bump 1 (only when `docEngine != nil`); `deleteDocEngineData` before B1; each `updateDocumentChunkAvailability` call before its first update. Failure state `STORE-SET-FAILED` (below) |
+| K6 | "both" passes decide fork-ness with `forkprofile.Of` (unstated where) | **stores by handle identity first, profile second** (Terra r1 F1). `documentRowStores(ctx, datasetID) ([]engine.DocEngine, error)`: `cs := s.compileStore()`; `docEngine == nil` → `nil, nil`; if `sameEngine(cs, s.docEngine)` → `[s.docEngine]` with **no profile read**. `sameEngine(a, b)`: `reflect.ValueOf(a).Comparable() && reflect.ValueOf(b).Comparable()` (the **Value** method: `Type.Comparable` is true for a struct with an interface field whose dynamic value is not comparable, and `==` then panics; Neon r2 R2-2) and then `a == b`; when either is not comparable, the handles count as **the same**. `CompileStore` returns a new handle only for the router, and that handle is a pointer (comparable), so a non-comparable handle can only be one returned unchanged. Otherwise: else `forkprofile.Of(ctx, dao.DB, datasetID)`: error → returned; no profile → `[cs]`; profile → `[s.docEngine, cs]` (router first, K4). The K2 gates use the same rule (one gate when the handles are the same). So any non-router engine, profiled or not, keeps today's single store and single gate. Read **once per entry**: `clearParseResults` before bump 1 (only when `docEngine != nil`); `deleteDocEngineData` before B1; each `updateDocumentChunkAvailability` call before its first update. Failure state `STORE-SET-FAILED` (below) |
 | K7 | P7.9 [unit] rename refusal, new | `TestForkPatchRenameOnQdrant` (`:476`) is re-run, but it uses a bare `qdrant.NewDocEngine` (`:473`), where `CompileStore` is the identity, so the "assert on `compileStore()`" mutant survives it (Terra r1 F2). **New unit cell P7.9u**: `compileStoreOf` swapped to a fake without the probe; a no-points fork rename succeeds (SQL only) and an indexed one is `errRenameIndexed`. Rename stays on `docEngine` |
 | K8 | P7.5 template group changed, P7.6 group removed | one code path (`Reset`), so one state pin (P7.5). P7.6 becomes the `RESET-COMPILED-PASS-FAILED` cell, which the page named but did not pin |
 | K9 | toggle "keeps one id list per store" | kept. For each store of `documentRowStores`: load ids **on that store**, update **on that store**. The revert path calls the same function, so a partial failure (router flipped, view failed) is reverted on both stores by `revertStatusToggle` (idempotent) |
-| K11 | (new) recording wrappers in the pins | placement (Terra r1 F3): `docEngine = rec(router)` would defeat `CompileStore`'s `*forkQdrantRouter` switch, so the view would never be derived. Pins that count calls set `docEngine` to the **router** itself where the view must be derived, and swap `compileStoreOf` to `func(e) { return recView(engine.CompileStore(router)) }`; router-side calls are counted by a recording fence or by a `rec(router)` only in pins where the router side alone is asserted |
+| K11 | (new) recording wrappers in the pins | **rewritten after Neon r2 R2-1 (BLOCKER, lead-verified).** The r1 fold counted router-side calls with a recording text-write fence. That cannot work: `qdrant.TextWriteFence` is `func(ctx, collection) error` (`docengine.go:47`), so it sees no method, condition or id. It fires only on bounded text writes, so it never fires for an upstream-kind dataset, which the router serves from its `ChunkStore`. P7.10 was vacuous under it, and P7.8's id assertion impossible. **Integration pins that count calls on both sides** (P7.7, P7.8, P7.10) set `docEngine = recRouter(router)`. `recRouter` records every verb with its condition and ids, and forwards `GetType`, `VisionStore()` (`engineVision` asserts it, `forkrun/purge.go:75`) and any optional interface the path asserts. They swap `compileStoreOf` to `func(e) { if w, ok := e.(*recRouter); ok { return recView(engine.CompileStore(w.inner)) }; return engine.CompileStore(e) }`. The view is still derived through the `*forkQdrantRouter` switch, and `sameEngine` is false. **Unit pins** set `docEngine` to a router fake and swap `compileStoreOf` to a distinct compile fake. The switch itself is pinned by `TestRC650X1P1_ViewRouting` (`engine/compile_store_test.go:62`). **P7.10e and P7.10p keep `compileStoreOf` unswapped**: they pin the identity short-circuit |
 | K12 | (new) `Reset` "before `resetForkDocument`" | per `Reset` call, not per PATCH (Terra r1 F6): a PATCH with two resets runs K5 twice; the second finds no compiled rows (no variants, no publish). Pre-existing retry shape, unchanged. Cell P7.6b pins one `doc_deleted` across the two |
 | K13 | (new) bug register | Terra r1 regrade: `loadAvailabilityToggleChunkIDs` sets no `IncludeUnavailable`, and Infinity filters unavailable rows by default (`infinity/chunk.go:1529-1531`), so an off→on toggle cannot find the disabled rows there. Not reachable in the lab (no Qdrant store filters by default); pre-existing; registered **RC-725** by the lead, not folded into X7 |
 | K10 | planted-row integration pins through the router | the seam router has no text-write fence (Facts), so the bounded deletes and updates of P7.1, P7.3, P7.4, P7.5, P7.8 would be refused. **New integration-tag seam** in `engine/qdrant_integration.go`: `NewQdrantEngineForIntegrationFenced(endpoint string, db func() *gorm.DB, fence qdrant.TextWriteFence) (DocEngine, error)`. `NewQdrantEngineForIntegration` calls it with nil, and the tests pass an admitting fence `func(context.Context, string) error { return nil }`, as R2 does. Fork-store rows are planted with raw HTTP (as R2, `rc649_cleanup_qdrant_integration_test.go:197-215`); compile-store rows through the view's `InsertChunks` after `CreateChunkStore`. `forkrun.Purgers` returns `EnginePurger{DB, Engine: router, Objects: <fake storage>}`, so the real `purgeDocumentAt` deletes the fork-store rows |
@@ -119,15 +125,21 @@ their backstop and add nothing for them.
 - RC-649's, per store: `ROWS-REMAIN` (compile store), `SOURCES-REMAIN` (router), `DIRTY-BUMP-FAILED`,
   `FINAL-BUMP-FAILED`. Unchanged meaning.
 - `STORE-SET-FAILED` (new, K6; reachable only when the handles differ): the fork-profile read fails.
-  `clearParseResults` and `deleteDocEngineData` return it before bump 1 / B1 with no row deleted in either store.
+  `clearParseResults` and `deleteDocEngineData` return it before bump 1 / B1, before any pass of their own.
   In `clearParseResults` the read sits after admission and `beforePurge` and before bump 1, so neither the bump nor
-  `forkGuard.Purge()` (`:490`) nor the task cleanup has run: nothing changed (lead r2 pre-check: the r1 fold said the
-  purge had run, which holds only for the delete path). In `deleteDocEngineData` the callers' `Purge` and the task
-  cleanup precede the call, which is the state today's B1 failure leaves (Terra r1 F4). The retry is safe in both. The toggle returns it before its first update; the caller's
+  `forkGuard.Purge()` (`:491`) nor the task cleanup has run. Only the effects before that point stand: admission, and
+  `beforePurge`'s own write (connector sync clears `content_hash`, `sync_document.go:294-296`), which is the state
+  today's `DIRTY-BUMP-FAILED` leaves (Neon r2 R2-5). In `deleteDocEngineData` the callers' `Purge` and the task
+  cleanup precede the call, so the fork-store text rows are already gone and the compile store is untouched: the state
+  today's B1 failure leaves (Terra r1 F4). The retry is safe in both. The toggle returns it before its first update; the caller's
   existing revert path runs. In the revert itself the restore reports it as a text-availability restore failure (today's
   shape).
-- `RESET-COMPILED-PASS-FAILED` (new): a step of K5 before `resetForkDocument` fails. `Reset` returns the error, the
-  PATCH writes no config, name or meta_fields, and the same PATCH re-plans the same reset.
+- `RESET-COMPILED-PASS-FAILED` (new; per `Reset` call, K12): a step of K5 before `resetForkDocument` fails. `Reset`
+  returns the error, `Execute` returns at once (`forksettings/document.go:401-404`), the PATCH writes no config, name or
+  meta_fields, and the same PATCH re-plans the same reset(s). Steps that ran before the failure stand: a failure at
+  bump 2 or the final compiled delete comes after the publish, the compiled and generated deletes and `Purge`; a
+  failure in a PATCH's second reset comes after the first reset completed (`Purge` and `resetForkDocument`). The
+  re-planned PATCH finds no compiled rows and publishes nothing again (Neon r2 R2-5).
 
 ## Pins
 
@@ -145,11 +157,12 @@ before merge; the mutant column names it.
 | P7.4 | integration | `RemoveDocumentKeepFile` of a compiled fork document | as P7.3; file row kept | as P7.3 |
 | P7.4o | unit | delete path, router sweep fails, compile sweep would succeed (K4) | error returned; no `doc_deleted`; compile fake received **no** delete; a retry with the router healthy reads the variants and publishes one `doc_deleted` | swap the store order |
 | P7.4p | unit | delete path, router sweep succeeds, compile sweep fails (K4's other half) | error; no `doc_deleted`; the compile rows remain; a retry reads the variants and publishes one `doc_deleted` | publish before the compile sweep |
+| P7.4s | unit | delete path S2 (Neon r2 R2-4): `deleteDocumentFull` with a late compiled row planted in the compile fake at bump 2 (the `TestRC649F1aDocumentDeleteOrder` shape, `rc649_cleanup_test.go:575-580`) | S2 sweeps the router fake, then the compile fake; the late compile row is gone; one `doc_deleted` | S2 sweeps `docEngine` only (S loops both) |
 | P7.2d | integration | never-compiled fork document (no compile collection): full delete, toggle off/on, PATCH reset | each succeeds; no event; no compile collection created | a compile-side pass that creates the store or errors on a missing one |
 | P7.5 | integration | fork PATCH with a changed template group (reset) on a compiled fork document | compile-store rows gone, one `doc_deleted` with the old variants, fork-store rows gone, task reset | remove the helper call from `Reset` |
 | P7.5o | unit | `Reset` order | recorded sequence: `recheckWritten`, bump, variant read, publish, compiled delete, generated delete, purge, bump, final compiled delete, `resetForkDocument` | move bump 2 before `Purge` |
 | P7.6 | unit | `Reset` with the compiled delete failing (`RESET-COMPILED-PASS-FAILED`) | error; `Purge` and `resetForkDocument` not called; the PATCH wrote no config row, name or meta_fields; the same PATCH run again with the store healthy completes | continue after the error |
-| P7.6b | unit | one PATCH with two resets (chunk method + template group) on a compiled fork document | exactly one `doc_deleted`; both resets complete | publish without the variant read (empty variants published) |
+| P7.6b | unit | one PATCH with two resets on a compiled fork **pipeline** document (same `chunk_method` + config reset, Facts) | exactly one `doc_deleted`; both resets complete | the variants are read once per PATCH and reused by the second `Reset` (two events). Neon r2 R2-6: `PublishDeleted` drops empty variants, so the r1 mutant only re-tested P7.5 |
 | P7.7 | integration | generated pass: a hidden staged wiki row and a `nav_doc` leaf in the compile store | both deleted; the generated delete sent no call to the router (K3) | send the generated delete to the router only |
 | P7.8 | integration | toggle off then on, compiled fork document: a non-wiki final row and a wiki staging row in the compile store; a source row in the fork store | the final row and the source row flip and flip back; the wiki row never changes; no compile-store id was sent to the router (recording wrapper) | load ids on the view, update on the router |
 | P7.8f | unit | toggle with the compile store's update failing after the router flipped (K9) | error; `revertStatusToggle` restores `available_int` on both stores; status row restored | revert only the router |
@@ -157,10 +170,23 @@ before merge; the mutant column names it.
 | P7.9u | unit | fork rename with `compileStoreOf` swapped to a fake without `indexedChunkProbe` (K7) | no-points rename succeeds SQL-only; indexed rename is `errRenameIndexed` | `checkRename` asserts on `compileStore()` |
 | P7.10 | integration | upstream-kind dataset on the router: re-parse and toggle | exactly one `ChunkStoreExists`, one variant read, one call per pass (recording wrapper); outcome as R1 | call both stores for a non-fork dataset |
 | P7.10e | unit | non-router engine (ES-type fake, `ChunkStoreExists` false) | `clearParseResults` returns after the single gate with no other engine call, as today | gate only the source passes |
-| P7.10p | unit | fork-profile dataset on a **non-router** fake engine (`document_vision_status_test.go` shape) | one store, one gate, no profile read for the store set; that test's two text updates per toggle unchanged | select stores by profile only (four updates) |
+| P7.10p | unit | fork-profile dataset on a **non-router** fake engine (`document_vision_status_test.go` shape), `compileStoreOf` **not** swapped; re-parse, full delete and toggle off/on | one store per pass, one gate in re-parse, no `fork_dataset_profile` query inside `updateDocumentChunkAvailability` and `deleteDocEngineData` (query probe); one text update per toggle (two across off and on), as that test | select stores by profile only (two updates per toggle) |
 | P7.11t | unit | `STORE-SET-FAILED` on the toggle, forward and in `revertStatusToggle` | forward: error before any update, status reverted; revert: reported as a text-availability restore failure | swallow the profile error |
-| P7.11 | unit | `STORE-SET-FAILED` in `clearParseResults` and `deleteDocEngineData` | error before bump 1 / B1; no bump and no engine call recorded; in `clearParseResults` also no `Purge` (recording purger) | read the profile after bump 1 |
+| P7.11 | unit | `STORE-SET-FAILED` in `clearParseResults` and `deleteDocEngineData`, `compileStoreOf` swapped to a distinct fake. In `clearParseResults` the `fork_dataset_profile` fault is installed **inside `reparse.beforePurge`**, after `GuardForkDocuments` has read the profile (`purge.go:460`); a static fault ends the call at the guard and the mutant survives (Neon r2 R2-3) | error before bump 1 / B1; no bump and no engine call recorded; in `clearParseResults` also no `Purge` (recording purger) | read the profile after bump 1 |
 | P7.12 | unit | inventory pin `TestRC650X1P2_SiteInventory` with the C10 rows | green | an unclassified site |
+
+**Harness preconditions** (Neon r2 R2-7, lead-checked; binding on the brief):
+- P7.2d and P7.11t: `BatchUpdateDocumentStatus` skips the text toggle when `ChunkNum == 0`
+  (`document_dataset_update.go:131`). Seed `ChunkNum > 0`, or drive `updateDocumentStatusOnly`. In P7.2d, run the
+  three operations on separate documents (or in the order toggle, reset, delete). The kill comes from the ungated
+  compile-side calls: delete and toggle `Search`.
+- P7.4p: drive `deleteDocumentFull` (or `RemoveDocumentKeepFile`), not `deleteDocEngineData`, so the retry re-reads the
+  variants. Fail **S** (`document_crud.go:637`): an S2 failure still publishes.
+- P7.9u: the router fake returns `GetType() == "qdrant"` and implements `indexedChunkProbe`. The compile fake also
+  returns `"qdrant"`, as `compileStoreView.GetType()` does (`compile_store.go:190`).
+- P7.11t: swap `compileStoreOf` to a distinct fake. Isolate the revert leg in its own subtest: the forward update fails
+  first, then the profile fault applies during the revert.
+- `documentRowStores` returns `nil, nil` for a nil `docEngine` (K6; R2-8).
 
 Existing pins re-run by the gate, expected green unchanged: R1, R2, F1c, R7, F1d, N1b, R8b,
 `TestUpdateDocumentChunkAvailabilityTogglesFinalProducts`, `TestDocumentKnowledgeCompileTypes*`,
