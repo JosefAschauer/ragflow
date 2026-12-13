@@ -293,7 +293,28 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	if err := replayForkMetadata(ctx, e.docState.docSvc, docTaskCtx.Doc.ID, out.MetadataWrites); err != nil {
 		common.Warn(fmt.Sprintf("failed to replay fork document metadata: %v", err))
 	}
+	// The post-run compile writes on the compile store and fills this delivery's
+	// attempt record before each write, so a failure, a stop or a panic past this
+	// point can discard exactly what the attempt wrote. Every fork delivery has
+	// a slot (the handler opens it after the claim): a missing one is a defect,
+	// and the document then settles without compile variants.
+	compiled := taskpkg.ForkCompileResult{}
+	if slot := e.forkCompileSlotOf(ingestionTask.ID); slot == nil {
+		common.Warn(fmt.Sprintf("COMPILE-NO-SLOT: task %s document %s has no compile slot; skipping its compile", ingestionTask.ID, docTaskCtx.Doc.ID))
+	} else {
+		compiled, err = forkCompileDocument(ctx, taskpkg.ForkCompileInput{DB: dao.DB, Source: engine.Get(),
+			Compile: engine.CompileStore(engine.Get()), Tenant: &docTaskCtx.Tenant, KB: &docTaskCtx.KB, Doc: &docTaskCtx.Doc}, &slot.rec)
+		if err != nil {
+			return err
+		}
+		if compiled.CompileErr != nil {
+			common.Warn(fmt.Sprintf("COMPILE-FAILED: task %s document %s: %v", ingestionTask.ID, docTaskCtx.Doc.ID, compiled.CompileErr))
+			e.discardForkCompileDetached(ctx, ingestionTask.ID)
+			compiled = taskpkg.ForkCompileResult{}
+		}
+	}
 	result := forkPipelineResult(docTaskCtx, out, start)
+	result.CompiledVariants, result.CompiledTaskTypes = compiled.Variants, compiled.TaskTypes
 	e.stagePendingCompileEvent(ingestionTask.ID, docTaskCtx.Tenant.ID, result)
 	if err := e.docState.apply(ctx, result); err != nil {
 		return err
@@ -304,8 +325,8 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 
 // forkPipelineResult is the run's contribution to upstream's document-state
 // finalizer: absolute counts and the duration from process_begin_at. The
-// document metadata is the run's own (replayForkMetadata); there are no
-// compile variants.
+// document metadata is the run's own (replayForkMetadata). The compile variants
+// are the caller's (runForkDocument sets them after the post-run compile).
 func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, start time.Time) *taskpkg.PipelineResult {
 	duration := time.Since(start).Seconds()
 	if begin := docTaskCtx.Doc.ProcessBeginAt; begin != nil {
@@ -317,6 +338,101 @@ func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, st
 	}
 	return &taskpkg.PipelineResult{DocID: docTaskCtx.Doc.ID, KbID: docTaskCtx.Doc.KbID,
 		ChunkCount: out.ChunkCount, TokenConsumption: out.TokenCount, Duration: duration, DocName: docName}
+}
+
+// forkCompileDocument is the post-run compile; a variable so that the pins
+// replace it with a recording fake.
+var forkCompileDocument = taskpkg.CompileForkDocument
+
+// forkCompileDeleter removes compiled rows by id on the compile store: the
+// discard and the stale delete go through it. A variable so that the pins
+// observe the deletes (the global engine can be installed only under the
+// integration tag).
+var forkCompileDeleter = func(ctx context.Context, tenantID, kbID string, ids []string) error {
+	return taskpkg.DeleteForkCompileIDs(ctx, engine.CompileStore(engine.Get()), tenantID, kbID, ids)
+}
+
+// forkCompileDiscardTimeout bounds the discard and the stale delete, which run
+// on a context detached from the task's.
+const forkCompileDiscardTimeout = 5 * time.Second
+
+// forkCompileSlot is one delivery's compile state: leaseCtx is the run lease's
+// context (cancelled by a lost lease or a root cancel, never by a user stop)
+// and rec what the delivery's compile attempted to write.
+type forkCompileSlot struct {
+	leaseCtx context.Context
+	rec      taskpkg.ForkCompileRecord
+}
+
+// openForkCompileSlot creates the delivery's slot for taskID, replacing any
+// existing entry (with the lease lost, a newer delivery owns the task), and
+// returns the close that removes the entry only while it is still this slot.
+func (e *Ingestor) openForkCompileSlot(taskID string, leaseCtx context.Context) (closeSlot func()) {
+	slot := &forkCompileSlot{leaseCtx: leaseCtx}
+	e.forkCompileMu.Lock()
+	if e.forkCompileSlots == nil {
+		e.forkCompileSlots = make(map[string]*forkCompileSlot)
+	}
+	e.forkCompileSlots[taskID] = slot
+	e.forkCompileMu.Unlock()
+	return func() {
+		e.forkCompileMu.Lock()
+		defer e.forkCompileMu.Unlock()
+		if e.forkCompileSlots[taskID] == slot {
+			delete(e.forkCompileSlots, taskID)
+		}
+	}
+}
+
+func (e *Ingestor) forkCompileSlotOf(taskID string) *forkCompileSlot {
+	e.forkCompileMu.Lock()
+	defer e.forkCompileMu.Unlock()
+	return e.forkCompileSlots[taskID]
+}
+
+// discardForkCompileDetached deletes the rows this delivery's compile attempt
+// added (NewIDs) and resets its record. Nothing of the document's earlier
+// generation is touched. It does nothing without a slot or recorded ids, and
+// when the slot's lease context is done: a lost lease or a root cancel means a
+// newer delivery may own the document, so the rows stay for it.
+func (e *Ingestor) discardForkCompileDetached(ctx context.Context, taskID string) {
+	slot := e.forkCompileSlotOf(taskID)
+	if slot == nil || len(slot.rec.NewIDs) == 0 {
+		return
+	}
+	if err := slot.leaseCtx.Err(); err != nil {
+		common.Warn(fmt.Sprintf("DISCARD-SKIPPED: task %s: the run lease context is done (%v); leaving %d compiled rows for the redelivery", taskID, err, len(slot.rec.NewIDs)))
+		return
+	}
+	rec := slot.rec
+	slot.rec = taskpkg.ForkCompileRecord{}
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forkCompileDiscardTimeout)
+	defer cancel()
+	if err := forkCompileDeleter(dctx, rec.TenantID, rec.KbID, rec.NewIDs); err != nil {
+		common.Warn(fmt.Sprintf("DISCARD-FAILED: task %s dataset %s: %v", taskID, rec.KbID, err))
+	}
+}
+
+// deleteForkCompileStale deletes the rows of the document's earlier generation
+// that the finished compile did not rewrite (StaleIDs), after the task settled
+// DONE and before its event is published. It runs under the discard's fence; a
+// failure leaves the stale rows searchable.
+func (e *Ingestor) deleteForkCompileStale(ctx context.Context, taskID string) {
+	slot := e.forkCompileSlotOf(taskID)
+	if slot == nil || len(slot.rec.StaleIDs) == 0 {
+		return
+	}
+	if err := slot.leaseCtx.Err(); err != nil {
+		common.Warn(fmt.Sprintf("STALE-DELETE-SKIPPED: task %s: the run lease context is done (%v)", taskID, err))
+		return
+	}
+	rec := slot.rec
+	slot.rec.StaleIDs = nil
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forkCompileDiscardTimeout)
+	defer cancel()
+	if err := forkCompileDeleter(dctx, rec.TenantID, rec.KbID, rec.StaleIDs); err != nil {
+		common.Warn(fmt.Sprintf("STALE-DELETE-FAILED: task %s dataset %s: %v", taskID, rec.KbID, err))
+	}
 }
 
 // forkSweepInterval paces the purge sweep for fork-profile documents (rebase

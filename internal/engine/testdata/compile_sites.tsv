@@ -70,9 +70,17 @@ ingestion/knowledge_compile/writer.go::engineWriter.stripSources::Search::1	comp
 ingestion/knowledge_compile/writer.go::engineWriter.stripSources::UpdateChunks::1	compile
 ingestion/knowledge_compile/writer.go::mergeExistingStructureBuckets::Search::1	compile
 ingestion/knowledge_compile/writer.go::structureMarkers::engine.WalkRows::1	compile
+ingestion/service/fork_document.go::Ingestor.runForkDocument::engine.CompileStore::1	view-injection
+ingestion/service/fork_document.go::Ingestor.runForkDocument::engine.Get::1	source
+ingestion/service/fork_document.go::Ingestor.runForkDocument::engine.Get::2	compile
+ingestion/service/fork_document.go::forkCompileDeleter::engine.CompileStore::1	view-injection
+ingestion/service/fork_document.go::forkCompileDeleter::engine.Get::1	compile
 ingestion/service/fork_document.go::newForkRunner::engine.Get::1	source
 ingestion/service/ingestion_service.go::Ingestor.newKnowledgeCompileConsumer::engine.CompileStore::1	view-injection
 ingestion/task/fork_compile.go::readForkSourcePages::Search::1	source
+ingestion/task/fork_compile_run.go::CompileForkDocument::CreateChunkStore::1	compile
+ingestion/task/fork_compile_run.go::CompileForkDocument::InsertChunks::1	compile
+ingestion/task/fork_compile_run.go::DeleteForkCompileIDs::DeleteChunks::1	compile
 ingestion/task/knowledge_compiler_wiring.go::InitKnowledgeCompilerDeps::engine.CompileStore::1	view-injection
 ingestion/task/knowledge_compiler_wiring.go::clearWikiActiveStates::DeleteChunks::1	compile
 ingestion/task/knowledge_compiler_wiring.go::kcWikiPageStore.FindPagesBySourceChunks::Search::1	compile
