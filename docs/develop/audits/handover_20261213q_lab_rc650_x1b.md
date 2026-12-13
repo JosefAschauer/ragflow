@@ -1,6 +1,6 @@
 # Handover 2026-12-13q (lab session): spike binary observed, X1b table/brief/gate under Terra r1
 
-This replaces 13p. The next free register number is still **RC-717**. The 12c rules still apply: scripted steps;
+This replaces 13p. The next free register number is **RC-718** (RC-717 registered 13q). The 12c rules still apply: scripted steps;
 `python3 ~/.claude/tools/daily_budget.py` at the start, at fan-outs and at breaks (13q: day 1, ok); Sonnet for coding
 agents.
 

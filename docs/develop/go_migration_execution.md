@@ -12,6 +12,10 @@
   plants no nav_doc row, so `:1256` is the first delete), F6/F7 (A37 version context and row type; A25 page fields),
   F4 (P16 mutant answers `ErrUnsupported`), gate F2 (any SKIP line fails), F3 (`qd_init` before any patch, the trap
   exits), F5 (scope over every non-docs file). Gate dry run re-run: five packages ok.
+- **RC-717** (registered, class A): pin A54c found that `maybeSplitCluster` inserts the split clusters without
+  `doc_id`, which the Qdrant and ES stores skip silently. Prod builds them with `doc_id = kb_id`. Lead fix on
+  `rc650/x1b` `755de43abb` (one line); `qdrant nl` 3/3 PASS and the nlp unit tier ok on it. The next free number is
+  **RC-718**.
 
 ## 2026-12-13 (13p): RC-650 X1a merged; X3 review closed
 

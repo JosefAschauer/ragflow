@@ -12658,6 +12658,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     the document holds (`consumer.go:751-754`, `:835-839`). RC-650's X5 adds a discard for fork documents only. Prod
     twin not read. Lab: **C**: upstream-kind datasets have no prod census use. Trigger: X5's `DiscardForkCompile`
     lands, so the same helper can serve the pipeline's settle. Record: `audits/rc650_fix_design_20261213.md` X5.
+  - **RC-717 (lab Go, pre-existing; RC-650 X1b pin A54c, 2026-12-13, run on qdrant-go): a nav cluster split loses
+    both split clusters.** `NavService.maybeSplitCluster` deletes the original cluster, rehomes its children under
+    `<name>:A` / `<name>:B`, then inserts the two split rows without `doc_id` (`service/nlp/datasetnav.go:1507-1520`).
+    The Qdrant chunk store and the ES engine skip a row without `doc_id` with a warning and return nil
+    (`engine/qdrant/chunkstore.go:349-353`, `engine/elasticsearch/chunk.go:279`), so the call succeeds and the tree
+    keeps children whose parent row does not exist. The create path stamps `doc_id = kb` for this reason
+    (`datasetnav.go:1114`). Not fork-specific. Prod: not affected: `_maybe_split_cluster` builds the rows with
+    `_make_nav_cluster_row`, which sets `doc_id = kb_id` (`rag/advanced_rag/knowlege_compile/dataset_nav.py:492`,
+    `:1307-1316`). Lab: **A**, fixed in RC-650 X1b by stamping `doc_id = kbID` on the split row; pin
+    `TestRC650X1BA54c_SplitReplacesTheCompiledCluster`. Record: `audits/rc650_x1b_cell_table.md` A54c.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
