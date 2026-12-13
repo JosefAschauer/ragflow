@@ -28,6 +28,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion"
 	"ragflow/internal/ingestion/forkrun"
@@ -569,7 +570,7 @@ func (e *Ingestor) startDatasetKnowledgeCompile() {
 func (e *Ingestor) newKnowledgeCompileConsumer() *knowledge_compile.Consumer {
 	return knowledge_compile.NewConsumer(
 		knowledge_compile.DefaultClaimer(),
-		knowledge_compile.WithStorage(e.deps.Engine, e.deps.DB),
+		knowledge_compile.WithStorage(engine.CompileStore(e.deps.Engine), e.deps.DB),
 	)
 }
 
