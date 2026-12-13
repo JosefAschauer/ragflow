@@ -1,0 +1,15 @@
+# RC-649 U6 / RC-654 first half (rc649_fix_design_20261211.md §2.6) anchors (path:line:ERE), checked by wt_setup.sh
+# against the worktree at f133180327 (spike/go-qdrant-rc1).
+internal/ingestion/service/ingestion_service.go:1101:settled, err := e\.completeTask\(ctx, task\.ID, e\.takePendingVisionStamp\(task\.ID\)\)
+internal/ingestion/service/ingestion_service.go:1116:e\.publishPendingCompileEvent\(ctx, task\)
+internal/ingestion/service/ingestion_service.go:1117:e\.publishPendingEnrichment\(ctx, task\)
+internal/ingestion/service/ingestion_service.go:1219:^func \(e \*Ingestor\) completeOrSettle\(
+internal/ingestion/service/ingestion_service.go:1243:return entity\.TaskStatusDone, nil
+internal/ingestion/service/ingestion_service.go:1607:e\.stagePendingCompileEvent\(ingestionTask\.ID, docTaskCtx\.Tenant\.ID, result\)
+internal/ingestion/service/ingestion_service.go:1658:^func \(e \*Ingestor\) clearPendingCompileEvent\(
+internal/ingestion/service/ingestion_service.go:1664:^func \(e \*Ingestor\) publishPendingCompileEvent\(
+internal/ingestion/service/run_task_test.go:222:^func TestRunTask_PipelineSucceedsConcurrentStopSettlesStopped\(
+internal/ingestion/service/run_task_test.go:268:^func TestRunTask_SuccessfulCompletion\(
+internal/ingestion/service/fork_done_gate_test.go:104:compile := knowledge_compile\.NewFakeScheduler\(\)
+internal/ingestion/service/fork_done_gate_test.go:296:^func TestStampedRunCompletesAndPublishes\(
+internal/ingestion/service/fork_done_gate_test.go:725:^func TestStoppingRunSettlesStoppedAndIsSwept\(

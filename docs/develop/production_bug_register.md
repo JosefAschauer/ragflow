@@ -12515,6 +12515,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Not checked: whether a disabled document's dirty replace can republish an unchanged contribution.
     - Fix shape: a document whose batch holds a `doc_disabled` and that is not re-enabled stays disabled, so a
       completion of a still-disabled document does not override the disable. It overlaps the R2-F1 fix.
+    - 2026-12-13: kept out of RC-649 U5. The fix applies the status reconcile to a completion winner, which is N2;
+      S7 keeps N2 undecided (D9, an operator call). See `audits/rc649_u5_delta_20261213.md`.
+  - **RC-707 (lab Go, pre-existing, SUSPECTED effect; RC-649 U6 implementer observation 2026-12-13): a run that
+    settled STOPPED or FAILED still publishes its staged enrichment row.**
+    - `runTask` calls `publishPendingEnrichment` unconditionally after `completeTask` (`ingestion_service.go` ~1121
+      on `rc649/u6`; `fork_enrichment.go:73-84`, `PublishUnpublished`). U6 gates only the compile event, as §2.6 of
+      the RC-649 design specifies.
+    - The G4 fixture (`TestStoppingRunSettlesStoppedAndIsSwept`) stages an enrichment row. `assertSlotsEmpty` passes
+      there because the slot is deleted on publish, not because nothing was published. Not measured.
+    - Open question: is enrichment after a stop intended? Prod twin not read. Lab: **C** until that is answered.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
