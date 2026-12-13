@@ -13,11 +13,16 @@
   13z's "lease loss cannot be driven in a test" was wrong: D drives it with `synctest`.
 - **Lead-observed at D / the merge** (merged tree `8456900b` has the same code as D; the spike had no code change since
   base `3c53e14a40`): `x5_gate.sh go` ok (10 files); `unit` tk sv kc en whole packages ok, every listed pin PASS;
-  `qdrant` tq whole package ok on qdrant-go, X5P52 X5P53 PASS, 2 pre-existing SKIPs; mutants 39/39 KILLED
-  (`$EV/mutants.tsv`, 13za). Beyond the gate: `internal/ingestion/service` whole package at the integration tag ok
-  (embedded NATS enrichment and dispatcher tests PASS); the same run pulled in `internal/deepdoc/native`, red only on
-  missing golden PNGs under `testdata/` (environmental, not mounted; package untouched by X5). Evidence
-  `build-wp17/rc650x5-evidence/`.
+  `qdrant` tq whole package ok on qdrant-go, X5P52 X5P53 PASS, 2 pre-existing SKIPs. Mutants 39/39 KILLED: the
+  implementer's run at D, its `$EV/mutants.tsv` lead-read in 13za (not rerun by the lead).
+- **Integration reach beyond the gate** (lead, at the merge's code): `internal/ingestion/service` whole package at the
+  integration tag ok (embedded NATS enrichment and dispatcher tests PASS); `internal/engine` whole package at the
+  integration tag on qdrant-go ok (`TestRC650X1BP16` PASS). The importers of `ingestion/service`
+  (`ingestion/ingestor`, `server/api`) have no integration tests. Both runs also pulled in `internal/deepdoc/native`,
+  red on 13 tests: each failure reads `open testdata/<name>.png: no such file or directory`, and the two concurrency
+  tests' nil-pointer panic comes from an ignored `Decode` error on the same missing files (`native_integration_test.go:585-588`).
+  This is environmental (golden PNGs not mounted); X5 does not touch the package. Evidence `build-wp17/rc650x5-evidence/`
+  (`integ_sv.log`, `integ_en.log`).
 - **Spike binary** at `ffe6751380`: `wp17run.sh build --go` exit 0, `build-wp17/bin-rc650x5/ragflow_server` (sha256
   `2210e284…0ee792`), Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin`, `--migrate` with `--help` rc 0. Not deployed.
 - **RC-724** (register, pre-existing, found by D's R2-1 pin): a panic after a lost run lease settles the task FAILED.
