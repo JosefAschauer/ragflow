@@ -198,8 +198,13 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, dataset
 	return result, common.CodeSuccess, nil
 }
 
-// statusRevertTimeout bounds the restore of a failed status toggle.
-const statusRevertTimeout = 30 * time.Second
+// statusRevertTimeout bounds the restore of a failed status toggle;
+// statusRevertPublishTimeout bounds the corrective event that follows it. Both
+// are variables so a test can shorten them.
+var (
+	statusRevertTimeout        = 30 * time.Second
+	statusRevertPublishTimeout = 15 * time.Second
+)
 
 // revertStatusToggle undoes a status toggle that failed after the SQL status was
 // written to newStatus: the SQL status returns to previousStatus and, when
@@ -210,18 +215,28 @@ const statusRevertTimeout = 30 * time.Second
 // The restore runs on a context detached from ctx's cancellation (a cancelled
 // request still restores) and bounded by statusRevertTimeout. The SQL restore
 // applies only while the status is still newStatus; when another request has
-// changed it since, that request's value stands and the stores are left alone.
-// The returned error lists every restore that failed.
+// changed it since, that request's value stands, the stores are left alone and
+// no event is published (that request publishes its own).
+//
+// The status an event queued before the toggle failed may already have been
+// processed at the transient status, so every exit that leaves the row at a
+// known status publishes one corrective status event for it, with no variants
+// (the consumer then loads every product of the document), whether or not a
+// store restore failed. The event gets its own bounded context, not the
+// restore's, which may have expired. The returned error lists every restore
+// that failed.
 func (s *DocumentService) revertStatusToggle(ctx context.Context, tenantID, datasetID, documentID, newStatus string, previousStatus interface{}, textWritten, visionWritten bool) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusRevertTimeout)
+	restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusRevertTimeout)
 	defer cancel()
 
-	res := dao.DB.WithContext(ctx).Model(&entity.Document{}).
+	res := dao.DB.WithContext(restoreCtx).Model(&entity.Document{}).
 		Where("id = ? AND status = ?", documentID, newStatus).
 		Updates(map[string]interface{}{"status": previousStatus})
 	if res.Error != nil {
 		common.Warn("document status toggle: failed to restore the status",
 			zap.String("document_id", documentID), zap.Error(res.Error))
+		// The row still holds the new status.
+		s.publishRevertedStatus(ctx, tenantID, datasetID, documentID, statusInt(newStatus))
 		return fmt.Errorf("status restore failed (the document stays at status %s): %w", newStatus, res.Error)
 	}
 	if res.RowsAffected == 0 {
@@ -230,28 +245,48 @@ func (s *DocumentService) revertStatusToggle(ctx context.Context, tenantID, data
 	if s.docEngine == nil {
 		return nil
 	}
-	previous := 1
-	if text, ok := previousStatus.(string); ok {
-		if n, convErr := strconv.Atoi(text); convErr == nil {
-			previous = n
-		}
-	}
+	previous := statusInt(previousStatus)
 	var failures []error
 	if textWritten {
-		if err := s.updateDocumentChunkAvailability(ctx, tenantID, datasetID, documentID, previous); err != nil {
+		if err := s.updateDocumentChunkAvailability(restoreCtx, tenantID, datasetID, documentID, previous); err != nil {
 			common.Warn("document status toggle: failed to restore the text availability",
 				zap.String("document_id", documentID), zap.Error(err))
 			failures = append(failures, fmt.Errorf("text availability restore failed: %w", err))
 		}
 	}
 	if visionWritten {
-		if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, tenantID, datasetID, documentID, previous); err != nil {
+		if err := forkrun.SetVisionDocAvailability(restoreCtx, s.docEngine, tenantID, datasetID, documentID, previous); err != nil {
 			common.Warn("document status toggle: failed to restore the vision availability",
 				zap.String("document_id", documentID), zap.Error(err))
 			failures = append(failures, fmt.Errorf("vision availability restore failed: %w", err))
 		}
 	}
+	s.publishRevertedStatus(ctx, tenantID, datasetID, documentID, previous)
 	return errors.Join(failures...)
+}
+
+// statusInt is the integer of a document status value; a missing or
+// unparsable one counts as enabled (1).
+func statusInt(status interface{}) int {
+	if text, ok := status.(string); ok {
+		if n, err := strconv.Atoi(text); err == nil {
+			return n
+		}
+	}
+	return 1
+}
+
+// publishRevertedStatus publishes the corrective status event of a reverted
+// toggle on a context of its own, built from the request's original context.
+// Without a document engine nothing was compiled into this build, so nothing
+// is published.
+func (s *DocumentService) publishRevertedStatus(ctx context.Context, tenantID, datasetID, documentID string, status int) {
+	if s.docEngine == nil {
+		return
+	}
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusRevertPublishTimeout)
+	defer cancel()
+	s.publishKnowledgeCompileStatusEvent(publishCtx, tenantID, datasetID, documentID, status, nil, nil)
 }
 
 func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, datasetID, documentID string, req *UpdateDatasetDocumentRequest, present map[string]bool) (*UpdateDatasetDocumentResponse, common.ErrorCode, error) {

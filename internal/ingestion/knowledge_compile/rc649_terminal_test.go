@@ -474,8 +474,17 @@ func TestRC649O13bIncompleteAckResetsNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := db.AutoMigrate(&entity.PipelineOperationLog{}, &entity.IngestionTaskLog{}); err != nil {
+			if err := db.AutoMigrate(&entity.PipelineOperationLog{}, &entity.IngestionTaskLog{}, &entity.Document{}); err != nil {
 				t.Fatal(err)
+			}
+			// The consumer reads the status of a status event's document: both
+			// documents are disabled, the retraction path this test exercises.
+			for _, doc := range []string{"d1", "d2"} {
+				status := "0"
+				if err := db.Create(&entity.Document{ID: doc, KbID: orderKB, UserID: "u", ParserID: "naive",
+					ParserConfig: entity.JSONMap{}, CreatedBy: "u", Suffix: ".txt", Status: &status}).Error; err != nil {
+					t.Fatal(err)
+				}
 			}
 			f := NewFakeScheduler()
 			consumer := NewConsumer(f,

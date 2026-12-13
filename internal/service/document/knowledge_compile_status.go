@@ -44,6 +44,14 @@ func (s *DocumentService) publishKnowledgeCompileStatusChange(ctx context.Contex
 	if len(variants) == 0 {
 		return
 	}
+	s.publishKnowledgeCompileStatusEvent(ctx, tenantID, datasetID, documentID, status, variants, taskTypes)
+}
+
+// publishKnowledgeCompileStatusEvent appends one status event for the
+// document: doc_disabled for status 0, doc_enabled otherwise. It does not
+// consult the document engine and accepts empty variants (the consumer then
+// loads every product the document holds). A publish failure is logged.
+func (s *DocumentService) publishKnowledgeCompileStatusEvent(ctx context.Context, tenantID, datasetID, documentID string, status int, variants, taskTypes []string) {
 	var publishErr error
 	if status == 0 {
 		publishErr = knowledge_compile.PublishDisabled(ctx, tenantID, datasetID, documentID, variants, taskTypes)
