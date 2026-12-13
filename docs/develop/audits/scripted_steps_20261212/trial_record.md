@@ -284,3 +284,24 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   so the scripted gate does not replace the diff review. The missing cells were classification edges that the
   design's row table did not list.
 - Merged to spike as `ec2f045219` and deployed together with RC-699 (binary `5751b44e…`).
+
+## RC-710 implementer (scripted; 13j, before review)
+
+- **Stage:** one Sonnet implementer, brief 173 lines linking the 274-line design (it did not restate it), gate
+  `rc710_gate.sh` (go / mutants / qdrant / mysql). Spawned 11:25Z.
+- **Cost (`tx_stats.py`):** 54 messages, 59 tool calls, 17.8 min; cache read 7.43M, cache write 205k, output 70k.
+- **Output:** 13 pins (P1-P13, 695-line pin file), 12 mutants, production diff +220/-40 over 4 files.
+- **Quality, before review:** 0 gate STOPs from the brief; 2 self-inflicted STOPs (pin bugs on the first `go` run, one
+  invalid mutant patch), both fixed; 12/12 mutants killed; qdrant 12 PASS, mysql P0 3/3, F1c 1/1. The lead re-ran
+  `go` and `mutants` on `45e92594f9`: 13/13, 12/12.
+- **Brief challenges: 3** (step 6 omits `.serena/`; commit trailer; the gate's M4 failing-test names are blank because
+  of NUL bytes, a known defect from U4). **Self-reported gaps: 2** (rule-3 drop direction unpinned; the S7 status-0
+  subtest is kept beside P11).
+- **Reviewer findings (Terra r1, 74k tokens, 2 min):** 0 production defects. 2 Low test findings, both from the
+  implementer's own gap list, i.e. the self-report predicted the review:
+  - the rule-3 drop cell;
+  - the S7 duplicate.
+  One fix round (Sonnet, resumed: 5 calls, 2.2 min) brought 13/13 pins and 13/13 mutants, re-verified by the lead.
+  No second round.
+- **Reading:** the first stage with a brief that links the design instead of restating it. 0 production fix cycles,
+  and 0 gate defects found by the implementer (the advisor pass and the base dry-run found them before the spawn).

@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-710 implemented, reviewed (Terra r1, folded), lead-verified; ready to merge and deploy
+
+- **Fix:** `rc710/fix` at `03efb6dfd8`, based on `4922fafa18`, in the worktree `/home/jo/rf/ragflow_go-rc710`.
+  - The Sonnet implementer ran the scripted brief: D1, D2 (`selectWikiPagesForMerge`), `GetMany`, and fold #5 / N4.
+    `engineReader.db` was removed because nothing uses it any more.
+  - 13 pins and 13 mutants. Report: `audits/rc649_acceptance_20261212/res/rc710/impl_report.md`.
+- **Terra r1 on the diff:** APPROVE WITH FIXES, with no production defects. Two Low test findings were folded:
+  - the rule-3 drop cell, with P7 `rule3_drop_without_the_key` and M13;
+  - the S7 duplicate, deleted, with the parent renamed `TestRC653S7_DeletionKeepsItsEventClass`.
+  - No second round: the folds are test-only and the new mutant shows the new cell catches its case.
+  - Record: `res/rc710/review_rc710_diff_terra_r1*.md`.
+- **Lead verification on `03efb6dfd8`:** gofmt ok, unit-kc ok, pins 13/13 PASS, mutants 13/13 killed.
+  - Qdrant (12 PASS) and MySQL (P0 3/3, F1c 1/1) were run by the implementer on `45e92594f9`. The amend touched
+    only `rc653_u5_test.go` and `rc710_pins_test.go`.
+- **Open:** the enterprise repository's `*_ee.go` files may set the removed `engineReader.db`. Check this at the next
+  enterprise sync.
+- **Next:** merge to spike, lab deploy and smoke, then the A6 S-1 re-run to close RC-649 A6 (handover 13j).
+
 ## 2026-12-13: RC-710 enumeration reviewed (Terra r1, folded); gate and implementer brief ready
 
 - **Terra r1 on the enumeration:** Codex said REQUEST CHANGES; after checking each finding against the code, the
