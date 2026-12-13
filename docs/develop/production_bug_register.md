@@ -11278,6 +11278,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         caller that catches `LookupError` tells a missing dataset from a missing document.
       - Lab class unchanged: **D**. The sidecar refuses RAPTOR (`vision_sidecar/canonical_plan.py:413-417`, and
         `canonical_index.py:73` refuses any phase but index); the REST routes are Go-owned.
+    - **(b) and K28 (prod relay 2026-12-13, manual-add design §2, §10):** K29 (release, add, plain zero; E1 and E3) is
+      (b)'s case. K28 (E3: wipe, add, zero at `:1882`) is half covered here. Its counter half is (b)'s C2 window. Its
+      **store half** (the chunk stays indexed beside the new parse while the document counter reads 0) **stays
+      open** until prod's later U3 unit. Invariant 329 does not close it. Lab class unchanged (**D**).
   - **RC-621 (prod, pre-existing; relayed 2026-12-10 from the RC-596 enumeration, W1c): RAPTOR credits `len(chunks)`
     even when `insert_chunks` failed or was cancelled.** `task_handler.py:525-564`, executor live path (`TE_RUN_MODE`
     default "0"). Static, INFERRED. Prod: the RC-596 unit. Lab: **D**. The sidecar never runs RAPTOR: the plan
@@ -11354,6 +11358,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **D**. `_stop_unreceived_txn` is not in the vendored tree (combine-branch code); the stop and chunk-add
       routes are REST routes that Go owns, and Go applies the document counters. Go's stop-versus-manual-add counter
       path: not read.
+    - **Widened (prod relay 2026-12-13, manual-add design §2, §10; K26):** the entry no longer depends on "after the
+      stop route's wipe". An X4 exit with **no** wipe (K26) zeroes `chunk_num` under a manual chunk that is already
+      indexed: the same function, the same drift, the same owner. In prod's design this is sequential resets (Q15),
+      not a guard matter. Prod owner: the RC-596 counter unit. Lab class unchanged (**D**).
   - **RC-633 (prod, introduced by the W2-X4 build, LIVE since 2026-12-10 20:53Z as an accepted gap; relayed 2026-12-10 as RR-8 from RC-578 residual B "W2
     applies X4"; an operator-accepted regression in one schedule): a delete can leave a late manual chunk indexed
     as an orphan.**
@@ -11393,6 +11401,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       member's re-run wipes under the owner, so the held VIRTUAL W2 path deletes owned rows for a member too. The
       RR-9 manual-add gap (`chunk_api.py:1319-1327`, no purge-lease check) then reaches team-member re-runs as well.
       Still an accepted gap; class unchanged (D for the lab).
+    - **Prod status (relay 2026-12-13, manual-add design §10): partly fixed.** Invariant 329, live as prod main
+      `f9882c2df0` since 2026-12-13 21:25Z, closes **S2, S3 and RR-8** (the manual add now checks the purge lease).
+      **S1 stays open.** **S4** (the unheld start) also stays open: it is reached through E1, E3 and E4 until the
+      later U3 unit (X1a, RC-689). Lab class unchanged (**D**).
   - **RC-634 (prod, pre-existing; relayed 2026-12-10, found by prod's sol diff review r1 on W2-X4, lead-verified): on
     a team-shared dataset, three re-parse routes and the stop route wipe the requester's tenant stores instead of
     the dataset owner's.**
@@ -12231,6 +12243,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       traced prod counterpart. The K8/K9 SDK-stop variants are unreachable in prod's current deployment (one API process;
       `add_chunk` spans are loop-synchronous). W7 metadata does take the Redis lock `doc_metadata_<id>`
       (`doc_metadata_service.py:531`), so r0's "no lock" was wrong. Side findings: RC-675 to RC-677.
+    - **Prod twin closed (relay 2026-12-13):** the twin (H1 of K7 and K11) is closed by invariant 329, live as prod
+      main `f9882c2df0` since 21:25Z. The lab entry is Go, and it stays open as **C**.
   - **RC-675 (prod, pre-existing; side finding of the manual-add guard enumeration r1, prod `b7661e979e`): chunk token
     accounting drifts.** `rm_chunk` takes a literal 1 off the tokens per delete call, a re-add credits +1 each time,
     and `update_chunk` leaves `token_num` unchanged. Lab: **D** for the vendored routes, which the lab does not serve; Go owns the chunk
