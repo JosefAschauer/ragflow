@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-650 design reviewed (Terra r1, Neon r2) and folded; review closed; implementer briefs next
+
+- **Terra r1** (`audits/rc650_design_review_terra_r1.md`, codex gpt-6.1-terra): APPROVE WITH CHANGES, 3 MAJOR in X5, all
+  lead-verified. F1: `COMPILE-FAILED` failed the parse, and a FAILED fork document is a purge candidate, so its indexed
+  output would be deleted. F2: discard on a cancelled context. F3: the panic settlement is a missed clear site.
+  - Lead decision: X5 follows prod. A compile error does not fail the run; the attempt is discarded and the run settles
+    DONE. Lead reads closed §2.14 #6 and #9: the lease is held until `handleAndExecute` returns (`:666`, `:676`), and
+    there is no task-wide deadline (`:592`).
+  - Fold `c36a15509b`; RC-715 and RC-716 registered (C).
+- **Neon r2** on the fold (`audits/rc650_design_review_neon_r2.md`, agy gemini-4-neon-high, 13 min, tree unchanged):
+  APPROVE WITH CHANGES, 4 MAJOR and 1 MINOR. The load-bearing lines were lead-read. Folded:
+  - a fenced, detached discard helper that also removes `wiki_map_active` rows;
+  - the `completeTask` error becomes a redelivery site;
+  - the DONE-gate discard moves after its `LeaseLost` return;
+  - the propagated error wraps `ctx.Err()`;
+  - steps 1 and 2 delete nothing, with two lost-lease residuals named;
+  - X2, X4 and X10 aligned;
+  - §2.14 #11, the X6 fence open on the X6 brief.
+- **Review closed** (cap 2). The remaining risk is in §2.14 #12: named residuals, none a regression.
+- **Next:** implementer briefs in §1.2 order. X1-X4 go first, in parallel (Sonnet where good enough), each in its own
+  worktree `/home/jo/rf/ragflow_go-<topic>` with `codegraph init`.
+
 ## 2026-12-13: RC-650 shape X design written (Fable), Part 1 lead-approved; review next
 
 - **Census (lab, read-only):** 27 fork datasets, 116 documents. Rows with `compilation_template_group_id`:
