@@ -315,7 +315,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 | **all records** | **453** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
-  The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
+  The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
+  the entry records it as fixed and deployed in the lab on 2026-12-06 (R1).
   RC-417 (UNSETTLED → A, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
   text column 90°, and the parse silently loses most of its text. Prod confirmed it and found it fires on about 5% of
   vision page points (see the entry). The fix is fork code: prod fixed it (`cbc680fa2`, invariant 316; on prod main
@@ -11947,6 +11948,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
             in `4c4c9ee052`; the RC649 docsvc unit pins rerun 20 PASS, 0 FAIL. R2-1 to R2-3 are pre-existing (RC-670 to
             RC-672). R2-5 and R2-6 are optional test hardening, not done. Round 2 was the last round. **Operator
             decision 2026-12-11: merge U1 with these recorded gaps**; they bind U3/U4.
+    - **State 2026-12-13 (lab session 13l): FIXED in the lab except U7.** Current class **B** (the "A-candidate"
+      line above is superseded by this line). U0-U6 and U8 are merged into the spike and deployed (last binary
+      `08827df0…`, with the RC-710 fix). The §4 acceptance rows A1-A8 and A5b all pass on the lab (ledger
+      2026-12-13). Open: U7 (durable enqueue, RC-654's second half and the RC-653 residual), blocked on OQ11.
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12001,6 +12006,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         by the bounded engine), U10 (chunk switch and remove mark wiki dirty on fork datasets, `chunk.go:1427`,
         `:1875`).
       - Next: the shape X design folds U1-U10, after RC-649's design.
+    - **Sequencing settled 2026-12-13 (lab session 13l, lead-read):** the prerequisite named by review U7 is the
+      ordering of a stale `doc_deleted` reclaim against a fresh parse. RC-649 U1-U6 cover it, and they have landed and
+      been deployed. RC-649 U7 (OQ11, durable publish) does not block RC-650; shape X inherits its lost-publish residual
+      as the upstream-kind path does. Next unit: an enumeration delta against HEAD (the 12-11 enumeration predates
+      RC-644's fix, RC-649 and RC-710), reviewed before the shape X design.
   - **RC-654 (lab Go, upstream-authored, pre-existing; found by the RC-650 enumeration review sol r1 U3, 2026-12-11;
     lead-read `internal/ingestion/service/ingestion_service.go:1101-1117`, `:1664-1678`): the compile completion
     event is published for a task that settled STOPPED, and a failed publish is lost.**
