@@ -1,24 +1,30 @@
-# RC-650 X1 stage a: site inventory table (enumeration, 2026-12-13)
+# RC-650 X1 stage a: site inventory table, amended pass r2 (enumeration, 2026-12-13)
 
 Read-only enumeration at HEAD `9190d45342` (production `.go` identical to `6fee37f7a8`: `git diff --name-only 6fee37f7a8..HEAD` lists no non-docs file). Input brief: `docs/develop/audits/rc650_x1_inventory_brief.md`. No code, no other file touched.
 
-**Output location.** This file was written under the session scratchpad, not under `docs/develop/audits/`, because the agent's write rule allows only the scratchpad; the caller copies it to `docs/develop/audits/rc650_x1_site_inventory_20261213.md`.
+**Amendment r2.** This file applies the lead rulings R1, R4, R5, R7, R8 of section 7 to the first table (`rc650_x1_site_inventory_20261213.md`): scope gains `ingestion/service/ingestion_service.go`, `server/bootstrap/agent.go`, `ingestion/forkrun/purge.go`; no `engine.CompileStore(` call exists at HEAD (so no `view-injection` row yet; the four planned ones are in section 3); class `unreachable-on-fork` takes the 16 rows of R7; `fork_embedding_check.go:314` is `source` (R4); `purge.go` rows are `source` (R8); section 5 is recounted by script; section 2 owners follow. Sections 6 and 7 are verbatim from r1: section 6 describes the r1 state and is superseded where section 7 rules otherwise.
+
+**KEY format.** KEY keeps `|` as separator, escaped `\|` inside the table cell. The checked-in pin table (a separate testdata file X1 writes from this table) uses `::` as separator (R9); this markdown stays the reviewed record.
+
+**Output location.** Written under the session scratchpad; the caller copies it to `docs/develop/audits/`.
 
 ## Method (and what a missed site would look like)
 
-- Scope: 144 production `.go` files (no `_test.go`) found by `find` under the seven directories plus the three named files, recursively. Subdirectories swept: `ingestion/knowledge_compile/templates/wiki`, `ingestion/task/tool`, `ingestion/task/indexdoc`, `agentic_rag/decisionhead`, `service/document/testdata`, `service/dataset/testdata`: zero verb or `engine.Get` sites in them (see Brief challenges item 6 for whether the pin recurses).
+- Scope: 147 production `.go` files (no `_test.go`): the 144 of r1 (seven directories plus three named files, found by `find`, recursively) plus `ingestion/service/ingestion_service.go`, `server/bootstrap/agent.go`, `ingestion/forkrun/purge.go` (R1, R8). Subdirectories swept: `ingestion/knowledge_compile/templates/wiki`, `ingestion/task/tool`, `ingestion/task/indexdoc`, `agentic_rag/decisionhead`, `service/document/testdata`, `service/dataset/testdata`: zero verb or `engine.Get` sites in them (see Brief challenges item 6 for whether the pin recurses).
 - Verb sweep: text search for `\.(CreateChunkStore|InsertChunks|UpdateChunks|DeleteChunks|DropChunkStore|ChunkStoreExists|Search|GetChunk)\b` (no `(` required, so method values would show) over those files: 129 hits. Helper and `engine.Get` sweep: `\bengine\.(Get|WalkRows|VisitChunkGroups|RefuseDatasetFeature|Type|InitDocEngine)\b|\bWalkRows\b|\bVisitChunkGroups\b`: 41 hits. Enclosing function from the nearest preceding `^func ` line, then verified for all 156 rows: the nearest preceding column-0 line that is neither blank nor a comment must start with `func ` (154 did; the 2 others, `GrepAdapter.fetchScoped` and `NewPipelineExecutor`, close a multi-line signature, checked by hand; none sits at package level); `<n>` counted per (function, verb) in line order. Receiver provenance was read from constructors and field declarations (grep and `sed`); `codegraph callers` was used only as a spot check (`NewBm25Adapter`, `WalkRows`), because CodeGraph does not enumerate syntactic occurrences by name.
 - Dropped as not call expressions (listed in "Excluded occurrences"): comments, one struct field type, `&entity.Search{}` literals.
 - Method values of a verb or of a helper in scope (`f := x.Search`, a verb passed as an argument): none found, because the verb pattern needs no `(` and every one of the 129 hits is a call, a comment or an `entity.Search` literal; no `WalkRows`/`VisitChunkGroups` value either.
 - A missed site would be: a selector split over two lines (`x.` at line end; checked: no line in scope starts with `.Verb`), an aliased import of `ragflow/internal/engine` (checked: every one of the 34 importing files in scope uses the bare path, no alias), a site inside a package-level `var f = func` (checked: every row has a named enclosing func), a verb reached through an interface-embedded wrapper with a different method name (not a verb occurrence; the pin cannot see it either), or a line with two occurrences (checked by a per-line count: exactly one such line, `structure_graph.go:108`, two rows).
 - Build tags: of the 144 files only `stub.go` files (`!ee`), `knowledge_compile/dataset_log_kinds_stub.go`, `service/dataset/{compilation_kinds_stub,ingestion_permission_stub}.go` (`!ee`), `knowledge_compile/structure_integration.go` (`integration`), `agentic_rag/decisionhead/session*.go` (`cgo`, `!cgo`) carry a constraint. None contributes a row (the stubs have no verb or `engine.Get`; `structure_integration.go` only calls `WriteMergedStructure`). So every row below is in an untagged file.
 - Class rule for `engine.Get` rows (applied uniformly): the class of the handle the call yields for that consumer (compile when the consumer is a compiled-row reader or writer, `both` for a service handle from which a pass derives a second store, `router-on-purpose` when the consumer stays on the router, `source` when it feeds a fork source purge).
-- Class rule for a site that is not reachable on a fork dataset (applied uniformly; the brief has no class for it): `router-on-purpose`, evidence names the guard that keeps a fork dataset away (C26, C27, C29, `service/dataset/embedding.go`, all five `pipeline_executor.go` rows). See Brief challenges item 5.
+- Class rule for a site a fork dataset cannot reach (R7; r1 used `router-on-purpose`): class `unreachable-on-fork`, the guard stays in the evidence (C26, C27, C29, `service/dataset/embedding.go`, all five `pipeline_executor.go` rows). `router-on-purpose` keeps only rows a fork dataset reaches that stay on the router by decision. Class `view-injection` (R1) is for `engine.CompileStore(...)` calls only.
 - Design sources: `rc650_fix_design_20261213.md` §1.1, §2.0, X1, X4-X9 change sites; site table `rc650_engine_site_table_20261213.md` rows A1-E14.
+- r2 sweeps over the three added files, same patterns: verb sweep: `purge.go` 3 hits (`:149`, `:191`, `:323`), the other two none; helper and `engine.Get` sweep: `agent.go:74,:80,:94`, `purge.go:483`, `ingestion_service.go` none (`:572` is `WithStorage(e.deps.Engine, e.deps.DB)`, a field, not `engine.Get`). `engine.CompileStore(`: no occurrence anywhere under `internal/` (grep), so no `view-injection` row exists at HEAD. No aliased import in the three files (`purge.go:12`, `agent.go:29` bare; `ingestion_service.go` does not import `engine`). `purge.go:483` sits in the package-level `var Purgers = func()`, so the r1 statement that no row is in a package-level `var f = func` no longer holds for that one row (enclosing name `Purgers`). No method value of a verb in the three files.
+- R5 (pin recurses into subdirectories of the scope): changes nothing at HEAD, because the r1 `find` already recursed and found zero sites in every subdirectory, and no `engine.CompileStore(` exists anywhere.
 
 ## Rows
 
-KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 2.
+KEY separator `|` is escaped as `\|` inside the table cell (pin table: `::`, R9). OWNER is in section 2.
 
 | KEY | CLASS | RECEIVER | LINE | SITE-TABLE ROW | EVIDENCE |
 |---|---|---|---|---|---|
@@ -44,6 +50,10 @@ KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 
 | `agentic_rag/tool_navigate_structure.go\|engineStructureReader.ReadStructure\|Search\|1` | router-on-purpose | `de` | 212 | D29 | design 1.1 E13 and 2.0: reads through engine.Get() (:200), stays on the router; X9 adds a named refusal at the entry |
 | `agentic_rag/tool_navigate_structure.go\|readStructureDocCore\|engine.Get\|1` | router-on-purpose | `(returns the handle)` | 751 | E13 | design 1.1 E13 and 2.0 (:751); X9 guard at :731-732 |
 | `agentic_rag/tool_navigate_structure.go\|structureNodeLoader\|Search\|1` | router-on-purpose | `de` | 769 | D29 | design 1.1 E13 (:751 passes engine.Get()); de parameter |
+| `ingestion/forkrun/purge.go\|EnginePurger.purgeDocumentAt\|ChunkStoreExists\|1` | source | `p.Engine` | 149 | C14 | R8: fork source purge on the router; X7 relies on the purge staying the source delete |
+| `ingestion/forkrun/purge.go\|EnginePurger.purgeDocumentAt\|DeleteChunks\|1` | source | `p.Engine` | 191 | C16 | R8: `{doc_id}` delete on the router; X7 relies on it staying the source delete (site table calls C16 both-style; R8 rules source) |
+| `ingestion/forkrun/purge.go\|EnginePurger.imageRefs\|Search\|1` | source | `p.Engine` | 323 | C15 | R8: image-ref read of the source rows by `{doc_id}`; stays on the router |
+| `ingestion/forkrun/purge.go\|Purgers\|engine.Get\|1` | source | `(returns the handle)` | 483 | E12 | R8: handle goes to `EnginePurger{Engine: docEngine}`, the fork source purge; the enclosing function is the package-level `var Purgers = func()` (the only such site in scope) |
 | `ingestion/knowledge_compile/reader.go\|pageThrough\|Search\|1` | compile | `eng` | 165 | A1,A3,A5,A6 | design 1.1 injection table E2: reader on the view; one syntactic site serves A1,A3,A5,A6 (all compiled rows) |
 | `ingestion/knowledge_compile/reader.go\|engineReader.loadDocProductTypes\|engine.VisitChunkGroups\|1` | compile | `r.eng` | 245 | A2 | E2 wholesale; helper call (adds kb_id filter) |
 | `ingestion/knowledge_compile/reader.go\|engineReader.LoadMergedProduct\|Search\|1` | compile | `eng` | 400 | A4 | E2 wholesale |
@@ -97,11 +107,14 @@ KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 
 | `ingestion/task/knowledge_compiler_wiring.go\|kcWikiPageStore.FindSimilarPages\|Search\|1` | compile | `s.docEngine` | 1206 | B7 | E5 compile handle (page store, E6) |
 | `ingestion/task/knowledge_compiler_wiring.go\|kcWikiPageStore.GetPageBySlug\|Search\|1` | compile | `s.docEngine` | 1252 | B8 | E5 compile handle (page store) |
 | `ingestion/task/knowledge_compiler_wiring.go\|kcWikiPageStore.FindPagesBySourceChunks\|Search\|1` | compile | `s.docEngine` | 1276 | B9 | E5 compile handle (page store) |
-| `ingestion/task/pipeline_executor.go\|insertChunksForIngestion\|InsertChunks\|1` | router-on-purpose | `eng` | 167 | NEW | design 1.1 injection table: pipeline_executor.go:158,:177,:290 n/a, fork documents never run the executor (delta F6); upstream-kind: router = store |
-| `ingestion/task/pipeline_executor.go\|insertFinalChunksForIngestion\|InsertChunks\|1` | router-on-purpose | `eng` | 179 | NEW | same (:177) |
-| `ingestion/task/pipeline_executor.go\|NewPipelineExecutor\|DeleteChunks\|1` | router-on-purpose | `deps.Engine` | 292 | NEW | same (:290 closure); handle deps.Engine = ingestor engine.Get() (E1) |
-| `ingestion/task/pipeline_executor.go\|PipelineExecutor.loadDocumentCompiledState\|Search\|1` | router-on-purpose | `docEngine` | 896 | NEW | handle s.deps.Engine (:888, :945, READ) = the executor handle of :167/:292; the executor never runs for a fork document (design 1.1 injection table). X5 moves the bodies into free functions, planned rows (section 3) |
-| `ingestion/task/pipeline_executor.go\|PipelineExecutor.reconcileDocumentCompiledProducts\|DeleteChunks\|1` | router-on-purpose | `docEngine` | 967 | NEW | handle s.deps.Engine (:888, :945, READ) = the executor handle of :167/:292; the executor never runs for a fork document (design 1.1 injection table). X5 moves the bodies into free functions, planned rows (section 3) |
+| `ingestion/task/pipeline_executor.go\|insertChunksForIngestion\|InsertChunks\|1` | unreachable-on-fork | `eng` | 167 | NEW | design 1.1 injection table: pipeline_executor.go:158,:177,:290 n/a, fork documents never run the executor (delta F6); upstream-kind: router = store |
+| `ingestion/task/pipeline_executor.go\|insertFinalChunksForIngestion\|InsertChunks\|1` | unreachable-on-fork | `eng` | 179 | NEW | same (:177) |
+| `ingestion/task/pipeline_executor.go\|NewPipelineExecutor\|DeleteChunks\|1` | unreachable-on-fork | `deps.Engine` | 292 | NEW | same (:290 closure); handle deps.Engine = ingestor engine.Get() (E1) |
+| `ingestion/task/pipeline_executor.go\|PipelineExecutor.loadDocumentCompiledState\|Search\|1` | unreachable-on-fork | `docEngine` | 896 | NEW | handle s.deps.Engine (:888, :945, READ) = the executor handle of :167/:292; the executor never runs for a fork document (design 1.1 injection table). X5 moves the bodies into free functions, planned rows (section 3) |
+| `ingestion/task/pipeline_executor.go\|PipelineExecutor.reconcileDocumentCompiledProducts\|DeleteChunks\|1` | unreachable-on-fork | `docEngine` | 967 | NEW | handle s.deps.Engine (:888, :945, READ) = the executor handle of :167/:292; the executor never runs for a fork document (design 1.1 injection table). X5 moves the bodies into free functions, planned rows (section 3) |
+| `server/bootstrap/agent.go\|NewAgentServices\|engine.Get\|1` | router-on-purpose | `(returns the handle)` | 74 | E14 | memory service handle (`service.NewMemoryService`): memory messages, not dataset rows; no view (design 1.1: memory indexes stay on the bounded engine, `fork_qdrant_router.go:100-105`) |
+| `server/bootstrap/agent.go\|NewAgentServices\|engine.Get\|2` | both | `(returns the handle)` | 80 | E5 | design 1.1 E5 row: `InitKnowledgeCompilerDeps(db, source, compile)`; this one call yields the router (source handle, B1) and is the base of the compile view; planned `view-injection` row in section 3 |
+| `server/bootstrap/agent.go\|NewAgentServices\|engine.Get\|3` | router-on-purpose | `(returns the handle)` | 94 | E9 | design 1.1 E9: wikisearch has no view; bounded refusal stays |
 | `service/datasetartifact/service.go\|DatasetArtifactService.searchCompiledWithMatch\|Search\|1` | compile | `docEngine` | 98 | D1,D3,D5,D6,D8,D9,D14,D18 | design 1.1 E11: compiledSearchEngine on the view; one site serves every searchCompiled read |
 | `service/datasetartifact/service.go\|DatasetArtifactService.compiledSearchEngine\|engine.Get\|1` | compile | `(returns the handle)` | 125 | E11 | design 1.1 E11: helper at :117-125 becomes engine.CompileStore(engine.Get()) |
 | `service/datasetartifact/service.go\|DatasetArtifactService.walkCompiled\|engine.WalkRows\|1` | compile | `s.compiledSearchEngine()` | 144 | D10 | E11 (compiledSearchEngine) |
@@ -127,20 +140,20 @@ KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 
 | `service/dataset/crud.go\|DatasetService.deleteDataset\|DropChunkStore\|1` | compile | `d.docEngine` | 684 | C20 | design X8: guard forkProfile==nil leaves upstreamStore; the drop runs through engine.CompileStore(d.docEngine) for every dataset |
 | `service/dataset/crud.go\|DatasetService.dropUpstreamStoreAfterDelete\|DropChunkStore\|1` | compile | `d.docEngine` | 881 | C21 | design X8 (:839-841 guard removed, call on the view) |
 | `service/dataset/crud.go\|DatasetService.deleteDatasetEngineData\|DeleteChunks\|1` | both | `d.docEngine` | 1262 | C19 | site table marks C19 both and design 1.1 names it; design X8 covers the compile half by dropping the collection (:684), not by a second DeleteChunks here |
-| `service/dataset/embedding.go\|DatasetService.CheckEmbedding\|GetChunk\|1` | router-on-purpose | `d.docEngine` | 111 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
-| `service/dataset/embedding.go\|DatasetService.storedVectorDimension\|Search\|1` | router-on-purpose | `d.docEngine` | 345 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
-| `service/dataset/embedding.go\|DatasetService.storedVectorDimension\|GetChunk\|1` | router-on-purpose | `d.docEngine` | 368 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
-| `service/dataset/embedding.go\|DatasetService.sampleRandomChunksWithVectors\|Search\|1` | router-on-purpose | `d.docEngine` | 386 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
-| `service/dataset/embedding.go\|DatasetService.sampleRandomChunksWithVectors\|Search\|2` | router-on-purpose | `d.docEngine` | 431 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
-| `service/dataset/embedding.go\|DatasetService.sampleRandomChunksWithVectors\|GetChunk\|1` | router-on-purpose | `d.docEngine` | 454 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
-| `service/dataset/fork_embedding_check.go\|DatasetService.forkEmbeddingSample\|GetChunk\|1` | unsure | `store` | 314 | NEW | receiver store is forkEmbeddingStore (fork_embedding_check.go:77), satisfied by *qdrant.DocEngine, the bounded fork store itself (:83): not a DocEngine type (not-engine) but it reads fork source points (source); the lead settles. Unaffected by CompileStore either way |
+| `service/dataset/embedding.go\|DatasetService.CheckEmbedding\|GetChunk\|1` | unreachable-on-fork | `d.docEngine` | 111 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
+| `service/dataset/embedding.go\|DatasetService.storedVectorDimension\|Search\|1` | unreachable-on-fork | `d.docEngine` | 345 | NEW | not reachable on a fork dataset: only caller validateEmbeddingSwitch (embedding.go:309) <- DatasetService.UpdateDataset (update.go:154-163) <- handler UpdateDataset (handler/dataset.go:616), whose fork branch at handler/dataset.go:539-543 sends a fork dataset to UpdateForkDataset (Terra r1 F1, lead-read); a non-fork source sampler, handle unchanged |
+| `service/dataset/embedding.go\|DatasetService.storedVectorDimension\|GetChunk\|1` | unreachable-on-fork | `d.docEngine` | 368 | NEW | not reachable on a fork dataset: only caller validateEmbeddingSwitch (embedding.go:309) <- DatasetService.UpdateDataset (update.go:154-163) <- handler UpdateDataset (handler/dataset.go:616), whose fork branch at handler/dataset.go:539-543 sends a fork dataset to UpdateForkDataset (Terra r1 F1, lead-read); a non-fork source sampler, handle unchanged |
+| `service/dataset/embedding.go\|DatasetService.sampleRandomChunksWithVectors\|Search\|1` | unreachable-on-fork | `d.docEngine` | 386 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
+| `service/dataset/embedding.go\|DatasetService.sampleRandomChunksWithVectors\|Search\|2` | unreachable-on-fork | `d.docEngine` | 431 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
+| `service/dataset/embedding.go\|DatasetService.sampleRandomChunksWithVectors\|GetChunk\|1` | unreachable-on-fork | `d.docEngine` | 454 | NEW | not reachable on a fork dataset: handler/dataset.go:1066-1069 sends a fork dataset to checkForkEmbedding before CheckEmbedding (READ); a non-fork source sampler, handle unchanged |
+| `service/dataset/fork_embedding_check.go\|DatasetService.forkEmbeddingSample\|GetChunk\|1` | source | `store` | 314 | NEW | R4 (lead): receiver `store` is `forkEmbeddingStore` (fork_embedding_check.go:77), which needs `ScrollAvailableIDs`; the view does not implement it (P1.5), so it can only be the bounded fork store itself; reads fork source points. Unaffected by CompileStore |
 | `service/dataset/service.go\|NewDatasetService\|engine.Get\|1` | both | `(returns the handle)` | 67 | E12 | design X8: view derived from d.docEngine (CompileStore(d.docEngine)); docEngine stays the router |
 | `service/dataset/update.go\|DatasetService.writeDatasetPagerankChunks\|UpdateChunks\|1` | source | `d.docEngine` | 713 | NEW | {kb_id} pagerank_fea write; the bounded engine serves exactly this shape (site table 0, S-Upd); design silent: compiled rows are not given the dataset pagerank (challenge) |
 | `service/dataset/update.go\|DatasetService.writeDatasetPagerankChunks\|UpdateChunks\|2` | source | `d.docEngine` | 715 | NEW | {exists: pagerank_fea} remove; same |
 | `service/document/document_artifact.go\|DocumentService.imageDocumentID\|Search\|1` | source | `s.docEngine` | 166 | C30 | image routes look up a source chunk by img_id; design X7 table does not list it; handle unchanged |
 | `service/document/document_crud.go\|DocumentService.sweepDocumentChunks\|DeleteChunks\|1` | both | `s.docEngine` | 675 | C10 | design X7 table: both sweeps of deleteDocEngineData are both |
 | `service/document/document_crud.go\|DocumentService.sweepDocumentChunks\|DeleteChunks\|2` | both | `s.docEngine` | 680 | C11 | same (retry) |
-| `service/document/document_dataset_update.go\|DocumentService.applyDocumentRename\|ChunkStoreExists\|1` | router-on-purpose | `s.docEngine` | 1175 | C29 | not executed on qdrant: only for ES/OpenSearch (document_dataset_update.go:1173-1175, READ); design X7 rename: unchanged |
+| `service/document/document_dataset_update.go\|DocumentService.applyDocumentRename\|ChunkStoreExists\|1` | unreachable-on-fork | `s.docEngine` | 1175 | C29 | not executed on qdrant: only for ES/OpenSearch (document_dataset_update.go:1173-1175, READ); design X7 rename: unchanged |
 | `service/document/document_dataset_update.go\|DocumentService.applyDocumentRename\|UpdateChunks\|1` | source | `s.docEngine` | 1183 | C28 | design X7 "Rename (D6)": no compile-store rename added; refusal pinned by P7.9 |
 | `service/document/document.go\|NewDocumentService\|engine.Get\|1` | both | `(returns the handle)` | 66 | E12 | design X7 mechanism: compileEngine = engine.CompileStore(s.docEngine) set where docEngine is set; docEngine stays the router (class of the handle: two-store) |
 | `service/document/document_parse.go\|DocumentService.clearParseResults\|ChunkStoreExists\|1` | source | `s.docEngine` | 510 | C1 | design X7 table: the gate gates the source passes only; compiled passes run on the view |
@@ -168,13 +181,13 @@ KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 
 | `service/nlp/datasetnav.go\|NavService.removeDocFromCluster\|UpdateChunks\|1` | compile | `de` | 1944 | A57 | E8 |
 | `service/user_delete.go\|UserDeletionService.backends\|engine.Get\|1` | both | `(returns the handle)` | 192 | E12 | fallback engine for the user delete; X8 derives the view from it, source passes stay on it |
 | `service/user_delete.go\|userDeletionData.preStageExternal\|DropChunkStore\|1` | both | `docEngine` | 246 | C22 | design X8: per-dataset drop on the router (fork rows by {kb_id}) and on the view (compile collection) |
-| `service/user_delete.go\|userDeletionData.deleteExternalData\|ChunkStoreExists\|1` | router-on-purpose | `docEngine` | 556 | C26 | non-qdrant branch only (:553-555 continue on qdrant); CompileStore of a non-router engine is the engine; design X8 does not name it |
-| `service/user_delete.go\|userDeletionData.deleteExternalData\|DeleteChunks\|1` | router-on-purpose | `docEngine` | 563 | C26 | same |
+| `service/user_delete.go\|userDeletionData.deleteExternalData\|ChunkStoreExists\|1` | unreachable-on-fork | `docEngine` | 556 | C26 | non-qdrant branch only (:553-555 continue on qdrant); CompileStore of a non-router engine is the engine; design X8 does not name it |
+| `service/user_delete.go\|userDeletionData.deleteExternalData\|DeleteChunks\|1` | unreachable-on-fork | `docEngine` | 563 | C26 | same |
 | `service/user_delete.go\|userDeletionData.deleteExternalData\|ChunkStoreExists\|2` | both | `docEngine` | 580 | C24 | design X8: documents of surviving datasets, {doc_id} delete also on the view (INFERRED that the gate is both: the X8 page names only the delete, :580-590) |
 | `service/user_delete.go\|userDeletionData.deleteExternalData\|DeleteChunks\|2` | both | `docEngine` | 587 | C25 | design 1.1 names C25 both; X8 change site :580-590 |
 | `service/user_delete.go\|userDeletionData.dropDatasetStoresAfterDelete\|DropChunkStore\|1` | router-on-purpose | `docEngine` | 671 | C23 | design X8: already drops the compile collection through the router after the commit (profile rows gone, user_delete.go:657-665) |
-| `service/user_delete.go\|dropUserChunkStore\|DropChunkStore\|1` | router-on-purpose | `docEngine` | 702 | C27 | per-dataset ids reached only on non-qdrant (:537 guard) or memory index ids; not dataset rows on qdrant |
-| `service/user_delete.go\|dropUserChunkStore\|DropChunkStore\|2` | router-on-purpose | `docEngine` | 708 | C27 | same (whole-index drop for other engines) |
+| `service/user_delete.go\|dropUserChunkStore\|DropChunkStore\|1` | unreachable-on-fork | `docEngine` | 702 | C27 | per-dataset ids reached only on non-qdrant (:537 guard) or memory index ids; not dataset rows on qdrant |
+| `service/user_delete.go\|dropUserChunkStore\|DropChunkStore\|2` | unreachable-on-fork | `docEngine` | 708 | C27 | same (whole-index drop for other engines) |
 | `service/wikisearch/engine_service.go\|engineWikiService.AvailableFor\|Search\|1` | router-on-purpose | `s.engine` | 55 | D35 | design 1.1 E9: wikisearch has no view; bounded refusal stays |
 | `service/wikisearch/engine_service.go\|engineWikiService.QueryPages\|Search\|1` | router-on-purpose | `s.engine` | 110 | D35 | design 1.1 E9 |
 | `service/wikisearch/engine_service.go\|engineWikiService.BackfillChunks\|GetChunk\|1` | router-on-purpose | `s.engine` | 167 | NEW | design 1.1 E9 (whole package); reads original chunks by id |
@@ -185,6 +198,7 @@ KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 
 - Declarations, not calls: `service/nlp/datasetnav.go:103` (struct field `engine engine.DocEngine`), `service/nlp/datasetnav.go:687` (`NavService.Search` definition), `service/dataset/fork_embedding_check.go:80` (interface method `GetChunk`).
 - `&entity.Search{}` composite literals: `service/user_delete.go:1305`, `:1337`.
 - Non-verb `engine.*` helper calls (take a `DocEngine`, call no chunk verb): see "Helpers found".
+- r2 additions: none (the three added files have no comment, declaration or literal match of the sweeps).
 
 ## 1. Helpers found
 
@@ -199,19 +213,21 @@ KEY separator `|` is escaped as `\|` inside the table cell. OWNER is in section 
 | `registerChunkHistory`, `registerMetadataHistory` | `internal/engine/stub.go:23,27` | no (no-op stubs, unexported) | none |
 | `InstallForIntegration`, `NewQdrantEngineForIntegration` | `internal/engine/qdrant_integration.go:49`, `:27` | no (build and install the engine) | none |
 
-`engine.Get()` itself: `internal/engine/global.go:66`. Import alias of `ragflow/internal/engine` in every scope file: none (the package name `engine`).
+`engine.Get()` itself: `internal/engine/global.go:66`. Import alias of `ragflow/internal/engine` in every scope file: none (the package name `engine`). `engine.CompileStore`: not defined and not called at HEAD (X1 adds it); a call is a pinned form (R1), class `view-injection`. Helper call sites in the three r2 files: none (only `engine.Get` at `agent.go:74,:80,:94`, `purge.go:483`).
 
 ## 2. Per-unit owner
 
 Owner of the handle change for each `compile` / `source` / `both` row (from the OWNER column of the table build; the design's page named in parentheses).
 
-- **-** (5 rows): ingestion/service/fork_document.go:104(source), service/dataset/update.go:713(source), service/dataset/update.go:715(source), service/document/document_artifact.go:166(source), service/document/document_parse.go:1057(source)
+- **none: stays the source delete (X7 relies on it)** (4 rows): ingestion/forkrun/purge.go:149(source), ingestion/forkrun/purge.go:191(source), ingestion/forkrun/purge.go:323(source), ingestion/forkrun/purge.go:483(source)
+- **no unit (R4)** (3 rows): service/dataset/fork_embedding_check.go:314(source), service/dataset/update.go:713(source), service/dataset/update.go:715(source)
+- **-** (3 rows): ingestion/service/fork_document.go:104(source), service/document/document_artifact.go:166(source), service/document/document_parse.go:1057(source)
 - **- (pin P7.9)** (1 rows): service/document/document_dataset_update.go:1183(source)
 - **X1(E11)** (21 rows): service/datasetartifact/service.go:98(compile), service/datasetartifact/service.go:125(compile), service/datasetartifact/service.go:144(compile), service/datasetartifact/service.go:461(compile), service/datasetartifact/service.go:493(compile), service/datasetartifact/service.go:557(compile), service/datasetartifact/service.go:772(compile), service/datasetartifact/service.go:784(compile), service/datasetartifact/service.go:946(compile), service/datasetartifact/service.go:963(compile), service/datasetartifact/service.go:1005(compile), service/datasetartifact/service.go:1139(compile), service/datasetartifact/service.go:1451(compile), service/datasetartifact/service.go:1676(compile), service/datasetartifact/service.go:1698(compile), service/datasetartifact/service.go:1807(compile), service/datasetartifact/service.go:1837(compile), service/datasetartifact/service.go:1859(compile), service/datasetartifact/structure_graph.go:69(compile), service/datasetartifact/structure_graph.go:108(compile), service/datasetartifact/structure_graph.go:108(compile)
 - **X1(E11); X9 branch in caller** (1 rows): service/datasetartifact/structure_graph.go:81(compile)
 - **X1(E2)** (38 rows): ingestion/knowledge_compile/reader.go:165(compile), ingestion/knowledge_compile/reader.go:245(compile), ingestion/knowledge_compile/reader.go:400(compile), ingestion/knowledge_compile/reader.go:701(compile), ingestion/knowledge_compile/wiki_contribution.go:107(compile), ingestion/knowledge_compile/wiki_contribution.go:150(compile), ingestion/knowledge_compile/wiki_contribution.go:185(compile), ingestion/knowledge_compile/wiki_contribution.go:203(compile), ingestion/knowledge_compile/wiki_contribution.go:245(compile), ingestion/knowledge_compile/wiki_contribution.go:253(compile), ingestion/knowledge_compile/writer.go:184(compile), ingestion/knowledge_compile/writer.go:224(compile), ingestion/knowledge_compile/writer.go:272(compile), ingestion/knowledge_compile/writer.go:498(compile), ingestion/knowledge_compile/writer.go:558(compile), ingestion/knowledge_compile/writer.go:590(compile), ingestion/knowledge_compile/writer.go:843(compile), ingestion/knowledge_compile/writer.go:851(compile), ingestion/knowledge_compile/writer.go:877(compile), ingestion/knowledge_compile/writer.go:1054(compile), ingestion/knowledge_compile/writer.go:1101(compile), ingestion/knowledge_compile/writer.go:1122(compile), ingestion/knowledge_compile/writer.go:1148(compile), ingestion/knowledge_compile/writer.go:1176(compile), ingestion/knowledge_compile/writer.go:1413(compile), ingestion/knowledge_compile/writer.go:1460(compile), ingestion/knowledge_compile/writer.go:1491(compile), ingestion/knowledge_compile/writer.go:1513(compile), ingestion/knowledge_compile/writer.go:1829(compile), ingestion/knowledge_compile/writer.go:1903(compile), ingestion/knowledge_compile/writer.go:1990(compile), ingestion/knowledge_compile/writer.go:2001(compile), ingestion/knowledge_compile/writer.go:2020(compile), ingestion/knowledge_compile/writer.go:2046(compile), ingestion/knowledge_compile/writer.go:2058(compile), ingestion/knowledge_compile/writer.go:2085(compile), ingestion/knowledge_compile/writer.go:2110(compile), ingestion/knowledge_compile/writer.go:2362(compile)
 - **X1(E2,E5)** (6 rows): ingestion/knowledge_compile/wiki_map_store.go:52(compile), ingestion/knowledge_compile/wiki_map_store.go:94(compile), ingestion/knowledge_compile/wiki_map_store.go:123(compile), ingestion/knowledge_compile/wiki_map_store.go:152(compile), ingestion/knowledge_compile/wiki_map_store.go:187(compile), ingestion/knowledge_compile/wiki_map_store.go:259(compile)
-- **X1(E5)** (7 rows): ingestion/task/knowledge_compiler_wiring.go:473(compile), ingestion/task/knowledge_compiler_wiring.go:534(compile), ingestion/task/knowledge_compiler_wiring.go:614(compile), ingestion/task/knowledge_compiler_wiring.go:639(compile), ingestion/task/knowledge_compiler_wiring.go:1206(compile), ingestion/task/knowledge_compiler_wiring.go:1252(compile), ingestion/task/knowledge_compiler_wiring.go:1276(compile)
+- **X1(E5)** (8 rows): ingestion/task/knowledge_compiler_wiring.go:473(compile), ingestion/task/knowledge_compiler_wiring.go:534(compile), ingestion/task/knowledge_compiler_wiring.go:614(compile), ingestion/task/knowledge_compiler_wiring.go:639(compile), ingestion/task/knowledge_compiler_wiring.go:1206(compile), ingestion/task/knowledge_compiler_wiring.go:1252(compile), ingestion/task/knowledge_compiler_wiring.go:1276(compile), server/bootstrap/agent.go:80(both)
 - **X1(E5) + X4/X6 loader** (1 rows): ingestion/task/knowledge_compiler_wiring.go:368(source)
 - **X1(E8)** (14 rows): service/nlp/datasetnav.go:164(compile), service/nlp/datasetnav.go:1002(compile), service/nlp/datasetnav.go:1076(compile), service/nlp/datasetnav.go:1130(compile), service/nlp/datasetnav.go:1155(compile), service/nlp/datasetnav.go:1256(compile), service/nlp/datasetnav.go:1447(compile), service/nlp/datasetnav.go:1472(compile), service/nlp/datasetnav.go:1528(compile), service/nlp/datasetnav.go:1645(compile), service/nlp/datasetnav.go:1791(compile), service/nlp/datasetnav.go:1838(compile), service/nlp/datasetnav.go:1890(compile), service/nlp/datasetnav.go:1944(compile)
 - **X1(E8); X9 guard in Search/SummariesByDocIDs** (1 rows): service/nlp/datasetnav.go:210(compile)
@@ -221,22 +237,29 @@ Owner of the handle change for each `compile` / `source` / `both` row (from the 
 
 Reading the owner lines:
 
-- X1 owners: E2 = `ingestion_service.go:572` (outside the parsed scope), E5 = `bootstrap/agent.go:80` and `knowledge_compiler_wiring.go:78-81` (wiring in scope; `bootstrap/agent.go` outside), E8 = `datasetnav.go:164`, E11 = the datasetartifact helper. For the E2/E5/E8/E11 rows the verb sites themselves are not edited; the handle arrives through the injection.
-- **Findings: rows with class `source` or `both` and no owning unit** (the brief calls these findings; the lead rules whether the handle stays on the router with no unit, or a unit must name them):
-  1. `ingestion/service/fork_document.go:104` `newForkRunner|engine.Get|1` (source): the handle of the fork source purge; no unit changes it, and X7 says `Purge` stays the source delete. Reason it needs no unit: the design wants it unchanged. Open: where X5 gets the view (challenge 7).
-  2. `service/dataset/update.go:713,715` (source): dataset pagerank writes. Reason: the bounded engine serves exactly this shape on the fork store; whether compiled rows should carry the dataset pagerank is undecided (challenge 5).
-  3. `service/document/document_artifact.go:166` (source): image routes look up a source chunk by `img_id`; X7 table does not list it; stays on the router.
-  4. `service/document/document_parse.go:1057` (source, C6): X7 table says images stay on the router: a router row owned by no unit because nothing changes; X7 should list it as the router half of `clearParseResults`.
-  5. `service/document/document_dataset_update.go:1183` (source, C28): only pin P7.9 (refusal), no handle change.
+- X1 owners: E2 = `ingestion_service.go:572` (now in scope: no verb, no `engine.Get`, no row; the injection is a planned `view-injection` row, section 3), E5 = `bootstrap/agent.go:80` (row, class `both`, owner X1(E5)) and `knowledge_compiler_wiring.go:78-81`, E8 = `datasetnav.go:164`, E11 = the datasetartifact helper. For the E2/E5/E8/E11 rows the verb sites themselves are not edited; the handle arrives through the injection.
+- **Rows with class `source` or `both` and no owning unit**:
+  1. `ingestion/service/fork_document.go:104` `newForkRunner|engine.Get|1` (source): the handle of the fork source purge; no unit changes it, X7 says `Purge` stays the source delete. Open (R6): where X5 builds its view is X5's decision.
+  2. `service/dataset/update.go:713,715` (source): owner "no unit (R4)": compiled rows are kept out of fork retrieval (X9), so a dataset pagerank on them has no reader.
+  3. `service/dataset/fork_embedding_check.go:314` (source): owner "no unit (R4)": receiver type `forkEmbeddingStore` needs `ScrollAvailableIDs`, which the view does not implement (P1.5), so it is only ever the bounded fork store.
+  4. `ingestion/forkrun/purge.go:149,191,323,483` (source, R8): owner "none: stays the source delete (X7 relies on it)".
+  5. `service/document/document_artifact.go:166` (source): image routes look up a source chunk by `img_id`; X7 table does not list it; stays on the router.
+  6. `service/document/document_parse.go:1057` (source, C6): X7 table says images stay on the router: a router row owned by no unit because nothing changes; X7 should list it as the router half of `clearParseResults`.
+  7. `service/document/document_dataset_update.go:1183` (source, C28): only pin P7.9 (refusal), no handle change.
 - Rows with owner X7 `source`: `document_parse.go:510` (C1): X7 restructures the gate so it gates only the source passes.
-- `both` row without a second call in any unit: `service/dataset/crud.go:1262` (C19), owner "X8 (see challenge)".
+- `both` row without a second call in any unit: `service/dataset/crud.go:1262` (C19), owner "X8 (see challenge)"; R3 confirms `both`, the second-store action is X8's drop of the compile collection.
+- `agent.go:80` (E5, `both`): one call yields the source handle (router, B1) and the base of the compile view; owner X1(E5).
 
 ## 3. Planned rows (do not exist at HEAD; each unit's brief extends the table in its own commit)
 
-Quoted design lines; classes are the units' stated handles. Keys are proposals; the unit fixes them. INFERRED where the design does not name the verb.
+Quoted design lines; classes are the units' stated handles. Keys are proposals; the unit fixes them. INFERRED where the design does not name the verb. The first four rows are the R1 `view-injection` rows (the new pinned form `engine.CompileStore(...)`).
 
 | Planned KEY | Class | Design line |
 |---|---|---|
+| `ingestion/service/ingestion_service.go\|Ingestor.newKnowledgeCompileConsumer\|engine.CompileStore\|1` | view-injection | E2, design 1.1 injection list: `WithStorage(engine.CompileStore(e.deps.Engine), e.deps.DB)` at `ingestion_service.go:572`; the E2 handle is `e.deps.Engine` (no `engine.Get`), so no HEAD row exists in that file |
+| `server/bootstrap/agent.go\|NewAgentServices\|engine.CompileStore\|1` | view-injection | E5, design 1.1: `InitKnowledgeCompilerDeps(db, source, compile)` called from `agent.go:80`; `kcWiringDeps.Engine` is the view, `kcWiringDeps.SourceEngine` the router. INFERRED that the `CompileStore` call is built in `agent.go` (the call at `:80` keeps its `engine.Get()` row, class `both`); if it is built inside `InitKnowledgeCompilerDeps` (`knowledge_compiler_wiring.go:78`) the key is `ingestion/task/knowledge_compiler_wiring.go\|InitKnowledgeCompilerDeps\|engine.CompileStore\|1` |
+| `service/nlp/datasetnav.go\|NavService.docEngine\|engine.CompileStore\|1` | view-injection | E8, design 1.1 injection list: "the fallback becomes `engine.CompileStore(engine.Get())`" at `datasetnav.go:164`; the existing row `NavService.docEngine\|engine.Get\|1` stays (class `compile`, the argument of the new call) |
+| `service/datasetartifact/service.go\|DatasetArtifactService.compiledSearchEngine\|engine.CompileStore\|1` | view-injection | E11, design 1.1: "one package helper returns `engine.CompileStore(engine.Get())`" (`service.go:117-125`); the seven `engine.Get` rows of datasetartifact (`compiledSearchEngine`, `GetWikiPage`, `DeleteWikiPages`, `DeleteDocumentGraph`, `DeleteSkills`, `graphRowSearch`, `visitGraphTemplateGroups`) collapse to the helper's one `engine.Get` row; the six other KEYS vanish in the X1 commit |
 | `ingestion/task/fork_compile.go\|loadForkSourceChunks\|Search\|1` | source | X4: "reads every row of the document with `{doc_id: <id>}` on the router, paged" (Rule step 1); X4 "Change sites": "New function in `fork_compile.go`: `loadForkSourceChunks(ctx, source, tenantID, datasetID, docID)`"; X6 passes `kcWiringDeps.SourceEngine` |
 | `ingestion/task/fork_compile.go\|CompileForkDocument\|CreateChunkStore\|1` | compile | X5 step 3: "`CreateChunkStore` on the view with the dataset's embedding size" |
 | `ingestion/task/fork_compile.go\|CompileForkDocument\|Search\|1` (or via the moved `loadDocumentCompiledState`, which already has a row) | compile | X5 step 4: "Snapshot the document's compiled ids, variants and task types (`{doc_id}` read on the view)" and "the bodies of `loadDocumentCompiledState` ... become free functions taking the engine" (INFERRED which file holds the verb) |
@@ -249,10 +272,8 @@ Quoted design lines; classes are the units' stated handles. Keys are proposals; 
 | `service/user_delete.go\|userDeletionData.preStageExternal\|DropChunkStore\|2` | compile | X8: "the per-dataset drop runs on the router (fork rows by `{kb_id}`) and on the view" (INFERRED: a second call expression) |
 | `service/user_delete.go\|userDeletionData.deleteExternalData\|ChunkStoreExists\|3`, `\|DeleteChunks\|3` | compile | X8: "the `{doc_id}` delete also runs on the view for a fork dataset" (INFERRED: either a second call or a loop over two handles) |
 | X7 helper split of `clearParseResults` into two compile-side helpers and `Reset` calls (`fork_document_update.go:396-421`) | compile | X7: "The compile-side steps of `clearParseResults` become two helpers ... and `Reset` calls the same two"; moved `deleteDocumentCompiledChunks`/`deleteDocumentGeneratedChunks`/`documentKnowledgeCompileTypes` calls: KEYS of existing rows may change; no new verb row except if the helpers hold their own calls (INFERRED) |
-| X1 E11 helper | compile | X1: "one package helper returns `engine.CompileStore(engine.Get())`": the six `engine.Get` rows of datasetartifact (`GetWikiPage`, `DeleteWikiPages`, `DeleteDocumentGraph`, `DeleteSkills`, `graphRowSearch`, `visitGraphTemplateGroups`) and `compiledSearchEngine` collapse to one `engine.Get` row; their KEYS vanish in the X1 commit |
-| X1 E8 | compile | X1: "the fallback becomes `engine.CompileStore(engine.Get())`": same KEY `service/nlp/datasetnav.go\|NavService.docEngine\|engine.Get\|1`, no new row |
 
-The new call `engine.CompileStore(...)` is not one of the pinned forms (verb, `engine.Get()`, `WalkRows`/`VisitChunkGroups`); see challenge 2.
+The call `engine.CompileStore(...)` is a pinned form from R1 (verb, `engine.Get()`, `WalkRows`/`VisitChunkGroups`, `engine.CompileStore`); its rows get class `view-injection`. The two files added to the scope carry the E2 and E5 injections; the table above has none at HEAD, so P1.2 stays green until X1 adds them with their rows.
 
 ## 4. Site-table rows not found at HEAD in scope
 
@@ -263,85 +284,91 @@ A row id appears either under a table row above (its id is in the SITE-TABLE ROW
 | A48 | `structure_integration.go:16` (`//go:build integration`) has no verb of its own; it calls `WriteMergedStructure` (row A26/A28 in `writer.go`) |
 | B6, B10 | reach-only: `putWikiActiveStates` / the deps resolver call the MAP store, whose verbs are rows A14-A19 in `wiki_map_store.go` |
 | D31 | `service/dataset/search.go` has no engine verb or `engine.Get` (the `Search` hit at `:177` is a log string); routes to `forkretrieval` |
-| C14-C18 | `internal/forkrun/purge.go`: outside the parsed scope (not in the brief's list). They are `source`/`both` sites (C16 `{doc_id}` delete is `both`) with no pin coverage; see challenge 8 |
+| C14, C15, C16, E12 (purge.go half) | rows (R8): `ingestion/forkrun/purge.go` joined the scope: C14 `ChunkStoreExists` `:149`, C16 `DeleteChunks` `:191`, C15 `Search` `:323`, E12 `engine.Get` `:483`; class `source` |
+| C17, C18 | `purge.go:307` `DetachDocumentOwner` (optional interface, not a pinned verb) and `purge.go:210` `DeleteMetadata` (metadata store, not a chunk-store call): not rows |
 | D32, D33, D34, D36, D37 | outside the parsed scope (`service/nlp/retrieval.go`, `service/chat_pipeline.go`, `forkquery/`, `handler/`, `service/agentic_reference.go`, `service/chunk/`, `service/graph/`): not rows |
 | E1 | `ingestor/server.go:118-119`: outside scope |
-| E2 | `ingestion/service/ingestion_service.go:572`: outside scope (only `fork_document.go` of that package is parsed). The X1 injection is not pin-visible |
+| E2 | `ingestion/service/ingestion_service.go:572`: file now in scope (R1): no verb, no `engine.Get`; the handle is `e.deps.Engine`; the injection is the planned `view-injection` row of section 3, not a row at HEAD |
 | E3 | `knowledge_compile/service.go:88-92`: assigns the `WithStorage` engine to reader/writer/store fields; no verb, no `engine.Get`: not a row |
 | E4, E6 | `knowledge_compiler_wiring.go:84,87,871-880`: `kcWiringDeps.Engine` field uses, no `engine.Get` or verb call: not rows (the verbs behind them are rows B2-B9) |
-| E5, E8 (injection half), E9 (injection half) | `server/bootstrap/agent.go:80,90-94`: outside scope. The scope half of E8 is row `NavService.docEngine\|engine.Get\|1` (`datasetnav.go:164`); the E9 consumer verbs are the three `wikisearch` rows |
+| E5 | `server/bootstrap/agent.go:80`: row `NewAgentServices\|engine.Get\|2` (class `both`); its `view-injection` partner is planned (section 3) |
+| E8 (injection half), E9 | `server/bootstrap/agent.go:90-93` has no verb or `engine.Get` of its own (`nlp.NewNavService` falls back to `engine.Get()` at `datasetnav.go:164`, row `NavService.docEngine\|engine.Get\|1`); E9 is row `NewAgentServices\|engine.Get\|3` (`agent.go:94`, `router-on-purpose`); the E9 consumer verbs are the three `wikisearch` rows |
 | E7 | the direct `kcWiringDeps.Engine` verbs are rows B1-B5 (here `docEngine` parameters of the same functions) |
 | E10 | `knowledge_compile/restore_state.go:111-141`: takes `docEngine` as a parameter and builds `engineReader{eng}`/`newWikiContributionStore`; no verb or `engine.Get` in the file: not a row (the site table's UNSURE is settled: parameter, no production caller) |
-| E12 (also rows) | covered by rows `NewDocumentService`, `NewDatasetService`, `UserDeletionService.backends`, `newForkRunner`; `forkrun` `EnginePurger` (`purge.go:483`) outside scope |
+| E12 (also rows) | covered by rows `NewDocumentService`, `NewDatasetService`, `UserDeletionService.backends`, `newForkRunner`, and (R8) `purge.go` `Purgers\|engine.Get\|1` (`:483`) |
 | E13 (also rows) | rows for `agentic_rag`; `connector.go:1375` and other `engine.Get()` outside scope (not in the parsed directories) |
-| E14 | `service.NewMemoryService`: outside scope |
+| E14 | `service.NewMemoryService`: handle is row `NewAgentServices\|engine.Get\|1` (`agent.go:74`, `router-on-purpose`); the service body is outside scope |
 
-Coverage check (by script, not by hand): every id of A1-A59, B1-B10, C1-C30, D1-D37, E1-E14 is either in the SITE-TABLE ROW column of at least one row or in the table above (the combined cells `C14-C18` and `E5, E8, E9` were expanded by hand). Ids that have a row but no verb text of their own: D2, D4, D13 (the `VisitChunkGroups` rows), D17 (the `navSearch` row), A1/A3/A5/A6 (one `pageThrough` row). C28 is resolved: its enclosing function is `DocumentService.applyDocumentRename`.
+
+Coverage check (by script, not by hand): every id of A1-A59, B1-B10, C1-C30, D1-D37, E1-E14 is either in the SITE-TABLE ROW column of at least one row or in the table above (combined cells expanded by hand). Re-run for r2 in the report to the lead. Ids that have a row but no verb text of their own: D2, D4, D13 (the `VisitChunkGroups` rows), D17 (the `navSearch` row), A1/A3/A5/A6 (one `pageThrough` row). C28 is resolved: its enclosing function is `DocumentService.applyDocumentRename`.
 
 ## 5. Counts (recounted from the rows by script)
 
-Total rows: 156.
+Total rows: 163.
 
-Per class:
+Per class (`view-injection` has no row at HEAD: no `engine.CompileStore(` call exists, so its count is 0; its planned rows are in section 3):
 
-- `both`: 14
+- `both`: 15
 - `compile`: 91
 - `not-engine`: 2
-- `router-on-purpose`: 40
-- `source`: 8
-- `unsure`: 1
+- `router-on-purpose`: 26
+- `source`: 13
+- `unreachable-on-fork`: 16
+- `view-injection`: 0
 
 Per file x class:
 
-| file | compile | source | both | router-on-purpose | not-engine | unsure | total |
-|---|---|---|---|---|---|---|---|
-| `agentic_rag/agent.go` | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
-| `agentic_rag/bm25_service.go` | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
-| `agentic_rag/compiled_evidence.go` | 0 | 0 | 0 | 4 | 1 | 0 | 5 |
-| `agentic_rag/compiled_knowledge.go` | 0 | 0 | 0 | 3 | 0 | 0 | 3 |
-| `agentic_rag/compiled_serve.go` | 0 | 0 | 0 | 2 | 0 | 0 | 2 |
-| `agentic_rag/grep_service.go` | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
-| `agentic_rag/kg_service.go` | 0 | 0 | 0 | 3 | 0 | 0 | 3 |
-| `agentic_rag/locate_search.go` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
-| `agentic_rag/tool_graph_explore.go` | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
-| `agentic_rag/tool_navigate_structure.go` | 0 | 0 | 0 | 4 | 0 | 0 | 4 |
-| `ingestion/knowledge_compile/reader.go` | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
-| `ingestion/knowledge_compile/wiki_contribution.go` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
-| `ingestion/knowledge_compile/wiki_map_store.go` | 6 | 0 | 0 | 0 | 0 | 0 | 6 |
-| `ingestion/knowledge_compile/writer.go` | 28 | 0 | 0 | 0 | 0 | 0 | 28 |
-| `ingestion/service/fork_document.go` | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
-| `ingestion/task/knowledge_compiler_wiring.go` | 7 | 1 | 0 | 0 | 0 | 0 | 8 |
-| `ingestion/task/pipeline_executor.go` | 0 | 0 | 0 | 5 | 0 | 0 | 5 |
-| `service/datasetartifact/service.go` | 18 | 0 | 0 | 0 | 0 | 0 | 18 |
-| `service/datasetartifact/structure_graph.go` | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
-| `service/dataset/crud.go` | 2 | 0 | 1 | 0 | 0 | 0 | 3 |
-| `service/dataset/embedding.go` | 0 | 0 | 0 | 6 | 0 | 0 | 6 |
-| `service/dataset/fork_embedding_check.go` | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
-| `service/dataset/service.go` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
-| `service/dataset/update.go` | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
-| `service/document/document_artifact.go` | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
-| `service/document/document_crud.go` | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
-| `service/document/document_dataset_update.go` | 0 | 1 | 0 | 1 | 0 | 0 | 2 |
-| `service/document/document.go` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
-| `service/document/document_parse.go` | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
-| `service/document/knowledge_compile_status.go` | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
-| `service/document/wiki_refresh.go` | 0 | 0 | 5 | 0 | 0 | 0 | 5 |
-| `service/nlp/datasetnav.go` | 15 | 0 | 0 | 0 | 0 | 0 | 15 |
-| `service/user_delete.go` | 0 | 0 | 4 | 5 | 0 | 0 | 9 |
-| `service/wikisearch/engine_service.go` | 0 | 0 | 0 | 3 | 0 | 0 | 3 |
+| file | compile | source | both | view-injection | router-on-purpose | unreachable-on-fork | not-engine | total |
+|---|---|---|---|---|---|---|---|---|
+| `agentic_rag/agent.go` | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| `agentic_rag/bm25_service.go` | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| `agentic_rag/compiled_evidence.go` | 0 | 0 | 0 | 0 | 4 | 0 | 1 | 5 |
+| `agentic_rag/compiled_knowledge.go` | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 3 |
+| `agentic_rag/compiled_serve.go` | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 2 |
+| `agentic_rag/grep_service.go` | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| `agentic_rag/kg_service.go` | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 3 |
+| `agentic_rag/locate_search.go` | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
+| `agentic_rag/tool_graph_explore.go` | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| `agentic_rag/tool_navigate_structure.go` | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 4 |
+| `ingestion/forkrun/purge.go` | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `ingestion/knowledge_compile/reader.go` | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `ingestion/knowledge_compile/wiki_contribution.go` | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `ingestion/knowledge_compile/wiki_map_store.go` | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 6 |
+| `ingestion/knowledge_compile/writer.go` | 28 | 0 | 0 | 0 | 0 | 0 | 0 | 28 |
+| `ingestion/service/fork_document.go` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `ingestion/task/knowledge_compiler_wiring.go` | 7 | 1 | 0 | 0 | 0 | 0 | 0 | 8 |
+| `ingestion/task/pipeline_executor.go` | 0 | 0 | 0 | 0 | 0 | 5 | 0 | 5 |
+| `server/bootstrap/agent.go` | 0 | 0 | 1 | 0 | 2 | 0 | 0 | 3 |
+| `service/datasetartifact/service.go` | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 18 |
+| `service/datasetartifact/structure_graph.go` | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `service/dataset/crud.go` | 2 | 0 | 1 | 0 | 0 | 0 | 0 | 3 |
+| `service/dataset/embedding.go` | 0 | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `service/dataset/fork_embedding_check.go` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `service/dataset/service.go` | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
+| `service/dataset/update.go` | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `service/document/document_artifact.go` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `service/document/document_crud.go` | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
+| `service/document/document_dataset_update.go` | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 2 |
+| `service/document/document.go` | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
+| `service/document/document_parse.go` | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `service/document/knowledge_compile_status.go` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `service/document/wiki_refresh.go` | 0 | 0 | 5 | 0 | 0 | 0 | 0 | 5 |
+| `service/nlp/datasetnav.go` | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 15 |
+| `service/user_delete.go` | 0 | 0 | 4 | 0 | 1 | 4 | 0 | 9 |
+| `service/wikisearch/engine_service.go` | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 3 |
 
-Per verb or helper:
+Per verb or helper (`engine.CompileStore` has 0 at HEAD):
 
-- `ChunkStoreExists`: 5
+- `ChunkStoreExists`: 6
 - `CreateChunkStore`: 1
-- `DeleteChunks`: 30
+- `DeleteChunks`: 31
 - `DropChunkStore`: 6
-- `engine.Get`: 20
+- `engine.Get`: 24
 - `engine.VisitChunkGroups`: 7
 - `engine.WalkRows`: 3
 - `GetChunk`: 8
 - `InsertChunks`: 15
-- `Search`: 48
+- `Search`: 49
 - `UpdateChunks`: 13
 
 ## 6. Brief challenges
