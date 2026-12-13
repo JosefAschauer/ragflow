@@ -1,0 +1,43 @@
+# RC-650 X5 anchors (lead, 2026-12-13 session 13w, at 6139408cee; internal/ unchanged since 3041499684). path:line:ERE
+internal/ingestion/service/fork_document.go:104:docEngine := engine.Get\(\)
+internal/ingestion/service/fork_document.go:266:^func \(e \*Ingestor\) runForkDocument\(ctx context.Context, ingestionTask \*entity.IngestionTask, docTaskCtx \*taskpkg.TaskContext\) error
+internal/ingestion/service/fork_document.go:293:if err := replayForkMetadata\(ctx, e.docState.docSvc, docTaskCtx.Doc.ID, out.MetadataWrites\)
+internal/ingestion/service/fork_document.go:296:result := forkPipelineResult\(docTaskCtx, out, start\)
+internal/ingestion/service/fork_document.go:297:e.stagePendingCompileEvent\(ingestionTask.ID, docTaskCtx.Tenant.ID, result\)
+internal/ingestion/service/fork_document.go:309:^func forkPipelineResult\(
+internal/ingestion/service/ingestion_service.go:1008:^func \(e \*Ingestor\) markStopped\(ctx context.Context, taskID string\) bool
+internal/ingestion/service/ingestion_service.go:1061:if err := e.runDocumentTask\(ctx, task\); err != nil
+internal/ingestion/service/ingestion_service.go:1062:e.clearPendingCompileEvent\(task.ID\)
+internal/ingestion/service/ingestion_service.go:1065:if forkrun.LeaseLost\(ctx, err\)
+internal/ingestion/service/ingestion_service.go:1076:stopped := e.markStopped\(ctx, task.ID\)
+internal/ingestion/service/ingestion_service.go:1086:ok := e.markFailed\(ctx, task.ID, "Task timed out."\)
+internal/ingestion/service/ingestion_service.go:1094:ok := e.markFailed\(ctx, task.ID, fmt.Sprintf\("Task failed: %v", err\)\)
+internal/ingestion/service/ingestion_service.go:1109:e.clearPendingCompileEvent\(task.ID\)
+internal/ingestion/service/ingestion_service.go:1120:e.clearPendingCompileEvent\(task.ID\)
+internal/ingestion/service/ingestion_service.go:1139:e.clearPendingCompileEvent\(task.ID\)
+internal/ingestion/service/ingestion_service.go:1141:if forkrun.LeaseLost\(ctx, err\)
+internal/ingestion/service/ingestion_service.go:1306:^func \(e \*Ingestor\) settleMessage\(ctx context.Context, taskCtx \*taskpkg.TaskContext
+internal/ingestion/service/ingestion_service.go:1337:e.clearPendingCompileEvent\(taskID\)
+internal/ingestion/service/ingestion_service.go:1341:e.markFailed\(ctx, taskID, fmt.Sprintf\("Task panicked: %v", r\)\)
+internal/ingestion/service/ingestion_service.go:1647:^func \(e \*Ingestor\) stagePendingCompileEvent\(taskID, tenantID string, result \*taskpkg.PipelineResult\)
+internal/ingestion/task/pipeline_executor.go:603:^func \(s \*PipelineExecutor\) compensateFailedIndexWrite\(
+internal/ingestion/task/pipeline_executor.go:825:^func markCompiledProductsHidden\(chunks \[\]map\[string\]any\)
+internal/ingestion/task/pipeline_executor.go:884:^func \(s \*PipelineExecutor\) loadDocumentCompiledState\(ctx context.Context\)
+internal/ingestion/task/pipeline_executor.go:941:^func \(s \*PipelineExecutor\) reconcileDocumentCompiledProducts\(ctx context.Context, oldIDs \[\]string, chunks \[\]map\[string\]any\) error
+internal/ingestion/task/pipeline_executor.go:986:chunkversion.AppendTombstones\(
+internal/ingestion/task/pipeline_executor.go:1004:^func \(s \*PipelineExecutor\) stampDocumentAvailability\(
+internal/ingestion/task/pipeline_executor.go:1118:^func mergeCompiledVariants\(previous, current \[\]string\) \[\]string
+internal/ingestion/task/pipeline_executor.go:1160:^func wikiActiveStates\(output map\[string\]any\)
+internal/ingestion/task/knowledge_compiler_wiring.go:198:^func compileDirtyWikiDocument\(ctx context.Context, request knowledge_compile.WikiDirtyRequest\) error
+internal/ingestion/task/knowledge_compiler_wiring.go:237:ctx = knowledgecompiler.WithDatasetEmbeddingModel\(ctx, knowledgeCompilerEmbeddingModelForDataset\(dataset\)\)
+internal/ingestion/task/knowledge_compiler_wiring.go:264:"wiki_incremental": true,
+internal/ingestion/task/knowledge_compiler_wiring.go:646:^func clearWikiActiveStates\(ctx context.Context, docEngine engine.DocEngine, request knowledge_compile.WikiDirtyRequest\) error
+internal/ingestion/task/knowledge_compiler_wiring.go:707:^func putWikiActiveStates\(ctx context.Context, docEngine engine.DocEngine, states \[\]kc.WikiMapActiveState\) error
+internal/ingestion/task/knowledge_compiler_wiring.go:732:^func wikiMapVectorSizeResolver\(tenantID, datasetID string\)
+internal/ingestion/task/fork_compile.go:52:^func loadForkSourceChunks\(ctx context.Context, source engine.DocEngine, tenantID, datasetID, docID string\)
+internal/forkprofile/compile_binding.go:38:^func ReadCompileBinding\(ctx context.Context, db \*gorm.DB, tenantID, kbID, docID string\) \(CompileBinding, error\)
+internal/ingestion/component/knowledge_compiler/component.go:105:^func \(c \*KnowledgeCompilerComponent\) Invoke\(
+internal/ingestion/component/knowledge_compiler/component.go:287:result := mergeChunks\(inputs, compiled\)
+internal/ingestion/component/knowledge_compiler/component.go:361:^func overlayTemplateConfig\(param \*common.Param, cfg map\[string\]any\)
+internal/engine/compile_store.go:19:^func CompileStore\(e DocEngine\) DocEngine
+internal/service/ingestion_task_service.go:1097:^func \(s \*IngestionTaskService\) createAndEnqueueWithKBCache\(
