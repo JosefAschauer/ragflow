@@ -12797,6 +12797,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       provisional** (it needs a panic after a lease loss). Fix direction (not designed): fence the recover's `markFailed`
       the way the error path is fenced (lease lost, so Nack and no status write). Record:
       `audits/rc650_x5_fix_r2_brief.md` and the X5d report in `handover_20261213za_lab_rc650_x5_r2.md`.
+  - **RC-725 (lab Go, pre-existing upstream code; found by the RC-650 X7 cell-table review, Terra r1, lead-read
+    2026-12-13): on Infinity a document re-enabled after a disable keeps its rows hidden.**
+    `loadAvailabilityToggleChunkIDs` (`internal/service/document/wiki_refresh.go:71-107`) scans the document's rows
+    without `IncludeUnavailable`. Infinity adds the default availability filter in that case
+    (`internal/engine/infinity/chunk.go:1530-1532`, `shouldDefaultAvailableFilter`), so the off→on toggle finds none of
+    the rows the disable hid and sets nothing back to `available_int 1`. Neither Qdrant store applies a default
+    availability filter, so the lab (Qdrant) is not reached. ES not checked.
+    - Code read; not reproduced. Prod parity not checked. Lab: **C** (not reachable on the lab's engine). Fix direction
+      (not designed): `IncludeUnavailable: true` on the toggle scan, with an Infinity off→on pin. Not folded into X7.
+      Record: `audits/rc650_x7_cell_table_review_terra_r1.md`, `audits/rc650_x7_cell_table.md` K13.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
