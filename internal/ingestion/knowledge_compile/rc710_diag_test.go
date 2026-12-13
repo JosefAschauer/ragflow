@@ -140,6 +140,14 @@ func TestRC710Diag(t *testing.T) {
 		{events: []EventType{D, E}, status: "1"},
 	}
 	control := []rc710Batch{{events: []EventType{E}, status: "1"}}
+	// completedDisabled: a doc_completed winner (a re-parse or a Wiki refresh of
+	// a disabled document) is classified by its event, not by status, so no
+	// status flip is needed: the page load drops d while the contribution is
+	// stored, and the later enable is a no-op.
+	completedDisabled := []rc710Batch{
+		{events: []EventType{EventTypeCompleted}, status: "0"},
+		{events: []EventType{E}, status: "1"},
+	}
 	cells := []struct {
 		name      string
 		eventRule bool
@@ -151,6 +159,8 @@ func TestRC710Diag(t *testing.T) {
 		{"s1_event_rule", true, s1},
 		{"split_status_rule", false, split},
 		{"split_event_rule", true, split},
+		{"completed_disabled_status_rule", false, completedDisabled},
+		{"completed_disabled_event_rule", true, completedDisabled},
 	}
 	for _, cell := range cells {
 		t.Run(cell.name, func(t *testing.T) {
@@ -161,6 +171,91 @@ func TestRC710Diag(t *testing.T) {
 			}
 			if !pages {
 				t.Errorf("d ends enabled (status 1) but no merged page carries it (stored contribution pages %d)", stored)
+			}
+		})
+	}
+}
+
+// rc710SharedWriter records, per document, whether the last Wiki page written
+// for the shared slug carries it (a strip naming the document clears it).
+type rc710SharedWriter struct {
+	rc672WikiPageWriter
+	pagesWith map[string]bool
+}
+
+func (w *rc710SharedWriter) WriteMerged(ctx context.Context, tenant, kb string, products []kccommon.Product) error {
+	for _, p := range products {
+		if p.Variant != kccommon.VariantWiki {
+			continue
+		}
+		sources := kccommon.MetaStringSlice(p.Meta, "source_doc_ids")
+		for _, doc := range []string{"d", "x"} {
+			w.pagesWith[doc] = slices.Contains(sources, doc)
+		}
+	}
+	return w.rc672WikiPageWriter.WriteMerged(ctx, tenant, kb, products)
+}
+
+func (w *rc710SharedWriter) StripMergedSources(ctx context.Context, tenant, kb string, docIDs []string) error {
+	for _, doc := range docIDs {
+		w.pagesWith[doc] = false
+	}
+	return w.rc672WikiPageWriter.StripMergedSources(ctx, tenant, kb, docIDs)
+}
+
+// TestRC710DiagSharedSlug: a document outside the batch. x is merged on the
+// slug d shares; d's enable reloads the slug while x is momentarily disabled
+// (x's disable committed, its re-enable not yet), so the page is rewritten
+// without x while x's stored contribution stays. x's own [D,E] batch then reads
+// status 1, finds its contribution unchanged and writes nothing.
+func TestRC710DiagSharedSlug(t *testing.T) {
+	for _, eventRule := range []bool{false, true} {
+		name := "status_rule"
+		if eventRule {
+			name = "event_rule"
+		}
+		t.Run(name, func(t *testing.T) {
+			dPage := rc672U4WikiPage("d", "cao-cao", "d content")
+			xPage := rc672U4WikiPage("x", "cao-cao", "x content")
+			h := newRC653Harness(t, dPage, xPage)
+			h.setDoc(t, "d", "0")
+			h.setDoc(t, "x", "1")
+			reader := &rc710Reader{rc672WikiPageReader: rc672WikiPageReader{&fakeReader{products: []kccommon.Product{dPage, xPage}}}, db: h.db}
+			writer := &rc710SharedWriter{rc672WikiPageWriter: rc672WikiPageWriter{&fakeWriter{}}, pagesWith: map[string]bool{}}
+			var db *gorm.DB
+			if !eventRule {
+				db = h.db
+			}
+			h.c = NewConsumer(NewFakeScheduler(),
+				WithStorage(&fakeEngine{engineType: "infinity"}, db),
+				WithReader(reader),
+				WithWriter(writer),
+				WithDeduperFactory(func(context.Context, string) (Deduper, error) { return NewNoopDeduper(), nil }),
+				withWikiContributionStore(h.store),
+			)
+			// Batch 1: x merges alone (d is disabled, so the load holds one page).
+			if err := h.process(rc653Event("x", EventTypeEnabled, "wiki")); err != nil {
+				t.Fatalf("batch 1: %v", err)
+			}
+			if !writer.pagesWith["x"] || h.storedPages(t, "x") == 0 {
+				t.Fatalf("setup: x not merged (pages %v, stored %d)", writer.pagesWith["x"], h.storedPages(t, "x"))
+			}
+			// Batch 2: d's enable; x's disable commits before the page load.
+			h.writeStatus(t, "d", "1")
+			reader.beforeLoad = func() { h.writeStatus(t, "x", "0") }
+			if err := h.process(rc653Event("d", EventTypeEnabled, "wiki")); err != nil {
+				t.Fatalf("batch 2: %v", err)
+			}
+			afterB2 := writer.pagesWith["x"]
+			// Batch 3: x's re-enable committed; its [D,E] runs at status 1.
+			h.writeStatus(t, "x", "1")
+			if err := h.process(rc653Event("x", EventTypeDisabled, "wiki"), rc653Event("x", EventTypeEnabled, "wiki")); err != nil {
+				t.Fatalf("batch 3: %v", err)
+			}
+			t.Logf("RC710 shared_slug %s: x_on_page_after_b2=%v end_x_on_page=%v end_x_stored_pages=%d end_d_on_page=%v",
+				name, afterB2, writer.pagesWith["x"], h.storedPages(t, "x"), writer.pagesWith["d"])
+			if !writer.pagesWith["x"] {
+				t.Errorf("x ends enabled with a stored contribution (%d pages) but the merged page does not carry it", h.storedPages(t, "x"))
 			}
 		})
 	}
