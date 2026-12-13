@@ -25,6 +25,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/tokenizer"
 )
 
@@ -600,9 +601,34 @@ func (s *DatasetArtifactService) structureSourceOrder(ctx context.Context, tenan
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	de := engine.Get()
+	scope, err := forkprofile.Scope(ctx, dao.DB, []string{datasetID})
+	if err != nil {
+		return nil, err
+	}
+	if scope == dao.ForkAll {
+		// The bounded fork store refuses a filtered search; its by-id read
+		// serves each source row whole. A missing row, or one of another
+		// dataset, reads as nil and is absent from the map.
+		order := make(map[string]int, len(ids))
+		for _, id := range ids {
+			got, err := de.GetChunk(ctx, fmt.Sprintf("ragflow_%s", tenantID), id, []string{datasetID})
+			if err != nil {
+				return nil, err
+			}
+			row, _ := got.(map[string]any)
+			if row == nil {
+				continue
+			}
+			if raw, ok := row["chunk_order_int"]; ok && raw != nil {
+				order[id] = intValue(raw)
+			}
+		}
+		return order, nil
+	}
 	// One fetch at the exact id count; Asc("id") keeps the engine's cursor
 	// pagination (search_after) available past index.max_result_window.
-	page, _, err := graphRowSearch(ctx, engine.Get(), tenantID, datasetID, []string{"id", "chunk_order_int"},
+	page, _, err := graphRowSearch(ctx, de, tenantID, datasetID, []string{"id", "chunk_order_int"},
 		map[string]interface{}{"id": ids}, (&types.OrderByExpr{}).Asc("id"), 0, len(ids), nil)
 	if err != nil {
 		return nil, err

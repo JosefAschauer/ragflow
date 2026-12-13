@@ -367,28 +367,6 @@ func TestRC644P13GroupedReadOncePerTemplate(t *testing.T) {
 	}
 }
 
-// P14: a fork-profile dataset gets the bounded engine's refusal naming the
-// fork route, not an empty answer.
-func TestRC644P14ForkProfileDatasetRefusedByName(t *testing.T) {
-	env := rc644Setup(t)
-	kb := "rc644p14"
-	valid := string(entity.StatusValid)
-	for _, row := range []any{
-		&entity.Knowledgebase{ID: kb, TenantID: env.tenant, Name: kb, EmbdID: "embed@x",
-			Permission: string(entity.TenantPermissionMe), CreatedBy: env.tenant, ParserID: string(entity.ParserTypeNaive),
-			ParserConfig: entity.JSONMap{}, Status: &valid},
-		&entity.ForkDatasetProfile{KbID: kb, Profile: "fork", ParserConfig: entity.JSONMap{}},
-	} {
-		if err := env.db.Create(row).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	resp, err := env.structure(kb, "")
-	if err == nil || !strings.Contains(err.Error(), "POST /api/v1/retrieval") {
-		t.Fatalf("fork-profile structure = %+v, %v; want the bounded refusal naming the fork route", resp, err)
-	}
-}
-
 func matched(templates []DocumentStructureGraphTemplate, name string) bool {
 	for _, tpl := range templates {
 		for _, n := range tpl.Entities {
