@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-710 fix design reviewed (Terra r1 APPROVE WITH FIXES, folded)
+
+- **Design:** `audits/rc649_acceptance_20261212/rc710_fix_design.md`.
+  - **D1:** one status read classifies every winner (completion winners included).
+  - **D2:** the slug page load has no status filter. The consumer keeps rows in this order: batch completed docs (by
+    current contribution key), then batch retracted docs dropped, then non-batch docs by their stored contribution
+    (new `GetMany`), then docs without a contribution by status.
+  - **Round 1 additions:** replaced docs force their previous keys as affected (P13). The graph keeps its live read.
+- **Two new diag cells** (`rc710/diag` `4922fafa18`, `res/rc710/diag_run2.txt`), both failing today under both rules:
+  - a completion winner at status 0 (deterministic);
+  - a non-batch document on a shared slug.
+- **RC-712 (C) registered:** the graph stays stale after the early exits at `:897`/`:977`. The entry also records the
+  enterprise restore baseline contract.
+
 ## 2026-12-13: RC-710 diagnosed (pre-existing double status read, widened by U5)
 
 - **Record:** `audits/rc649_acceptance_20261212/rc710_diagnosis.md`.

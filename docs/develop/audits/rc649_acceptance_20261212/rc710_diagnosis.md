@@ -24,13 +24,14 @@
 5. **Every later enable is a no-op.** Any later batch that classifies d as completed finds previous == current: no
    affected keys, no page load, no write. d stays missing from the merged pages while it is enabled. Only a batch
    classified as disabled deletes the stored contribution, and only then does the next enable rebuild the pages.
+   (Holds while no other document's batch affects the key; Terra r1 #9.)
 
 **A third status read (the graph):**
 - `ProjectWikiGraph` builds the graph from `loadActiveDocumentWikiPages` (`writer.go:1881`). That function calls
   `enabledDocumentIDs` again, at projection time, over the document-level pages.
 - `enabledDocumentIDs` has exactly these two callers (`codegraph callers`). The other is
   `LoadDocumentWikiPagesBySlugs`.
-- Every batch that reaches the merge re-projects the graph. So S-1's later 0/0 batches (25.538, 26.059: 3 pages
+- Every batch that reaches the merge re-projects the graph (the early exits at `:897`/`:977` do not; RC-712). So S-1's later 0/0 batches (25.538, 26.059: 3 pages
   projected, 3 entity and 4 relation rows) projected d2 at status 1, while the merged pages stayed without it.
 - That explains the observation "entities and relations list d2, pages do not". The graph follows the current status
   on every batch. The merged pages and the contribution do not.

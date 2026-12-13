@@ -1,6 +1,8 @@
 # RC-710 fix design (2026-12-13, lab session 13g)
 
-**Status:** design, for Terra r1. Not implemented.
+**Status:** Terra r1 (gpt-6.1-terra, high) gave APPROVE WITH FIXES; Codex itself returned REJECT, downgraded after
+each finding was checked against the code. The fixes are folded in below ("Round 1 folds", which overrides the earlier
+sections where they conflict). Not implemented. Review files: `res/rc710/review_rc710_design_terra_r1*.md`.
 **Inputs:**
 - Diagnosis: `rc710_diagnosis.md`.
 - Deterministic matrix: `TestRC710Diag` and `TestRC710DiagSharedSlug`, branch `rc710/diag` `4922fafa18`, worktree
@@ -199,6 +201,7 @@ assert the end state. Cells marked * need the `SetDepsResolver` chat stub, becau
 - Unit tests that process `doc_completed` with a database consumer but no document row now drop the document (D1).
 - `TestWikiReadersFilterDisabledDocuments` loses its slug-load half (D2). Its graph half stays.
 - The fake readers implementing `documentWikiPageReader` need no change, because the interface is unchanged.
+  **Wrong for `rc710Reader`** (r1 finding 1): see "Round 1 folds".
 
 ## Out of scope
 
@@ -213,7 +216,28 @@ assert the end state. Cells marked * need the `SetDepsResolver` chat stub, becau
   - This tree cannot read the enterprise caller.
   - Q3 asks how to record it.
 
-## Questions for the reviewer
+## Round 1 folds (Terra r1, 2026-12-13; binding on the implementation)
+
+| r1 # | Change |
+| --- | --- |
+| 1 | **Pin harness.** `rc710Reader` drops its status filter, because the production reader no longer has one after D2. It keeps only the `beforeLoad` flip hook. The pins install a chat stub through `kccommon.SetDepsResolver` wherever two documents share a slug: the shared-slug cells, both rules (under the no-database rule, rule 4 keeps d in batch 1). |
+| 2 | **Pin writer.** It tracks, per key, the source documents of the last write. A write without d clears d. `DeleteMergedWikiPages` and `StripMergedSources` clear it. The agreement is asserted after every batch in every cell, including the shared-slug cell. P9 relies on this. |
+| 3 | **Churn.** D1 reverses `TestRC653S7_CompletionAndDeletionKeepTheirEventClass/doc_completed_status_0` (`rc653_u5_test.go:244-256`, which asserts "merged, not retracted"). It becomes the status-0 row of P11. Before writing code, the implementer lists every other test that processes `doc_completed` with a database consumer. |
+| 4 | **`GetMany`.** It sets `Limit` to the chunk size: Qdrant defaults an unset limit to 30 (`qdrant/chunkstore_search.go:44-46`). P12 asserts the limit, a full chunk of 200 ids, and absent ids. Implementers: the engine, memory and unconfigured stores, **plus the test `recordingStore`** (`rc649_fence_test.go:180`). |
+| 5 | **Replaced documents.** A document's rows can be absent at another batch's slug load (removed before its `doc_deleted`, or between `LoadDocProductsByDocs` and the slug load). Rule 3 then drops the document while its contribution keeps the key. That sticks only if the replace batch finds an identical signature. **Fix in this unit:** for every document in `replaced`, every key of its previous contribution is affected. New pin **P13:** x stored on k; another document's batch loads k while x's row is absent (x dropped); then x `[deleted, completed]` with an identical signature. x ends on k. Mutant M10: replaced documents get no forced keys. The invariant's wording is narrowed to "rows present at the slug load". |
+| 6 | **D4 is wrong as argued.** A `[D,E,C(wiki)]` or `[E,C(wiki)]` batch whose winner is C classifies as completed, wiki-only and unchanged. It exits at `:897` without projecting, even under D1. **Decision (Q2):** D4's convergence claim is withdrawn. The graph keeps its live read in this unit. The stale graph after the `:897` and `:977` exits is registered as **RC-712 (lab, class C:** the next merging batch of the dataset corrects it). This is pre-existing. |
+| 7 | **Invariant wording.** "Previous lacks the key" does not hold on the legacy upgrade path (previous rebuilt from `source_doc_ids`). The end state is still correct. |
+| 8 | **P8 wording.** P8 asserts "the retracted document is not merged". Its rows are loaded and then dropped. |
+| 9 | **Diagnosis record wording.** "Every later enable is a no-op" holds only while no other document affects the key. "The graph reprojects on every batch" holds except at the early exits. Corrected in `rc710_diagnosis.md`. |
+| 10 | **No design change.** The brief's "all 10 fail" was wrong: the 2 controls pass. |
+
+**Q3 decision.** Rule 3 stays free of any status read. RC-712's register entry also records the enterprise restore
+contract: `RebuildWikiContributionBaselines` must receive only the documents that were enabled at the restored point.
+Unverifiable here, and pinned in the enterprise repository.
+
+**Q4.** `consumer.go:1030` is the only production reader of the slug-load result.
+
+## Questions for the reviewer (round 0; answered above)
 
 - **Q1.** Is D1's widening (every winner's class decided by one status read) sound? In particular: the "row gone, no
   `doc_deleted` → dropped" row for completion winners, and the cost of one status query per batch instead of per

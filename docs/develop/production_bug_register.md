@@ -12599,6 +12599,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `recordTerminalPipelineLog` (`ingestion_service.go:1114`). Which write sets the row was not read (an earlier
     pipeline-end write may win). Effect: run history shows a stopped run as done; no data path reads it (unverified).
     Prod twin not read. Lab: **C** (trigger: the next change to `recordTerminalPipelineLog` or run-history display).
+  - **RC-712 (lab Go, pre-existing, 2026-12-13; RC-710 fix design, Terra r1 #6): the Wiki graph can stay stale
+    after a batch that exits early.** `ProjectWikiGraph` reads the live status over every document, but the early
+    exits at `consumer.go:897` (completed, wiki-only, unchanged, e.g. a `[D,E,C(wiki)]` winner C) and `:977` (a
+    retraction with no stored contribution) do not project. A projection by another batch during a toggle can then
+    leave the graph including or excluding a document until the next merging batch of the dataset. Also recorded
+    here: the enterprise restore must pass only documents enabled at the restored point to
+    `RebuildWikiContributionBaselines` (`restore_state.go:111`; caller not in this tree), or the RC-710 fix's
+    contribution-keyed page load merges disabled documents. Prod twin: none (prod's Go reader has no status read).
+    Lab: **C** (the next merging batch corrects it). Design: `audits/rc649_acceptance_20261212/rc710_fix_design.md`.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
