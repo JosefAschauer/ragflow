@@ -2,7 +2,9 @@
 
 **Status:** Terra r1 (gpt-6.1-terra, high) gave APPROVE WITH FIXES; Codex itself returned REJECT, downgraded after
 each finding was checked against the code. The fixes are folded in below ("Round 1 folds", which overrides the earlier
-sections where they conflict). Not implemented. Review files: `res/rc710/review_rc710_design_terra_r1*.md`.
+sections where they conflict). Neon r2 (gemini-4-neon-high): APPROVE WITH CHANGES, folded in "Round 2 folds", which
+overrides both. Not implemented. Review files: `res/rc710/review_rc710_design_terra_r1*.md`,
+`res/rc710/review_rc710_design_neon_r2.md`.
 **Inputs:**
 - Diagnosis: `rc710_diagnosis.md`.
 - Deterministic matrix: `TestRC710Diag` and `TestRC710DiagSharedSlug`, branch `rc710/diag` `4922fafa18`, worktree
@@ -236,6 +238,27 @@ contract: `RebuildWikiContributionBaselines` must receive only the documents tha
 Unverifiable here, and pinned in the enterprise repository.
 
 **Q4.** `consumer.go:1030` is the only production reader of the slug-load result.
+
+## Round 2 folds (Neon r2, gemini-4-neon-high, 2026-12-13; binding, override r1 where they conflict)
+
+**Review.**
+- Neon r2 returned APPROVE WITH CHANGES with 5 findings. The lead verified each against the code.
+- Record: `res/rc710/review_rc710_design_neon_r2.md`, brief `…_neon_r2_brief.txt`.
+- Run: 584 s, 0 denials, 3 `read_file` range errors, no web search; both trees unchanged.
+- The churn enumeration (`rc710_churn_enumeration.md`) was written in parallel. Its items are folded here too (marked E).
+
+| # | Change |
+| --- | --- |
+| N1 | **The pin reader serves live merged pages.** `rc710Reader` embeds `rc672WikiPageReader`, whose `LoadMergedWikiPages` returns nil (`rc672_u4b_test.go:232`). `deleteMissingScopedWikiPages` takes its deletion ids only from that snapshot (`consumer.go:1614-1624`), so `DeleteMergedWikiPages` never runs in a pin. `rc710Reader.LoadMergedWikiPages` returns the pin writer's current merged pages, each with `ID`, `Meta["slug"]`, `Meta["page_type"]` and `Meta["source_doc_ids"]`. The writer maps `ID → key`, so a `DeleteMergedWikiPages(ids)` clears those keys. |
+| N2 | **Scope of the agreement assertion** (narrows r1 #2). After every batch, every cell asserts: (i) no document with a stored contribution holding `k` is missing from `k`'s page (the direction that sticks); (ii) every document on `k`'s page either has a stored contribution holding `k`, or has none and is kept by rule 4 (status ≠ 0 or no database). **P13 batch 2** is exempt by construction: x's row is absent. It asserts the disagreement exists, then agreement after batch 3. |
+| N3 | **Chat stub in every pin.** Each pin installs the `kccommon.SetDepsResolver` stub, not only the `*` cells. P13 always folds two documents on k, and P9 and P10 can. |
+| N4 | **Fold #5 mechanics.** `replaced` is passed into `prepareWikiContributionDiff`. For each replaced document, every page of `previousByDoc[doc]` (the legacy-rebuilt previous included) adds `page.Key` to `affectedKeys` **and** its non-empty `page.Slug` to `affectedSlugs`. Without the slug, the load omits the slug and the scoped cleanup deletes the live page. |
+| N5 | **P12 extended.** A 201-id input makes 2 `Search` calls with `Limit` 200 and 1. Duplicate ids are deduplicated before chunking. Empty input returns an empty map with no `Search`. `unconfiguredWikiContributionStore.GetMany` returns `errEngineNotConfigured`, and `TestNewWikiContributionStoreWithoutEngineFailsFast` gains a `GetMany` row. |
+| E1 | **D1 query scope.** "Every winner" means status and completion winners only. A batch with neither issues no status query. `newExitHarness` (`rc649_exit_test.go:131-151`) has no `document` table and runs `doc_deleted` batches. |
+| E2 | **P11 gains a row:** a status-read error in a batch whose only winner is a completion fails the batch. Mutant **M11:** the read error is ignored when no status winner is present. |
+| E3 | **Fold #5 cost, accepted and recorded.** A replaced document whose new contribution has the identical signature now re-merges every one of its keys. On a slug shared with another document that is an LLM rewrite (`rewriteMergedWikiPages`). Identical Wiki output after a re-parse needs identical LLM compile output, so this is expected to be rare. The narrower alternative was not reviewed and is not taken: force only keys whose stored merged page lacks the document in `source_doc_ids`. Revisit if lab logs show re-parse rewrites. `TestRC672B4/B5` stay green: `rc672Reader` serves no merged pages, so nothing is deleted. Neon r2 (a) and the lead re-read of `consumer.go:1614-1660` agree. |
+
+Review rounds: 2 of 2 used (Terra r1, Neon r2). The remaining risk is E3 (cost only, no correctness gap).
 
 ## Questions for the reviewer (round 0; answered above)
 

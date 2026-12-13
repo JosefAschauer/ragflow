@@ -1,5 +1,17 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-710 design closed (Neon r2 folded); churn enumeration written
+
+- **Neon r2 on the folds:** APPROVE WITH CHANGES, 5/5 findings valid.
+  - Folded as N1-N5: the pin reader serves live merged pages; the agreement assertion is scoped; the chat stub goes in
+    every pin; fold #5 adds slugs as well as keys; P12 is extended.
+  - The enumeration adds E1-E3: the status query only for status/completion winners; a P11 read-error row (M11); the
+    re-merge cost of fold #5, accepted.
+  - Design review closed at 2 of 2 rounds.
+- **Enumeration:** `audits/rc649_acceptance_20261212/rc710_churn_enumeration.md`. Two reversals (rc653 S7 status-0,
+  the slug half of the reader filter test); no other change by reading. Not yet reviewed.
+- **Next:** a Terra review of the enumeration, then the implementation unit (handover 13h).
+
 ## 2026-12-13: RC-710 fix design reviewed (Terra r1 APPROVE WITH FIXES, folded)
 
 - **Design:** `audits/rc649_acceptance_20261212/rc710_fix_design.md`.
