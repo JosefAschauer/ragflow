@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13 (13o): RC-650 X1 inventory, X2 and X4 built, X3 running
+
+- **Re-anchor:** production code unchanged since the design's `6fee37f7a8` (the delta to `9190d45342` is docs only).
+  Briefs, gates and anchors under `audits/rc650_x{1_inventory,2,3,4}_*brief.md` and
+  `audits/scripted_steps_20261212/{x2,x3,x4}_gate.sh`, `rc650x{2,4}_anchors.txt`. Each gate was dry-run on base.
+- **Lead reads that correct the design** (prod's vendored code):
+  - X4: a missing sort key sorts last, not as zero. A list compares as a tuple. A row is available when `available_int`
+    is missing or ≥ 1. `must_not exists` also excludes `""`.
+  - X2: prod resolves a missing, foreign or invalid group to nothing. Go's `ResolveGroupTemplateIDs` errors there, so
+    X2 does not use it.
+  - The cross-boundary golden for the group-id predicate already exists (design P2.2/P3.2), so X2 and X3 are decoupled.
+  - **For X5/X6:** prod's per-document compile (`load_active_templates`, `knowlege_compile/runner.py:140`) skips the
+    `wiki` and `artifacts` kinds. The X5 and X6 briefs must decide which kinds Go compiles for a fork document.
+- **Moved out of X2:** the `knowledge_compiler_wiring.go:214` read moves to X6. The `datasetartifact/service.go:1518`
+  alteration eligibility (with P2.4) moves to a follow-up after X1 merges, because X1 edits the same file.
+- **X4** `69c3784fe3` on `rc650/x4` (Sonnet; 21 tool calls, about 6.5 min, 76k tokens): 4 unit pins (about 37 cells)
+  and 1 qdrant-go pin. 13/13 mutants killed after one fix cycle: `tk-unstable` first survived because `sort.Slice` is
+  stable up to 12 rows. Terra review pending (`scratchpad x4_review_terra.md`).
+- **X2** `fbdd105a27` on `rc650/x2` (Sonnet; 32 tool calls, about 5 min, 111k tokens): P1, P3 (7 writers × 5 shapes),
+  P5 (MySQL) and P6. 14/14 mutants killed. Step-3 reads: no migration writes the key; the frontend sends a scalar at the
+  top level. Terra review pending.
+- **X1 inventory** `audits/rc650_x1_site_inventory_20261213.md` (Sonnet; 156 rows, 13 challenges). Lead rulings R1-R10
+  are in its §7. An amendment pass applies them to a scratchpad r2; the review (Terra) comes after it, and the X1 code
+  brief after the review.
+- **X3** brief written. Host and lab gates are green on base; the implementer is running in `/home/jo/rf/ragflow_go-rc650x3`.
+  **It merges only together with or after X5** (merging is a deploy of the live-mounted sidecar).
+
 ## 2026-12-13: RC-650 design reviewed (Terra r1, Neon r2) and folded; review closed; implementer briefs next
 
 - **Terra r1** (`audits/rc650_design_review_terra_r1.md`, codex gpt-6.1-terra): APPROVE WITH CHANGES, 3 MAJOR in X5, all
