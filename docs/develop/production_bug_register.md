@@ -3217,6 +3217,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Broader, intent unverified: even run one after the other, every reset or `delete: true` re-parse deletes the user's
     `meta_fields` by design (doc-meta delete in the reset and in `_delete_document_indexes_for_reparse`). Check
     upstream intent before treating that as a defect.
+  - 13w (RC-650 X5 writer R-7, lead-read): the lab's config-only fork PATCH is leg (c) against a running parse.
+    `WriteParserConfig` (`internal/service/document/fork_document_update.go:523-540`) runs on the request context
+    when the plan has no reset step (`forksettings/document.go:552-584`). The run keeps the config it read at its
+    start, and the enrichment-due marker is written on purpose (comment `:516-521`, S6 W-a). Prod's leg (c) is the
+    same. No new entry.
   - **Solution direction:** every document PATCH that writes meta_fields, name or parser config takes the document's
     run lease (lab), or a row lock that the reset and the parse start also take (prod). Pin: concurrent meta-only and
     resetting PATCHes keep both effects.
@@ -12758,17 +12763,27 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     deletes the whole metadata record `{id: D}` (`internal/ingestion/forkrun/purge.go:204-212`), with no
     `doc_metadata_<D>` lock. `replayForkMetadata` (`internal/ingestion/service/doc_state.go:344-360`) then writes back
     only the run's own metadata, so the user's `meta_fields` are gone. A re-parse's clear empties the ledger first, so
-    the trigger is a redelivered attempt or a run started without a clear (INFERRED: a FAILED or STOPPED document
-    restarted with `delete=false`). Prod: not affected. Its executor never deletes metadata: `rag/svr/task_executor.py`
-    uses only `document_metadata_lock`, `get_document_metadata`, `update_document_metadata` and
-    `merge_extracted_metadata`. Prod deletes metadata only in the API reset (`api/apps/services/document_api_service.py:285`),
-    and RC-121 (fixed) writes the PATCH's metadata after that reset. A side effect of the missing lock: the batch
-    metadata route re-reads and writes back under the lock (`internal/service/document/document_metadata.go:874-879`),
-    so a purge landing between that read and write is undone. Code read; not reproduced; the restart trigger is
-    not traced. Lab: **C, provisional** (user data loss on a narrow trigger; it moves to A if a plain restart reaches
-    it). Fix direction (not designed): a run-side purge that keeps the user's metadata, as prod's executor does, or
-    one that takes the metadata lock and keeps the user's keys. Record:
-    `audits/rc650_x5_concurrent_writers_20261213.md` (lead note 13v, row 17).
+    the trigger is a redelivered attempt or a run started without a clear. Prod's executor never deletes metadata:
+    `rag/svr/task_executor.py` uses only `document_metadata_lock`, `get_document_metadata`, `update_document_metadata`
+    and `merge_extracted_metadata`. A side effect of the missing lock: the batch metadata route re-reads and writes
+    back under the lock (`internal/service/document/document_metadata.go:874-879`), so a purge landing between that
+    read and write is undone.
+    - **13w, the trigger narrowed to the redelivery leg (lead-read in both trees).** Two starts without a clear reach
+      the purge, and prod deletes the metadata on both, before the run: (1) the ingest route with `delete=false`
+      starts a FAILED or STOPPED document with no clear (`internal/service/document/document_ingest.go:193-216`; it
+      skips only active tasks and COMPLETED ones). The fork purge sweep deletes the same record for those documents
+      (`internal/ingestion/service/fork_document.go:428-494`). Prod's FAIL/CANCEL settle purge deletes the metadata
+      (`api/db/services/document_service.py:2758` `_settle_purge` → `_purge_store_steps`, `:2386-2388`). (2)
+      `POST /datasets/:id/documents/parse` (`IngestDocuments`, `document_ingest.go:37-72`) creates tasks with no clear
+      and no status filter. Prod's same route deletes the metadata on every re-parse (`api/apps/restful_apis/document_api.py:1876`
+      → `_delete_document_indexes_for_reparse`, `:103`). What remains is the redelivery leg. Metadata the user writes
+      after the run started (batch route or a meta-only PATCH) is deleted when an attempt whose lease was lost is
+      redelivered. Prod keeps it. The purge goes through the router (`engine.Get()`, `fork_document.go:104`): on a fork
+      dataset it deletes source rows only, never compile rows.
+    - Code read; not reproduced. Lab: **C** (user data loss on the redelivery window only; the restart legs match
+      prod). Fix direction (not designed): a run-side purge that keeps the user's metadata, as prod's executor does,
+      or one that takes the metadata lock and keeps the user's keys. Record:
+      `audits/rc650_x5_concurrent_writers_20261213.md` (lead notes 13v and 13w, row 17).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

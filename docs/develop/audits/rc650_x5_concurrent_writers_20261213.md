@@ -137,6 +137,24 @@
 > rule leans on the run-start purge for a redelivered attempt (A1a has no discard). Rows 27-32 below are otherwise
 > inputs for X6 and for the parity census.
 
+> Lead note (13w, HEAD 86e4fb213a, `internal/` unchanged): the 13v open dispositions, closed.
+> - **R-7 → RC-123 leg (c)** (the config-only PATCH writes without a lock against a running parse; RC-123 records
+>   prod's leg (c) as the same, prod session at `dc0f8ec53`). Note added to RC-123; no new entry.
+> - **C-2 batch metadata: matches prod.** Prod's `batch_update_metadata` re-reads and writes each document under
+>   `document_metadata_lock` (`api/db/services/doc_metadata_service.py:1385`, lock `:1523`), as Go does
+>   (`document_metadata.go:874-879`). No entry.
+> - **RC-723 restart trigger traced; narrowed to the redelivery leg.** With `delete=false` the ingest route starts a
+>   FAILED or STOPPED document without a clear (`document_ingest.go:193-216`), and `POST …/documents/parse`
+>   (`IngestDocuments`, `:37-72`) clears nothing for any status. Both reach the runner's purge. Prod deletes the
+>   metadata in both cases too: the FAIL/CANCEL settle purge (`document_service.py:2758` → `:2386-2388`) and the parse
+>   route's re-parse wipe (`document_api.py:1876` → `:103`). Only the redelivery leg diverges. RC-723 updated, class C.
+> - **The discard-context rule does not lean on the run-start purge.** The purge's engine is the router
+>   (`engine.Get()`, `fork_document.go:104`), so on a fork dataset its `{doc_id}` delete (`purge.go:189-192`) reaches
+>   the bounded source store, never the compile view. A redelivered attempt's compile rows are replaced by X5's own
+>   steps 4 and 7 (snapshot and reconcile). Where those return early it is residual (a). A1a needs no discard.
+> - The ruling "none of R-7, R-8, R-9, C-1, C-2 or C-3 is an X5 fix row" is confirmed at the X5 cell table
+>   (`rc650_x5_cell_table.md`, section "Writers").
+
 # X5 concurrent writers for doc D (HEAD 3041499684), read-only enumeration
 
 ## Answer
