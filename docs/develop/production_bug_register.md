@@ -12555,22 +12555,34 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       the consumer removes it (`wiki_contribution.go:444-458`), and re-parse publishes that cleanup only when its
       variants are non-empty (`document_parse.go:525-527`). Explorer reading, not lead-verified. Prod twin not read.
       Lab: **C**.
-  - **RC-710 (lab Go, found by RC-649 A6 on binary `98d8478a…` (U5+U6), 2026-12-13; cause not traced, U5 involvement
-    open): after rapid sequential toggles of a wiki document ending enabled, the merged wiki pages lack the document.**
+  - **RC-710 (lab Go, found by RC-649 A6 on binary `98d8478a…` (U5+U6), 2026-12-13; cause not traced; U5-exposed
+    per the hypothesis below): after rapid sequential toggles of a wiki document ending enabled, the merged wiki pages
+    lack the document.**
     - Run `audits/rc649_acceptance_20261212/a6.sh`, series S-1 on W/d2 (requests E, D, E, D, E, each sent when the
       previous returned; api publishes 10:31:24.284-25.373). End: d2 status 1, chunk available, merged entities and
       relations list d2, but the 3 merged `wiki_page` rows do not (`res/a6/cmp_s1.txt`; page content hashes equal
-      `E_REF`).
-    - Batches: `[E]` 24.285 loaded `products: 9` and wrote 3 rows; `[D, E, D]` 25.120 logged `completed_docs: 1,
-      disabled_docs: 0`, then `mergeStructureDataset entry products: 0`, `merged_rows_written: 0`; `[E]` 25.647, with
-      no toggle in flight, also `products: 0`, `merged_rows_written: 0` (`res/a6/ingestor_log.txt`). Every other
-      enable in the run (E_REF, ov_restore, A6b 4.1, 4.3) loaded 9 and restored d2 everywhere; d2's own 8 compiled
-      rows were present in every snapshot.
-    - Open: why the product load returned 0 in the last two batches (candidates, unverified: the
-      `wiki_contribution_state` row's removal and re-add across the overlapping batches, cf. RC-709; a status read that
-      saw the next enable's commit at 25.120); whether base (event-type rule) ends the same way; the prod twin. Lab
-      class: open (A or B candidate: merged wiki pages miss an enabled document until its next event) until a
-      diagnosis unit decides it.
+      `E_REF`). d2's own 8 compiled rows were present in every snapshot.
+    - Per-batch counts over the whole run (`res/a6/ingestor_log.txt`, `mergeStructureDataset entry products` /
+      `merged_rows_written`): disables 9/3; restoring enables (E_REF 18.215, ov_restore, overlap restores, A6b 4.3)
+      12/3; an enable of an already merged d2 (A6b 4.1, 53.123) 0/0, the normal no-op. **Anomaly:** S-1's first `[E]`
+      (24.291, classified completed) loaded **9**, not 12, and wrote 3 rows; the D request committed status 0 during
+      that batch (publish 24.528). The same 9/3 shape appears for the middle `[E,D,E]` of S-0 (21.558), whose series
+      ended disabled. Then `[D,E,D]` (25.120) was classified `completed_docs: 1, disabled_docs: 0` (the status read
+      overrode the winner, reading the next enable's commit) and logged 0/0, as did the final `[E]` (25.647).
+    - Hypothesis (unverified): the batch's product or page load applies its own document-status filter (review
+      pointer: `kc/reader.go:455`, `LoadDocumentWikiPagesBySlugs`), so an enable that runs while a disable commits
+      writes the pages without d2 while recording d2's contribution as merged; later enables of d2 are then no-ops.
+      Under the event-type rule, `[D,E,D]` would retract (dropping the stored contribution) and the final `[E]` would
+      rebuild, so U5's status read is what removes the healing batch.
+    - Repro needs a full-payload snapshot after every ack (settle-point snapshots cannot say which batch dropped d2).
+      Prod twin not read. Lab: **A** (merged wiki pages miss an enabled document until it is re-disabled; RC-649's
+      A6 stays open on it).
+  - **RC-711 (lab Go, SUSPECTED, untraced; RC-649 A8 side observation, 2026-12-13): a task settled STOPPED on the U6
+    path keeps `pipeline_operation_log.operation_status` 3 (DONE).** A8's 8 U6 attempts on d5 (run_count 7-14) show
+    3, the cancels show 2 (`TaskStatusCancel`), although `runTask` passes the settled status to
+    `recordTerminalPipelineLog` (`ingestion_service.go:1114`). Which write sets the row was not read (an earlier
+    pipeline-end write may win). Effect: run history shows a stopped run as done; no data path reads it (unverified).
+    Prod twin not read. Lab: **C** (trigger: the next change to `recordTerminalPipelineLog` or run-history display).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

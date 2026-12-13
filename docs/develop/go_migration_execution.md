@@ -15,8 +15,12 @@
 - **A6: the U5 status read is proven live, but the S-1 series fails.**
   - A6b passes in both directions: the consumer follows `document.status`, not the event type.
   - S-0 passes. The overlapping rounds pass, but none produced an inversion.
-  - **S-1 (E, D, E, D, E) fails.** The 3 merged wiki pages lack the enabled d2, and the last two batches logged
-    `products: 0`. Registered as **RC-710** (lab, cause open, U5 involvement open).
+  - **S-1 (E, D, E, D, E) fails.** The 3 merged wiki pages lack the enabled d2. The first enable batch loaded 9
+    products, where a restoring enable loads 12, while the next disable committed. The later batches were no-ops.
+    Registered as **RC-710** (lab A). Hypothesis in the entry: a load-time status filter, and U5 removing the healing
+    retraction.
+- **RC-711 (C):** a task settled STOPPED on the U6 path keeps `operation_status` 3 in the run log (A8 side
+  observation).
 - **Fixture:** ends consistent (d2 = `E_REF`). d5 `61334349…` added to W.
 - Scan: 0 error-level, panic, traceback or drift lines; 0 `inflight not empty after ack`.
 - **Record:** README rows A6 and A8.
