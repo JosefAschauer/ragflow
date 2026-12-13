@@ -49,3 +49,6 @@ internal/ingestion/service/ingestion_service.go:740:runCtx = ingestprogress\.Wit
 internal/ingestion/service/ingestion_service.go:777:e\.executeTaskWithHeartbeat\(taskRootCtx, taskCtx, hb\)
 internal/engine/qdrant/chunkstore.go:404:return nil, err
 internal/ingestion/knowledge_compile/wiki_map_store.go:84:"id": +state\.Key,
+internal/ingestion/service/ingestion_service.go:727:if !e\.claimTask\(task\.ID\)
+internal/ingestion/service/ingestion_service.go:1117:if settled == entity\.TaskStatusDone
+internal/ingestion/task/pipeline_executor.go:825:^func markCompiledProductsHidden\(

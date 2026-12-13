@@ -9,18 +9,24 @@ Sonnet for coding agents; Terra for round-1 reviews; round-2 reviews go to Neon 
 | Unit | Where | State |
 |---|---|---|
 | X5 cell table | `audits/rc650_x5_cell_table.md` | **Neon r2 folded `65e1db400c`**. Record `rc650_x5_cell_table_review_neon_r2.md`: REJECT, 2 BLOCKER + 5 MAJOR, all lead-verified. **Round cap reached** (Terra r1 + Neon r2). The fold adds new mechanism that no reviewer has seen; these are named questions **Q-X5-1..5** at the end of the table, binding on the X5 diff review (complex tier). Tell the operator that the brief is built on a round-2 REJECT that was folded and lead-verified only |
-| X5 anchors | `scripted_steps_20261212/rc650x5_anchors.txt` | 49 anchors, all matching at `65e1db400c` (loop check) |
+| X5 anchors | `scripted_steps_20261212/rc650x5_anchors.txt` | 52 anchors, all matching (loop check, after the advisor corrections) |
 | X5 brief + gate | not started | next |
 | X2b | not started | as 13t |
 | X3 | `rc650/x3` `9f6c2f99fc` | merges after X5 and X7 |
 
 ## 13x rulings (in the table)
 
-- **K4 / K11:** nothing of the snapshot is deleted before DONE. Step 7 only computes `StaleIDs`; the DONE publish
-  (`:1118`) deletes them under the fence (prod parity: prod's compile upserts and never deletes mid-run,
-  `rag/advanced_rag/knowlege_compile/runner.py`).
-- **K10:** a per-delivery slot `{leaseCtx, rec}` is created after the lease at `:667` and deleted by a defer that runs
-  before `releaseRun`. C2 fills `rec.NewIDs` **before** each write (partial Qdrant inserts are real,
+- **K4 / K11:** nothing of the snapshot is deleted before DONE.
+  - `StaleIDs` is set only as C2's last act, after every MAP put has succeeded. An F1 at step 8 leaves no stale set
+    (D13). C4 resets the whole record.
+  - K11 deletes `StaleIDs` in the DONE branch (`:1117`), **before** the publish at `:1118`, because the event's
+    consumer reads the wiki rows.
+  - Prod parity is INFERRED: `runner.py` reports upsert counts, but its write callees were not read.
+- **Id determinism:** this was the advisor's point 5, and it is resolved. A row rewritten in place never changes
+  visibility, because `markCompiledProductsHidden` (`:825`) hides every wiki row on every write and the other
+  variants are always visible. Whether ids repeat still sizes residual (c) only.
+- **K10:** a per-delivery slot `{leaseCtx, rec}` is created in the RUNNING branch **after** `claimTask` (`:727`) and
+  deleted by a defer there, which runs before `releaseRun`. C2 fills `rec.NewIDs` **before** each write (partial Qdrant inserts are real,
   `qdrant/chunkstore.go:385-413`). New MAP keys are tracked by id (`id = state.Key`) via a per-key get.
 - **C4 fence:** `slot.leaseCtx.Err() != nil` means no delete. It is not `LeaseLost`: a shutdown cancels without
   `errLeaseLost`. A missing slot also means no delete.
@@ -56,3 +62,8 @@ Sonnet for coding agents; Terra for round-1 reviews; round-2 reviews go to Neon 
   - Setup: scratchpad `861201347769/neon_settings.json`, the brief and run command as in 13t.
 - Lead lesson 13x: a rule like "never delete X" must be checked against every **delete inside the run**, not only the
   discard sites. The reconcile at step 7 was a delete the discard ruling never looked at.
+- The lead's own first fold had three gaps, which the advisor caught before handoff:
+  - F1 after step 7 still let K11 delete the snapshot;
+  - the slot was created before the claim that protects it;
+  - K11 ran after the publish.
+  - Each was fixed by a lead correction (not a review round), and the anchors were re-checked: 52 of 52 match.
