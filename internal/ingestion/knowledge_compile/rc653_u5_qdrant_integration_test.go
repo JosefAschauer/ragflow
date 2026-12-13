@@ -19,7 +19,10 @@ import (
 // opposite order to the order their status writes committed. The consumer
 // claims both events from the SQL scheduler and merges through the real
 // writer on qdrant-go; the dataset's structure rows must match the document's
-// final status, not the last event.
+// final status, not the last event. Each cell first merges d through a
+// doc_completed batch at status "1" and checks its rows are present, so the
+// status "0" cell proves a retraction, and every batch must be acknowledged
+// (an empty queue), so a failed batch cannot pass as a retraction.
 
 func rc653QdrantCell(t *testing.T, kb, finalStatus string, events ...EventType) (present bool) {
 	t.Helper()
@@ -37,7 +40,7 @@ func rc653QdrantCell(t *testing.T, kb, finalStatus string, events ...EventType) 
 	if err := docDB.AutoMigrate(&entity.Document{}, &entity.PipelineOperationLog{}, &entity.IngestionTaskLog{}); err != nil {
 		t.Fatal(err)
 	}
-	status := finalStatus
+	status := "1"
 	if err := docDB.Create(&entity.Document{
 		ID: "d", KbID: kb, UserID: "u", ParserID: "naive", ParserConfig: entity.JSONMap{},
 		CreatedBy: "u", Suffix: ".txt", Status: &status,
@@ -62,22 +65,33 @@ func rc653QdrantCell(t *testing.T, kb, finalStatus string, events ...EventType) 
 		WithDeduperFactory(func(context.Context, string) (Deduper, error) { return NewNoopDeduper(), nil }),
 		withWikiContributionStore(&memoryWikiContributionStore{items: map[string]wikiDocumentContribution{}}),
 	)
-	for _, et := range events {
-		if err := sched.Publish(t.Context(), env.tenant, kb, "d", string(et), []string{"structure"}, nil); err != nil {
-			t.Fatalf("publish %s: %v", et, err)
+	run := func(phase string, ets ...EventType) bool {
+		t.Helper()
+		for _, et := range ets {
+			if err := sched.Publish(t.Context(), env.tenant, kb, "d", string(et), []string{"structure"}, nil); err != nil {
+				t.Fatalf("%s: publish %s: %v", phase, et, err)
+			}
 		}
-	}
-	cr, ok, err := sched.Claim(t.Context(), kb)
-	if err != nil || !ok || len(cr.Entries) != len(events) {
-		t.Fatalf("fixture: Claim = %+v ok %v err %v", cr, ok, err)
-	}
-	c.processClaim(t.Context(), cr)
-	for _, row := range env.entities() {
-		if slices.Contains(sortedStrings(row["source_doc_ids"]), "d") {
-			return true
+		cr, ok, err := sched.Claim(t.Context(), kb)
+		if err != nil || !ok || len(cr.Entries) != len(ets) {
+			t.Fatalf("%s: Claim = %+v ok %v err %v", phase, cr, ok, err)
 		}
+		c.processClaim(t.Context(), cr)
+		assertSQLQueueCounts(t, sched, kb, 0, 0)
+		for _, row := range env.entities() {
+			if slices.Contains(sortedStrings(row["source_doc_ids"]), "d") {
+				return true
+			}
+		}
+		return false
 	}
-	return false
+	if !run("seed", EventTypeCompleted) {
+		t.Fatal("seed: d's structure rows are absent after doc_completed at status 1")
+	}
+	if err := docDB.Model(&entity.Document{}).Where("id = ?", "d").Update("status", finalStatus).Error; err != nil {
+		t.Fatal(err)
+	}
+	return run("toggle", events...)
 }
 
 func TestRC653S8_StatusEventsReconcileOnQdrant(t *testing.T) {
