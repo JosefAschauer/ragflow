@@ -7,7 +7,16 @@ This replaces 13n. The next free register number is **RC-717**. The 12c rules st
 
 ## State (see the ledger, 13o checkpoint)
 
-**Update (end of 13o):** X2 and X4 are MERGED to spike (`6ad270e0fd`, `a50942c692`; gates green on spike). The X1 inventory r2 is reviewed and committed (`11253e4a17`). Only X3 was still running: read `build-wp17/rc650x3-evidence/report.md` and `mutants.tsv`, verify, then route its review (Terra). **Next unit: the X1 code brief.** The rows below describe the state before the merges.
+**Update (end of 13o):** X2 and X4 are MERGED to spike (`6ad270e0fd`, `a50942c692`; gates green on spike). The X1 inventory r2 is reviewed and committed (`11253e4a17`). **X3** is committed on `rc650/x3` as `1552e2d1df`:
+- 3/3 mutants killed; the X3 pins were RED first; lab, host, pyright and vendor checks are green
+  (`build-wp17/rc650x3-evidence/report.md`).
+- The lead accepts one deviation: the pins compare the whole plan result **except `digest`**. Prod's range digest
+  hashes the chunking config, `parser_config` included (`task_service.py:794-807`).
+- Open item for the X3 review fold: `CANONICAL.md` and some comments have stale `canonical_plan.py` line references
+  after the 6-line deletion.
+- The Terra review is running and writes to `/home/jo/rf/ragflow-go-lab/build-wp17/rc650x3-evidence/review_terra_r1.md`.
+  Read it, verify, and fold through a fix round (resume a new implementer on the same worktree).
+- X3 still merges only with or after X5. **Next unit: the X1 code brief.** The rows below describe the state before the merges.
 
 
 | Unit | Branch / commit | State | Where the result is |
