@@ -7,7 +7,7 @@
   store.
 - **U5 widens it.** In the S-1 shape, U5's status read removes the batch that used to heal it.
 - **Class:** lab **A** (unchanged).
-- **Prod:** no twin on prod's runtime.
+- **Prod:** no twin observed (see Consequences).
 
 ## Mechanism (code, `HEAD` ba504d986c)
 
@@ -25,6 +25,16 @@
    affected keys, no page load, no write. d stays missing from the merged pages while it is enabled. Only a batch
    classified as disabled deletes the stored contribution, and only then does the next enable rebuild the pages.
 
+**A third status read (the graph):**
+- `ProjectWikiGraph` builds the graph from `loadActiveDocumentWikiPages` (`writer.go:1881`). That function calls
+  `enabledDocumentIDs` again, at projection time, over the document-level pages.
+- `enabledDocumentIDs` has exactly these two callers (`codegraph callers`). The other is
+  `LoadDocumentWikiPagesBySlugs`.
+- Every batch that reaches the merge re-projects the graph. So S-1's later 0/0 batches (25.538, 26.059: 3 pages
+  projected, 3 entity and 4 relation rows) projected d2 at status 1, while the merged pages stayed without it.
+- That explains the observation "entities and relations list d2, pages do not". The graph follows the current status
+  on every batch. The merged pages and the contribution do not.
+
 **Mirror direction (seen in the event-rule cell):**
 - A batch classified as disabled strips d and deletes its contribution.
 - If an enable commits before its page load, the load re-adds d's page.
@@ -36,7 +46,8 @@
   - 24.291 classified completed.
   - 24.503 "3 affected page(s)".
   - Page load between 24.510 (`loading_products`) and 24.614. The D was published at 24.528, after its status
-    commit.
+    commit. The ordering is consistent with the cause but not proven by timestamps; the product count is the
+    evidence.
   - 9 products loaded, not 12 (3 slugs × 4 enabled documents; d2 missing). 3 rows written, contribution committed.
   - `[D,E,D]` at 25.126 classified completed, then 0/0. The final `[E]` at 25.652 gave 0/0.
 - **Deterministic matrix:** `TestRC710Diag`, branch `rc710/diag` commit `0ce94ca077`, worktree
@@ -60,6 +71,9 @@
 **Reading the matrix:**
 - Batch 1's divergence is the same under both rules.
 - The split shape ends wrong at base too, so the defect is **pre-existing**.
+- Both ingredients are in U5's parent:
+  - `git merge-base --is-ancestor 6fec6bba59 2edfe68419^` → true (#20154, the load filter).
+  - The same check on `a3df588951` → true (it added `wiki_contribution.go`).
 - U5 changes only S-1's end state: its status read classifies `[D,E,D]` as completed (status 1) instead of retracting
   it.
 
@@ -83,5 +97,13 @@
     pages actually loaded.
   - The design must cover both directions: the primary one (contribution without pages) and the mirror (pages without
     contribution).
-  - Prod twin: `ragflow_test` runs the Python server. Prod's Go `reader.go` (last changed 2026-08-20) has no
-    load-time status filter, and prod's Python has no contribution store (no `wiki_contribution` match).
+  - It must also decide whether the graph projection (the third read) follows the batch's decision. Today it follows
+    the live status.
+- **Prod twin: none observed.**
+  - Prod's Go copy of `reader.go` (last changed `a3df588951`, 2026-08-20) has no `enabledDocumentIDs` and no status
+    read. Its `wiki_contribution.go` exists.
+  - Prod's Python has no `wiki_contribution` or `contribution_state` match (`--include=*.py`, `.worktrees` excluded).
+  - That `ragflow_test` runs the Python server rather than this Go ingestor is inferred from its entrypoint; not
+    traced.
+- **Review status:** the record and `TestRC710Diag` are not reviewed. The fix design's Terra r1 brief should include
+  both, plus the reader list above.

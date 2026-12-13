@@ -12586,8 +12586,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         - U5 only removes S-1's healing retraction.
       - **Mirror direction:** a retraction whose page load sees an enable re-adds the pages with no contribution. The
         next enable heals it.
-      - **Prod:** no twin on the runtime. `ragflow_test` is Python, prod's Go `reader.go` has no load-time filter, and
-        prod's Python has no contribution store.
+      - **Third read:** `ProjectWikiGraph` → `loadActiveDocumentWikiPages` (`writer.go:1881`) re-reads status on
+        every batch. That is why S-1's entities and relations list d2 while the pages do not.
+      - **Prod:** no twin observed. Prod's Go `reader.go` has no status read, and prod's Python has no
+        `wiki_contribution` match. That `ragflow_test` is the Python runtime is inferred.
       - Class stays **A**.
       - **Fix (next unit, design first):** one status decision per batch, covering both directions. RC-709 is
         related; not merged into this unit.

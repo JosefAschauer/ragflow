@@ -15,7 +15,13 @@
   - Batch 1 diverges under both rules.
   - The `[E]|[D,E]` split ends wrong under the base event rule too.
   - S-1 ends wrong only under U5, whose status read removes the healing retraction.
-- **Verdict:** pre-existing, widened by U5. Lab **A** (register RC-710 updated). There is no prod runtime twin.
+- **A third read:** `ProjectWikiGraph` → `loadActiveDocumentWikiPages` re-reads status on every batch. That explains
+  why S-1's graph lists d2 while the pages do not.
+- **Verdict:** pre-existing, widened by U5. Lab **A** (register RC-710 updated).
+  - Both ingredients are ancestors of U5's parent: #20154 (`6fec6bba59`) and the contribution store
+    (`a3df588951`).
+  - No prod twin observed.
+  - The record and the test are not reviewed yet.
 - **No lab rerun.** The race is timing-dependent; the A6 log timeline (9 products, page load straddling the D at
   24.528) and the matrix carry the diagnosis.
 - **Remaining:**

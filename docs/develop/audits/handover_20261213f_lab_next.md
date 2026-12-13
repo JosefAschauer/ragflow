@@ -38,6 +38,10 @@ This replaces 13e. The next free register number is **RC-712**. The 12c rules st
      an explicit assertion.
    - Impact analysis first: the callers of `LoadDocumentWikiPagesBySlugs` and `enabledDocumentIDs` (CodeGraph +
      Serena).
+     - `enabledDocumentIDs` has two callers: the page load (`reader.go:455`) and `loadActiveDocumentWikiPages`
+       (`writer.go:1881`, the graph projection, a third status read per batch).
+     - The design decides whether the graph follows the batch's decision.
+   - The diagnosis record and the test are unreviewed. The fix design's Terra r1 brief includes them.
    - RC-709 is related: same invariant, different trigger. Keep it separate unless the design shows that one change
      covers both.
 2. **After the fix is deployed:** re-run A6 S-1 (`a6.sh` steps 0-2, re-take the references with d5) to close RC-649
