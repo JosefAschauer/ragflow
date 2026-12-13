@@ -8,6 +8,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode"
 	"ragflow/internal/forkprofile"
@@ -631,17 +632,23 @@ func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenant
 		return nil
 	}
 	indexName := fmt.Sprintf("ragflow_%s", tenantID)
+	// The stores the sweeps run on are read before bump 1, so a failed read
+	// changes nothing (STORE-SET-FAILED).
+	stores, err := s.documentRowStores(ctx, kbID)
+	if err != nil {
+		return err
+	}
 	if err := bumpDocumentWikiDirty(ctx, docID); err != nil {
 		return fmt.Errorf("bump the Wiki dirty revision of document %s before its delete: %w", docID, err)
 	}
-	if err := s.sweepDocumentChunks(ctx, docID, indexName, kbID); err != nil {
+	if err := s.sweepDocumentStores(ctx, stores, docID, indexName, kbID); err != nil {
 		return err
 	}
 	fenceCtx := context.WithoutCancel(ctx)
 	fenceErr := bumpDocumentWikiDirty(fenceCtx, docID)
 	if fenceErr != nil {
 		fenceErr = fmt.Errorf("bump the Wiki dirty revision of document %s after its delete: %w", docID, fenceErr)
-	} else if err := s.sweepDocumentChunks(fenceCtx, docID, indexName, kbID); err != nil {
+	} else if err := s.sweepDocumentStores(fenceCtx, stores, docID, indexName, kbID); err != nil {
 		fenceErr = fmt.Errorf("final sweep: %w", err)
 	}
 	// The chunk history is deliberately kept: a content version recorded before
@@ -668,16 +675,30 @@ func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenant
 	return nil
 }
 
-// sweepDocumentChunks deletes every row of the document ({doc_id}), retrying
-// once under a fresh deadline.
-func (s *DocumentService) sweepDocumentChunks(ctx context.Context, docID, indexName, kbID string) error {
+// sweepDocumentStores sweeps the document's rows from each store in order, the
+// router first and the compile store last (RC-650 K4): the callers read the
+// variant snapshot from the compile store before the first sweep, and a failed
+// router sweep leaves the compile rows, and so the retry's snapshot, intact.
+// The first failing store ends the sweep.
+func (s *DocumentService) sweepDocumentStores(ctx context.Context, stores []engine.DocEngine, docID, indexName, kbID string) error {
+	for _, de := range stores {
+		if err := s.sweepDocumentChunks(ctx, de, docID, indexName, kbID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sweepDocumentChunks deletes every row of the document ({doc_id}) from de,
+// retrying once under a fresh deadline.
+func (s *DocumentService) sweepDocumentChunks(ctx context.Context, de engine.DocEngine, docID, indexName, kbID string) error {
 	deleteCtx, cancel := context.WithTimeout(ctx, cleanupBatchTimeout)
-	_, delErr := s.docEngine.DeleteChunks(deleteCtx, map[string]interface{}{"doc_id": docID}, indexName, kbID)
+	_, delErr := de.DeleteChunks(deleteCtx, map[string]interface{}{"doc_id": docID}, indexName, kbID)
 	if delErr != nil && deleteCtx.Err() == nil {
 		// Retry once under a fresh deadline: reusing deleteCtx would start the
 		// second attempt with whatever time the first attempt left over.
 		retryCtx, retryCancel := context.WithTimeout(ctx, cleanupBatchTimeout)
-		_, delErr = s.docEngine.DeleteChunks(retryCtx, map[string]interface{}{"doc_id": docID}, indexName, kbID)
+		_, delErr = de.DeleteChunks(retryCtx, map[string]interface{}{"doc_id": docID}, indexName, kbID)
 		retryCancel()
 	}
 	cancel()

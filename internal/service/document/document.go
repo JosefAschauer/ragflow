@@ -20,12 +20,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"ragflow/internal/service"
+	"reflect"
 	"regexp"
 	"time"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/ingestion/forkrun"
 
 	"gorm.io/gorm"
@@ -70,6 +73,53 @@ func NewDocumentService() *DocumentService {
 		fileDAO:             dao.NewFileDAO(),
 		api4ConvDAO:         dao.NewAPI4ConversationDAO(),
 	}
+}
+
+// compileStoreOf derives the engine compile-side passes (the variant read, the
+// compiled and generated deletes) address from the service's engine: on the
+// lab's qdrant router, the view whose dataset verbs reach the dataset's own
+// ChunkStore collection; any other engine as is. Tests replace it.
+var compileStoreOf = func(e engine.DocEngine) engine.DocEngine { return engine.CompileStore(e) }
+
+// compileStore is the engine of the compile-side passes; nil exactly when
+// docEngine is nil.
+func (s *DocumentService) compileStore() engine.DocEngine { return compileStoreOf(s.docEngine) }
+
+// sameEngine reports whether two engine handles are one store. Handles that
+// cannot be compared count as the same: engine.CompileStore returns a new handle
+// only for the router, which is a pointer, so an uncomparable handle was
+// returned unchanged. reflect.Value.Comparable checks the dynamic types, where
+// a == on an interface holding an uncomparable value panics.
+func sameEngine(a, b engine.DocEngine) bool {
+	if !reflect.ValueOf(a).Comparable() || !reflect.ValueOf(b).Comparable() {
+		return true
+	}
+	return a == b
+}
+
+// documentRowStores returns the stores the document service's row passes of one
+// dataset run on, the dataset's router first: the router alone when it is its
+// own compile store (any engine but the lab's router), the compile store alone
+// for a dataset without a fork profile (the router addresses the same
+// collection), and both for a fork-profile dataset, whose source rows sit in
+// the fork store and whose compiled rows sit in the compile store. The profile
+// is read only when the two handles differ. A nil engine has no stores.
+func (s *DocumentService) documentRowStores(ctx context.Context, datasetID string) ([]engine.DocEngine, error) {
+	if s.docEngine == nil {
+		return nil, nil
+	}
+	compile := s.compileStore()
+	if sameEngine(compile, s.docEngine) {
+		return []engine.DocEngine{s.docEngine}, nil
+	}
+	profile, err := forkprofile.Of(ctx, dao.DB, datasetID)
+	if err != nil {
+		return nil, fmt.Errorf("read the fork profile of dataset %s: %w", datasetID, err)
+	}
+	if profile == nil {
+		return []engine.DocEngine{compile}, nil
+	}
+	return []engine.DocEngine{s.docEngine, compile}, nil
 }
 
 // UpdateDocumentRequest update document request

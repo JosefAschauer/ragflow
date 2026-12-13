@@ -25,6 +25,14 @@ import (
 // The endpoint must be a literal private IPv4 address on port 6333: on the
 // lab host localhost:6333 is production's Qdrant.
 func NewQdrantEngineForIntegration(endpoint string, db func() *gorm.DB) (DocEngine, error) {
+	return NewQdrantEngineForIntegrationFenced(endpoint, db, nil)
+}
+
+// NewQdrantEngineForIntegrationFenced is NewQdrantEngineForIntegration with fence
+// as the bounded engine's text-write fence, so a test can plant and delete the
+// fork store's text rows through the router. A nil fence refuses every text
+// write; the endpoint rules are the same.
+func NewQdrantEngineForIntegrationFenced(endpoint string, db func() *gorm.DB, fence qdrant.TextWriteFence) (DocEngine, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "http" || u.Port() != "6333" || (u.Path != "" && u.Path != "/") {
 		return nil, fmt.Errorf("refusing qdrant endpoint %q", endpoint)
@@ -37,9 +45,9 @@ func NewQdrantEngineForIntegration(endpoint string, db func() *gorm.DB) (DocEngi
 	if err != nil {
 		return nil, err
 	}
-	// No text-write fence: the bounded engine then refuses every text write,
-	// and these tests write only upstream datasets.
-	router := newQdrantEngine(client, nil)
+	// With no fence the bounded engine refuses every text write: the tests
+	// that write only upstream datasets pass none.
+	router := newQdrantEngine(client, fence)
 	router.db = db
 	return router, nil
 }

@@ -28,6 +28,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	enginetypes "ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
@@ -481,6 +482,16 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 			}
 		}
 	}
+	// The stores the passes below run on are read before bump 1 (RC-650
+	// STORE-SET-FAILED): a failed read changes nothing but the admission and
+	// the caller's pre-purge hook.
+	var stores []engine.DocEngine
+	if s.docEngine != nil {
+		stores, err = s.documentRowStores(ctx, doc.KbID)
+		if err != nil {
+			return err
+		}
+	}
 	// Bump 1 (RC-649 U1): a dirty Wiki compile that claimed before this point
 	// has its product write refused, or its write lands before the bump
 	// commits and the compiled passes below remove it. A failure changes
@@ -507,37 +518,35 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	}
 
 	indexName := fmt.Sprintf("ragflow_%s", tenantID)
-	exists, err := s.docEngine.ChunkStoreExists(ctx, indexName, doc.KbID)
+	// One gate per store: the compile store's gates the compiled passes, the
+	// router's the source passes. A dataset whose store set is one store
+	// (every non-fork dataset, and any engine that is its own compile store)
+	// asks once, as before.
+	compileExists, err := s.compileStore().ChunkStoreExists(ctx, indexName, doc.KbID)
 	if err != nil {
 		return err
 	}
-	if !exists {
+	sourceExists := compileExists
+	if len(stores) == 2 {
+		if sourceExists, err = s.docEngine.ChunkStoreExists(ctx, indexName, doc.KbID); err != nil {
+			return err
+		}
+	}
+	if !compileExists && !sourceExists {
 		return nil
 	}
-	// Publish first: the variants are read from the compiled rows, so a
-	// retry after a failed delete still finds them and retracts again (a
-	// second doc_deleted is harmless), while a delete before a failed publish
-	// would leave nothing to retract on the retry.
-	variants, taskTypes, err := s.documentKnowledgeCompileTypes(ctx, tenantID, doc.KbID, doc.ID)
-	if err != nil {
-		return fmt.Errorf("resolve generated products for document %s: %w", doc.ID, err)
+	if compileExists {
+		if err := s.deleteCompiledProducts(ctx, tenantID, doc.KbID, doc.ID); err != nil {
+			return err
+		}
 	}
-	if len(variants) == 0 {
-		common.Warn(fmt.Sprintf("skip document cleanup event for %s: existing knowledge products have no routing metadata", doc.ID))
-	} else if err := publishDocumentCleanup(ctx, tenantID, doc.KbID, doc.ID, variants, taskTypes); err != nil {
-		return err
-	}
-	if err := s.deleteDocumentCompiledChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
-		return fmt.Errorf("delete compiled products for document %s: %w", doc.ID, err)
-	}
-	if err := s.deleteDocumentGeneratedChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
-		return fmt.Errorf("delete generated products for document %s: %w", doc.ID, err)
-	}
-	if err := s.deleteDocumentChunkImages(ctx, indexName, doc.KbID, doc.ID); err != nil {
-		return fmt.Errorf("delete chunk images for document %s: %w", doc.ID, err)
-	}
-	if err := s.deleteSourceChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
-		return fmt.Errorf("delete source chunks for document %s: %w", doc.ID, err)
+	if sourceExists {
+		if err := s.deleteDocumentChunkImages(ctx, indexName, doc.KbID, doc.ID); err != nil {
+			return fmt.Errorf("delete chunk images for document %s: %w", doc.ID, err)
+		}
+		if err := s.deleteSourceChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
+			return fmt.Errorf("delete source chunks for document %s: %w", doc.ID, err)
+		}
 	}
 	// Bump 2: a dirty compile that claimed between the bumps loaded the old
 	// sources; its write is refused from here on, and the final pass removes
@@ -546,8 +555,43 @@ func (s *DocumentService) clearParseResults(ctx context.Context, doc *entity.Doc
 	if err := bumpDocumentWikiDirty(ctx, doc.ID); err != nil {
 		return fmt.Errorf("bump the Wiki dirty revision of document %s after its source delete: %w", doc.ID, err)
 	}
-	if err := s.deleteDocumentCompiledChunks(ctx, tenantID, doc.KbID, doc.ID); err != nil {
-		return fmt.Errorf("final delete of compiled products for document %s: %w", doc.ID, err)
+	if compileExists {
+		return s.deleteFinalCompiledProducts(ctx, tenantID, doc.KbID, doc.ID)
+	}
+	return nil
+}
+
+// deleteCompiledProducts is the compiled passes of a re-parse cleanup and of a
+// fork document's reset, on the compile store: the variant read, the
+// doc_deleted publish, the compiled delete and the generated delete. Publish
+// first: the variants are read from the compiled rows, so a retry after a
+// failed delete still finds them and retracts again (a second doc_deleted is
+// harmless), while a delete before a failed publish would leave nothing to
+// retract on the retry.
+func (s *DocumentService) deleteCompiledProducts(ctx context.Context, tenantID, datasetID, documentID string) error {
+	variants, taskTypes, err := s.documentKnowledgeCompileTypes(ctx, tenantID, datasetID, documentID)
+	if err != nil {
+		return fmt.Errorf("resolve generated products for document %s: %w", documentID, err)
+	}
+	if len(variants) == 0 {
+		common.Warn(fmt.Sprintf("skip document cleanup event for %s: existing knowledge products have no routing metadata", documentID))
+	} else if err := publishDocumentCleanup(ctx, tenantID, datasetID, documentID, variants, taskTypes); err != nil {
+		return err
+	}
+	if err := s.deleteDocumentCompiledChunks(ctx, tenantID, datasetID, documentID); err != nil {
+		return fmt.Errorf("delete compiled products for document %s: %w", documentID, err)
+	}
+	if err := s.deleteDocumentGeneratedChunks(ctx, tenantID, datasetID, documentID); err != nil {
+		return fmt.Errorf("delete generated products for document %s: %w", documentID, err)
+	}
+	return nil
+}
+
+// deleteFinalCompiledProducts is the final compiled pass, after bump 2: it
+// removes a compiled row a dirty compile wrote between the bumps.
+func (s *DocumentService) deleteFinalCompiledProducts(ctx context.Context, tenantID, datasetID, documentID string) error {
+	if err := s.deleteDocumentCompiledChunks(ctx, tenantID, datasetID, documentID); err != nil {
+		return fmt.Errorf("final delete of compiled products for document %s: %w", documentID, err)
 	}
 	return nil
 }

@@ -252,8 +252,9 @@ func ptrString(s *string) string {
 // DocumentEffects). The reset path (Gate F F-g, plan v2 F6): CheckReset takes
 // the document's run lease (forkrun.GuardForkDocuments), answers the fork's
 // prior-parse refusal and admits the would-be document (L32) before any write;
-// Reset, under that lease, purges the fork output (Guard.Purge) and resets the
-// document (resetForkDocument). Every refusal is CheckReset's: once the lease
+// Reset, under that lease, purges the fork output (Guard.Purge), clears the
+// compile store's rows (deleteCompiledProducts) and resets the document
+// (resetForkDocument). Every refusal is CheckReset's: once the lease
 // is held Reset answers no refusal, only a failure.
 type forkPatchEffects struct {
 	s       *DocumentService
@@ -383,14 +384,22 @@ func (e *forkPatchEffects) recheckWritten(ctx context.Context) error {
 // anything changes.
 var errResetUnchecked = errors.New("document reset without its precheck (run lease and admission)")
 
-// Reset purges the document's fork output under the lease CheckReset took
-// and resets the document for a re-parse (resetForkDocument). It answers no
+// Reset resets the document for a re-parse under the lease CheckReset took.
+// Its order is the re-parse clear's (clearParseResults): bump 1 of the Wiki
+// dirty revision, the purge of the fork output (Guard.Purge), the compile
+// store's compiled passes (deleteCompiledProducts), bump 2, the final compiled
+// delete, and last resetForkDocument. The purge comes first: it can refuse (a
+// held visual-graph fence answers a 102 that promises nothing was written), and
+// it deletes only fork-store rows, so the compile store's variants are still
+// there for the passes after it. The passes run when the compile store holds
+// the dataset's collection; the bumps run whatever it holds. It answers no
 // refusal: everything that refuses is CheckReset's, before the PATCH wrote
 // anything (lab F-SET-10). Before the purge it re-admits the row's config
 // when a concurrent writer changed it (recheckWritten). The PATCH's writes
 // come after every reset (register RC-120): a failure here is answered as an
 // error with the config, the name and meta_fields not written, so the same
-// PATCH re-plans the same reset; every step is idempotent. The new parser and
+// PATCH re-plans the same reset; every step is idempotent, and what ran before
+// the failing step (the purge, the compiled passes) stands. The new parser and
 // pipeline are recorded, not written: the planner reads them, so commitReset
 // writes them last.
 func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, error) {
@@ -402,10 +411,35 @@ func (e *forkPatchEffects) Reset(r forksettings.Reset) (*forksettings.Refusal, e
 	if err := e.recheckWritten(leaseCtx); err != nil {
 		return nil, err
 	}
+	docID, kbID, tenantID := e.doc.ID, e.doc.KbID, e.kb.TenantID
+	if err := bumpDocumentWikiDirty(leaseCtx, docID); err != nil {
+		return nil, fmt.Errorf("bump the Wiki dirty revision of document %s before its reset: %w", docID, err)
+	}
 	if err := e.guard.Purge(); err != nil {
 		return nil, err
 	}
-	if err := e.s.resetForkDocument(leaseCtx, e.doc.ID, e.doc.KbID); err != nil {
+	compileExists := false
+	if compile := e.s.compileStore(); compile != nil {
+		exists, err := compile.ChunkStoreExists(leaseCtx, fmt.Sprintf("ragflow_%s", tenantID), kbID)
+		if err != nil {
+			return nil, fmt.Errorf("check the compile store of document %s: %w", docID, err)
+		}
+		compileExists = exists
+	}
+	if compileExists {
+		if err := e.s.deleteCompiledProducts(leaseCtx, tenantID, kbID, docID); err != nil {
+			return nil, err
+		}
+	}
+	if err := bumpDocumentWikiDirty(leaseCtx, docID); err != nil {
+		return nil, fmt.Errorf("bump the Wiki dirty revision of document %s after its compiled delete: %w", docID, err)
+	}
+	if compileExists {
+		if err := e.s.deleteFinalCompiledProducts(leaseCtx, tenantID, kbID, docID); err != nil {
+			return nil, err
+		}
+	}
+	if err := e.s.resetForkDocument(leaseCtx, docID, kbID); err != nil {
 		return nil, err
 	}
 	e.reset = true
