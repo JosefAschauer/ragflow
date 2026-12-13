@@ -73,5 +73,55 @@ Fork-path fact (READ-MATCH to the design's "stages nothing"): fork_document.go:2
 - Unverified: the "backstop X7" named in the design; not searched. NOT VERIFIED.
 - No tests were run; this pass is read-only.
 
+## Terra r1 fold (lead-verified 13t; review `rc650_x5_clear_sites_review_terra_r1.md`, ACCEPT-WITH-EDITS)
+
+These corrections win over the rows above where they differ. Each was re-read at HEAD 3041499684.
+
+- **A6 (F1, new row).** `handleAndExecute` → `TransitionTaskToRunning` (`:679`): a STOPPING task is finalized to
+  STOPPED (`ingestion_task_service.go:421-427`) and the delivery acks at `:700-702` with no clear. For a fork
+  document the run lease is taken first (`leaseForkRun`, `:667`), and a held lease only renews the broker handle
+  (`:668-670`), so this path cannot overlap a fork run of the same document; it runs only after the owner released
+  the lease, and the owner clears on every exit. For other datasets it can overlap (Terra F1); the owner still clears.
+- **A7 (F2, new row).** `recoverStoppingTasks` (`:1779-1793`) and `sweepForkStoppingTasks`
+  (`fork_document.go:395-417`) both go through `finalizeStoppingTask` (`:1803-1818`), which takes the same run lease
+  (`:1804`) and skips when it is held. STOPPED written, no clear, no discard. This is the design's residual (b): rows
+  of an earlier lost-lease attempt stay.
+- **B3 last bullet (F3), corrected.** `FinalizeStoppingTask` and `TransitionTaskToRunning` are also called by the
+  ingestor (`:679`, `:1813`), not only by the API. The true fact is narrower: no service method touches
+  `pendingCompileEvents` (the map is private to `Ingestor`).
+- **A3 (F4), corrected.** The else branch at `:1119-1120` is every settled status other than DONE: STOPPED (`Cancel`)
+  and FAILED (`Fail`, `terminalRunStatus` `:1292-1293`, reached from `:1228`, `:1249`, `:1279`). A discard at this site
+  covers both.
+- **Ack sub-note (F5), corrected.** The DB status decides only when `safeGetTerminal` reads it (`:1358-1360`); on a
+  read failure runTask's bool decides.
+- **C `:1676` (F6), added.** `publishPendingCompileEvent` deletes the entry before `PublishCompleted` (`:1680`); a
+  publish failure is only logged (`:1681`) and the entry is not restored.
+- **A2 (F7), widened.** The completeTask errors reaching `:1109` also include the CREATED/SCHEDULED permanent error
+  (`:1233-1236`, this run lost its task to a reset) and a failed `markStopped` in `settleToTerminal` (`:1274-1275`).
+- **Settled INFERRED.** ctx.Done branch needs no clear (CORRECT: `claimTask` `:1500` excludes a second in-process
+  attempt). No method-value uses of `clearPendingCompileEvent`.
+
+## Context reaching a discard at each site (lead READ 13t, advisor point)
+
+`forkrun.LeaseLost(ctx, nil)` reads `context.Cause(ctx)` (`forkrun/lease.go:60-62`). `context.WithCancel` and
+`WithValue` children keep the parent's cause, but a `context.WithoutCancel` copy reports none (stdlib: `value()` returns
+nil for `cancelCtxKey` on a `withoutCancelCtx`). So the fence check must run on a lease-derived context **before**
+detaching, as the design's `discardForkCompileDetached(leaseCtx, task)` says.
+
+Derivation (production path only; `Ingestor.executeTask` at `:956` is called from tests only, grep):
+`leaseForkRun` → `leaseCtx` (`:667`) → `runCtx = WithAttempt(leaseCtx, …)` (`:740`) → `taskCtx` from
+`NewTaskContextForScheduling(runCtx, task)` (`:760`, then `WithIdentity`/`WithWorkerName` values `:768`, `:775`) →
+`perTaskCtx = WithCancel(taskCtx.Ctx)`, stored back as `taskCtx.Ctx` (`:975-976`) → `body(taskCtx.Ctx)` (`:1363`) →
+`runTask(ctx, …)` (`:997`). A user stop cancels `perTaskCtx` with no cause, so `LeaseLost` stays false for it.
+
+| Site | Context in scope | Lease-derived? | Use for the fence |
+|---|---|---|---|
+| A1 `:1062` (all sub-branches) | runTask `ctx` | YES | `ctx`; detach after the check (A1c already detaches for `markStopped`) |
+| A2 `:1109` | runTask `ctx` | YES | design: no discard here |
+| A3 `:1120` | runTask `ctx` | YES | `ctx` |
+| A4 `:1139` | `failVisionGenerationChanged(ctx, …)`, passed runTask's `ctx` (`:1105`) | YES | `ctx`, after the `LeaseLost` return at `:1141` |
+| A5 `:1337` | settleMessage's own `ctx` is `taskRootCtx` (`:777`), **not** lease-derived; `taskCtx.Ctx` is (`perTaskCtx`, still live: `perTaskCancel` is deferred in the caller, `:983-987`, and runs after settleMessage returns) | `ctx`: NO; `taskCtx.Ctx`: YES | `taskCtx.Ctx`, guarded for nil `taskCtx`; never settleMessage's `ctx` |
+| A6 / A7 | no staged entry in this process; run lease held by the finalizer itself | n/a | design: no discard (residual b) |
+
 ## Impact checked
 Grep-based (no CodeGraph callers query, no Serena). The five clear call sites and the one map are the whole surface in non-test internal/ code. Callback or method-value uses of clearPendingCompileEvent would show as a bare identifier; grep for `clearPendingCompileEvent` without `(` was not run. INFERRED: none, since the function is a method called directly.

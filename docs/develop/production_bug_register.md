@@ -12682,6 +12682,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (ruling (a) on pre-read item 1) runs fork wiki templates through this Compiler, so X5 maps `mode` onto `Plan`
     when the DSL leaves `plan` unset, and states what a mode change does to existing wiki state. Record:
     `audits/rc650_x5x6_preread_20261213.md` item 1.
+  - **RC-719 (lab Go, pre-existing; RC-650 X5 pre-read item 1 follow-up, 2026-12-13, lead-read): a wiki mode change
+    does not reset the dataset's wiki state.** Prod detects a mode switch (or an embedding-model change) against the
+    stored mode and resets all wiki-derived state before a first build
+    (`rag/svr/task_executor_refactor/dataset_wiki_generator.py:1046-1070`, `_wiki_reset_all_wiki_state`). Go stores no
+    dataset wiki mode and compares nothing: the mode comes from `Plan` per compile (`component.go:377-383`,
+    `wiki/wiki.go:677-682`), and a cached MAP extract is relabelled with the current mode (`wiki_map_cache.go:108`). So
+    after a switch only the documents compiled afterwards are re-planned; documents not re-run keep their old-mode
+    PLAN state (INFERRED from `wiki_incremental_state.go:60-94`; the consumer REDUCE was not traced). Go's handling of
+    an embedding-model change was not read. Not fork-specific; RC-718's mapping makes `mode` reach the Compiler, which
+    is what makes a switch possible. Lab: **C**: no lab template has `config.mode = topic` (lab MySQL 2026-12-13:
+    five wiki templates, all `entity`, none with `plan`/`no_plan`), so RC-718 changes no current compile. Trigger: the
+    first topic-mode template, or a mode edit on a dataset that holds wiki state. Record:
+    `audits/rc650_x5x6_preread_20261213.md` "13t lead reads".
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
