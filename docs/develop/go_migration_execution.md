@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-650 shape X design written (Fable), Part 1 lead-approved; review next
+
+- **Census (lab, read-only):** 27 fork datasets, 116 documents. Rows with `compilation_template_group_id`:
+  `fork_document_config` 0, fork profile 0, document and kb `parser_config` in fork datasets 0. Compile scheduling and
+  backlog rows for fork datasets: 0. `wiki_document_dirty`: 0. No backfill unit is needed.
+- **Unit 0:** `audits/rc650_engine_site_table_20261213.md` (Sonnet; `0ce6850b08`). Lead check: a grep sweep for
+  method values found 2 (`consumer.go:630` covered; pipeline executor `InsertFunc`, n/a per design); C19 and A3
+  spot-checked. Serena was not run.
+- **Design:** `audits/rc650_fix_design_20261213.md` (`e6bf494da9`).
+  - Selector: one engine view, `engine.CompileStore`, injected at E2, E5 (two handles), E8 and E11.
+  - Units: X1-X10, R713, R714. N4 and F39 are reported, not folded.
+  - Lead answers to Part 1 §1.4: the agent nav tools get a named fork refusal; no attempt cap for RC-713; the
+    EMPTY-BATCH-FAILS cell is traced (no insert is reached); X3 keeps the sidecar from running its own compile.
+  - Lead spot-checks of Part 2: X3 (index mode never reaches the fork's post-chunking compile,
+    `canonical_index.py:926-975`) and the rename refusal (`document_dataset_update.go:1050`) hold.
+- **Open for review:** `COMPILE-FAILED` fails the parse (upstream behaviour; prod returns silently); the
+  `DiscardForkCompile` remover; §2.14 items. Next: Terra r1, then Neon r2.
+
 ## 2026-12-13: next unit RC-650 (shape X); enumeration delta reviewed (Terra r1 APPROVE WITH CHANGES, folded)
 
 - **Choice:** the register sweep (explorer) found RC-650 to be the only open A-class lab item; RC-649 is FIXED
