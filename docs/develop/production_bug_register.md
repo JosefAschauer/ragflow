@@ -12668,6 +12668,20 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `_make_nav_cluster_row`, which sets `doc_id = kb_id` (`rag/advanced_rag/knowlege_compile/dataset_nav.py:492`,
     `:1307-1316`). Lab: **A**, fixed in RC-650 X1b by stamping `doc_id = kbID` on the split row; pin
     `TestRC650X1BA54c_SplitReplacesTheCompiledCluster`. Record: `audits/rc650_x1b_cell_table.md` A54c.
+  - **RC-718 (lab Go, pre-existing; RC-650 X5 pre-read item 1, 2026-12-13, lead-read): a wiki template's `mode` never
+    reaches the Go Compiler, so a topic-mode template compiles in entity mode.** The web UI saves the wiki mode as
+    `config.mode` ∈ {`entity`, `topic`} (`web/src/components/compilation-template-group/schema.ts:73`,
+    `template-configuration.tsx:201-205`). The Go Compiler layers the template config onto its param in
+    `overlayTemplateConfig` (`ingestion/component/knowledge_compiler/component.go:361-394`, called with `spec.Config`
+    at `:177`), which reads only the booleans `no_plan` and `plan` (`:377-383`). `wikiMode` returns `topic` only when
+    `Plan` is true (`wiki/wiki.go:677-682`, `common/types.go:294-296`), and nothing in the compiler packages reads
+    `mode`. Not fork-specific. Prod: not affected. Prod's wiki runs in the Python task type `wiki`, which requires
+    `config.mode` on every eligible template and resets the wiki state when it changes
+    (`rag/svr/task_executor_refactor/dataset_wiki_generator.py:1027-1070`); prod's Go Compiler has the same
+    `plan`-only read (`component.go:353-356`) but is not on prod's wiki route. Lab: **B, rides RC-650 X5**: X5
+    (ruling (a) on pre-read item 1) runs fork wiki templates through this Compiler, so X5 maps `mode` onto `Plan`
+    when the DSL leaves `plan` unset, and states what a mode change does to existing wiki state. Record:
+    `audits/rc650_x5x6_preread_20261213.md` item 1.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
