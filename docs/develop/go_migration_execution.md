@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: next unit RC-650 (shape X); enumeration delta reviewed (Terra r1 APPROVE WITH CHANGES, folded)
+
+- **Choice:** the register sweep (explorer) found RC-650 to be the only open A-class lab item; RC-649 is FIXED
+  except U7. Order RC-644 → RC-649 → RC-650 holds. RC-649 U7 (OQ11) does not block RC-650: review U7's prerequisite
+  (stale-delete ordering) is RC-649 U1-U6, already landed (register c671e7a7af).
+- **Delta:** `audits/rc650_enumeration_delta_20261213.md` (Opus auditor; 51 facts re-checked at HEAD, N1-N5) plus the
+  §7 fold of `audits/rc650_delta_review_terra_r1.md` (D1 MAJOR: the fork PATCH reset has no compiled-row pass or
+  retraction; D2-D6 minor/nit). This was the enumeration's second review round, the last.
+- **Lead checks:** lab `wiki_document_dirty` has 0 rows; N1's path, D1 and D6's SQL-only rename were read on HEAD.
+- **Register:** RC-713 (N1, dirty-wiki loop on fork documents) and RC-714 (N2, regression from `9c04d6159f`), both
+  B riding RC-650. RC-649 state line; RC-410 triage A moved to DONE.
+- **Remaining:** the shape X design (Fable), folding delta §5, U1-U11 and D1-D6; then its review, then the
+  implementer. The enterprise `engineReader.db` check stays open (no local enterprise checkout). RC-97 and RC-331
+  have no lab class (triage).
+
 ## 2026-12-13: RC-710 merged and deployed; A6 S-1 re-run PASS (RC-649 A1-A8 all pass)
 
 - **Merge:** `rc710/fix` (`0ce94ca077` diag matrix, `4922fafa18` diag cells, `03efb6dfd8` fix) merged into the spike

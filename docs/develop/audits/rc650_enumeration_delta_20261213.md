@@ -327,3 +327,29 @@ After three failed claims the dataset goes `failed` (F26).
 - §2.6 per-site verdicts: relocated, not re-run (F24). `ResolveDeps` (F52) not read.
 - Serena was not used; CodeGraph `callers` plus grep covered the callback (`SetWikiDirtyCompiler`) and method-value
   (`consumer.go:630`) sites named here, not a full method-value sweep of `DocEngine`.
+
+## 7. Fold of the delta review (Terra r1, `rc650_delta_review_terra_r1.md`): APPROVE WITH CHANGES
+
+Lead verdicts after checking against HEAD. This round is round 2 of the enumeration's review cap, the last one;
+the remaining items bind the shape X design.
+
+- **D1 (MAJOR, lead-verified): the fork settings PATCH reset is a missed cell of U5.** `forkPatchEffects.Reset`
+  (`internal/service/document/fork_document_update.go:396-420`) runs the purge and `resetForkDocument` and never calls
+  `clearParseResults`: there is no variant read, no `doc_deleted` and no compiled-row delete. Under X a template-group
+  change through PATCH would leave the old compile rows and retract nothing. The design must give the reset the same
+  compiled-row pass and retraction as the re-parse (§5 item added here), with a pin.
+- **D2 (MINOR): N3/§5.1's pass list adds `deleteDocumentGeneratedChunks`** (`{doc_id, kb_id, available_int: 0}`), which
+  removes the hidden staged wiki rows and the `nav_doc` leaf; under X it must also run on the compile store.
+- **D3 (MINOR): N5's pin holds for a first parse only.** A re-parse of a compiled document publishes `doc_deleted`,
+  which re-arms a `failed` dataset. §3(a)'s `[doc_deleted, doc_completed]` pair needs two conditions: stored variants
+  and a DONE settle.
+- **D4 (NIT): N3 wording.** Only `clearParseResults` has the `ChunkStoreExists` gate; `deleteDocEngineData` has none.
+- **D5 (NIT): F21 wording.** The revision, state and owner check runs inside the transaction; the publish runs after
+  the commit.
+- **D6 (MINOR, SUSPECTED, design item; lead-read that the fork rename is SQL-only, `document_dataset_update.go`
+  `checkRename`):** under X, compile-store rows would keep the old `docnm_kwd` after a fork rename. The design must
+  either rename the compile-store rows or show the field is not read from them.
+- Killed: a claim that other documents' events re-arm N2's failed dataset. In a fork dataset no document has variants,
+  so nothing is published.
+
+N1 and N2 are registered (RC-713, RC-714). Next: the shape X design, folding §5, U1-U11 and D1-D6.

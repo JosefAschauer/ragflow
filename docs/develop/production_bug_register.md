@@ -12627,6 +12627,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `RebuildWikiContributionBaselines` (`restore_state.go:111`; caller not in this tree), or the RC-710 fix's
     contribution-keyed page load merges disabled documents. Prod twin: none (prod's Go reader has no status read).
     Lab: **C** (the next merging batch corrects it). Design: `audits/rc649_acceptance_20261212/rc710_fix_design.md`.
+  - **RC-713 (lab Go, pre-existing; RC-650 enumeration delta N1, 2026-12-13, lead-read): a chunk switch or remove on
+    any fork-profile document loops the dirty-wiki worker without end.** `markWikiDirty` (`chunk.go:2298-2309`) has no
+    dataset gate and runs after switch (`:1427`) and remove (`:1875`). The worker's compile searches
+    `{doc_id, type_kwd, available_int}`, which the bounded engine's `searchFilter` refuses (`engine/qdrant/docengine.go`
+    `:353-376`), and `processWikiDirty` re-pends every 20 s with no attempt cap (`kc/wiki_dirty.go:241-280`). No binding
+    is needed. Effect: a Warn and a wasted compile every 20 s per touched document; no data change. Lab state
+    2026-12-13: `wiki_document_dirty` holds 0 rows, so it is not running now. Prod twin not read (prod's Go has no
+    bounded engine). Lab: **B, rides RC-650** (its U10 answer must stop the unbound loop). Record:
+    `audits/rc650_enumeration_delta_20261213.md` N1.
+  - **RC-714 (lab Go, regression from `9c04d6159f` (RC-653 P3); RC-650 enumeration delta N2, 2026-12-13, Terra r1
+    confirmed): a reverted status toggle on a fork-profile document fails the dataset's compile.**
+    `publishRevertedStatus` publishes with nil variants (`document_dataset_update.go:283-290`), and the publish
+    creates the dataset's scheduling row. The consumer's first engine read is refused by the bounded engine, three
+    claims fail, and the fork dataset shows a terminal `failed` compile. Later toggles publish nothing for a document
+    with no variants, so nothing re-arms it. Reach: a status toggle whose availability update fails after the status
+    commit. Consumer outcome INFERRED (not run). Lab: **B, rides RC-650** (shape X's consumer scope makes the event
+    correct, or the corrective publish is suppressed for datasets without a compile store). Record: same delta, N2.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
