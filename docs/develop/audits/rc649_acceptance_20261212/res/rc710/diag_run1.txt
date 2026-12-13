@@ -1,0 +1,30 @@
+=== RUN   TestRC710Diag
+=== RUN   TestRC710Diag/control_status_rule
+    rc710_diag_test.go:158: RC710 control_status_rule: inconsistent_after_batches=[] end_stored_pages=1 end_merged_pages_with_d=true
+=== RUN   TestRC710Diag/control_event_rule
+    rc710_diag_test.go:158: RC710 control_event_rule: inconsistent_after_batches=[] end_stored_pages=1 end_merged_pages_with_d=true
+=== RUN   TestRC710Diag/s1_status_rule
+    rc710_diag_test.go:158: RC710 s1_status_rule: inconsistent_after_batches=[1 2 3] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:160: stored contribution and merged pages disagree after batches [1 2 3]
+    rc710_diag_test.go:163: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+=== RUN   TestRC710Diag/s1_event_rule
+    rc710_diag_test.go:158: RC710 s1_event_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=true
+    rc710_diag_test.go:160: stored contribution and merged pages disagree after batches [1 2]
+=== RUN   TestRC710Diag/split_status_rule
+    rc710_diag_test.go:158: RC710 split_status_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:160: stored contribution and merged pages disagree after batches [1 2]
+    rc710_diag_test.go:163: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+=== RUN   TestRC710Diag/split_event_rule
+    rc710_diag_test.go:158: RC710 split_event_rule: inconsistent_after_batches=[1 2] end_stored_pages=1 end_merged_pages_with_d=false
+    rc710_diag_test.go:160: stored contribution and merged pages disagree after batches [1 2]
+    rc710_diag_test.go:163: d ends enabled (status 1) but no merged page carries it (stored contribution pages 1)
+--- FAIL: TestRC710Diag (0.02s)
+    --- PASS: TestRC710Diag/control_status_rule (0.00s)
+    --- PASS: TestRC710Diag/control_event_rule (0.00s)
+    --- FAIL: TestRC710Diag/s1_status_rule (0.00s)
+    --- FAIL: TestRC710Diag/s1_event_rule (0.00s)
+    --- FAIL: TestRC710Diag/split_status_rule (0.00s)
+    --- FAIL: TestRC710Diag/split_event_rule (0.00s)
+FAIL
+FAIL	ragflow/internal/ingestion/knowledge_compile	0.035s
+FAIL

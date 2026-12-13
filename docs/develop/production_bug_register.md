@@ -12575,8 +12575,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       Under the event-type rule, `[D,E,D]` would retract (dropping the stored contribution) and the final `[E]` would
       rebuild, so U5's status read is what removes the healing batch.
     - Repro needs a full-payload snapshot after every ack (settle-point snapshots cannot say which batch dropped d2).
-      Prod twin not read. Lab: **A** (merged wiki pages miss an enabled document until it is re-disabled; RC-649's
-      A6 stays open on it).
+      Lab: **A** (merged wiki pages miss an enabled document until it is re-disabled; RC-649's A6 stays open on it).
+    - **Diagnosed 2026-12-13 (13f): `audits/rc649_acceptance_20261212/rc710_diagnosis.md`.**
+      - **Cause:** the batch reads status twice, and the stored contribution does not follow the second read.
+        - Classification reads it (`documentStatuses`).
+        - The page load reads it again (`enabledDocumentIDs`, upstream #20154).
+        - `commitWikiContributions` stores the contribution built from the unfiltered `LoadDocProductsByDocs`.
+      - **Pre-existing, U5-widened.** Deterministic matrix `TestRC710Diag` (branch `rc710/diag` `0ce94ca077`):
+        - The `[E]|[D,E]` split ends wrong under the event rule (base) too.
+        - U5 only removes S-1's healing retraction.
+      - **Mirror direction:** a retraction whose page load sees an enable re-adds the pages with no contribution. The
+        next enable heals it.
+      - **Prod:** no twin on the runtime. `ragflow_test` is Python, prod's Go `reader.go` has no load-time filter, and
+        prod's Python has no contribution store.
+      - Class stays **A**.
+      - **Fix (next unit, design first):** one status decision per batch, covering both directions. RC-709 is
+        related; not merged into this unit.
   - **RC-711 (lab Go, SUSPECTED, untraced; RC-649 A8 side observation, 2026-12-13): a task settled STOPPED on the U6
     path keeps `pipeline_operation_log.operation_status` 3 (DONE).** A8's 8 U6 attempts on d5 (run_count 7-14) show
     3, the cancels show 2 (`TaskStatusCancel`), although `runTask` passes the settled status to

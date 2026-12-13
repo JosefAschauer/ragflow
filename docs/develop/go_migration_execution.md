@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-710 diagnosed (pre-existing double status read, widened by U5)
+
+- **Record:** `audits/rc649_acceptance_20261212/rc710_diagnosis.md`.
+- **Cause:** one batch reads a document's status twice.
+  - Classification reads it with `documentStatuses`.
+  - The Wiki page load reads it again with `enabledDocumentIDs` (`reader.go:455`).
+  - The stored contribution is built from the unfiltered `LoadDocProductsByDocs`.
+  - So a disable that commits between the two reads stores d's contribution with no merged page. Every later enable
+    is then a no-op.
+- **Deterministic matrix:** `TestRC710Diag` on branch `rc710/diag` (`0ce94ca077`, worktree
+  `/home/jo/rf/ragflow_go-rc710`; fails by design).
+  - The controls pass.
+  - Batch 1 diverges under both rules.
+  - The `[E]|[D,E]` split ends wrong under the base event rule too.
+  - S-1 ends wrong only under U5, whose status read removes the healing retraction.
+- **Verdict:** pre-existing, widened by U5. Lab **A** (register RC-710 updated). There is no prod runtime twin.
+- **No lab rerun.** The race is timing-dependent; the A6 log timeline (9 products, page load straddling the D at
+  24.528) and the matrix carry the diagnosis.
+- **Remaining:**
+  - The RC-710 fix unit, design first. It needs one status decision per batch and must cover the mirror direction.
+  - RC-649 A6 stays open until that fix lands.
+  - The worktree `ragflow_go-rc649` can go. U5 needs no fix of its own: the fix belongs in the page load and the
+    contribution commit.
+
 ## 2026-12-13: RC-649 A6 and A8 on the lab (A8 pass; A6 discriminator pass, S-1 fail → RC-710)
 
 - **Scenario first:** `audits/rc649_acceptance_20261212/a6_a8_scenario.md`. Terra r1 approved it with fixes, and
