@@ -8,8 +8,35 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/knowledge_compile"
+	taskpkg "ragflow/internal/ingestion/task"
 	"ragflow/internal/ingestion/testutil"
 )
+
+// recordCompilePublishes installs a recording publisher for the test.
+func recordCompilePublishes(t *testing.T) *knowledge_compile.FakeScheduler {
+	t.Helper()
+	recorder := knowledge_compile.NewFakeScheduler()
+	previous := knowledge_compile.DefaultPublisher()
+	knowledge_compile.SetScheduler(recorder)
+	t.Cleanup(func() { knowledge_compile.SetScheduler(previous) })
+	return recorder
+}
+
+// stageCompileEvent stages the compile event a finished pipeline leaves for
+// runTask, through the real stager.
+func stageCompileEvent(e *Ingestor, taskID string) {
+	e.stagePendingCompileEvent(taskID, "tenant-1", &taskpkg.PipelineResult{
+		CompiledVariants: []string{"tree"}, CompiledTaskTypes: []string{"tree"}})
+}
+
+// compileSlotHolds reports whether the task still has a staged compile event.
+func compileSlotHolds(e *Ingestor, taskID string) bool {
+	e.compileEventsMu.Lock()
+	defer e.compileEventsMu.Unlock()
+	_, ok := e.pendingCompileEvents[taskID]
+	return ok
+}
 
 // TestRunTask_ContextCancelledBeforePipeline makes a cancelled context settle
 // the task as STOPPED without entering the pipeline.
@@ -225,8 +252,10 @@ func TestRunTask_PipelineSucceedsConcurrentStopSettlesStopped(t *testing.T) {
 	defer cleanup()
 	_, _, docID, taskID := testutil.SeedTestData(t, db, testutil.WithPipelineID("flow-1"))
 
+	compile := recordCompilePublishes(t)
 	ingestor := newUnitIngestor("test", 1)
 	ingestor.runDocumentTask = func(ctx context.Context, task *entity.IngestionTask) error {
+		stageCompileEvent(ingestor, task.ID)
 		// Simulate the user pressing Stop mid-pipeline: RUNNING->STOPPING.
 		if _, err := ingestor.ingestionTaskSvc.RequestStop(ctx, task.ID); err != nil {
 			t.Fatalf("RequestStop: %v", err)
@@ -261,6 +290,12 @@ func TestRunTask_PipelineSucceedsConcurrentStopSettlesStopped(t *testing.T) {
 	if run.OperationStatus != string(entity.TaskStatusCancel) {
 		t.Fatalf("run status = %q, want CANCEL (concurrent stop must not be reported as DONE)", run.OperationStatus)
 	}
+
+	// A stopped document's rows are not compiled: nothing is published and
+	// the staged event is cleared.
+	if compile.PublishedCount() != 0 || compileSlotHolds(ingestor, taskID) {
+		t.Fatalf("compile publishes %d, staged event held %v; want none", compile.PublishedCount(), compileSlotHolds(ingestor, taskID))
+	}
 }
 
 // TestRunTask_SuccessfulCompletion: when everything succeeds, runTask returns
@@ -271,8 +306,10 @@ func TestRunTask_SuccessfulCompletion(t *testing.T) {
 	defer cleanup()
 	_, _, docID, taskID := testutil.SeedTestData(t, db, testutil.WithPipelineID("flow-1"))
 
+	compile := recordCompilePublishes(t)
 	ingestor := newUnitIngestor("test", 1)
-	ingestor.runDocumentTask = func(ctx context.Context, _ *entity.IngestionTask) error {
+	ingestor.runDocumentTask = func(ctx context.Context, task *entity.IngestionTask) error {
+		stageCompileEvent(ingestor, task.ID)
 		return nil
 	}
 
@@ -291,5 +328,8 @@ func TestRunTask_SuccessfulCompletion(t *testing.T) {
 	}
 	if task.Status != common.COMPLETED {
 		t.Fatalf("task status = %s, want COMPLETED", task.Status)
+	}
+	if compile.PublishedCount() != 1 || compileSlotHolds(ingestor, taskID) {
+		t.Fatalf("compile publishes %d, staged event held %v; want one published, slot empty", compile.PublishedCount(), compileSlotHolds(ingestor, taskID))
 	}
 }

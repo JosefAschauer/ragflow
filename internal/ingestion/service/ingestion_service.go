@@ -1113,7 +1113,11 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 	// status that was actually persisted, not an unconditional DONE.
 	e.recordTerminalPipelineLog(ctx, task, string(settled), "Task completed.")
 	e.markProgressTerminal(ctx, task, string(settled))
-	e.publishPendingCompileEvent(ctx, task)
+	if settled == entity.TaskStatusDone {
+		e.publishPendingCompileEvent(ctx, task)
+	} else {
+		e.clearPendingCompileEvent(task.ID)
+	}
 	e.publishPendingEnrichment(ctx, task)
 
 	common.Info(fmt.Sprintf("Task %s completed", task.ID))
