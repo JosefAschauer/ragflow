@@ -1,5 +1,31 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-13: RC-710 merged and deployed; A6 S-1 re-run PASS (RC-649 A1-A8 all pass)
+
+- **Merge:** `rc710/fix` (`0ce94ca077` diag matrix, `4922fafa18` diag cells, `03efb6dfd8` fix) merged into the spike
+  as `66f6fa23e4` (no-ff, knowledge_compile only).
+- **Lab deploy:** built with `wp17run.sh`, binary `08827df0…` (LLD 20.1.8). Copy in `build-wp17/bin-rc710`.
+  - Help printed for `--api`, `--ingestor`, `--admin` and `--migrate`.
+  - Preflight: 0 active `ingestion_task` rows; 0 enrichment rows (3 idle `visual_graph_due`).
+  - DB dump `ragflow_go.pre-rc710-20261213T115217Z.sql.gz`. Previous binary kept as
+    `backups/ragflow_server.pre-rc710-20261213T115228Z` (`98d8478a…`).
+  - `.new` plus rename, then the api/ingestor/admin recreate: all three containers on `08827df0`, 0 restarts.
+    There is no template or migration change.
+  - Smoke: Psychology, music and TCM each HTTP 200 with 30 chunks (`res/rc710/deploy/smoke_retrieval.txt`). Log
+    scan: 0 drift, traceback, panic or error-level lines.
+- **A6 S-1 re-run (`a6_s1.sh`, a6.sh steps 0-2 plus the scan):** PASS.
+  - References were re-taken with d5 in W. S-0 matches `D_REF` and S-1 matches `E_REF` (key_diff 0, content_diff 0).
+  - The race window recurred: a disable committed inside the first enable batch, and the load still took all 15
+    products.
+  - Stub 12/12 hits. Scan clean.
+  - README row "A6 (re-run, RC-710 fix)". RC-710 is registered FIXED.
+- **Void attempt:** a typo in the stub `begin` line meant the first attempt ran without a stub run. It was stopped
+  after `D_REF`.
+  - The fixture was healed under its own stub run: W completed, d2 re-enabled.
+  - Output kept in `res/a6_rc710_aborted1/`.
+- **RC-649 §4 acceptance:** every row now passes (A1-A8, A5b, A6 by the re-run). U7 stays blocked (OQ11). RC-673
+  waits on prod's RC-643.
+
 ## 2026-12-13: RC-710 implemented, reviewed (Terra r1, folded), lead-verified; ready to merge and deploy
 
 - **Fix:** `rc710/fix` at `03efb6dfd8`, based on `4922fafa18`, in the worktree `/home/jo/rf/ragflow_go-rc710`.
