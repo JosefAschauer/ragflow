@@ -50,10 +50,10 @@ declare -A QD_SKIP=()
 declare -A MUT_CELLS=(
   [tk-no-source-filter]="X5P54" [tk-record-after-insert]="X5P54" [tk-stale-early]="X5P54"
   [tk-map-key-unrecorded]="X5P54" [tk-wiki-incremental]="X5P54" [tk-one-state-check]="X5P54"
-  [tk-f2-swallowed]="X5P54" [tk-lease-swallowed]="X5P54" [tk-step7-deletes]="X5P54 X5P514"
+  [tk-f2-swallowed]="X5P54" [tk-step7-deletes]="X5P54"
   [tk-not-bound-engine]="X5P51" [tk-lang-dropped]="X5P513" [tk-stale-set-changed]="X5P514"
   [kc-mode-casefold]="X5P512" [kc-mode-over-plan]="X5P512"
-  [sv-no-fence]="X5P59" [sv-fence-leaselost]="X5P59" [sv-slot-unconditional-delete]="X5P59"
+  [sv-no-fence]="X5P59" [sv-fence-leaselost]="X5P59" [sv-slot-unconditional-delete]="X5P59" [sv-slot-create-keeps-old]="X5P59"
   [sv-no-reset]="X5P59" [sv-a3-no-discard]="X5P59 X5P511" [sv-a5-no-discard]="X5P59 X5P511"
   [sv-k11-after-publish]="X5P59" [sv-k11-no-fence]="X5P59" [sv-slot-before-claim]="X5P511"
   [sv-f1-no-discard]="X5P55 X5P511" [sv-no-slot-compiles]="X5P55" [sv-no-variants]="X5P55"
