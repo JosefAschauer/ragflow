@@ -12991,7 +12991,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         non-failed row with no live lease and a queued entry, and `claimRow` (`:414-511`) claims it. A dataset
         deleted with queued compile events is therefore processed after its delete.
       - That processing cannot write a store back. The delete's transaction removes the fork profile row
-        (`crud.go:581-583`), so the router sends the dataset to the upstream surface. `admitCreate`
+        (`ForkProfileDAO.DeleteByDataset` inside the transaction, `crud.go:806`), so the router sends the dataset to
+        the upstream surface. `admitCreate`
         (`fork_qdrant_router.go:126-142`) refuses a create without a knowledgebase row (`ErrUpstreamDatasetMissing`).
         `processBatch` drops a completion whose document row is gone, unless the same batch holds a doc_deleted
         (`consumer.go:743-754`).
@@ -13000,7 +13001,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         retract's delete is scoped to the deleted dataset. No wrong answer and no data loss.
       - Not read: the retract path's store delete against a dropped collection (an ack or a counted failure; either
         way it ends in the bounded leak above) and the artifact-version flush (`withArtifactVersionBatch`) for a
-        deleted dataset.
+        deleted dataset. "Queue rows are left" rests on a read of the `deleteDataset` body. Its non-fork branch also
+        calls `stopDatasetIngestionTasks` (`crud.go:1303`), where a grep finds no compile-queue reference; its callees
+        are not read. The live check below covers the fork branch only.
       - Prod parity: n/a. Python prod has no `knowledge_compile` table; the hits in `ragflow_p1` are Go upstream files.
       - The fix, when the trigger fires, must also delete the queue rows.
       - Live (14q, `audits/rc737_live_compile_smoke_20261214.txt`): after `DELETE /datasets` of a throwaway compiled
@@ -13142,10 +13145,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       compile path itself is covered by the integration pins and was not exercised live.
     - **Live compile 2026-12-14 (session 14q)** on `1110a8b4…` (`audits/rc737_live_compile_smoke_20261214.txt`): a copy
       of the X6 smoke's `setup` ran a throwaway fork dataset through X5 with the chat stub (4/4 hits, 0 misses). It
-      gave 4 source chunks, 8 compile rows and `COMPLETED`. The log scan shows 0 panic/traceback/drift lines, 0
-      error-level lines and 0 `MAP get|MAP put|DISCARD` lines. This exercises the changed success path (unconditional
-      record, then put) live. The failure-discard branch is still covered only by the integration pins and the killed
-      mutants. The dataset is deleted.
+      gave 4 source chunks, 8 compile rows and `COMPLETED`. The log scan shows 0 panic/traceback/drift lines and 0
+      error-level lines. What this shows: no regression on a first X5 compile.
+      - What it does not show: a fresh document has no stored MAP state, so the old code took the same path, and the
+        record is read only after a failure.
+      - The overwrite case and the discard were not reached live; they stay covered by the integration pins and the
+        killed mutants. No further run is planned.
+      - The dataset is deleted.
   - **RC-744 (lab Go, found 2026-12-14 by the RC-737 Terra r1 review, Q1; lead-verified in code): a partial discard
     can delete a failed attempt's pages and keep its MAP state.** `DeleteForkCompileIDs` deletes `NewIDs` in pages of
     1000 and stops at the first error (`fork_compile_run.go`); the discard runs under a 5 s timeout

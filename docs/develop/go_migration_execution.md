@@ -1,6 +1,6 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-14 (14q): RC-732/734 class C settled; RC-737 X5 compile exercised live
+## 2026-12-14 (14q): RC-732/734 class C settled; RC-737 first-compile regression smoke on the live binary
 
 - **RC-732, RC-734** (`40756acba9`): code read by the lead; C stands for both, no longer provisional.
   - RC-734's open item: a leftover lock row is claimed when it still has queue rows, and `deleteDataset` does not
@@ -14,7 +14,9 @@
   - Throwaway fork dataset `4f19640f…` and document `494d04fa…`; the chat stub got 4/4 hits and 0 misses, which
     gave 4 source chunks, 8 compile rows and `COMPLETED`.
   - Logs show 0 panic/traceback/drift lines and 0 error-level lines.
-  - Only the success path was exercised live; the discard branch stays pin-covered.
+  - This shows no regression on a first compile only. A fresh document has no stored MAP state, so old and new code
+    take the same path, and the record is read only after a failure. The overwrite case and the discard were not
+    reached live and stay covered by pins and mutants.
   - The dataset was deleted: its compile collection returns 404 (X8). Its `knowledge_compile_docs` row stays with
     empty queues, which is RC-734 confirmed live.
 - **Next**: X10 (the one new unit pin P10.5, `audits/rc650_x10_pin_map.md`), then the X8 follow-up comment (it folds

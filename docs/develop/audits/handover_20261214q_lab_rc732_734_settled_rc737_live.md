@@ -1,4 +1,4 @@
-# Handover 2026-12-14q (lab session): RC-732/734 settled as C; RC-737 X5 compile exercised live; X10 next
+# Handover 2026-12-14q (lab session): RC-732/734 settled as C; RC-737 first-compile regression smoke; X10 next
 
 This replaces 14p. Ledger 14q has the facts. Next free register number: **RC-745**.
 
@@ -14,7 +14,7 @@ The 12c rules still apply:
 |---|---|---|
 | Lab binary | `1110a8b4…` unchanged (api, ingestor, admin) | Rollback: `backups/ragflow_server.pre-rc737-740-20261214T062842Z` |
 | RC-732, RC-734 | C settled (`40756acba9`). RC-734 claim check done, RC-732 trigger added, RC-734 leak confirmed live | Trigger only |
-| RC-737 | FIXED, deployed. The success path was exercised live (`audits/rc737_live_compile_smoke_20261214.txt`); the discard branch is pin-covered only | — |
+| RC-737 | FIXED, deployed. A first X5 compile on `1110a8b4` shows no regression (`audits/rc737_live_compile_smoke_20261214.txt`). The overwrite case and the discard were not reached live; pins and mutants cover them | — |
 | RC-744, RC-738, RC-739, RC-741-743 | C | — |
 | **X10** | `audits/rc650_x10_pin_map.md`: every cell is pinned except P10.5 | **Next unit:** one unit pin in `internal/ingestion/service` (below) |
 | X8 follow-up | The stale comment in `dropDatasetStoresAfterDelete` (`user_delete.go`) | Fold it into the next unit that touches that file |

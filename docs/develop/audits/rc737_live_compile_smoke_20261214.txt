@@ -1,4 +1,4 @@
-# RC-737 live X5 compile smoke on lab binary 1110a8b4 (copy of rc650x6-evidence/lead/smoke/x6_smoke.sh setup, O=scratchpad, chat stub script mode)
+# RC-737 first-compile regression smoke on lab binary 1110a8b4 (copy of rc650x6-evidence/lead/smoke/x6_smoke.sh setup, O=scratchpad, chat stub script mode). A fresh document has no stored MAP state, so old and new code take the same path here; the overwrite case and the discard are not reached (pins and mutants cover them).
 setup start 2026-12-14T06:35:38Z run rc737smk063538 group e0eb5af13b7e4340b472df7ae286ed69
 stub begin: {"run": "rc737smk063538", "mode": "script", "fixtures": 0}
 dataset 4f19640f279a4886a2dc69bb45341ee0 fork_parser_config={'auto_keywords': 0, 'auto_questions': 0, 'children_delimiter': '', 'chunk_token_num': 24, 'compilation_template_group_id': ['e0eb5af13b7e4340b472df7ae286ed69'], 'delimiter': '\n', 'enable_vision_rag': False, 'graphrag': {'batch_chunk_token_size': 4096, 'build_subgraph_min_timeout_seconds': 600, 'bu
