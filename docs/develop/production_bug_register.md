@@ -304,7 +304,7 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - The tally below does not count these moves either.
 
 Register sweep 2026-12-14 (14s; explorer tables RC-433..RC-744 plus the 14 ids still open in the 12-04 recount,
-lead-checked). This paragraph wins over older lines for these ids. Not counted in the tally.
+lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over older lines for these ids. Not counted in the tally.
 - **Moves:**
   - RC-720 (A, provisional) → DONE: it is the same defect as RC-731, which was FIXED in `3d88a3bb8f` and deployed
     as `9275ecf0…` (ledger 14f, `repro_switch.sh` HTTP 200).

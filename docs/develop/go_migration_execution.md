@@ -2,7 +2,7 @@
 
 ## 2026-12-14 (14s): register sweep; RC-720 and RC-718 closed; next unit RC-650 R713 + R714
 
-- **Sweep:** three explorers (scratchpad TSVs; not kept) covered RC-433..RC-744 and the 14 ids still open in the 12-04
+- **Sweep:** three explorers (`audits/register_sweep_20261214s/`, README and three TSVs) covered RC-433..RC-744 and the 14 ids still open in the 12-04
   recount. The lead checked every A, B and UNSETTLED row against the entry, the ledger or git. Two explorer rows were
   wrong and were corrected by the lead: RC-223 is DONE (`classes.tsv`), and RC-266/RC-342 are DONE (the U12
   paragraph).

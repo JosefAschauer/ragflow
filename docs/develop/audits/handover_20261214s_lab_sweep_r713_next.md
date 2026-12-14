@@ -27,6 +27,9 @@ The 12c rules still apply:
    - First re-trace the design's batch table (`consumer.go` batches a-d, `wiki_dirty.go:263-266`,
      `replaceLockedDirtyWikiProducts`) at HEAD. X5 and X6 changed both paths after the design was written (12-13).
      X6 now compiles bound fork documents, so P713.3 overlaps X6 P6.2: check that before adding a cell.
+   - Cheap design input: RC-731 made the switch leg reachable in the lab (the X-SW repro switched a chunk on the
+     music fork dataset). Count the lab `wiki_document_dirty` rows and scan the ingestor log for a 20 s Warn loop. That
+     shows whether P713.1's behaviour already holds on the live binary.
    - Write a cell table (input shape × path, one pin per cell), get a Terra review, then write the Sonnet
      implementer brief.
    - If a pin is red on HEAD, that is a production fix on the same page (`EMPTY-BATCH-FAILS`), not a test edit.

@@ -1,0 +1,128 @@
+id	current_state	lab_closed	trigger	census_route	owner	severity	evidence_line	title
+715	C	no	next change to user_delete.go per-document cleanup, or first fork compile binding	no	lab Go	not stated	12706	admin user delete leaves a deleted document's contribution in a surviving dataset's products
+716	C	no	X5 DiscardForkCompile lands so the helper can serve pipeline settle	no	lab Go	not stated	12713	upstream-kind STOPPED run keeps compiled rows; a later status toggle can merge them
+717	FIXED-lab	yes	none stated (fixed in RC-650 X1b with pin A54c)	no	lab Go	not stated	12723	nav cluster split loses both clusters (split row lacks doc_id)
+718	B	no	none stated (rides RC-650 X5; X5 landing not verified here)	no	lab Go	not stated	12735	wiki template mode never reaches the Go Compiler; topic templates compile as entity
+719	C	no	first topic-mode template, or a mode edit on a dataset holding wiki state	no	lab Go	not stated	12748	wiki mode change does not reset dataset wiki state
+720	A prov	no	none stated (provisional A)	unclear	lab Go	not stated	12768	chunk switch on a fork-profile dataset always fails (two-key value)
+721	C prov	no	feedback census trigger (provisional C; moves to A if go-live counts feedback weighting)	no	lab Go	not stated	12783	chat feedback ranking signal not applied in lab (provisional)
+722	C prov	no	none stated (provisional C)	no	lab Go	not stated	12801	dataset-structure filter silently no-ops a user action (provisional)
+723	C	no	redelivered attempt or run started without a clear (redelivery leg)	unclear	lab Go	not stated	12830	fork purge on redelivery can wipe user-written metadata
+724	C	no	none stated	no	lab Go	not stated	12842	fork compile state cross-process overwrite (not reproduced)
+725	C	no	none stated (not reachable on the lab engine)	no	lab Go	not stated	12853	Infinity off-to-on toggle finds no unavailable chunks (not reachable on lab engine)
+726	D	yes	Go re-parse unit that adds cleanup compensation or a purge lease (prod relay)	no	prod-only	not stated	12861	B1 partial wipe: predicate has no type term (prod relay)
+727	D	yes	Go re-parse unit that adds cleanup compensation or a purge lease (prod relay)	no	prod-only	not stated	12864	NOT-WIPED outcome on VIRTUAL document has no automatic retry (prod relay)
+728	D	yes	Go re-parse unit that adds cleanup compensation or a purge lease (prod relay)	no	prod-only	not stated	12865	non-VIRTUAL compensation holds purge lease with no purge behind it (prod relay)
+729	D	yes	Go re-parse unit that adds cleanup compensation or a purge lease (prod relay)	no	prod-only	not stated	12867	purge-wrapper acquire raises after Redis stores key, dropping its lease (prod relay)
+730	C	no	re-check trigger in entry (unit touching fence/bump 2 or L8)	no	lab Go	not stated	12881	purge refused by fence wastes work (Low; no data loss)
+731	FIXED-lab	yes	none (fixed 3d88a3bb8f, deployed binary 9275ecf0)	no	lab Go	not stated	12900	chunk switch on a fork dataset fails (connector request shape)
+732	C	no	next change to ChunkStore.ensureStore / AdmitCreate / admitCreate	unclear	lab Go	not stated	12941	chunk-add/ingestion-insert path can leave a leftover compile claim
+733	FIXED-lab	yes	none (fixed 3d88a3bb8f with RC-731)	no	lab Go	not stated	12961	fork chunk switch needs the RC-731 mirror to the vision store
+734	C	no	next change to deleteDataset (class settled C)	unclear	lab Go	not stated	12986	dataset delete leaves queue rows (row leak unless the claim acts)
+735	FIXED-lab	yes	none (fixed 95c7693b7c with RC-650 X6)	no	lab Go	not stated	13019	chunk remove error returns after a delete do not mark dirty
+736	FIXED-lab	yes	none (fixed for B1 plain, B2, B3; keyword search split to RC-739)	yes (fork answer citations and fork chunk page; route INFERRED from entry)	lab Go	not stated	13066	fork-profile chunk list, image and graph reads fail with HTTP 500
+740	FIXED-lab	yes	none (fixed a784fe7fa2, merge 1380f203e0)	no	lab Go	not stated	13089	fork-profile read omits doc_id and parser_config (red pin before go-live)
+738	C	no	wiki compile or wiki_query enabled for a go-live dataset	no	lab Go	not stated	13110	wiki reads of fork datasets route to the wrong store and refuse
+737	FIXED-lab	yes	none (fixed 962f3d1272 + bc05073061, merge e4fb8a86c8)	no	lab Go	not stated	13127	failed X5 discard leaves overwritten wiki state behind
+744	C prov	no	a DISCARD-FAILED line in lab or go-live ingestor	unclear	lab Go	not stated	13160	partial discard leaves overwritten state; logs DISCARD-FAILED
+739	C	no	U4 lands (keyword search in fork chunk list)	no	lab Go	not stated	13167	keyword search in a fork chunk list stays a coded refusal
+741	C	no	SDK or API caller of a go-live dataset uses ?id=	no	lab Go	not stated	13174	?id= in the chunk list (SDK/API callers only)
+742	C	no	go-live dataset builds a knowledge graph	no	lab Go	not stated	13179	sortKnowledgeGraph: equal-weight graph rows vary between calls
+743	C prov	no	go-live dataset's chunks carry display_img_id (provisional)	unclear	lab web	not stated	13183	reference images ignore display_img_id
+606	D	yes	none stated	no	lab Go	not stated	13186	a stale CANCEL can land over a newer parse
+607	D	yes	none stated	no	lab Go	not stated	13191	double purge on an immediate delete retry after a stop
+608	D	yes	none stated	no	vendored	not stated	13195	collect's unknown-task path overwrites a -1 row's message (cosmetic)
+609	C	no	next upstream tag that changes the cited code	no	lab Go	Low	13207	chat list shows names and ids of datasets the chat references after leaving tenant
+610	D	yes	none stated (light check; prod owner open)	unclear	prod-only	Low	13237	a worker whose task row is deleted leaves orphaned chunks (prod relay)
+611	FIXED-lab	yes	none (CLOSED 2026-12-09 by WP17 U10; deployed 2026-12-10 with U13)	unclear	lab Go	Low-Medium	13264	lab Qdrant client puts server reply text and address into API error bodies
+612	C	no	prod fixes it; the lab then follows the prod contract	unclear	vendored	Low-Medium	13282	every unhandled exception's repr is returned to the API caller
+613	C	no	RC-611 fix lands, or the next unit writing the sinks	no	lab Go	Low	13296	lab-written data reaches sinks open in the pre-merge tree (handler/dataset.go:944)
+614	C	no	first upstream-profile PDF dataset in use, or upstream parser change	unclear	lab Go	not stated	13323	Go cross-page prose join does not use fork invariant 297 separator
+615	C	no	next unit that touches that test	no	lab Go	not stated	13328	native test failure in upstream code (environmental red, carried)
+616	D	yes	none stated	no	vendored	not stated	13342	re-parse compensation not bound to the W2 rows it touches (prod relay)
+617	C	no	triggers in entry (not read in full)	unclear	lab Go	not stated	13361	versioned database: --migrate no longer adds a new fork column
+618	C	no	next unit that touches the test	no	lab Go	not stated	13374	lab test drives a DB path beyond dao.DB (narrow or delete)
+619	FIXED-lab	yes	none (A, fixed in wp17 3f93dc0a1 / fde54cfcd; not deployed)	unclear	lab Go	not stated	13402	fork-profile document delete and re-parse leave a purged document behind
+620	C	no	any fatal error after the purge and before the row delete	unclear	lab Go	not stated	13452	fork-profile purge runs before last fallible engine reads on delete
+625	FIXED-lab	yes	none (FIXED in lab, gate row 6b)	no	unclear	not stated	13484	deployment topology issue (found by WP17 U13 F7)
+626	C	no	first lab or prod agent-delete use	no	lab Go	Low	13506	deleting an agent leaves its sessions behind
+631	C	no	next upstream tag touching either DONE writer, or a reader of progress	no	lab Go	Low	13545	upstream Go writes two DONE rows; the second warns on every run
+632	C	no	next upstream tag touching ShowProvider, or first id-based client	no	lab Go	Low	13558	GET /providers/:id lookup (upstream Go; found by WP17 U13 F20)
+582	C	no	first lab or prod wiki use, or upstream change to deleteDataset	no	lab Go	Low	13593	deleting a dataset leaves wiki history rows and compile scheduling row behind
+576	FIXED-lab	yes	none (fixed in C46 round 3; Low residual on A-B-A dirty flag)	no	lab web	Low	13612	wiki dirty flag cleared by a late save after confirm
+458	C	no	prod store-layer contract fix at re-vendor, or a lab outage drill	yes (vendored answer-path metadata reads, INFERRED: vision RAG answer path)	vendored	open	13646	index_exist turns a store error into a swallowed result (candidate)
+455	D	yes	none stated	no	vendored	open	13716	tree-template build swallows every exception
+456	D	yes	none stated	no	vendored	open	13725	inline post-chunking RAPTOR swallows its abort and reports DONE
+457	D	yes	none stated	no	vendored	open	13735	TaskHandler._load_chunks_for_doc turns a failure into a silent result (candidate)
+454	D	yes	none stated	no	prod-only	Low	13751	three --noconftest route unit files fail on stale stubs
+453	D	yes	none stated	no	prod-only	Low	13766	three unit tests fail only in a wide sweep (cross-file order)
+439	D	yes	none stated	no	prod-only	Low	13793	rebase_verify_conflicted.sh runs pytest in prod tooling (Low)
+425	D	yes	none stated	no	vendored	open	13809	prod DeepDOC drops zero-width combining marks on text-layer PDFs
+426	C	no	concurrent metadata edit and document delete in go-live scope, or orphan point	unclear	lab Go	Low	13826	Go Qdrant metadata update can resurrect a deleted document's points
+427	D	yes	none stated	no	vendored	Low	13835	edit-time vision resync keeps a stale sparse vector
+395	C	no	P-PARSERS T2 metadata replay	unclear	lab Go	Low	13846	Go metadata dedupe collapses dicts that Python keeps apart
+397	C	no	as RC-395 (T2 metadata replay, big integers)	unclear	lab Go	Low	13855	Go metadata dedupe collapses distinct big integers
+398	C	no	as RC-395 (T2 metadata replay, float spelling)	unclear	lab Go	Low	13867	stored metadata floats lose their Python spelling in the dedupe
+396	C	no	T3 (cloud egress for parse) decides	yes (parse-time LiteLLM call in PDF parsing, INFERRED)	lab Go	Low	13875	parse-time LiteLLM chat call differs from the fork (lab deviation)
+390	C	no	prod fix at next cv_model.py re-vendor, or a lab non-stream read	unclear	vendored	Low	13881	non-stream GptV4.async_chat reads a value (candidate)
+391	C	no	lab or go-live tenant uses an Ollama image model	unclear	vendored	Low	13892	OllamaCV yields its token count before the done marker
+392	C	no	caller of a sync chat_streamly twin	no	vendored	Low	13898	sync chat_streamly twins repeat their last delta
+370	C	no	search app or searchbot Ask enabled in go-live, or operator ruling	no	lab Go	Low	13911	Go Ask disables thinking and drops a reasoning channel the fork keeps
+371	C	no	a Go route binds a ToolCallSession, or OpenAI-compatible route enabled	no	lab Go	Low	13923	residuals of RC-352 (Low candidate)
+372	C	no	native Go-profile chat sessions enter go-live use	no	lab Go	Low	13933	residuals of RC-356 (Low candidate)
+373	C	no	go-live dialog binds vision datasets with different quantization or oversampling	yes (multi-dataset vision search, vision RAG; INFERRED)	vendored	Low	13938	multi-dataset vision search applies the first enabled dataset's settings
+374	C	no	dialog or request selects agentic reasoning in go-live	no	lab Go	Low	13948	agentic final repeats the answer inside its think block
+375	D	yes	none stated	no	vendored	Low-Medium	13957	failed PageRank store step skips the vision-settings write
+376	DONE	yes	none (DONE with P-RC267 U12 deploy)	no	lab Go	Medium	13983	fork settings route can leave a vision collection's state inconsistent
+377	DONE	yes	none (trigger fired 2026-12-05; DONE with U12)	unclear	lab Go	Low	14012	dataset PageRank store write can fail without a repairable state
+378	C	no	next re-vendor or change of harness test file	no	vendored	Low	14029	test_update_document_name_only.py cannot import in the harness
+379	C	no	lab or host run whose config resolves Qdrant to production	no	vendored	Low	14041	harness collection reads configured Qdrant and can resolve to production
+380	C	no	config sets prefer_grpc true, or prod fixes it	no	vendored	Low	14048	gRPC NOT_FOUND not read as an absent vision collection (not live)
+381	C	no	lab or go-live config with the model-name suffix	no	lab Go	Low	14063	Go sends the ___OpenAI-API model-name suffix to the provider
+382	C	no	instance whose extra holds a base_url	no	lab Go	Low	14077	some Go readers lose base_url when extra holds a value
+383	B	no	P-PARSERS, on T1 or a named follow-on carrying the fix	yes (PDF parsing: Docling-to-OCR fallback in parse compute, INFERRED)	vendored	Medium	14105	fork Docling-to-OCR fallback cannot run in canonical parse
+351	C	no	Korean PDF in a go-live dataset, or P-PARSERS rewrites chars_boxes.go	yes (PDF parsing, INFERRED)	vendored	Low	14128	geometry-only word gap between Hangul characters
+347	C	no	TTS enabled for go-live chat	no	lab web	Low	14141	speech player AudioContext fallback is unreachable
+249	DONE	yes	none (fixed and deployed, prod and lab)	no	lab web	Low	14159	chat stream flush merge drops a delta's audio
+250	DONE	yes	none (FIXED and DEPLOYED 2026-11-23)	no	lab Go	Low	14175	fork-chat refusals checked on Go's dialog snapshot
+251	DONE	yes	none (FIXED and DEPLOYED 2026-11-25)	no	vendored	Low	14222	fork's two reasoning predicates disagree on a body
+252	DONE	yes	DONE with P-RC267/U0 U12 deploy (fork fix 8a8e9c580)	no	unclear	not stated	14323	Baidu Yiyan stream drained in one thread, yields once (silent unit)
+253	C	no	Go route or channel binds ToolCallSession/tools into sidecar async_chat	no	unclear	not stated	14246	streaming tool rounds yield nothing while tool-argument chunks arrive
+254	D	yes	none stated (not reached on chat; triage D list)	no	unclear	not stated	14249	TTS awaited on the whole answer, one provider call per sentence
+255	DONE	yes	DONE with P-RC267/U0 U12 deploy	no	unclear	not stated	14323	expand_vision_hits sequential describe calls with no liveness report
+256	DONE	yes	DONE with P-RC267/U0 U12 deploy	no	unclear	not stated	14323	GptV4.async_chat in-body retry sleeps with no report
+257	C	no	dialog rerank model on the HuggingFace factory	no	unclear	not stated	14260	HuggingfaceRerank.post batches run one after another with no report
+258	DONE	yes	none (FIXED and DEPLOYED 2026-11-24)	no	lab Go	not stated	14276	chat REST stream route forwards the raw body (tool keys)
+210	DONE	yes	none (fixed and deployed 2026-11-19)	no	vendored	not stated	14361	mid-stream retry re-sends partial text
+211	DONE	yes	none (fixed and deployed 2026-11-19)	no	vendored	not stated	14412	outer-yield close finalizes the provider stream late
+212	DONE	yes	none (fixed and deployed 2026-11-19)	no	vendored	not stated	14469	mid-body transport error in a Base stream is not retried
+213	DONE	yes	DONE with P-RC267/U0 U12 deploy (with RC-369)	no	vendored	not stated	14487	_stream_with_think_delta drops repeated whole-text deltas
+217	DONE	yes	none (lab state DONE per triage register-text-stale list)	no	vendored	not stated	14496	tools-stream retry can re-run tools
+218	DONE	yes	none (fixed and deployed 2026-11-19)	no	vendored	not stated	14521	LiteLLM stream carries state across retry attempts
+219	C	no	lab dataset answers through a streamed CV model (VLM answer), or prod CV stream retry	yes (vision RAG VLM answer, INFERRED)	vendored	not stated	14530	vision-model streams never retry
+220	C	no	lab or prod tenant adds an MWS or native Google chat model	no	vendored	not stated	14538	MWS and native Google stream body errors not type-mapped
+221	D	yes	none stated	no	vendored	not stated	14546	provider test-chat SSE reports a truncated reply as complete
+222	C	no	lab route binds tools or runs an agent canvas, or prod verifies	no	vendored	not stated	14551	_drive_stream can suppress outer text after a tool answer (suspected)
+223	UNSETTLED	no	none stated; lab class not given in entry or triage	no	vendored	not stated	14561	two test_structure_task_anchor_inv230 tests fail in a combined run
+224	DONE	yes	none (lab vendored and deployed 2026-11-19)	no	vendored	not stated	14606	_strip_fallback_answer_text collapses every paragraph break
+225	DONE	yes	none (lab fixed and deployed 2026-11-19)	no	lab web	not stated	14630	fork dataset forms show raw knowledgeConfiguration keys
+226	FIXED-lab	yes	none (lab fixed 2026-11-19; prod deployed 2026-11-19)	no	lab web	not stated	14654	block math renders at inline size
+214	FIXED-lab	yes	none (fixed in lab 2026-11-19)	no	vendored	not stated	14725	vendor allowlist cannot carry fork test fixtures or scripts
+215	C	no	next change to vendored conftest.py or test_mineru_parser.py, or combined run becomes gate	no	vendored	not stated	14735	conftest _StubPdfParser breaks a deepdoc test in a combined run
+216	FIXED-lab	yes	none (fixed for eligible files 2026-11-19; residual by design, see line 14766)	no	vendored	not stated	14763	fork tests of moved code missing or stale in the vendor
+203	DONE	yes	none (fixed and deployed 2026-11-19)	no	lab web	not stated	14775	supportsSourceLocate treats htm and html differently (suspected)
+204	DONE	yes	none (fixed and deployed 2026-11-19)	no	lab web	not stated	14788	Switch useId hides FormLabel htmlFor (suspected)
+193	DONE	yes	none (lab fixed 2026-11-27, deployed 2026-11-28)	no	vendored	low	14807	commit target ancestors not checked for tenant or kind
+194	D	yes	none stated	no	vendored	not stated	14823	file-manager move and delete authorise only top-level sources
+195	C	no	operator rules on OP4 (refuse vs skip), or file-manager use appears in go-live	no	vendored	not stated	14825	file-manager delete silently skips knowledgebase and skill_space rows
+196	D	yes	none stated	no	vendored	not stated	14827	folder move can stop part-way
+197	C	no	client uploads several files with 255-rune colliding names, or change to file_upload.go	no	vendored	not stated	14833	upload refusal can come after earlier files were written
+198	D	yes	none stated	no	vendored	not stated	14839	commit rows sharing create_time keep an unordered head
+199	D	yes	none stated	no	vendored	not stated	14841	real MySQL locking and deadlocks not exercised by RC-149 pins
+200	D	yes	none stated	no	vendored	not stated	14847	RC-149 plan items X7 and X8 unchanged and still open
+189	C	no	next re-vendor of document_service.py or that test, or fork test run becomes a gate	no	vendored	not stated	14859	fork test_update_document_name_only.py fails with ImportError
+190	D	yes	none; CLOSED 2026-11-17 as false positive	no	vendored	not stated	14875	TCM Test embd_id points to an OCR-typed row (false positive)
+185	FIXED-lab	no	lab copy fixed in U0b (eaac42c51); lab deploy and re-encode not stated	unclear	vendored	High	14908	jina-hf-runtime encodes with degraded rotary positions after CPU fallback
+227	DONE	yes	none (lab fixed 2026-11-19; prod deployed 2026-11-20)	no	lab web	not stated	15067	LLMModelItem falls back to a locale key that never existed
+228	DONE	yes	none (lab FIXED and deployed 2026-11-20)	no	lab web	not stated	15089	Docling OCR options have no locale keys
+229	DONE	yes	none (lab DEPLOYED 2026-11-21)	no	lab web	Low	15124	<source srcset> in assistant markdown keeps any URL scheme

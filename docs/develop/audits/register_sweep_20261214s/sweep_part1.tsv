@@ -1,0 +1,130 @@
+id	current_state	lab_closed	trigger	census_route	owner	severity	evidence_line	title
+RC-433	DONE	yes	none (closed at U12 deploy)	yes (vision RAG visual graph, INFERRED)	vendored	Low	triage:346	visual graph collection probe swallowed read errors
+RC-434	D	yes	none stated	no	prod-only	Low	triage:71	gate script honoured operator PYTEST_ADDOPTS and deselected pins
+RC-435	D	yes	none stated	no	vendored	severity open	triage:69	structure merge ignores doc-store insert error list
+RC-436	DONE	yes	none (closed at U12 deploy)	yes (chunk inserts, INFERRED)	vendored	Low	triage:346	Qdrant insert returns stale error after successful retry
+RC-437	C prov	no	a forktest.sh run including test_compiler_tree_templates.py fails, or re-vendor of that file	no	prod-only	Low	triage:69	two order-dependent unit tests fail in full prod sweep
+RC-438	D	yes	none stated	no	vendored	Low/candidate per site	triage:72	remaining knowledge-compile write and error-surfacing gaps
+RC-440	D	yes	none stated	no	vendored	Low	triage:71	compile with missing graph JSON or tree rows still succeeds
+RC-441	D	yes	none stated	no	vendored	Low	triage:71	tree-row writer deletes old rows before insert, no rollback
+RC-442	D	yes	none stated (lab D, two halves)	no	vendored	severity open	triage:175	cancel lost when Redis cancel flag expires before next cancel point
+RC-443	D	yes	none stated	no	vendored	severity open	triage:174	skill generator swallows RAPTOR max_errors abort, reports success
+RC-444	D	yes	none stated	no	prod-only	Low	triage:174	gate syntax-checks only first of six rebase scripts
+RC-445	D	yes	none stated	no	prod-only	Low	triage:175	PYTEST override word-split lets hollow command pass
+RC-446	D	yes	none stated (common lab half)	no	vendored (Go no defect)	severity open	triage:74	queued cancelled task runs after its cancel flag expired
+RC-447	D	yes	none stated (common lab half)	no	vendored (Go no defect)	severity open	entry:8072	redelivered task runs after its cancel flag expired
+RC-448	D	yes	none stated (common lab half)	no	vendored (Go check)	severity open	entry:8079	Redis outage or restart loses every cancel flag
+RC-449	D	yes	none stated (common lab half)	no	vendored	severity open	entry:8088	memory task ignores cancel while it runs
+RC-450	D (residual C, Low)	yes	residual: multi-instance api deployment (P-DEPLOY) with canvas runs over 24 h	no	vendored (Go residual)	severity open	triage:74	two canvas cancel-flag defects
+RC-451	D	yes	none stated (common lab half)	no	vendored	severity open	entry:8112	cancel writers ignore RedisDB.set returning False
+RC-452	D	yes	none stated (visual-graph half: lab reach real, no effect)	no	vendored	severity open	triage:74	synchronous work blocks executor event loop
+RC-459	D	yes	none stated	no	prod-only	Low	triage:175	explicit PYTHON_BIN that cannot run silently replaced by python3
+RC-460	D	yes	none stated	no	vendored	Low	triage:176	skill clustering exception ends tree build uncounted
+RC-461	D	yes	none stated	no	vendored	Low	triage:176	chunk loader recovery query runs on empty page at offset above 0
+RC-462	D	yes	none stated	no	vendored	Low-Medium	triage:177	clear_wiki ignores failed mislabel repair then deletes bucket
+RC-463	D	yes	none stated	no	vendored	Low	triage:81	raptor clustering blocks event loop in skill generator
+RC-464	D (index_exist half is RC-458 C)	yes	none stated	no	vendored	Medium (latent in prod)	triage:84	clear_wiki scan reads store error as nothing to repair
+RC-465	D	yes	none stated	no	vendored	Low (INFERRED race)	entry:8287	clear_wiki offset-paged scan can skip a still-marked row
+RC-466	D	yes	none stated	no	vendored	High for SereneDB (not reached in prod)	entry:8292	clear_wiki on SereneDB deletes the whole dataset
+RC-467	D	yes	none stated	no	vendored	Low	entry:8299	GaussDB cannot remove compile_kwd
+RC-468	D	yes	none stated	no	vendored	Low	entry:8303	clear_wiki delete loop blocks API event loop
+RC-469	D	yes	none stated	no	prod-only	Low	triage:547	test_update_document_name_only fails alone (stale stubs)
+RC-470	D	yes	none stated	no	vendored	severity open	triage:84	GraphRAG get_graph error replaces dataset global graph
+RC-471	D	yes	none stated	no	vendored	severity open	entry:8336	wiki REDUCE persists empty or partial MAP load as cache hit
+RC-472	D (widening, provisional; imported-document Go residual)	yes	lab-data import used for a go-live dataset (Go residual)	unclear (ingestion re-parse)	vendored + lab Go residual	severity open	triage:556	queue_tasks rerun deletes task rows before fallible chunk read
+RC-473	D	yes	none stated	no	vendored	severity open	triage:85	artifact GC treats vision-only referenced objects as orphans
+RC-474	D	yes	none stated	no	vendored	severity open	triage:85	wiki incremental loaders return partial map, duplicating entities
+RC-475	D	yes	none stated	no	vendored tool	Low	triage:86	ES-to-OceanBase migrator overwrites completed checkpoint on verify raise
+RC-476	D	yes	none stated	no	prod-only	Low	triage:87	gaussdb table-chunk test fails on stale db_models stub
+RC-477	C prov	no	a lab parse shows a residual sideways fire, or prod designs the text-layer check (re-vendor it)	yes (PDF and image parsing, INFERRED)	vendored (fork + lab)	severity open	triage:548	sideways detector still fires on about 0.6% of upright pages
+RC-478	C	no	a lab document takes the 648 dpi __images__ retry with vision frames on, or next change to frame probe	unclear (entry: retry unreachable)	vendored (fork + lab)	Low	triage:550	sideways decision can differ between parse and frame probe
+RC-479	C (delete half DONE in lab)	no	importer rollback: rollback run on a lab with concurrent writes, or change to labdata rollback	unclear (vision RAG writers)	lab Go	Low	triage:518	vision-collection writers outside tenant index lock
+RC-480	D (Go residual C)	yes	prod merges no-op reset fix for unchanged pipeline_id (C3-F2 Go residual)	no	vendored (Go residual C)	severity high (DONE over empty index)	triage:552	document reset keeps task rows; DONE over empty index
+RC-481	D (upstream-dataset Go residual C, prov)	yes	upstream-kind datasets enter go-live scope, or partial index after delete-reparse	no	vendored (Go residual C)	Medium	triage:553	reset vs parse check-then-act on document PATCH
+RC-482	D prov	yes	none stated	no	vendored	Low to Medium	triage:154	stale document-status writes outside task row lock
+RC-483	D	yes	none stated	no	vendored	Medium (untracked chunks)	triage:103	executor DoesNotExist rollback is dead
+RC-484	D	yes	none stated	no	vendored	Medium (RUNNING forever)	triage:154	queue_dataflow ignores failed enqueue
+RC-485	D	yes	none stated	no	vendored	Low (leaked images)	triage:154	reset deletes chunks before delete_chunk_images scans them
+RC-486	D	yes	none stated	no	vendored	Medium	triage:145	connector refresh of existing document has no run-state guard
+RC-487	D (Go residual (ii) C)	yes	prod decides its C2 rule (hash at run success, or sync re-parses FAILED)	no	vendored (Go residual)	Medium	triage:555	connector refresh commits content_hash before parse runs
+RC-488	D (unit G DONE via U0; E,F,G2 prov)	yes	none stated	no	vendored	High in prod	triage:557	swallowing existence probe makes guarded store deletes skip silently
+RC-489	DONE	yes	closed at U12 deploy (lab cell in U0 branch)	yes (artifact enrichment)	vendored	severity high	triage:348	empty enrichment load drives GC of every GROUP point
+RC-490	C	no	prod confirms F72/F73, or a lab A/B shows a doubled group citation	yes (artifact enrichment)	vendored	Low	triage:559	vision twin GROUP survives an enrichment fallback
+RC-491	D prov	yes	none stated	no	vendored	Medium	triage:107	re-parse cleanup raising after RUNNING stamp strands document
+RC-492	D	yes	none stated	no	vendored	Low (suspected in prod)	triage:107	rm_chunk delete_all deletes images of rows it keeps
+RC-493	C	no	a fork reset failure is reported, or next change to clearParseResults or the PATCH reset	unclear (ingestion reset)	lab Go	Medium	triage:560	fork reset purges stores before deleting task rows
+RC-494	C prov (narrowed)	no	a task stuck after a broker or DB outage, or a NATS outage drill before go-live	unclear (ingestion task)	lab Go	Medium	triage:561	ingestion task whose broker deliveries run out stays non-terminal
+RC-495	C	no	MinIO error drill, or go-live of upstream-dataset re-parse, chunk-image edits, chunk delete-all, document delete with KB files	unclear (chunk images, delete)	lab Go	Low	triage:562	storage probe swallows and removes on Go deletion paths
+RC-496	D	yes	none stated	no	vendored	Low (leaked images)	triage:154	delete_chunk_images scan stops at first page without image fields
+RC-497	C	no	none stated (fix when e2e tier is next built; trigger text cut in register)	no	lab Go test	Low (compile break, no runtime effect)	triage:110	e2e test calls store constructors without ctx
+RC-498	C	no	none stated (fix arrives with U0 re-vendor)	yes (artifact enrichment GC, lab-reached)	vendored	Low	triage:198	vision error in remint GC loses removed set; stale member stamps
+RC-499	C	no	none stated (Go keeps page history: parity question)	no	vendored (Go parity)	Low	triage:260	failed wiki page-history delete only logged
+RC-500	D	yes	none stated	no	vendored	Low	triage:114	partial wiki reset marker delete drops map-state meta
+RC-501	C	no	none stated	no (Infinity not a lab engine; Qdrant forced)	lab Go and vendored	High on Infinity	triage:260	Infinity search swallows get_table errors, returns complete-looking empty result
+RC-502	C	no	none stated	no (ES/OpenSearch not lab engines)	vendored	Medium (SUSPECTED)	triage:118	ES/OpenSearch search ignore _shards.failed
+RC-503	C	no	none stated	unclear (Qdrant offset paging; ChunkStore.list callers)	vendored + lab Go	Low (SUSPECTED)	triage:260	Qdrant offset paging skips a row under deletes
+RC-504	D	yes	none stated	no	vendored	prod-unreached	triage:123	Azure SPN obj_exist always returns False
+RC-505	D	yes	none stated	no	vendored	prod-unreached	triage:124	encrypted storage falls back to plain storage on init raise
+RC-506	D	yes	none stated	no	vendored operator script	not stated	triage:125	audit script obj_exist keyword TypeError reads as missing
+RC-507	C prov (Go A part FIXED in lab 2026-12-06; Python D)	no	none stated (remainder: Remove, NoSuchBucket, ObjectSize/Stat, PurgeDocument body)	unclear (upload and chunk-image writes)	lab Go (Go twin) + vendored (Python)	A part (Go) fixed; remainder C	triage:142	MinIO absent bucket reads as missing object; Go ObjExist swallows stat errors
+RC-508	D (Go twin FIXED in lab with RC-507)	yes	none stated	no	vendored routes; Go half fixed	reached in prod, frequency UNMEASURED	triage:134	upload and move placement probes overwrite on store error
+RC-509	D	yes	none stated	no	vendored	severity open (SUSPECTED)	triage:136	two post-chunking loaders keep swallowing index_exist probe
+RC-510	FIXED-lab (not deployed)	yes	none (folded into RC-507 Go unit)	unclear (metadata routes)	lab Go	severity open	triage:137	metadata existence probe reads lookup failure as absent
+RC-511	C prov	no	trigger widened: deleteDocumentChunkImages now returns any Remove error (RC-507 merge)	unclear (parse cleanup)	lab Go	severity open	triage:141	failed parse cleanup loses knowledge-product deletion event on retry
+RC-512	D prov	yes	none stated	no	vendored	candidate	triage:143	rerun id delete leaves image objects of stale chunks
+RC-513	D prov	yes	none stated	no	vendored	candidate	entry:9581	DocumentService.run FAIL guard counts additive task rows
+RC-514	D prov	yes	none stated	no	vendored	candidate	triage:155	disabled document between -1 commit and purge stays in settle set
+RC-515	D prov	yes	none stated	no	vendored	candidate	entry:9596	concurrent first parses both insert (PostgreSQL/GaussDB only)
+RC-516	D prov	yes	none stated	no	vendored	candidate	entry:9598	VIRTUAL standard-parser documents never settle
+RC-517	D prov	yes	none stated	no	vendored	candidate	entry:9602	RC-472 step-5 compensation transaction itself fails
+RC-518	D prov	yes	none stated	no	vendored	candidate	entry:9607	RC-472 all-reused edge: settle tick before store phase
+RC-519	D prov	yes	none stated	no	vendored (MySQL only)	candidate	entry:9610	RC-472 first-parse deadlock on gap insert (not verified live)
+RC-520	D prov	yes	none stated	no	vendored	candidate	triage:143	empty-array path keeps unguarded FAIL write
+RC-521	D prov	yes	none stated	no	fork tests (not vendored)	Low	entry:9616	test_doc_sdk_routes_unit fails 10 of 15 run alone
+RC-522	D	yes	none stated	no	vendored	SUSPECTED	triage:149	unscoped legacy vision delete runs only when kb-scoped delete removed nothing
+RC-523	D	yes	none stated	no	vendored	candidate	entry:9651	chunk route re-parse delete has no metadata delete
+RC-524	D	yes	none stated	no	vendored	candidate	entry:9658	cleanup raise leaves DONE document over partly wiped stores
+RC-525	D	yes	none stated	no	vendored	candidate	entry:9669	cleanup raise lets settle write DONE over RUNNING stamp
+RC-526	D	yes	none stated	no	vendored	candidate	entry:9675	dataset counters decremented twice on retried batch
+RC-527	D	yes	none stated	no	vendored script	candidate	entry:9684	audit script --requeue has no refusal, deletes rows before stores
+RC-528	D	yes	none stated	no	vendored	candidate	entry:9690	ingest RUNNING write is unconditional
+RC-529	D	yes	none stated	no	vendored	SUSPECTED reach	entry:9695	settle skips enrichment-only document
+RC-530	D	yes	none stated	no	vendored	SUSPECTED	triage:149	connector auto-parse does not stamp RUNNING first
+RC-531	D	yes	re-check plan mode reach when R2 vendors task_service.py	no	vendored (no copy yet)	SUSPECTED	triage:149	pre-swap FAIL stamp has no CANCEL condition
+RC-532	C	no	a lab or go-live tenant adds a Gemini chat model	no	lab Go	Low	triage:151	Gemini stream repeats answer text as reasoning
+RC-533	C	no	none stated (docs-only fix)	no	lab Go (comments)	Low	triage:152	Go comments credit fork with think-tag behaviour it lacks
+RC-534	C	no	a change to PATCH write order or rename on either side, or a reported half-applied PATCH	unclear (dataset document PATCH)	fork Python + lab Go	Low	triage:158	failed reset PATCH leaves half-applied state
+RC-535	D	yes	none stated	no	vendored (admin route)	Low	triage:159	user delete leaves vision collections behind
+RC-536	C	no	a lab report of an orphaned collection after user delete (U9 trigger fired; new trigger)	no	lab Go	Low	triage:214	late document leaves vision collection behind user delete
+RC-537	C	no	a --migrate over a database without the marker whose profiles lack sparse keys	no	lab Go	Low	triage:160	--migrate backfill completes absent sparse pair with prod defaults
+RC-538	D	yes	none stated	no	lab Go (declared golden deviation)	not stated	triage:166	Go update_chunk_method takes only route argument forms
+RC-539	D	yes	none stated	no	lab Go (declared golden deviation)	no effect	triage:162	refused reparse_blocked PATCH makes one more pure read in Go
+RC-540	C	no	see entry (trigger: change to the empty parser_config path; text cut in register)	no	lab Go (declared golden deviation)	Low	triage:166	empty parser_config makes Go plan a write prod skips
+RC-541	C	no	a writer storing a non-string sparse setting without UpdateDatasetReq	no	lab Go	Low (message text only)	triage:167	S2 refusal prints map-valued sparse setting in Go map syntax
+RC-542	C	no	none stated (client reach withdrawn)	no	lab Go	Low (read from code)	triage:167	non-string vision_retrieval_id can skip prod model rule
+RC-543	D	yes	none stated	no	vendored helper (Go owns route)	Low	triage:168	chunk-method PATCH loses reset keys when merged config is empty
+RC-544	DONE (U9 S4, deployed with U12)	yes	closed at U12 deploy	unclear (vision settings record)	lab Go	Low	triage:213	old-generation run overwrites vision settings after lease lapse
+RC-545	DONE (CAS write-back deployed; two-failure residual trigger-only)	yes	prod's RC-545 fix (port then), or the two-failure interleaving	unclear (PageRank save)	lab Go (fork route)	Low	entry:10013	PageRank write-back after failed store call overwrites later save
+RC-546	C	no	a reported timeout on a dataset save with linked connectors, or change to syncer publish	no	lab Go	Low	entry:10051	syncer publish after commit can push answer past write margin
+RC-547	C	no	a change to forkDatasetResponse or to the update's post-commit steps	no	lab Go	Low	entry:10064	dataset deleted between update commit and response returns success
+RC-548	C	no	a test that replaces common.Logger, or a change to logger start-up	no	lab Go	Low	entry:10074	common.Error panics when Logger set but InitLogger never ran
+RC-549	C	no	the next change to the fork create path or this test	no	lab Go test	Low	entry:10085	dataset routes integration test fails at create step
+RC-550	D	yes	none stated	no	prod-only code (not vendored)	Low	entry:10099	gap-lock transactions run without connection_context
+RC-551	C	no	a report of a DONE log on a stopped task, or a change to completeOrSettle	unclear (parse completion)	lab Go	Low	entry:10119	STOPPED-at-completion parse still gets DONE log and events
+RC-552	D	yes	none stated	no	vendored tests	Medium (lead-verified)	entry:10134	unit-test collection touches production Redis and stores
+RC-553	D	yes	none stated	no	vendored test	Low (test-only flake)	entry:10158	lexical stub hash randomisation flake in test_qdrant_conn
+RC-554	DONE (rode with U10, deployed with U12)	yes	closed at U12 deploy	unclear (lab-data import)	lab Go	Medium for the lab tool	triage:209	lab-data import refuses every current prod export
+RC-68	B	no	none stated (re-scoped 2026-12-10 to connector-internal skips)	unclear (connector sync)	lab Go (P-SYNC)	not stated	336 (also 258)	poll-window connector skips, re-scoped to connector-internal
+RC-97	UNSETTLED	no	open question: lab writes rows without doc_id into a fork dataset store	unclear	lab Go (Go twin question)	not stated	350	Go deletes fork dataset rows by doc_id only
+RC-266	B (conflict: 342 says DONE at U12; 206-208 says comes with R2)	no	none stated	yes (vision RAG multi-KB search)	fork (vendored)	not stated	342	query over several datasets reads one dataset's vision_search_stages
+RC-267	DONE (lab half)	yes	closed at U12 deploy	yes (vision RAG settings)	lab Go + vendored	not stated	206 (lab status 5644)	check-then-write windows in vision settings save
+RC-328	UNSETTLED	no	none stated (container entry, no lab path named)	unclear	fork	Low	353 (entry 6140)	container: further fork candidates in prod records
+RC-332	DONE	yes	closed at U12 deploy	yes (vision RAG)	fork (vendored)	not stated	206 (entry 6181)	non-empty-dataset refusal cuts vision model id at @
+RC-333	DONE	yes	closed at U12 deploy	yes (vision RAG)	fork (vendored)	not stated	206 (entry ~6183)	stage 3-2-3 allowed on collection missing global vector
+RC-342	B (conflict: 342 says DONE at U12; 206-208 says comes with R2; entry 6244 says lab does not reach)	no	after P-RC267 re-vendor the T1 strict read replaces the gate	yes (vision reuse gate, vision ingestion)	fork (vendored)	candidate	342 (entry 6244)	vision reuse gate in _queue_tasks fails open
+RC-357	DONE (lab half)	yes	closed at U12 deploy	yes (vision RAG)	fork (vendored)	Medium	343 (entry 6486)	rename retry can leave in-place vision quantization applied
+RC-376	DONE	yes	closed at U12 deploy	yes (vision RAG settings)	lab Go	Medium	343 (entry 13961)	fork settings route can leave vision collection partly changed
+RC-383	B (P-PARSERS, not yet DONE)	no	none stated (P-PARSERS package)	yes (PDF parsing, Docling-to-OCR fallback)	lab vendored	Medium	337 (entry 14079)	Docling-to-OCR fallback cannot run in canonical mode
+RC-410	DONE (moved 2026-12-13; fixed and deployed in lab 2026-12-06 R1)	yes	closed (R1 deployed)	yes (vision page points)	fork + lab vendored	Low	318 (entry 7090)	task docs list follows completion order, vision page points
+RC-411	B (provisional, P-PARSERS)	no	none stated (provisional, see entry)	yes (PDF parsing, Go detect box)	lab Go	severity open	339 (entry 7202)	line breaks inside one Go detect box follow geometric order
+RC-417	DONE (R1 deployed 2026-12-06; DONE 2026-12-07)	yes	closed	yes (PDF parsing, sideways detector)	fork + lab vendored	severity open	161 (entry 7311)	sideways detector turns upright single-column page 90 degrees
