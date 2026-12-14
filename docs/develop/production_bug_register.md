@@ -12870,6 +12870,18 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       wrong answer). Fix direction (not designed): move bump 1 after a successful `Purge` in both places, checking
       that bump 2 still fences a compile that claims between them; or reword L8. Re-check trigger: a unit that
       touches the reset or re-parse cleanup order. Record: `audits/rc650_x7_review_astra_r1.md` F1.
+  - **RC-731 (lab Go, found by the RC-650 X6 fence review, Sol r1 F2, lead-verified 2026-12-14): a chunk switch on a
+    fork-profile dataset is refused by the bounded engine, so it errors before it marks the document dirty.** The
+    switch writes `UpdateChunks({id, doc_id}, {id, available_int})` (`internal/service/chunk/chunk.go:1404-1410`); the
+    router sends a fork dataset to the bounded engine (`internal/engine/fork_qdrant_router.go:175-184`), which accepts
+    only a one-key `available_int` update and refuses `id` with `doc_id` for that shape
+    (`internal/engine/qdrant/docengine.go:238-240`, `:619-641`, "unsupported"). Effect: the chunk availability toggle
+    of a fork document fails with an error (the revert path runs); the Wiki dirty mark at `:1427` is never reached, so
+    RC-650 X6's dirty recompile has no trigger from a switch on the lab.
+    - Code read; not reproduced at runtime. Prod parity not checked (prod's Python switch path is a different
+      connector). Lab: **B** (provisional: a user action fails; no data loss). Fix direction (not designed): the
+      switch's condition and value shapes for the bounded engine, or a bounded-engine shape for them, with a pin on
+      the real router. Blocks X6's P6.1/P6.2 through a real switch. Record: `audits/rc650_x6_fence_review_sol_r1.md` F2.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
