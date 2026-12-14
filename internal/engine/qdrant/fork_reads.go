@@ -222,3 +222,79 @@ func compareScalars(a, b any) int {
 	}
 	return strings.Compare(fmt.Sprint(a), fmt.Sprint(b))
 }
+
+// FindDocumentImageOwner proves which document owns an exact image id of a
+// fork dataset: the text collection first, then the vision collections of the
+// generations the router resolved and the tenant-wide legacy one. The image
+// bytes are read from the image id's bucket, so an id whose bucket (the part
+// before the first "-") is not the dataset is refused before any collection
+// is read: a legacy-collection hit can name a document of another dataset
+// (its points may carry no kb_id). An absent collection is skipped; every
+// other failure is the call's error, never a miss.
+func (e *DocEngine) FindDocumentImageOwner(ctx context.Context, q types.DocumentImageOwner) (string, bool, error) {
+	if err := chunkCollection(q.IndexName); err != nil {
+		return "", true, err
+	}
+	if strings.TrimSpace(q.DatasetID) == "" || strings.TrimSpace(q.ImageID) == "" {
+		return "", true, ErrScope
+	}
+	if bucket, _, _ := strings.Cut(q.ImageID, "-"); bucket != q.DatasetID {
+		return "", true, nil
+	}
+	tenant := strings.TrimPrefix(q.IndexName, "ragflow_")
+	must := []any{matchKey("img_id", q.ImageID)}
+	if q.DocID != "" {
+		must = append(must, matchKey("doc_id", q.DocID))
+	}
+	type target struct {
+		collection string
+		scoped     bool // the points carry kb_id: the dataset is the scope
+	}
+	targets := []target{{q.IndexName, true}}
+	seen := map[string]bool{q.IndexName: true}
+	for _, generation := range q.Generations {
+		perDataset, legacy, err := VisionCollectionNames(tenant, q.DatasetID, generation)
+		if err != nil {
+			return "", true, err
+		}
+		for _, t := range []target{{perDataset, true}, {legacy, false}} {
+			if seen[t.collection] {
+				continue
+			}
+			seen[t.collection] = true
+			targets = append(targets, t)
+		}
+	}
+	for _, t := range targets {
+		exists, err := e.client.CollectionExists(ctx, t.collection)
+		if err != nil {
+			return "", true, err
+		}
+		if !exists {
+			continue
+		}
+		var points []PointRecord
+		if t.scoped {
+			page, err := e.client.ScrollPoints(ctx, t.collection, Scope{DatasetID: q.DatasetID},
+				ScrollOptions{Limit: 1, PayloadFields: []string{"doc_id", "img_id"}, AdditionalFilter: map[string]any{"must": must}})
+			if err != nil {
+				return "", true, err
+			}
+			points = page.Points
+		} else {
+			// The legacy collection's points may carry no kb_id, which
+			// ScrollPoints' scope requires.
+			if points, err = e.client.scrollMatching(ctx, t.collection, must, []string{"doc_id", "img_id"}); err != nil {
+				return "", true, err
+			}
+		}
+		for _, p := range points {
+			docID, _ := p.Payload["doc_id"].(string)
+			imageID, _ := p.Payload["img_id"].(string)
+			if docID != "" && imageID == q.ImageID {
+				return docID, true, nil
+			}
+		}
+	}
+	return "", true, nil
+}

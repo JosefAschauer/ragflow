@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/engine/types"
+	"ragflow/internal/entity"
 	"ragflow/internal/forkmode/forkmodetest"
 
 	"github.com/glebarez/sqlite"
@@ -120,6 +122,14 @@ func TestRC736L14r_UpstreamDatasetIsNotServed(t *testing.T) {
 			t.Fatalf("ListDocumentChunks = %v, %v, %v; want nil, false, nil", result, served, err)
 		}
 	})
+	t.Run("image", func(t *testing.T) {
+		q := imageQ("d1")
+		q.DatasetID = routerUp
+		owner, served, err := f.router.FindDocumentImageOwner(t.Context(), q)
+		if owner != "" || served || err != nil {
+			t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want none, false, nil", owner, served, err)
+		}
+	})
 	if calls := f.server.recorded(); len(calls) != 0 {
 		t.Errorf("Qdrant got %v", calls)
 	}
@@ -155,5 +165,165 @@ func TestRC736X2_ListScrollErrorIsReturned(t *testing.T) {
 	}
 	if n := server.count("/points/scroll"); n != 1 {
 		t.Errorf("scrolled %d times; want 1", n)
+	}
+}
+
+// imageDataset has no "-", so the bucket of "<dataset>-<object>" is the
+// dataset, as a real dataset id (32 hex) is.
+const imageDataset = "kbfork"
+
+// imageDB holds the fork dataset imageDataset with its profile, its
+// knowledgebase row (vision generation 1 when withKB) and the document and
+// task tables the generation reads need.
+func imageDB(t *testing.T, withKB bool) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open("file:"+url.QueryEscape(t.Name())+"?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.Knowledgebase{}, &entity.Document{}, &entity.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: imageDataset, Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if withKB {
+		if err := db.Create(&entity.Knowledgebase{ID: imageDataset, TenantID: "t1", Name: imageDataset, EmbdID: "e", VisionGeneration: 1,
+			Status: strPtr(string(entity.StatusValid))}).Error; err != nil {
+			t.Fatal(err)
+		}
+		// The document's ledger names generation 0: the image routes read 1 and 0.
+		if err := db.Create(&entity.Document{ID: "d1", KbID: imageDataset, ParserConfig: entity.JSONMap{}}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.Task{ID: "ledger", DocID: "d1", VisionGeneration: 0}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+func imageRouter(t *testing.T, routes map[string]scriptedAnswer, withKB bool) (*forkQdrantRouter, *scriptedQdrant) {
+	t.Helper()
+	forkmodetest.On(t)
+	db := imageDB(t, withKB)
+	bounded, server := newScriptedQdrant(t, routes)
+	r := newForkQdrantRouter(bounded, &fakeChunkStore{})
+	r.db = func() *gorm.DB { return db }
+	return r, server
+}
+
+func imageQ(docID string) types.DocumentImageOwner {
+	return types.DocumentImageOwner{IndexName: routerIndex, DatasetID: imageDataset, ImageID: imageDataset + "-img", DocID: docID}
+}
+
+var allExistEmptyScroll = map[string]scriptedAnswer{
+	"/exists":        {http.StatusOK, map[string]any{"exists": true}},
+	"/points/scroll": {http.StatusOK, map[string]any{"points": []any{}, "next_page_offset": nil}},
+}
+
+// X1b: a profile read error is the image read's error, and nothing is scrolled.
+func TestRC736X1b_ImageProfileErrorIsReturned(t *testing.T) {
+	r, server := imageRouter(t, allExistEmptyScroll, true)
+	r.db = func() *gorm.DB { return brokenDB(t) }
+	owner, served, err := r.FindDocumentImageOwner(t.Context(), imageQ("d1"))
+	if err == nil {
+		t.Fatalf("FindDocumentImageOwner = %q, %v, nil; want the profile error", owner, served)
+	}
+	if calls := server.recorded(); len(calls) != 0 {
+		t.Errorf("Qdrant got %v", calls)
+	}
+}
+
+// X2i: a scroll error is the image read's error, never an unproven image.
+func TestRC736X2i_ImageScrollErrorIsReturned(t *testing.T) {
+	r, _ := imageRouter(t, existsAndScrollFails, true)
+	owner, served, err := r.FindDocumentImageOwner(t.Context(), imageQ("d1"))
+	if err == nil || owner != "" || !served {
+		t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want the scroll error", owner, served, err)
+	}
+	var status *qdrant.StatusError
+	if !errors.As(err, &status) || status.Status != http.StatusInternalServerError {
+		t.Errorf("error %v; want the 500 status error", err)
+	}
+}
+
+// I5: on a fork dataset an image id whose bucket is another dataset is refused
+// before any collection is read.
+func TestRC736I5_BucketOfAnotherDataset(t *testing.T) {
+	r, server := imageRouter(t, allExistEmptyScroll, true)
+	for _, docID := range []string{"d1", ""} {
+		q := imageQ(docID)
+		q.ImageID = "otherkb-img"
+		owner, served, err := r.FindDocumentImageOwner(t.Context(), q)
+		if owner != "" || !served || err != nil {
+			t.Fatalf("doc %q: FindDocumentImageOwner = %q, %v, %v; want none, served, nil", docID, owner, served, err)
+		}
+	}
+	if calls := server.recorded(); len(calls) != 0 {
+		t.Errorf("Qdrant got %v; want no request", calls)
+	}
+}
+
+// I7: a dataset without its knowledgebase row fails the generation read: an
+// error, not a miss.
+func TestRC736I7_FailedGenerationReadIsAnError(t *testing.T) {
+	for name, docID := range map[string]string{"document route": "d1", "legacy route": ""} {
+		t.Run(name, func(t *testing.T) {
+			r, server := imageRouter(t, allExistEmptyScroll, false)
+			owner, _, err := r.FindDocumentImageOwner(t.Context(), imageQ(docID))
+			if err == nil || owner != "" || !strings.Contains(err.Error(), "no knowledgebase row") {
+				t.Fatalf("FindDocumentImageOwner = %q, %v; want the missing-row error", owner, err)
+			}
+			if calls := server.recorded(); len(calls) != 0 {
+				t.Errorf("Qdrant got %v", calls)
+			}
+		})
+	}
+}
+
+// I8e: a failed collection probe is the call's error, not an absent collection.
+func TestRC736I8e_ExistsErrorIsReturned(t *testing.T) {
+	r, _ := imageRouter(t, map[string]scriptedAnswer{"/exists": {http.StatusInternalServerError, nil}}, true)
+	owner, served, err := r.FindDocumentImageOwner(t.Context(), imageQ("d1"))
+	if err == nil || owner != "" || !served {
+		t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want the probe error", owner, served, err)
+	}
+}
+
+// I9: the legacy tenant-wide collection does not depend on the generation: it
+// is read once for the two generations of the dataset.
+func TestRC736I9_LegacyCollectionReadOnce(t *testing.T) {
+	r, server := imageRouter(t, allExistEmptyScroll, true)
+	owner, served, err := r.FindDocumentImageOwner(t.Context(), imageQ(""))
+	if owner != "" || !served || err != nil {
+		t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want a miss", owner, served, err)
+	}
+	if n := server.count("/collections/ragflow_t1_vision/points/scroll"); n != 1 {
+		t.Errorf("legacy collection scrolled %d times; want 1 (requests %v)", n, server.recorded())
+	}
+	// Text collection, two per-dataset generations (1 and 0), one legacy.
+	if n := server.count("/points/scroll"); n != 4 {
+		t.Errorf("scrolled %d collections; want 4 (requests %v)", n, server.recorded())
+	}
+}
+
+// I12: an upstream dataset is not served by the image owner read.
+func TestRC736I12_UpstreamImageOwnerIsNotServed(t *testing.T) {
+	forkmodetest.On(t)
+	f := newRouterFixture(t)
+	q := imageQ("d1")
+	q.DatasetID = routerUp
+	owner, served, err := f.router.FindDocumentImageOwner(t.Context(), q)
+	if owner != "" || served || err != nil {
+		t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want none, false, nil", owner, served, err)
+	}
+	if calls := f.server.recorded(); len(calls) != 0 {
+		t.Errorf("Qdrant got %v", calls)
 	}
 }

@@ -344,3 +344,88 @@ func TestRC736L10_AvailableIntAsString(t *testing.T) {
 		}
 	}
 }
+
+func (e *rc736Env) owner(q types.DocumentImageOwner) string {
+	e.t.Helper()
+	docID, served, err := e.engine.FindDocumentImageOwner(context.Background(), q)
+	if err != nil || !served {
+		e.t.Fatalf("FindDocumentImageOwner = %q, served %v, %v", docID, served, err)
+	}
+	return docID
+}
+
+// I1: a text row names the owner of its image id; the document route accepts
+// only that document, the legacy route (no document) names it.
+func TestRC736I1_TextHitOnBothRoutes(t *testing.T) {
+	e := newRC736Env(t)
+	tenant := e.tenant("i1")
+	index := e.collection("ragflow_" + tenant)
+	e.upsert(index, 1,
+		rc736Row("kb1", "d1", "c1", map[string]any{"img_id": "kb1-img-a"}),
+		rc736Row("kb1", "d2", "c2", map[string]any{"img_id": "kb1-img-b"}),
+		rc736Row("kb2", "d3", "c3", map[string]any{"img_id": "kb1-img-c"}),
+	)
+	q := types.DocumentImageOwner{IndexName: index, DatasetID: "kb1", ImageID: "kb1-img-a"}
+	if got := e.owner(q); got != "d1" {
+		t.Errorf("legacy route owner = %q; want d1", got)
+	}
+	q.DocID = "d1"
+	if got := e.owner(q); got != "d1" {
+		t.Errorf("document route owner = %q; want d1", got)
+	}
+	q.DocID = "d2"
+	if got := e.owner(q); got != "" {
+		t.Errorf("document route with another document's image = %q; want none", got)
+	}
+	// A row of another dataset never proves an image of this one.
+	q = types.DocumentImageOwner{IndexName: index, DatasetID: "kb1", ImageID: "kb1-img-c"}
+	if got := e.owner(q); got != "" {
+		t.Errorf("image of another dataset's row = %q; want none", got)
+	}
+	q.ImageID = "kb1-img-absent"
+	if got := e.owner(q); got != "" {
+		t.Errorf("unknown image = %q; want none", got)
+	}
+}
+
+// visionPoint writes one point of a vision collection (kb_id optional).
+func (e *rc736Env) visionCollection(name string, payloads ...map[string]any) {
+	e.t.Helper()
+	e.collection(name)
+	e.upsert(name, 1, payloads...)
+}
+
+// I2: an image that only a vision point names is found through the dataset's
+// vision collection at a generation the request names.
+func TestRC736I2_VisionOnlyImage(t *testing.T) {
+	e := newRC736Env(t)
+	tenant := e.tenant("i2")
+	index := e.collection("ragflow_" + tenant)
+	e.upsert(index, 1, rc736Row("kb1", "d1", "c1", map[string]any{"img_id": "kb1-text"}))
+	vision, err := VisionName(tenant, "kb1", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.visionCollection(vision, map[string]any{"kb_id": "kb1", "doc_id": "d1", "img_id": "kb1-page-1"})
+	q := types.DocumentImageOwner{IndexName: index, DatasetID: "kb1", ImageID: "kb1-page-1", DocID: "d1", Generations: []int64{2}}
+	if got := e.owner(q); got != "d1" {
+		t.Errorf("vision-only image owner = %q; want d1", got)
+	}
+	q.Generations = []int64{0}
+	if got := e.owner(q); got != "" {
+		t.Errorf("image of an unnamed generation = %q; want none", got)
+	}
+}
+
+// I8s: a per-dataset vision collection that does not exist is skipped, and the
+// legacy tenant-wide collection, whose point has no kb_id, is read next.
+func TestRC736I8s_AbsentCollectionIsSkipped(t *testing.T) {
+	e := newRC736Env(t)
+	tenant := e.tenant("i8s")
+	index := e.collection("ragflow_" + tenant)
+	e.visionCollection(LegacyVisionName(tenant), map[string]any{"doc_id": "d1", "img_id": "kb1-legacy"})
+	q := types.DocumentImageOwner{IndexName: index, DatasetID: "kb1", ImageID: "kb1-legacy", Generations: []int64{3}}
+	if got := e.owner(q); got != "d1" {
+		t.Errorf("legacy collection owner = %q; want d1", got)
+	}
+}

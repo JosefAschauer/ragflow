@@ -8,6 +8,7 @@ import (
 
 	"ragflow/internal/dao"
 	"ragflow/internal/dao/mysqltest"
+	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode/forkmodetest"
 
@@ -46,5 +47,13 @@ func TestRC736C1_ListDatasetInAnotherLetterCase(t *testing.T) {
 	}
 	if _, _, err := r.ListDocumentChunks(t.Context(), listQ(upperCaseDataset)); !errors.Is(err, dao.ErrForkMixedRetrieval) {
 		t.Fatalf("ListDocumentChunks(%s) = %v; want ErrForkMixedRetrieval", upperCaseDataset, err)
+	}
+}
+
+func TestRC736C2_ImageDatasetInAnotherLetterCase(t *testing.T) {
+	r := caseRouter(t, "rc736_c2")
+	q := types.DocumentImageOwner{IndexName: routerIndex, DatasetID: upperCaseDataset, ImageID: upperCaseDataset + "-img"}
+	if _, _, err := r.FindDocumentImageOwner(t.Context(), q); !errors.Is(err, dao.ErrForkMixedRetrieval) {
+		t.Fatalf("FindDocumentImageOwner(%s) = %v; want ErrForkMixedRetrieval", upperCaseDataset, err)
 	}
 }

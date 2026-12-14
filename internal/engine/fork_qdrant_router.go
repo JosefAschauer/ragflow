@@ -299,6 +299,38 @@ func (r *forkQdrantRouter) ListDocumentChunks(ctx context.Context, q types.Docum
 	return r.bounded.ListDocumentChunks(ctx, q)
 }
 
+// FindDocumentImageOwner is the fork image owner proof (documentImageOwnerFinder).
+// The router resolves the vision generations to read, so the bounded engine
+// stays free of the database: the document's own generations on the document
+// route, and every generation of the dataset's documents on the legacy route,
+// which does not know the owner. A failed read is the call's error.
+func (r *forkQdrantRouter) FindDocumentImageOwner(ctx context.Context, q types.DocumentImageOwner) (string, bool, error) {
+	surface, err := r.forkReadSurface(ctx, q.DatasetID)
+	if err != nil {
+		return "", false, err
+	}
+	if surface != surfaceBounded {
+		return "", false, nil
+	}
+	db, err := r.database()
+	if err != nil {
+		return "", true, err
+	}
+	current, err := dao.DatasetVisionGeneration(ctx, db, q.DatasetID)
+	if err != nil {
+		return "", true, err
+	}
+	if q.DocID != "" {
+		q.Generations, err = dao.DocumentVisionGenerations(ctx, db, q.DocID, current)
+	} else {
+		q.Generations, err = dao.DatasetVisionGenerations(ctx, db, q.DatasetID, current)
+	}
+	if err != nil {
+		return "", true, err
+	}
+	return r.bounded.FindDocumentImageOwner(ctx, q)
+}
+
 func searchesDatasetIndex(indexNames []string) bool {
 	for _, name := range indexNames {
 		if qdrant.TextCollection(name) {

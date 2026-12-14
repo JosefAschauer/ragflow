@@ -34,3 +34,13 @@ func ListDocumentChunks(ctx context.Context, docEngine DocEngine, q types.Docume
 	}
 	return reader.ListDocumentChunks(ctx, q)
 }
+
+// FindDocumentImageOwner asks the engine which document owns the image id of
+// a fork dataset. served=false: the caller runs its existing Search.
+func FindDocumentImageOwner(ctx context.Context, docEngine DocEngine, q types.DocumentImageOwner) (string, bool, error) {
+	finder, ok := docEngine.(documentImageOwnerFinder)
+	if !ok {
+		return "", false, nil
+	}
+	return finder.FindDocumentImageOwner(ctx, q)
+}
