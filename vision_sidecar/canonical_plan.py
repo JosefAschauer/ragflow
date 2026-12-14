@@ -416,12 +416,6 @@ def admission(request, fork):
     if not isinstance(raptor, dict) or raptor.get("do_raptor"):
         refused.append("raptor")
 
-    # chunk_post_processor.py:1127-1128 (run_document_structure_compile): work exists when the
-    # template groups resolve to templates (chunk_post_processor.py:477-489). Resolution needs
-    # the database; any configured group id is refused.
-    if fork["chunk_post_processor"]._parser_config_compilation_template_group_ids(pc):
-        refused.append("structure_compile")
-
     # document_service.py:1806: the settle-time per-document enrichment task is not refused; Go runs it as the
     # enrichment follow-up row (enrich mode, CANONICAL.md). Whether it runs gates the two refusals below.
     vision_rag = fork["vision_rag"]

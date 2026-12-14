@@ -790,8 +790,7 @@ PLAN_MODULES = (("task_service", "api.db.services.task_service"),
                 ("metadata_utils", "common.metadata_utils"),
                 ("table_es_metadata", "rag.utils.table_es_metadata"),
                 ("ocr_config", "rag.utils.ocr_config"),
-                ("element_grouping", "rag.utils.element_grouping"),
-                ("chunk_post_processor", "rag.svr.task_executor_refactor.chunk_post_processor"))
+                ("element_grouping", "rag.utils.element_grouping"))
 _PLAN_MODULES: dict[str, Any] = {}
 
 

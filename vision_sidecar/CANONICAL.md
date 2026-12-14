@@ -360,17 +360,21 @@ Each check is the fork's own predicate or its exact inline expression:
 | `parser:<parser_id>/<layout>` | Anything other than the observed pairs: `naive`/`general`, `layout_recognize` (default `DeepDOC`) in `DeepDOC`/`Docling`, and a PDF source (`type == FileType.PDF` and a `.pdf` name); or `naive`/`general`, `type == "doc"` and an `.epub` name in any case, with any layout (`naive.py:1432`; `canonical.is_epub`, shared by the parse and index readers). |
 | `vision:<reason>` | Only when the vision step runs: `is_vision_enabled` on the effective config and `_supports_vision_sidecar_indexing` (`task_executor.py:1168-1185`: a PDF or VISUAL type, else the effective `vision_adaptive_scope`). Otherwise the document runs text-only with no vision refusal. |
 | `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1264-1265`). `use_raptor` is not a parse-time gate. |
-| `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:451-476`, `1136-1137`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment_vlm_model` | `is_artifact_enrichment_enabled_for_doc` and a non-empty `artifact_enrichment_vlm_model_for_doc` that is not a 32-hex `tenant_model` id (the fork stores any string; the lab resolves the lane's model by id, design Q6). A document whose enrichment is off plans, as in the fork. |
 | `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:944-949`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:2228`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
 | `tag_kb` | The dataset's `tag_kb_ids` (`chunk_service.py:217`): tagging searches other datasets (`settings.retriever`) and draws its prompt with `random.choices`. Keywords, questions and metadata extraction are admitted since 2026-12-03 (P-PARSERS T2): the result carries `llm_extras` and `chat_llm_id`. |
 | `chat_llm_id` | A document that runs a chat extra and whose effective chat id (`canonical.chat_llm_id`) is no string of at most 512 characters (a list, a dict, a number; no model row can be named by a longer one). |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
 
-KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:430-431`). In the fork it gates no
+KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:437-438`). In the fork it gates no
 document's parse: it queues the dataset's settle-time build (`DocumentService._maybe_queue_visual_graph`,
 `document_service.py:2155`, called from the settle at `:1995-1999`). The lab runs that build per dataset in
 visual-graph mode (below), started by Go's sweep (rebase invariant L40).
+
+A configured knowledge-compilation template group (`_parser_config_compilation_template_group_ids`, as a list, a scalar
+or in `ext`) is admitted since 2026-12-13 (RC-650 X3, the operator's shape-X decision of 2026-12-11): no lab mode reaches
+the fork's post-chunking compile, so the sidecar runs none; Go compiles the document after its run from the same
+configuration.
 
 ## Enrich mode `fork-enrich.v1` (2026-10-31)
 

@@ -1174,13 +1174,14 @@ is a durable "enrichment due" marker, never a plan inside a request. Keep throug
 - The lab call cap (`bounded_adjudicator`) counts real model calls through a per-call bundle proxy; a blocked call is
   no error, so a capped lane classifies `lane: capped`.
 
-RAPTOR and structure compile are refused for now by operator decision (2026-10-08;
-`audits/go_raptor_20261008/gate_r_decision.md`, `audits/go_structure_compile_20261008/gate_s_decision.md`):
-production never ran either. Both refusals are temporary — the goal stays 100% of the fork's features and
-the ledger's deferred-refusal list tracks them. Until their gates land, keep through a rebase: the
-`do_raptor` and `structure_compile` refusals, the absent `/datasets/<id>/index` route, `use_raptor: true`
-admitted and inert at ingest (as in the fork), and an empty compilation group (`[]`) admitted (a no-op in
-the fork).
+RAPTOR is refused for now by operator decision (2026-10-08; `audits/go_raptor_20261008/gate_r_decision.md`):
+production never ran it. The refusal is temporary — the goal stays 100% of the fork's features and the ledger's
+deferred-refusal list tracks it. Until its gate lands, keep through a rebase: the `do_raptor` refusal, the absent
+`/datasets/<id>/index` route, `use_raptor: true` admitted and inert at ingest (as in the fork), and an empty
+compilation group (`[]`) admitted (a no-op in the fork). Structure compile is no longer a refusal to keep: the
+operator's shape-X decision of 2026-12-11 supersedes the gate-S decision of 2026-10-08
+(`audits/go_structure_compile_20261008/gate_s_decision.md`) for it. A document bound to a template group is admitted
+(RC-650 X3), the sidecar runs no compile, and Go compiles it after its run (X5).
 
 `figure_description` (Gate D6, 2026-10-06) is refused when a DeepDOC parse would describe figures
 with the tenant's default VISION model, i.e. the tenant has an `img2txt_id`. The predicate is
@@ -1553,7 +1554,7 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
   (`is_vision_enabled` and `_supports_vision_sidecar_indexing`); a document it does not run for has no vision refusal.
   Refused by name in the plan when it runs (`vision:model_ref`, `vision:legacy_model`, `vision:sparse_mode`,
   `vision:sparse_model`), beside the other stages that stay refused (`figure_description`,
-  `llm_extras`, `parent_chunks`, `raptor`, `structure_compile`; `toc` is admitted since L28, `visual_graph` since L40, artifact enrichment since
+  `llm_extras`, `parent_chunks`, `raptor`; `structure_compile` is admitted since RC-650 X3, superseding the gate-S decision of 2026-10-08; `toc` is admitted since L28, `visual_graph` since L40, artifact enrichment since
   2026-11-01). The plan's enrichment verdict is read from the raw configs, so the vision stage never absorbs it.
 - Inputs. `IndexRequest.Source` (base64 PDF), `ObjectKeys` (the range's canonical objects,
   the only objects `/objects/get` serves) and `VisionModelConfig` are set together or all null
