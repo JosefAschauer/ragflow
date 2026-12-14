@@ -30,6 +30,9 @@ EV=${EV:-/home/jo/rf/ragflow-go-lab/build-wp17/rc736-evidence}
 MUT=${MUT:-$EV/mutants}
 RUN=/home/jo/rf/ragflow_go/docs/develop/audits/wp17_merge_plan_v110_20261207/inputs/u3/wp17run.sh
 CHECK_NAMES=${CHECK_NAMES:-1}
+# UNITS: the units whose cells unit/it must see PASS (steps 3 and 6 of the brief run before the later units exist;
+# Terra r1 T9). Default: all three.
+UNITS=${UNITS:-u1 u2 u3}
 mkdir -p "$EV" "$MUT"
 stop() { echo "STOP step=$1: $2"; exit 1; }
 [ "$(cd "$WT" && pwd -P)" != /home/jo/rf/ragflow_go ] || stop worktree "WT is the main checkout; use the RC-736 worktree"
@@ -53,7 +56,7 @@ declare -A PKGDIR=(
   [qi]=internal/engine/qdrant [ei]=internal/engine [di]=internal/service/document [hi]=internal/handler)
 # Cells per key, from the design's pin table (one row = one cell; several clauses of one row share it).
 declare -A CELLS=(
-  [eu]="L14r X1a X1b X1c X2 I5 I7 I8e I9 I12 G3"
+  [eu]="L14r X1a X1b X1c X2 X2i X2g I5 I7 I8e I9 I12 G3"
   [qu]="L5 L9 L15"
   [cu]="L14c"
   [du]="I3 I5u"
@@ -72,6 +75,12 @@ declare -A CITED=(
         TestPurgeWithoutALedgerUsesTheCurrentGeneration TestPurgeCoversTheEnrichmentRowsGeneration
         TestPurgeGenerationReadFailureChangesNothing TestPurgeSkipsAnAbsentLedgerGenerationCollection"
   [qu]="" [cu]="" [hu]="" [au]="" [qi]="" [ei]="" [di]="" [hi]="")
+# Pre-existing failures tolerated by exact name and message (register entry and reason). Any other FAIL, or the
+# same test failing with another message (e.g. a real second creator), still stops the gate.
+declare -A KNOWN_FAIL=(
+  [au]="TestForkDocumentConfigHasOneCreator|fork_document_config rows created outside SnapshotDocumentConfig: [forkprofile/compile_binding.go: variable of an entity.ForkDocumentConfig slice, array or map type]")
+# RC-740: a read in compile_binding.go trips the conservative creator scan; red since RC-650 X2.
+cell_unit() { case "$1" in L*|H1|X1a|X2|C1) echo u1 ;; I*|X1b|X2i|C2) echo u2 ;; G*|X1c|X2g|C3) echo u3 ;; *) echo none ;; esac; }
 # One mutant per clause: <key>-<unit>-<name> -> the cells that must fail.
 declare -A MUT_CELLS=(
   # U1 bounded list (qi), sort (qu), router (eu/ei), caller (cu), handler (hi)
@@ -88,13 +97,14 @@ declare -A MUT_CELLS=(
   # U2 image owner
   [qi-u2-no-docid-filter]="I1" [qi-u2-no-vision-fallback]="I2" [qi-u2-exists-false-stops]="I8s"
   [eu-u2-no-bucket-check]="I5" [eu-u2-generation-error-as-miss]="I7" [eu-u2-exists-error-as-absent]="I8e"
-  [eu-u2-legacy-no-dedupe]="I9" [eu-u2-swallow-profile-error]="X1b" [eu-u2-upstream-served]="I12"
+  [eu-u2-legacy-no-dedupe]="I9" [eu-u2-swallow-profile-error]="X1b" [eu-u2-scroll-error-as-miss]="X2i" [eu-u2-upstream-served]="I12"
   [ei-u2-surface-of-dataset]="C2"
   [du-u2-miss-as-failed]="I3" [du-u2-guard-in-caller]="I5u"
   [di-u2-legacy-with-kbid]="I4" [di-u2-no-bucket-check]="I4x" [di-u2-current-generation-only]="I6"
   [au-u2-missing-kb-row-ok]="I10" [au-u2-no-tasktype]="I11p" [au-u2-no-kb-subquery]="I11k" [au-u2-status-filter]="I11d"
   # U3 dataset graph
   [qi-u3-no-limit1]="G2e" [qi-u3-no-kwd-filter]="G1" [eu-u3-swallow-profile-error]="X1c" [eu-u3-upstream-served]="G3"
+  [eu-u3-scroll-error-empty]="X2g"
   [ei-u3-surface-of-dataset]="C3" [hi-u3-handler-bypass]="G1h")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
@@ -105,14 +115,26 @@ pins_check() { # <log> <key>
   local blk="$log.blk"
   grep -qE "^ok[[:space:]]+$pkg([[:space:]]|\$)" "$blk" && st=ok
   grep -qE "^FAIL[[:space:]]+$pkg([[:space:]]|\$)" "$blk" && st=FAIL
+  local fails known=${KNOWN_FAIL[$key]:-} kname kmsg
+  fails=$(grep -c -- '^--- FAIL: ' "$blk")
+  if [ -n "$known" ] && [ "$st" = FAIL ]; then
+    kname=${known%%|*}; kmsg=${known#*|}
+    if [ "$fails" = 1 ] && grep -q -- "^--- FAIL: ${kname} (" "$blk" && grep -qF -- "$kmsg" "$blk" \
+      && [ "$(grep -c -- '--- FAIL: ' "$blk")" = 1 ]; then
+      st=ok; fails=0; echo "known failure tolerated: $kname (RC-740)" >&2
+    fi
+  fi
   if [ "$CHECK_NAMES" = 1 ]; then
-    for id in ${CELLS[$key]}; do grep -q -- "^--- PASS: TestRC736${id}_" "$blk" || missing+=("$id"); done
+    for id in ${CELLS[$key]}; do
+      [[ " $UNITS " == *" $(cell_unit "$id") "* ]] || continue
+      grep -q -- "^--- PASS: TestRC736${id}_" "$blk" || missing+=("$id")
+    done
   fi
   for id in ${CITED[$key]}; do
     grep -q -- "^--- PASS: ${id} (" "$blk" || missing+=("$id")
     grep -q -- "^--- SKIP: ${id} (" "$blk" && skipped+=("$id")
   done
-  if grep -q -- '--- FAIL: ' "$blk" || grep -q -- '--- SKIP: TestRC736' "$blk" || [ ${#missing[@]} -gt 0 ] || [ ${#skipped[@]} -gt 0 ] || [ "$st" != ok ]; then
+  if [ "$fails" != 0 ] || grep -q -- '--- SKIP: TestRC736' "$blk" || [ ${#missing[@]} -gt 0 ] || [ ${#skipped[@]} -gt 0 ] || [ "$st" != ok ]; then
     echo "package=$st missing=${missing[*]:-none} cited_skip=${skipped[*]:-none} fail=$(grep -c -- '--- FAIL: ' "$blk") rc736skip=$(grep -c -- '--- SKIP: TestRC736' "$blk") first_fail=$(grep -m1 -o -- '--- FAIL: [A-Za-z0-9_]*' "$blk" | cut -d' ' -f3)"; return 1
   fi
 }

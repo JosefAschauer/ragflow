@@ -49,20 +49,28 @@ otherwise stop and report it. An empty section is a valid answer.
     `EnrichmentTaskType` stays the predicate's value.
   - The seven tests in `purge_generations_test.go` must stay green **with the file unchanged**. The gate refuses any
     edit to it, and its SQL callback hook (`:170`) must still fire.
-  - If the move needs `EnrichmentTaskType` in `dao`, use a parameter or a shared constant, without importing
-    `forkrun`, which would create a cycle. Name the choice in the report.
+  - `EnrichmentTaskType` is `common.TaskTypeArtifactEnrichment` (`forkrun/enrichment.go:30`,
+    `common/task.go:82`). The moved functions use the `common` constant, not an import of `forkrun`, which would
+    create a cycle.
+  - Their only callers are `purge.go:93` and `:166`.
 - **Caller sites.**
   - `ChunkService.List` (`internal/service/chunk/chunk.go:1021`):
     - `searchReq` is built from `:1083`, with prefix filter `id_prefix` at `:1130` and `available_int` at `:1135`.
     - `invalidPrefix` is the short-circuit at `:1141`, and the `docEngine.Search` call is at `:1145`.
     - Its one production caller is `handler/chunk.go:222`.
   - `ChunkHandler.ListChunks` (`handler/chunk.go:183-240`): the error branch at `:223-229` writes **HTTP 500 /
-    CodeServerError for every non-permission error**. U1 changes it to `respondCodedError` (`handler/common.go:56-66`),
-    which maps a `service.ErrorCoder` (`chunk_types.go:129`) to its code and anything else to `CodeServerError`.
-    `common.CodedError` exists. Check that the HTTP status of the coded answer is the one the other coded list errors
-    use, and name it in the report.
+    CodeServerError for every non-permission error**.
+    - U1 adds **one** branch before that 500: an error that `errors.As` a `service.ErrorCoder` (`chunk_types.go:129`,
+      a `Code() common.ErrorCode` **method**) goes to `respondCodedError` (`handler/common.go:56-66`). That answers
+      HTTP 200 with the code (`common.RespondError`, `response.go:56-58`), which is the `{code, message}` contract.
+    - Every other error keeps today's HTTP 500. Switching the whole branch to `respondCodedError` would turn every
+      list error into HTTP 200, against the design's "as today" (Terra r1 T4).
+    - `common.CodedError` (`error_code.go:118`) has a `Code` **field**, not a method, so it does **not** satisfy
+      `ErrorCoder` (T3). The keyword refusal needs a type with a `Code()` method: a small type in `engine/types`, or a
+      wrapper in `chunk.go`. Name the choice in the report.
   - `imageDocumentID` (`internal/service/document/document_artifact.go:151-187`) is reached from
-    `GetDocumentImage` (`:45-65`, which delegates at `:64`) and from `GetDocumentImageForDocument` (`:69`, which
+    `GetDocumentImage` (`:45-65`; a direct call at `:53` with the bucket as the dataset, then the delegation at
+    `:64`) and from `GetDocumentImageForDocument` (`:69`, which
     calls `imageDocumentID(ctx, doc.KbID, imageID, doc.ID)` at `:87`, after the document load and the access check).
   - `GetKnowledgeGraph` (`handler/dataset.go:902`):
     - The `ChunkStoreExists` gate (`:935-948`) stays.
@@ -75,9 +83,21 @@ otherwise stop and report it. An empty section is a valid answer.
     and `TestGetDocumentImageConvertsStoredTIFF` pin.
   - Those tests' fake engine (`imageOwnershipEngine`, `document_test.go:133`) does not implement the new interface, so the caller falls back
     to `Search`.
-- **Unit fixtures.** Router unit tests use `newRouterFixture` (`fork_qdrant_router_test.go:179`): a SQLite `routerDB`
-  holding `kb-fork` (profile + row), `kb-up` (row only) and `kb-norow`, plus a fake Qdrant `boundedServer` with
-  `recorded()` requests. Reuse it for the `eu` cells.
+- **Unit fixtures.**
+  - Router unit tests use `newRouterFixture` (`fork_qdrant_router_test.go:179`): a SQLite `routerDB` holding
+    `kb-fork` (profile + row), `kb-up` (row only) and `kb-norow`, plus a fake Qdrant `boundedServer` with
+    `recorded()` requests.
+  - That fake answers **404 to everything** (`:101-165`), and `routerDB` has no document or task tables (Terra r1 T2).
+    The `eu` cells that need a scroll answer, a 500, a collection that exists, or a generation read (X2, X2i, X2g,
+    I7, I8e, I9) therefore build their own fake Qdrant (`httptest`, with a request log) and their own SQLite tables in
+    the new `rc736_*_test.go`. The existing test file is outside ALLOW.
+- **R11 constraint** (`TestRouterCoversTheBoundedMethodSet`, `fork_qdrant_router_test.go:445-467`; its file is
+  outside ALLOW, T8):
+  - Every exported method of `*qdrant.DocEngine` must exist on `*forkQdrantRouter` with an **identical signature**.
+    `routerWithheld` is empty and cannot be edited.
+  - The router keeps exactly 3 fields and embeds nothing.
+  - So the three bounded methods carry the `forkReader` signatures exactly, including the `served bool` that the
+    bounded engine always answers `true`. Otherwise they must be unexported, which is impossible across packages.
 - **Integration fixtures.**
   - `engine.NewQdrantEngineForIntegrationFenced(endpoint, dbFn, fence)` and
     `engine.InstallForIntegration(eng) (restore func())` are in `internal/engine/qdrant_integration.go`.
@@ -119,18 +139,20 @@ integration. Integration files start with `//go:build integration` and are named
 | L2 | qi | `available_int` 0 / 1 / unset | three subtests, one row with each of 0, 1 and no field |
 | L3 | qi | `ChunkIDs` | an id of another document of the same dataset is absent |
 | L4 | qi | prefix | `Total` counts only prefix matches; the window is cut after |
-| L5 | qu | sort | pure Go test of the sort function on hand-built rows (no Qdrant) |
-| L6 | qi | window | offset ≥ total → empty `Chunks`, `Total` exact |
+| L5 | qu | sort | pure Go test of the sort function on hand-built rows (no Qdrant), **more than 12 rows with ties on every key**: Go's pdqsort uses insertion sort, which is stable, at 12 rows or fewer, so a smaller fixture lets `sort.Slice` pass (T5) |
+| L6 | qi | window | two subtests: offset ≥ total → empty `Chunks` with `Total` exact; a partial last page (offset + limit > total) → exactly the remaining rows (T6) |
 | L7 | qi | projection | `Fields` without the sort keys → no sort key in any row; with one requested → present |
 | L8 | qi | missing text collection | `served=true`, empty, `Total` 0, nil error |
 | L9 | qu | empty list vs missing; number vs list | as the design row |
-| L10 | qi | `available_int` as a string | `"0"` stored; `AvailableInt=1` excludes it, `=0` includes it; `Fields` without `available_int`; key absent from the answer |
+| L10 | qi | `available_int` as a string | `"0"` stored, `Fields` without `available_int`. `AvailableInt=1` excludes it: Qdrant's `must_not range lt 1` does not match a string, so only the `float()` re-check removes it. `AvailableInt=0` also excludes it, because the range on `must` never matches a string (prod `qdrant_conn.py:602-606`; T1). The key is absent from the answer |
 | L11 | hi | keywords on a fork doc | through the real handler and router: the coded DataError code and message, not 500 |
 | L14r | eu | upstream dataset (router) | `kb-up`: all three router methods answer `served=false`, nil error, and the fake Qdrant got no request |
 | L14c | cu | upstream dataset (caller) | a fake engine whose forkReader answers `served=false`: `Search` receives a request deep-equal to today's `searchReq` |
 | L15 | qu | Q1 backstop | `DocEngine.Search` with `OrderBy`, and with `MatchExprs`, still refuses |
 | X1a / X1b / X1c | eu | profile or scroll error (per method: list / image / graph) | a router whose `db` answers an error: the error is returned, `served` is not false-with-nil, and nothing was scrolled |
 | X2 | eu | scroll error | fake Qdrant answers 500 on `/points/scroll`: `ListDocumentChunks` returns an error, never `served=false` or an empty result |
+| X2i | eu | scroll error, image | as X2 for `FindDocumentImageOwner`: an error, never `""` (T14) |
+| X2g | eu | scroll error, graph | as X2 for `DatasetGraph`: an error, never an empty result (T14) |
 | C1 / C2 / C3 | ei | dataset id in another letter case (per method) | MySQL: profile row `kb_id` lower case, request upper case → `dao.ErrForkMixedRetrieval` |
 | H1 | hi | DONE handler test | `ListChunks` HTTP on the real router + qdrant-go for a seeded fork dataset: the rows, order and total of L1 through the handler's own formatting |
 | I1 | qi | text hit, legacy / doc route | as the design row |
@@ -148,7 +170,7 @@ integration. Integration files start with `//go:build integration` and are named
 | I10 | au | moved generation functions | missing `knowledgebase` row → error (SQLite) |
 | I11p / I11k / I11d | au | legacy generation query | a purge-open task's generation is not read / another dataset's document's is not read / a disabled document's is read |
 | I12 | eu | upstream dataset | covered by L14r's image subtest; its own cell so that the mutant has one |
-| G1 | qi | seeded graph row / none | as the design row |
+| G1 | qi | seeded graph row / none | seed plain rows of the dataset **before** the graph row, so they come first in scroll order; "none" holds plain rows only. Otherwise a dropped `knowledge_graph_kwd` filter survives (T15) |
 | G2e | qi | two graph rows | `len(Chunks) == 1` |
 | G1h | hi | graph through the handler | `GET /datasets/:id/graph` on the real router answers the seeded row's JSON |
 | G2h | hi | first graph row with bad JSON | the empty object |
@@ -165,11 +187,11 @@ three document image tests and the seven purge-generation tests.
 | # | Command / action | Guard (stop when) |
 |---|---|---|
 | 1 | `bash $S/wt_setup.sh $WT 62275e8b0f` | no `DONE` line |
-| 2 | **U1.** Write the types, the interface and helper stubs (`served=false`), then the U1 pins. `$G unit qu`, `$G unit eu`, `$G unit cu`, `$G it qi`: expect RED on the U1 cells, except L5, L9 and L15 if the sort function is written first. Copy the FAIL lines | an existing test fails: fix (three cycles at most), then stop |
-| 3 | U1 production change; then `$G unit qu`, `unit eu`, `unit cu`, `unit hu`, `it qi`, `it ei`, `it hi`. Only the U1 cells must PASS; U2 and U3 cells may be missing (expect `missing=` naming only U2 and U3 cells) | any U1 cell or other test fails: fix, rerun 3 |
+| 2 | **U1.** Write the types, the interface and helper stubs (`served=false`), then the U1 pins. `UNITS=u1 $G unit qu`, `unit eu`, `unit cu`, `it qi`: expect RED on the U1 cells, except L5, L9 and L15 if the sort function is written first. Copy the FAIL lines | an existing test fails: fix (three cycles at most), then stop |
+| 3 | U1 production change; then `UNITS=u1 $G unit qu`, `unit eu`, `unit cu`, `unit hu`, `it qi`, `it ei`, `it hi` (every gate call of steps 3–5 with `UNITS=u1`; the gate then checks only the U1 cells) | any STOP: fix, rerun 3 |
 | 4 | `$G go`; commit U1, staged by name: "fix(engine): RC-736 U1 a fork document's chunk list through a named bounded read". The body names the keyword interim (RC-739) and the handler's coded-error branch. Trailers below | the worktree is not clean after the commit |
 | 5 | Write the U1 mutants (table below; `git -C $WT diff > $EV/mutants/<id>.patch; git -C $WT checkout -- .`). `$G mutants u1` | SURVIVED or PARTIAL: strengthen the pin, amend, rerun 3–5 |
-| 6 | **U2.** Move the two generation functions, add the legacy query and the pins, then the bounded read and the router branch, then the caller. `$G unit au`, `unit fu`, `unit eu`, `unit du`, `it qi`, `it ei`, `it di` | STOP on a U1 or U2 cell, or on a cited test: fix, rerun 6 |
+| 6 | **U2.** Move the two generation functions, add the legacy query and the pins, then the bounded read and the router branch, then the caller. `UNITS="u1 u2"` for every gate call of steps 6–8: `$G unit au`, `unit fu`, `unit eu`, `unit du`, `it qi`, `it ei`, `it di` | any STOP: fix, rerun 6 |
 | 7 | `$G go`; commit U2: "fix(engine): RC-736 U2 prove a fork image's owner through a named bounded read". The body names the fork-only bucket check and the moved `dao` functions | not clean |
 | 8 | U2 mutants; `$G mutants u2` | as 5 |
 | 9 | **U3.** Bounded read, router branch, handler call, pins. Then the full gate: `$G unit`, `$G it`, `$G go` | any STOP: fix, rerun 9 |
@@ -217,6 +239,8 @@ Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3
 | `eu-u2-no-bucket-check` | the bucket check removed from the bounded read |
 | `eu-u2-generation-error-as-miss` / `eu-u2-exists-error-as-absent` / `eu-u2-legacy-no-dedupe` | generation read error → `""` / `CollectionExists` error → skip / names not deduplicated |
 | `eu-u2-swallow-profile-error` / `eu-u2-upstream-served` / `ei-u2-surface-of-dataset` | as the U1 ones, image method |
+| `eu-u2-scroll-error-as-miss` | a scroll error in the image read answered as `""` |
+| `eu-u3-scroll-error-empty` | a scroll error in the graph read answered as an empty result, nil error |
 | `du-u2-miss-as-failed` | `""` mapped to "Failed to find document image" |
 | `du-u2-guard-in-caller` | a bucket ≠ `doc.KbID` check added in `GetDocumentImageForDocument` for every dataset |
 | `di-u2-legacy-with-kbid` / `di-u2-no-bucket-check` / `di-u2-current-generation-only` | the legacy read adds `kb_id` / the bucket check removed / `Generations` = current only |
@@ -243,7 +267,31 @@ needed change anywhere else is a design change: stop and report it.
   - "Brief challenges";
   - trial numbers: tool calls, wall time, pins and cells, mutants, STOPs.
 
+Accepted gaps (Terra r1 T12, no mutant): the empty-dataset-id refusal, U1's input validation, the exact `img_id`
+equality in the answer, and G2h, which pins handler code that is unchanged. The mutants subcommand runs
+`git clean -fq -- internal` after each patch, so every pin file must be committed before `$G mutants` (T10).
+
 ## Dry run
 
-Lead dry run on base `62275e8b0f`, 2026-12-14, `CHECK_NAMES=0`: see the ledger entry 14l (filled in when it
-finishes).
+Lead dry run on base `62275e8b0f`, 2026-12-14, `CHECK_NAMES=0`:
+- `unit`: eu (cited 2 PASS), qu, cu, du (cited 3 PASS), hu and fu (cited 7 PASS) are whole-package ok.
+- au is ok with one tolerated failure: `TestForkDocumentConfigHasOneCreator` is pre-existing and registered as
+  **RC-740**. The gate's `KNOWN_FAIL` accepts it only with its exact message. An altered message, for example a real
+  second creator, still STOPs; this was checked with a synthetic log.
+- `it`: qi (4 SKIP), ei (0 SKIP), di (4 SKIP) and hi (0 SKIP) are whole-package ok; the SKIPs are pre-existing.
+- Logs are under `$EV/`.
+
+## Review record
+
+Terra r1 (`audits/rc736_brief_review_terra_r1.md`), SHIP WITH CHANGES. The lead verified every finding against the
+code before folding it:
+- T1 is fixed in L10.
+- T2 and T8 are new hard facts.
+- T3 and T4 change the handler branch.
+- T5, T6 and T15 change the pin specs.
+- T9 adds the gate's `UNITS`.
+- T11 is in the hard facts.
+- T13 confirms the U2 fork-only narrowing through the Go apply choke points (`validate.go`, `visiongateway.go:420-430`,
+  `:510`, `enrichment.go:268-277`, `refuseForkChunkWrite`).
+- T14 adds the X2i and X2g cells and mutants.
+- T10 and T12 are noted above.

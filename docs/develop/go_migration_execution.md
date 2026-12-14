@@ -1,5 +1,41 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14l): RC-736 U2 precondition settled, gate + brief reviewed (Terra r1 folded); RC-740 registered; implementer next
+
+- **U2 brief precondition: failed for upstream data, so the check is narrowed to fork datasets** (`62275e8b0f`).
+  - Upstream's Dataflow parser writes `imagetemps-<uuid>` (`vendor/rag/flow/parser/parser.py:1479`,
+    `pdf_chunk_metadata.py:328`), and two existing tests serve such ids on purpose.
+  - The bucket check now sits in the bounded `FindDocumentImageOwner`, which is fork-only by construction.
+  - Evidence:
+    - writer table `audits/rc736_img_id_writers_20261214.md`;
+    - qdrant-go count `audits/rc736_img_id_count_20261214.py` (0 mismatches in 686,596 fork points; the upstream
+      `chunks_ragflow_*` collections hold no `img_id`);
+    - fork reach closed at `runner.go:311` → `refuseCustomPipeline`, confirmed by Terra r1 T13 through the Go
+      apply choke points.
+- **Collation:** lab `fork_dataset_profile.kb_id` and `knowledgebase.id` are `utf8mb4_unicode_ci`, so the R2-6
+  pin stands as written.
+- **Gate** `scripted_steps_20261212/rc736_gate.sh`:
+  - unit keys eu/qu/cu/du/hu/au/fu and it keys qi/ei/di/hi;
+  - `UNITS` filters the cells per unit, 55 mutants, and `KNOWN_FAIL` for RC-740.
+  - Base dry run (`CHECK_NAMES=0`): every key is ok, au with the tolerated RC-740 failure. The negative check stops on
+    an altered message.
+- **Brief** `audits/rc736_implementer_brief.md`: Terra r1 (`audits/rc736_brief_review_terra_r1.md`), SHIP WITH
+  CHANGES. T1–T15 were verified and folded:
+  - L10 string-zero semantics;
+  - a coded-error type with a `Code()` method;
+  - the handler keeps HTTP 500 for non-coded errors;
+  - the R11 router method-set constraint;
+  - own fakes for the `eu` cells;
+  - L5 with more than 12 rows;
+  - L6 partial page;
+  - G1 ordering;
+  - the X2i and X2g cells.
+  There is no r2 on the brief (X8 precedent).
+- **RC-740** registered (class A, test-only): the `fork_document_config` creator pin has been red since RC-650 X2,
+  because `ReadCompileBindings` is a read that the conservative scan flags.
+- Next: one Sonnet implementer in `/home/jo/rf/ragflow_go-rc736` on the brief (U1 → U2 → U3, a commit each). Then the
+  diff review: Terra or Sol r1, TIER complex because of the bucket check; Neon r2.
+
 ## 2026-12-14 (14k): RC-736 Neon r2 folded (round cap); U2 step 0 says class A; implementation next
 
 - **Neon r2** (`audits/rc736_design_review_neon_r2.md`; 450 s, 0 denials, no web search, tree unchanged): SHIP

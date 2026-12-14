@@ -13030,6 +13030,19 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       Go stores the reference verbatim. The web loads those images through the doc route (the citation carousel) or
       the legacy route (inline citations without a matching `doc_aggs`). So every image citation in a fork answer
       fails to load today. Code-verified, no live probe. Fix: `audits/rc736_design.md` U2.
+  - **RC-740 (lab Go, found 2026-12-14 by the RC-736 gate's base dry run; lead-verified in code): the
+    `fork_document_config` single-creator pin fails on the spike.** `TestForkDocumentConfigHasOneCreator`
+    (`internal/dao/fork_settings_test.go:559`) reports `forkprofile/compile_binding.go: variable of an
+    entity.ForkDocumentConfig slice, array or map type`. The flagged site is `ReadCompileBindings`
+    (`compile_binding.go:67`), whose `var found []entity.ForkDocumentConfig` is filled by a `Find`. It is a read and
+    not a second creator, but the scan is conservative on purpose and cannot tell the two apart. The pin has been red
+    since RC-650 X2 (`98b521761a`), because the X2 and X2b gates did not run `internal/dao` as a whole package.
+    - Effect: no production behaviour. Every whole-package `internal/dao` run is red, which hides a real new creator.
+      Prod: not applicable (a Go-only pin). Lab: **A** (a red pin in the tree before go-live).
+    - Fix direction: rewrite the read so that the scan does not see an entity-typed variable (for example a
+      projection struct), or teach the scan to tell a `Find` target from a create. Do not add an allowlist entry,
+      because the pin's own self-check requires every allowed file to hold a creator. Until the fix lands, the
+      RC-736 gate (`rc736_gate.sh`, key `au`) tolerates exactly this one failure, with its message checked.
   - **RC-738 (lab Go, found 2026-12-14 by the RC-736 enumeration, rows S1/S2; Terra r1 confirmed; lead-verified in
     code): wiki reads of a fork dataset run on the router instead of the compile-store view, and the refusal is
     swallowed into an empty answer.**
