@@ -12882,6 +12882,21 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       connector). Lab: **B** (provisional: a user action fails; no data loss). Fix direction (not designed): the
       switch's condition and value shapes for the bounded engine, or a bounded-engine shape for them, with a pin on
       the real router. Blocks X6's P6.1/P6.2 through a real switch. Record: `audits/rc650_x6_fence_review_sol_r1.md` F2.
+  - **RC-732 (lab Go, found by the RC-650 X8 brief review, Terra r1 F5, lead-verified by code read 2026-12-14): a
+    collection create admitted before a dataset delete commits can land after the post-commit drop and orphan a
+    `chunks_` collection.** `ChunkStore.ensureStore` admits a create through an unlocked knowledgebase-row read and
+    then sends the `PUT` (`internal/engine/qdrant/chunkstore.go:146-163`, router admission
+    `fork_qdrant_router.go:126-138`); `InsertChunks` creates through it (`chunkstore.go:384`). Neither the chunk
+    service nor the ingestion insert holds a row lock across admit and `PUT`. A writer admitted while the row exists
+    can create after the commit and after `dropCompileStoreAfterDelete` / `dropDatasetStoresAfterDelete`. Effect: an
+    orphan collection under a deleted dataset id that no route selects; no wrong answer, storage only. Pre-existing
+    for upstream-kind datasets. RC-650 X8 (`0ccb79cd7f`) extends it to a fork dataset's compile collection. Wiki
+    compile claims that lock the dataset row (`internal/ingestion/knowledge_compile/scheduler.go:376`) are not
+    checked here as a fence.
+    - Code read; not reproduced at runtime. Prod parity not checked. Lab: **C** (provisional: a narrow window, storage
+      leak only). Fix direction (not designed): admission and create under one fence that the delete's row
+      transaction excludes, or an orphan sweep keyed by missing knowledgebase rows. Record:
+      `audits/rc650_x8_brief_review_terra_r1.md` F5.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
