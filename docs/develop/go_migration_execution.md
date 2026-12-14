@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14zb): RC-649 U7 design r2, reviews closed (Sol r1, Neon r2)
+
+- Design `audits/rc649_u7_design_20261214.md` r2. r1 folded Sol r1 (F1-F10); r2 folded Neon r2 (APPROVE WITH
+  CHANGES, 0 BLOCKER). The review cap is reached. The r2 text was not re-reviewed; the risk is recorded in the
+  design's r2 section.
+- Lab MySQL probe: RR, lock wait 50 s. A locking `MAX(queue_position)` deadlocks two datasets' first appends, so
+  backlog positions come from a new counter column `knowledge_compile_docs.last_queue_position`, which needs
+  `--migrate` at deploy.
+- Register: RC-750 (connector rebuild, no `doc_deleted`), RC-751 (user delete vs S6), RC-752 (status event merges a
+  running fork attempt's rows). RC-643: the prod ruling is recorded; whether Go adopts `task.flow_id` is open.
+- **Waiting for the operator:** OQ-U7-1 ((b′) recommended; depends on RC-644's fix for lab acceptance) and OQ-U7-2
+  ((a) recommended).
+- **Next:** the U7 implementer brief after the operator's answers; then RC-383's stub-oracle design.
+
 ## 2026-12-14 (14z): operator decisions OQ11 (a) and OQ-R383 (stub); D6 checked
 
 - **D6** (RC-649 design), code read: the task table and the compile scheduler share `dao.DB` in both the ingestor
