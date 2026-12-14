@@ -12882,6 +12882,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       connector). Lab: **B** (provisional: a user action fails; no data loss). Fix direction (not designed): the
       switch's condition and value shapes for the bounded engine, or a bounded-engine shape for them, with a pin on
       the real router. Blocks X6's P6.1/P6.2 through a real switch. Record: `audits/rc650_x6_fence_review_sol_r1.md` F2.
+    - **Reproduced 2026-12-14** (`/home/jo/rf/ragflow-go-lab/build-wp17/rc731-evidence/pre_fix/`): a no-op switch on
+      the music fork dataset answers HTTP 500 `chunk update [available_int id]`. The two-key value is refused first;
+      a scalar condition `id` and `id` with `doc_id` would be refused next (`docengine.go:206-209`, `:240-242`).
+      Prod: n/a (prod's switch sends `{id}` / `{available_int}` to its own connector). Fix designed:
+      `audits/rc731_switch_fix_design.md` (unit X-SW, with RC-733).
   - **RC-732 (lab Go, found by the RC-650 X8 brief review, Terra r1 F5; chunk-add/ingestion-insert path lead-verified by code read 2026-12-14, compile path SUSPECTED): a
     collection create admitted before a dataset delete commits can land after the post-commit drop and orphan a
     `chunks_` collection.** `ChunkStore.ensureStore` admits a create through an unlocked knowledgebase-row read and
@@ -12899,6 +12904,36 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       leak only). Fix direction (not designed): admission and create under one fence that the delete's row
       transaction excludes, or an orphan sweep keyed by missing knowledgebase rows. Record:
       `audits/rc650_x8_brief_review_terra_r1.md` F5.
+    - **Compile path checked 2026-12-14 (code read, lead-verified): not fenced.** The compile lock's row is in
+      `knowledge_compile_docs` (`entity/knowledge_compile_doc.go:70`). The dataset delete never touches it
+      (`service/dataset/crud.go`: no reference). `WithDatasetLock` takes it with `FirstOrCreate`
+      (`scheduler.go:388-400`), so it never conflicts with the delete. The compile create is admitted by the same
+      knowledgebase-row read (`fork_qdrant_router.go:126-137`). X8 extends the window to a fork dataset's compile
+      collection. The user delete removes the rows inside its transaction (`user_delete.go:1226`, `:1350`), which
+      fences only up to its commit. Sibling: RC-734.
+  - **RC-733 (lab Go, found 2026-12-14 while designing the RC-731 fix; code read, lead-verified): a fork chunk switch
+    never mirrors availability onto the chunk's vision region points.** Prod's switch calls
+    `DocumentService.update_vision_regions_availability` on every requested chunk id, keyed by
+    `source_chunk_ids_kwd` (`ragflow_p1 api/apps/restful_apis/chunk_api.py:1637-1685`, vendored
+    `document_service.py:224-262`, invariant 12). The Go route is `handler/chunk.go:375` →
+    `ChunkService.SwitchChunks` (`internal/service/chunk/chunk.go:1322`), which has no vision step. Go mirrors only
+    per document (`forkrun.SetVisionDocAvailability`, `purge.go:347`). Lab vision points carry the field
+    (`forkindex/visiongateway.go:50`).
+    - Effect once RC-731 is fixed: a disabled chunk keeps answering through vision retrieval. Today RC-731's error
+      hides it.
+    - Production status: prod has the mirror; nothing to carry over.
+    - Lab: **B** (provisional: rides with the RC-731 fix, unit X-SW). Design: `audits/rc731_switch_fix_design.md` C2.
+      The chunk-edit twin (`UpdateChunk`'s `available`, prod `chunk_api.py:1506`) stays with RC-416.
+  - **RC-734 (lab Go, found 2026-12-14 by the RC-732 compile-path check; code read, lead-verified): a dataset delete
+    leaves the dataset's `knowledge_compile_docs` row behind, and a later `WithDatasetLock` re-creates it for a
+    deleted dataset.** `deleteDataset` (`internal/service/dataset/crud.go:580-857`) deletes no
+    `KnowledgeCompileDataset` row; the user delete does (`user_delete.go:1226`, `:1350`). `WithDatasetLock` uses
+    `FirstOrCreate` with no knowledgebase-row check (`internal/ingestion/knowledge_compile/scheduler.go:388-400`).
+    - Not checked: whether the scheduler's claim picks a leftover row and starts work for a deleted dataset, or only
+      leaks the row. Prod parity not checked.
+    - Lab: **C** (provisional: a row leak unless the claim acts on it). Trigger: the next change to `deleteDataset`'s
+      row transaction or to the compile scheduler's claim. Fix direction (not designed): delete the row in the
+      dataset delete's transaction (the user delete's twin) and have the lock refuse a missing knowledgebase row.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14d): order decided (RC-731 first, unit X-SW); RC-733, RC-734; RC-732 compile path not fenced
+
+- **Order**: RC-731 is fixed first as its own unit **X-SW**, because X6's P6.1/P6.2 need a working fork switch. The
+  X6 page fold runs while X-SW is built.
+- **RC-731 reproduced**: a no-op switch on the music fork dataset answers HTTP 500 `chunk update [available_int id]`
+  (`/home/jo/rf/ragflow-go-lab/build-wp17/rc731-evidence/pre_fix/`). Design `audits/rc731_switch_fix_design.md`:
+  - C1: the bounded engine accepts the switch and revert shapes for availability only. The `doc_id` scope is kept.
+    The caller and the upstream store are unchanged.
+  - C2: a per-chunk vision mirror.
+  - Terra r1 design review is running.
+- **RC-733** (B provisional, rides X-SW): the Go switch never mirrors availability onto vision region points (prod
+  invariant 12). A disabled chunk would keep answering through vision retrieval once RC-731 is fixed.
+- **RC-732 compile path: not fenced** (lead-verified). The compile lock's `knowledge_compile_docs` row is untouched by
+  the dataset delete, and `WithDatasetLock` uses `FirstOrCreate`. **RC-734** (C provisional): a dataset delete leaves
+  that row behind, and the lock re-creates it.
+
 ## 2026-12-14 (14c): RC-650 X8 verified, merged and deployed; RC-732
 
 - **X8 merged** (`3a042e02d0`, no-ff of `rc650/x8` at `cd4c61f1fa` = `0ccb79cd7f` + spike docs). Lead gate rerun on
