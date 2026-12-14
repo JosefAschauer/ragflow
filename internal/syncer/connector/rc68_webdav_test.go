@@ -181,24 +181,37 @@ func TestRC68W5_Fetch404IsGone(t *testing.T) {
 
 // W5r: a real 404 through the real client.download reaches the sentinel.
 func TestRC68W5r_Real404IsGone(t *testing.T) {
-	server, _, _ := newWebDAVTestServer(t, map[string]webdavTestFile{
+	files := map[string]webdavTestFile{
 		"/":                {isDir: true},
 		"/notes/":          {isDir: true},
 		"/notes/here.txt":  {content: "x", size: 1, hasSize: true, modified: "Fri, 02 Jan 2026 00:00:00 GMT"},
 		"/notes/vanish.md": {content: "y", size: 1, hasSize: true, modified: "Fri, 02 Jan 2026 00:00:00 GMT"},
-	})
+	}
+	server, _, _ := newWebDAVTestServer(t, files)
 	c := webDAVTestConnector(t, server.URL, false, 10)
 	session, docs := rc68SyncDocs(t, c, rc68Window)
 	if len(docs) != 2 {
 		t.Fatalf("docs = %d, want 2", len(docs))
 	}
-	// The listing came from the server; the file is gone by fetch time.
-	gone := FetchReference{Key: server.URL + "/notes/missing.txt", SizeHint: 1}
-	_, err := session.(Fetcher).Fetch(t.Context(), gone)
+	var here, vanish *FetchReference
+	for _, doc := range docs {
+		switch doc.FetchRef.Key {
+		case server.URL + "/notes/here.txt":
+			here = doc.FetchRef
+		case server.URL + "/notes/vanish.md":
+			vanish = doc.FetchRef
+		}
+	}
+	if here == nil || vanish == nil {
+		t.Fatalf("listing refs = %+v, %+v, want both listed files", docs[0].FetchRef, docs[1].FetchRef)
+	}
+	// The listing came from the server; the file is deleted between listing and fetch.
+	delete(files, "/notes/vanish.md")
+	_, err := session.(Fetcher).Fetch(t.Context(), *vanish)
 	if !errors.Is(err, ErrSourceDocumentGone) {
 		t.Fatalf("Fetch of a real 404 = %v, want ErrSourceDocumentGone", err)
 	}
-	if blob, err := session.(Fetcher).Fetch(t.Context(), *docs[0].FetchRef); err != nil || len(blob) != 1 {
+	if blob, err := session.(Fetcher).Fetch(t.Context(), *here); err != nil || string(blob) != "x" {
 		t.Fatalf("Fetch of an existing file = %q, %v", blob, err)
 	}
 }
@@ -207,6 +220,7 @@ func TestRC68W5r_Real404IsGone(t *testing.T) {
 func TestRC68W6_OtherErrorsAreNotGone(t *testing.T) {
 	cases := map[string]error{
 		"403":       &webdavStatusError{status: http.StatusForbidden},
+		"410":       &webdavStatusError{status: http.StatusGone},
 		"500":       &webdavStatusError{status: http.StatusInternalServerError},
 		"transport": errors.New("connection reset"),
 	}
@@ -244,8 +258,8 @@ func TestRC68W8_OversizeIsNotGone(t *testing.T) {
 	c.downloadFile = func(ctx context.Context, fileURL string) ([]byte, error) { return nil, oversize }
 	fetcher, ref := rc68Session(t, c)
 	_, err := fetcher.Fetch(t.Context(), ref)
-	if err == nil || errors.Is(err, ErrSourceDocumentGone) {
-		t.Fatalf("Fetch err = %v, want a non-gone error", err)
+	if err == nil || errors.Is(err, ErrSourceDocumentGone) || !errors.Is(err, oversize) {
+		t.Fatalf("Fetch err = %v, want the oversize error, not gone", err)
 	}
 }
 

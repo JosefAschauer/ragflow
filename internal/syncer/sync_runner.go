@@ -460,6 +460,8 @@ func (r *SyncRunner) processDocument(ctx context.Context, taskContext dao.SyncTa
 		if errors.Is(err, syncerconnector.ErrSourceDocumentGone) {
 			// Return explicitly: the inner err shadows the named err the [ERROR] defer reads.
 			recordTaskEvent(taskContext.Task.ID, dao.EventTypeMessage, "file", "[WARN] File "+docID+" no longer exists at the source; skipped")
+			// The source URL can carry credentials, so the log names only the task and the document.
+			common.Warn("source document no longer exists; skipped", zap.String("task_id", taskContext.Task.ID), zap.String("doc_id", docID))
 			return service.DocumentUpsertResult{DocID: docID, Action: service.DocumentActionSkipped}, nil
 		}
 		if err != nil {

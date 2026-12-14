@@ -22,6 +22,11 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
+
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/service"
@@ -93,6 +98,10 @@ func rc68WantAC(t *testing.T, sink *fakeSink) {
 func TestRC68R1_GoneDocumentIsSkippedRunCompletes(t *testing.T) {
 	gone := fmt.Errorf("webdav file b: %w", syncerconnector.ErrSourceDocumentGone)
 	t.Run("completes", func(t *testing.T) {
+		core, logs := observer.New(zapcore.WarnLevel)
+		old := common.Logger
+		common.Logger = zap.New(core)
+		t.Cleanup(func() { common.Logger = old })
 		sink, _, outcome, err := rc68Run(t, gone, 0)
 		if err != nil {
 			t.Fatalf("run failed: %v", err)
@@ -101,6 +110,15 @@ func TestRC68R1_GoneDocumentIsSkippedRunCompletes(t *testing.T) {
 			t.Fatalf("CompleteSync was not reached: no next task")
 		}
 		rc68WantAC(t, sink)
+		// recordTaskEvent is a no-op in this build; the server log is the skip's only evidence.
+		skips := logs.FilterMessage("source document no longer exists; skipped").All()
+		if len(skips) != 1 {
+			t.Fatalf("gone-skip warnings = %d, want 1 (all warnings: %+v)", len(skips), logs.All())
+		}
+		fields := skips[0].ContextMap()
+		if fields["task_id"] != "task-1" || fields["doc_id"] == "" || len(fields) != 2 {
+			t.Fatalf("gone-skip warning fields = %+v, want task_id task-1 and a doc_id only", fields)
+		}
 	})
 	t.Run("checkpoint", func(t *testing.T) {
 		// The next NextBatch fails, so the saved checkpoint is the one of the batch holding the gone document.
