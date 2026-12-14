@@ -288,6 +288,7 @@ func r714Compiled(t *testing.T, kb string) *r714Fix {
 	if !f.hasRows(t) {
 		t.Fatal("seed: d's structure rows are absent after doc_completed at status 1")
 	}
+	f.assertTenantUnchanged(t)
 	return f
 }
 
