@@ -10,6 +10,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode"
@@ -34,6 +35,11 @@ var ErrDatasetChanged = errors.New("the dataset got a new document while it was 
 // datasetDeleteRowsSeam runs between a dataset delete's pre-transaction steps
 // and its row transaction. Tests only.
 var datasetDeleteRowsSeam func(kbID string)
+
+// compileStoreOf is the dataset delete's compile-store handle: on the lab's
+// qdrant router the view of the dataset's own chunks_ collection, any other
+// engine as is. Unit pins replace it.
+var compileStoreOf = func(e engine.DocEngine) engine.DocEngine { return engine.CompileStore(e) }
 
 // deleteDatasetErrorCode answers a failed dataset delete: a document that
 // arrived during the delete and a lock conflict rolled the row transaction
@@ -674,14 +680,15 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			return nil, fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
 		}
 	}
-	// On qdrant a dataset without a fork profile has its own store, which
-	// also holds rows not keyed by a document; it goes with the dataset,
-	// documents or not, before any row is removed, so a failed drop leaves
-	// the dataset whole and the delete can be retried. It is dropped again
-	// after the commit (dropUpstreamStoreAfterDelete).
-	upstreamStore := forkProfile == nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant"
-	if upstreamStore {
-		if err := d.docEngine.DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+	// On qdrant every dataset's compile store, its own chunks_ collection,
+	// goes with the dataset, a fork dataset's too, documents or not. It is
+	// dropped before the row transaction, so a failed drop leaves the
+	// knowledgebase and document rows and the delete can be repeated, and
+	// again after the commit (dropCompileStoreAfterDelete). The tenant
+	// collection a fork dataset's rows live in is never named by these drops.
+	compileStore := d.docEngine != nil && d.docEngine.GetType() == "qdrant"
+	if compileStore {
+		if err := compileStoreOf(d.docEngine).DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
 			return nil, fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
 		}
 	}
@@ -836,8 +843,8 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	if forkProfile != nil {
 		d.wipeVisualGraphAfterDelete(ctx, kb)
 	}
-	if upstreamStore {
-		d.dropUpstreamStoreAfterDelete(ctx, kb)
+	if compileStore {
+		d.dropCompileStoreAfterDelete(ctx, kb)
 	}
 	// The metadata values of the removed documents live in the document
 	// engine, which the transaction cannot reach: drop them once the rows
@@ -866,20 +873,20 @@ func (d *DatasetService) dropVisionCollectionsAfterDelete(ctx context.Context, k
 	return messages
 }
 
-// dropUpstreamStoreAfterDelete drops the deleted upstream dataset's
-// collection once more after the commit (review r1 finding 2). Until the
-// commit the knowledgebase row exists, so a write in flight (a chunk add, an
-// ingestion insert) may have recreated and filled the collection after the
-// first drop; the store creates a collection only for a dataset with its row
-// (ChunkStore.AdmitCreate), so once the row is gone this drop leaves nothing a
-// later write can recreate. The dataset is already deleted, so a failure is
-// logged, not returned: the collection then stays as an orphan under a
-// dataset id that no route can select, and no write can create it again.
-func (d *DatasetService) dropUpstreamStoreAfterDelete(ctx context.Context, kb *entity.Knowledgebase) {
+// dropCompileStoreAfterDelete drops the deleted dataset's compile store once
+// more after the commit. Until the commit the knowledgebase row exists, so a
+// write in flight (a chunk add, an ingestion insert, a compile) may have
+// recreated and filled the collection after the first drop; the store creates
+// a collection only for a dataset with its row (ChunkStore.AdmitCreate), so
+// once the row is gone this drop undoes that recreate and no later write can
+// make another. The dataset is already deleted, so a failure is logged, not
+// returned: the collection then stays as an orphan under a dataset id that no
+// route can select.
+func (d *DatasetService) dropCompileStoreAfterDelete(ctx context.Context, kb *entity.Knowledgebase) {
 	dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()
-	if err := d.docEngine.DropChunkStore(dropCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
-		common.Warn("Deleted dataset's upstream store not dropped after the delete; the collection stays orphaned",
+	if err := compileStoreOf(d.docEngine).DropChunkStore(dropCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+		common.Warn("Deleted dataset's compile store not dropped after the delete; the collection stays orphaned",
 			zap.String("kb_id", kb.ID), zap.Error(err))
 	}
 }

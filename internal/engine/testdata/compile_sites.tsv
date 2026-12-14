@@ -100,7 +100,8 @@ server/bootstrap/agent.go::NewAgentServices::engine.Get::2	both
 server/bootstrap/agent.go::NewAgentServices::engine.Get::3	router-on-purpose
 service/dataset/crud.go::DatasetService.deleteDatasetEngineData::DeleteChunks::1	both
 service/dataset/crud.go::DatasetService.deleteDataset::DropChunkStore::1	compile
-service/dataset/crud.go::DatasetService.dropUpstreamStoreAfterDelete::DropChunkStore::1	compile
+service/dataset/crud.go::DatasetService.dropCompileStoreAfterDelete::DropChunkStore::1	compile
+service/dataset/crud.go::compileStoreOf::engine.CompileStore::1	view-injection
 service/dataset/embedding.go::DatasetService.CheckEmbedding::GetChunk::1	unreachable-on-fork
 service/dataset/embedding.go::DatasetService.sampleRandomChunksWithVectors::GetChunk::1	unreachable-on-fork
 service/dataset/embedding.go::DatasetService.sampleRandomChunksWithVectors::Search::1	unreachable-on-fork
@@ -169,9 +170,12 @@ service/user_delete.go::dropUserChunkStore::DropChunkStore::2	unreachable-on-for
 service/user_delete.go::userDeletionData.deleteExternalData::ChunkStoreExists::1	unreachable-on-fork
 service/user_delete.go::userDeletionData.deleteExternalData::ChunkStoreExists::2	both
 service/user_delete.go::userDeletionData.deleteExternalData::DeleteChunks::1	unreachable-on-fork
-service/user_delete.go::userDeletionData.deleteExternalData::DeleteChunks::2	both
+service/user_delete.go::userDeletionData.deleteExternalData::DeleteChunks::2	compile
+service/user_delete.go::userDeletionData.deleteExternalData::DeleteChunks::3	both
 service/user_delete.go::userDeletionData.dropDatasetStoresAfterDelete::DropChunkStore::1	router-on-purpose
 service/user_delete.go::userDeletionData.preStageExternal::DropChunkStore::1	both
+service/user_delete.go::userDeletionData.preStageExternal::DropChunkStore::2	compile
+service/user_delete.go::compileStoreOf::engine.CompileStore::1	view-injection
 service/wikisearch/engine_service.go::engineWikiService.AvailableFor::Search::1	router-on-purpose
 service/wikisearch/engine_service.go::engineWikiService.BackfillChunks::GetChunk::1	router-on-purpose
 service/wikisearch/engine_service.go::engineWikiService.QueryPages::Search::1	router-on-purpose
