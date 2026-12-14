@@ -12934,6 +12934,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **C** (provisional: a row leak unless the claim acts on it). Trigger: the next change to `deleteDataset`'s
       row transaction or to the compile scheduler's claim. Fix direction (not designed): delete the row in the
       dataset delete's transaction (the user delete's twin) and have the lock refuse a missing knowledgebase row.
+  - **RC-735 (lab Go, found by the RC-650 X6 fence review, Sol r1 F3, lead-verified 2026-12-14): a chunk remove whose
+    engine delete landed skips the Wiki dirty mark when the stats or version step then errors.**
+    `RemoveChunks` (`internal/service/chunk/chunk.go:1834-1878`) returns at the `decrementChunkStats` error or the
+    `chunkHistoryVersion` error, before `markWikiDirty` (`:1875`). The chunks are gone, but the document's wiki
+    pages keep describing them until another mark.
+    - Prod parity not checked (prod has no Wiki dirty worker). Lab: **B** (rides X6, whose fence depends on late
+      marks; `audits/rc650_x6_fence_design.md` step 7, pin P6.13).
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
