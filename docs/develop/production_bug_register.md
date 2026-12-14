@@ -2735,6 +2735,17 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     - Live smoke deferred to P-SYNC's syncer deploy (carried into DONE). Prod notes (relay):
       - an empty body vs size 0;
       - prod's window moves to the newest delivered `doc_updated_at` (`rag/svr/sync_data_source.py:283-291`).
+  - **Lab R1 FIXED (2026-12-14; `5237374e07` + Neon r2 fold `224607d218`, merged into `spike/go-qdrant-rc1` at
+    `1d00dde09d`):** WebDAV census route only.
+    - WebDAV now fetches lazily. A 404 maps to `ErrSourceDocumentGone`: the document is counted as Skipped and
+      logged as a server-log warning, and the run completes. Any other fetch error, an empty body or an over-cap body
+      fails the document and the run, so the window holds.
+    - Pins: R1-R3, W1-W12 (W5r with a real 404), FP, IT1-IT4 (MySQL). Gate
+      `scripted_steps_20261212/rc68_gate.sh`: 25/25 mutants killed. Records: `audits/rc68_sync_20261214/`, including
+      `review_diff_neon_r2.md`.
+    - Still deferred to P-SYNC's syncer deploy (carried into DONE): live checks with a failing file, a deleted file
+      and one prune run. The other connector-internal skips listed above stay **B (P-SYNC)**.
+    - Prod queue unchanged (relay).
 - **RC-69 (code-read 2026-11-02, RC-59 code review r2; production; accepted residual, RC-60 class):** on the
   connector path (no step B) and between step B and `task_service.queue_tasks` (~749) on the route paths, a run that
   takes the enrichment lease after step A is not flagged again before `queue_tasks` deletes the rows. The DONE check
@@ -13299,6 +13310,10 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
       - Gmail: the thread is skipped.
     - Fix: return true in the case, with a pin per reason and per path. It rides with RC-68 R1.
     - Lab: **B** (P-SYNC; the Drive route is census-used, no syncer deployed).
+    - **Lab FIXED (2026-12-14, `5237374e07`, merged at `1d00dde09d`):** `return true` in the case. Pins: G1-G9, with
+      the prune paths G6/G7. Mutants `cu-empty-case-body` and `cu-any-403-rate-limited` are killed. Recorded gaps
+      (Neon r2 F3, Low): a `strings.Contains` substitution and a Drive prune twin of G9 are not pinned. Prod queue
+      unchanged.
     - Prod analogue (relay): listings with `continue_on_404_or_403=True` (`google_util/util.py:140-144`) treat every
       403 as empty, rate-limited ones included. It is suspected, not read, that the retry is missing.
     - Prod reply (relay 2026-12-14, prod main `5a29dbbfa2`; lab read the function the same day): confirmed by a read.
