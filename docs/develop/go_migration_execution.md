@@ -1,6 +1,30 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-14 (14d): order decided (RC-731 first, unit X-SW); RC-733, RC-734; RC-732 compile path not fenced
+## 2026-12-14 (14e): X6 page revision 3 (MAP base compare replaces the X5 bump); X-SW design revision 3 and brief
+
+- **X6 page revision 3** (`249ee0caf0`): all seven Neon r2 findings lead-verified true and folded. R2-1: revision 2's
+  X5 bump is replaced by a compare on the MAP active state W's compile read. The compile reports the sha256 of the
+  payload it read per key, and W re-reads that key under L. This covers X5's partial puts and needs no X5 change.
+  Round cap reached: step 3.2 is new and unreviewed, so it is the **binding narrow question of X6's diff review**.
+  Other folds: the lease is seamed (`holdDirtyRunLease`) and P6.7e is inverted; the loader is
+  `loadForkSourceChunks`; RC-735's mark keeps `historyVersion` on the happy path and marks with 0 on the error paths;
+  the embedding model is in S; pins P6.11a-c and P6.14-P6.18; residuals R8-R10.
+- **X-SW**: `is` base dry run green. Neon r2 `audits/rc731_switch_fix_design_review_neon_r2.md` says DO NOT SHIP; all
+  seven findings were verified and folded in design revision 3 and the gate (`674c72ec16`):
+  - the gate's KEEP could never pass, since `revertChunkSwitches(…applied)` occurs twice;
+  - ALLOW was missing `docengine_test.go`, `chunk_test.go`, `chunk_permissions_test.go` and the single golden;
+  - `ch-mirror-reverts` was a no-op under `!ee` (`applied` is always empty there);
+  - W3e did not separate a `GetChunk` error from `not found`;
+  - seven mutants were added (35 in total).
+
+  Brief `audits/rc731_xsw_implementer_brief.md`. Terra brief r1 (`audits/rc731_xsw_brief_review_terra_r1.md`) said
+  SHIP WITH CHANGES; all findings were verified and folded:
+  - V3b joins the cells expected GREEN on base;
+  - W1 calls the revert helper directly, since `!ee` never reverts;
+  - the gate refuses untracked files under `internal/` before mutants;
+  - the interface inventory and the mutant setup conditions are corrected.
+
+  **Brief ready; implementer not launched yet.**
 
 - **Order**: RC-731 is fixed first as its own unit **X-SW**, because X6's P6.1/P6.2 need a working fork switch. The
   X6 page fold runs while X-SW is built.

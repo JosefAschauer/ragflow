@@ -124,6 +124,8 @@ unit)
   ;;
 mutants)
   [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || stop mutants-clean "commit first: mutants apply to a clean HEAD"
+  # The restore below runs `git clean -- internal`: an uncommitted new pin file would be deleted (Terra brief r1 F3).
+  [ -z "$(git -C "$WT" ls-files --others --exclude-standard -- internal)" ] || stop mutants-clean "untracked files under internal/: commit them first"
   shopt -s nullglob; patches=("$MUT"/*.patch)
   [ ${#patches[@]} -gt 0 ] || stop mutants "no patches in $MUT"
   for id in "${!MUT_CELLS[@]}"; do [ -f "$MUT/$id.patch" ] || stop mutants "missing patch $MUT/$id.patch"; done

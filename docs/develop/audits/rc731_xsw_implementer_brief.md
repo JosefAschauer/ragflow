@@ -1,6 +1,6 @@
 # RC-731 + RC-733 X-SW implementer brief (lead, 2026-12-14, session 14e): the fork chunk switch reaches the bounded engine and mirrors vision regions
 
-X-SW builds `rc731_switch_fix_design.md` (revision 2; Terra r1 folded; Neon r2 folded as stated under "Review
+X-SW builds `rc731_switch_fix_design.md` (revision 3; Terra r1 folded; Neon r2 folded as stated under "Review
 record"). Class: RC-731 is A, RC-733 is B. The work runs under the scripted-steps workflow: run the fixed command list
 in order. Each gate command prints `ok` lines or one `STOP step=<name>: <reason>` with a log path. Go back to reasoning
 only after a STOP, and then open only the log it names.
@@ -50,9 +50,10 @@ stop and report it. An empty section is a valid answer.
     `VisionStore() *qdrant.Client`.
   - `forkrun.SetVisionDocAvailability` (`purge.go:347-361`): nil vision or nil `dao.DB` → nil; one
     `GetWithVisionGeneration` read; no profile → nil.
-  - The only explicit implementer besides `*qdrant.Client` is `fakeVision` (`purge_test.go:352`). Other doubles embed
-    the interface (`purge_generations_test.go`, `fork_done_gate_test.go`, `fork_purge_open_test.go`,
-    `vision_generation_lifecycle_test.go`).
+  - The only explicit implementer besides `*qdrant.Client` is `fakeVision` (`purge_test.go:352`).
+    `generationVision` (`purge_generations_test.go:27`) and `vgVision` (`purge_test.go:728`) embed `fakeVision`;
+    `fork_done_gate_test.go:654` and `fork_purge_open_test.go:70` embed the interface. (The `fakeVision` in
+    `vision_generation_lifecycle_test.go` is an unrelated Qdrant HTTP fixture.)
   - Test pattern: `visionStatusEngine` / `visionRecorder` (`internal/service/document/document_vision_status_test.go:20-60`)
     is an engine double exposing a concrete `*qdrant.Client` on `httptest`. It is in another package: the chunk
     pins need their own small copy in `rc731_xsw_test.go`.
@@ -94,10 +95,21 @@ The design is the spec: C0, C1, C2 as written in `rc731_switch_fix_design.md` §
 
 The design's §2 table is the cell list (S1-S10, V1-V3b, W1-W4); the gate's `CELLS` names them per package. Pins drive
 the maps `SwitchChunks` builds: W1 records them and asserts they equal the golden
-`internal/engine/qdrant/testdata/rc731_switch_maps.json` (the switch maps and the revert maps); S1, S2 and S9 load
+`internal/engine/qdrant/testdata/rc731_switch_maps.json`; S1, S2 and S9 load
 the same file by relative path (design §2 last paragraph, revision 3). W2 and W3e as tightened in revision 3: W2
 asserts the error prefix, `errors.Is` the injected mirror error, and exactly one `UpdateChunks` per id; W3e asserts
 `errors.Is` the injected `GetChunk` error and that the text is not the `not found` refusal.
+
+**Golden content (Terra brief r1 F2).** Under `!ee` a successful switch never reverts (`applied` is empty), so W1
+records the switch maps from `SwitchChunks` and the revert maps by calling `svc.revertChunkSwitches(ctx, idx, ds,
+doc, []chunkSwitchTarget{{chunkID: …, existing: row}})` directly (same package). Both halves go into the golden.
+
+**Setup conditions that decide whether a mutant dies (Terra brief r1 X-1):**
+- V3b (`fr-forkmode-ignored`, `fr-nil-db`): each case makes every other precondition true: a profile row, fork mode
+  on (for the nil-DB case) and an engine exposing `VisionStore`. Otherwise the mutant returns early and survives.
+- W4 (`ch-skip-unmoved`): the engine double's `GetChunk` returns the `available_int` last written, so the second call
+  sees the requested state already in place.
+- W3d (`ch-check-after-first-write`): the valid id comes before the foreign one.
 
 ## Fixed command list
 
@@ -107,11 +119,11 @@ asserts the error prefix, `errors.Is` the injected mirror error, and exactly one
 | # | Command / action | Guard (stop when) |
 |---|---|---|
 | 1 | `bash $S/wt_setup.sh $WT spike/go-qdrant-rc1` | no `DONE` line |
-| 2 | Write the pins only (all cells; the `fakeVision` method and the forkrun/qdrant signatures may be added as stubs that return nil so the packages build). `bash $S/xsw_gate.sh unit` per key: expect STOP with the behaviour cells failing (RED). Copy the FAIL lines. Expected GREEN on base (refusals that hold today): S3 S4 S5 S6 S7 S8. Every other cell is RED | an existing test fails, or a cell outside S3-S8 passes on base: fix the pin (at most three cycles), then stop |
+| 2 | Write the pins only (all cells; the `fakeVision` method and the forkrun/qdrant signatures may be added as stubs that return nil so the packages build). `bash $S/xsw_gate.sh unit` per key: expect STOP with the behaviour cells failing (RED). Copy the FAIL lines. Expected GREEN on base: S3 S4 S5 S6 S7 S8 (refusals that hold today) and V3b (no call, which a nil stub also satisfies; Terra brief r1 F1). Every other cell is RED | an existing test fails, or a cell outside S3-S8 and V3b passes on base: fix the pin (at most three cycles), then stop |
 | 3 | The production change (C0, C1, C2) and the two existing tests' rows | none |
 | 4 | `bash $S/xsw_gate.sh unit` (all five keys) | STOP: fix, rerun 4 |
 | 5 | `bash $S/xsw_gate.sh go` | STOP: fix, rerun 5 |
-| 6 | Commit, staged by name: "fix(chunk): RC-731 fork chunk switch reaches the bounded engine; RC-733 mirror switch onto vision regions"; body: the write check before the first write, the bounded engine's switch shape, the per-chunk vision mirror; trailers `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3` | `git status --porcelain --untracked-files=no` not empty |
+| 6 | Commit, staged by name: "fix(chunk): RC-731 fork chunk switch reaches the bounded engine; RC-733 mirror switch onto vision regions"; body: the write check before the first write, the bounded engine's switch shape, the per-chunk vision mirror; trailers `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3` | `git status --porcelain --untracked-files=no` not empty, or `git ls-files --others --exclude-standard -- internal` not empty (the mutant restore cleans `internal/`) |
 | 7 | Write the mutants below as patches: edit, `git -C $WT diff > $EV/mutants/<id>.patch`, `git -C $WT checkout -- .` | none |
 | 8 | `bash $S/xsw_gate.sh mutants` | SURVIVED or PARTIAL: strengthen the pin, amend, rerun 4-8. INVALID: fix the patch |
 | 9 | Report | none |
@@ -182,3 +194,4 @@ Lead dry run on base `f79ddc2fee`, 2026-12-14, `CHECK_NAMES=0`, exit 0 for each 
 - Design: Terra r1 (`rc731_switch_fix_design_review_terra_r1.md`, F1-F7 folded in revision 2), Neon r2
   (`rc731_switch_fix_design_review_neon_r2.md`, R2-1 to R2-7 lead-verified and folded in revision 3 and the gate).
   Round cap reached for the design.
+- Brief: Terra r1 (`rc731_xsw_brief_review_terra_r1.md`, SHIP WITH CHANGES; F1-F4, X-1 and X-2 folded).
