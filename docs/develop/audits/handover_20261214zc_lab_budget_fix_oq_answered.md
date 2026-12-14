@@ -56,6 +56,15 @@ coding agents, Terra/Sol round 1, Neon round 2).
 - Then reply to prod with the numbers (copy the `from` address of its last message:
   `uds:/run/user/1000/cc-socks/3423301.sock`, "Ragflow Prod fixes").
 
+- Prod relay received after this handover (budget STOP, not yet registered), to register next budget day:
+  - New candidate, pre-existing, prod proposes D (test-only):
+    `test/testcases/test_web_api/test_message_app/test_message_routes_unit.py::test_search_message_rejects_top_n_above_rest_api_max`
+    fails on prod main at `c7954e87d8`: `AttributeError: _DummyMemoryApiService has no attribute 'search_message'`
+    (stale test stub). Found by the RC-643 existing-pin baseline; not in the gate. Give it an RC number, lab class
+    after a reach check, and include it in the reply with the N1-N7 numbers.
+  - RC-643 heads-up: U-A2 adds nullable `task.flow_id VARCHAR(32)` (OP1 a); queue message unchanged; the lab
+    mirrors it only if it adopts RC-643. Prod's proper relay follows after its U-A1 review.
+
 ## Carried (unchanged from 14zb)
 
 - RC-68's deferred live checks at the P-SYNC syncer deploy.
