@@ -210,6 +210,41 @@ Terra r1 (`review_design_terra_r1.md`, gpt-6.1-terra, high): APPROVE WITH CHANGE
 
 Round 2 (Neon) runs on the implementation diff, not on this table.
 
+## Brief-time amendments (lead, 2026-12-14, after an advisor pass; binding on the implementer brief)
+
+- **The `[WARN]` event is not observable in this tree.** `recordTaskEvent` is a no-op `func` in the `!ee` stub
+  (`internal/syncer/stub.go:11`); the enterprise build supplies the real one. The stub stays untouched (AGENTS.md
+  enterprise rule). So:
+  - R1 pins the outcome only (completes, a and c upserted, b Skipped, checkpoint saved, `CompleteSync` reached);
+  - the "no `[ERROR]`" clause needs no pin: the defer fires only on a non-nil returned `err`, so R1's completion
+    covers it;
+  - the `[WARN]` text is implemented as designed but UNVERIFIED in this build. The OQ-D2 acceptance ("the `[WARN]`
+    event already records it") and the deferred live check "expect `[WARN]`" rest on an event the lab binary
+    discards.
+  - Named question for Neon r2: should the skip also log through `common.Warn` (`sync_runner.go` already uses it,
+    `:191`), so the lab binary and the P-SYNC live check have evidence?
+- **W5: pointer, not value.** `download` returns `&webdavStatusError{…}` (`webdav.go:457`). W5 injects the pointer.
+  New cell **W5r**: a real 404 from W12's httptest server, through the real `client.download`, reaches
+  `ErrSourceDocumentGone`. Mutant `404-not-wrapped` must fail W5 and W5r.
+- **IT1-IT4 harness.** No runner-plus-real-sink test exists. The IT cells live in `internal/service/document`
+  (`rc68_*_integration_test.go`, tag `integration`, the mysql runner). They use the `storage.NewMemoryStorage()`
+  pattern of `fork_apply_mysql_integration_test.go:47-49` and call `DocumentService.Upsert` directly, with the
+  input the runner builds: run 2's `SourceDocument` carries the fetched `Blob` and `Fingerprint: ""`.
+  - `contentFingerprint` (connector) and `contentHashHex` (document) are unexported in different packages. Run 1's
+    eager fingerprint is therefore one golden literal: the xxh3-128 hex of fixed bytes, written in IT1.
+  - New unit cell **FP** in the connector package asserts `contentFingerprint(<same bytes>) == <same literal>`.
+  - The two pins together close the "`contentHashHex` ≠ `contentFingerprint`" kill.
+  - R1 also asserts that the fake sink receives a and c with the fetched `Blob` and an empty `Fingerprint`, which
+    is the unit-side half of the same contract.
+  - The parse start in IT2 needs the admission and publisher wiring of `newReparseFixture`
+    (`document_reparse_test.go:238`) and `recordingTaskPublisher` (`document_test.go:56`), or a dataset kind that
+    needs no admission.
+- **G4: the fold wins over the table.** Real delay (const 200 ms, 4 attempts, about 1.4 s), no seam.
+- **R2 holds as written.** `processDocuments` continues after a failed document (`sync_runner.go:378-383`), so a and c
+  are upserted.
+- Gate: `scripted_steps_20261212/rc68_gate.sh` (allowlist, cells, cited existing tests, mutants). Anchors:
+  `rc68r1_anchors.txt` (33/33 at `a1b0d83c5c`).
+
 ## Deferred (carried into DONE)
 
 At P-SYNC's syncer deploy: one live WebDAV sync with one failing file (expect FAIL with the message, then a retry

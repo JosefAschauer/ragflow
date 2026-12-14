@@ -1,0 +1,34 @@
+# RC-68 R1 + RC-745 (design audits/rc68_sync_20261214/DESIGN.md): lines the brief cites, path:line:ERE
+internal/syncer/sync_runner.go:398:result, err := r\.processDocument\(
+internal/syncer/sync_runner.go:431:^func \(r \*SyncRunner\) processDocument\(
+internal/syncer/sync_runner.go:449:sourceDocument\.Fingerprint != "" && resolved\.StoredFingerprint
+internal/syncer/sync_runner.go:459:blob, err := fetcher\.Fetch\(ctx, \*sourceDocument\.FetchRef\)
+internal/syncer/stub.go:11:^func recordTaskEvent\(string, int, string, string\) \{\}
+internal/syncer/connector/interface.go:35:^type Fetcher interface
+internal/syncer/connector/mock/mock.go:98:^func \(s \*SyncSession\) Fetch\(
+internal/syncer/connector/webdav.go:43:maxWebDAVResponseSize += 32 \* 1024 \* 1024
+internal/syncer/connector/webdav.go:71:downloadFile +func\(ctx context\.Context, fileURL string\)
+internal/syncer/connector/webdav.go:186:^func \(c \*WebDAVConnector\) OpenSync\(
+internal/syncer/connector/webdav.go:209:!c\.isAcceptedExtension\(file\) \|\| !file\.hasSize \|\| file\.size > c\.sizeThreshold
+internal/syncer/connector/webdav.go:212:blob, err := c\.downloadFile\(ctx, file\.url\)
+internal/syncer/connector/webdav.go:228:^func \(c \*WebDAVConnector\) OpenPrune\(
+internal/syncer/connector/webdav.go:235:!c\.isAcceptedExtension\(file\) \|\| !file\.hasSize \|\| file\.size > c\.sizeThreshold
+internal/syncer/connector/webdav.go:252:Fingerprint: +contentFingerprint\(blob\)
+internal/syncer/connector/webdav.go:302:applyResume
+internal/syncer/connector/webdav.go:457:&webdavStatusError\{status: resp\.StatusCode
+internal/syncer/connector/webdav.go:463:len\(blob\) > maxWebDAVResponseSize
+internal/syncer/connector/fingerprint.go:40:^func contentFingerprint\(data \[\]byte\) string
+internal/syncer/connector/gmail.go:834:err\.\(googleHTTPError\); ok
+internal/syncer/connector/gmail.go:843:^func isGoogleRateLimited\(err error\) bool
+internal/syncer/connector/gmail.go:859:case "rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "dailyLimitExceeded"
+internal/syncer/connector/google_drive.go:48:googleDriveListRetryCount += 4
+internal/syncer/connector/google_drive.go:49:googleDriveListRetryBaseDelay += 200 \* time\.Millisecond
+internal/syncer/connector/google_drive.go:379:isGoogleRateLimited\(err\)
+internal/syncer/connector/google_drive.go:639:isGooglePermissionDeniedOrNotFound\(err\)
+internal/syncer/connector/google_drive.go:678:isGooglePermissionDeniedOrNotFound\(err\)
+internal/syncer/connector/google_drive.go:935:isGooglePermissionDeniedOrNotFound\(err\)
+internal/syncer/connector/google_drive.go:967:isGooglePermissionDeniedOrNotFound\(err\)
+internal/syncer/README.md:366:^type Fetcher interface
+internal/service/sync_document_sink.go:83:^func IsRetryable\(err error\) bool
+internal/service/document/sync_document.go:87:contentHash := input\.SourceDocument\.Fingerprint
+internal/service/document/document_upload_helpers.go:10:^func contentHashHex\(blob \[\]byte\) string
