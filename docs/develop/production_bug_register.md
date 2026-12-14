@@ -11724,6 +11724,15 @@ not counted in the tally.
       - Class L follows as its own unit (invariant 331).
       - The lab class for class A is unchanged, **D**: the twin read of 2026-12-10 above, `CancelSessionRun` with an
         owner check. The `/v1/canvas` session items of the "also observed" line are now **RC-748** and **RC-749**.
+    - Prod ruling (relay 2026-12-14, prod `514a896c44`; plan `audits/aftermath_cleanup_20261204/plan_rc643_cancel_authz.md`
+      §4-§5):
+      - OP1 = **(a)** (operator): a nullable `Task.flow_id` (CharField 32), stamped by `queue_dataflow` on
+        `CANVAS_DEBUG_DOC_ID` rows, added in prod through the `db_models.py` migrate list. Shared-schema ruling.
+      - OP2-OP7: the plan's §5 defaults (OP4: class L refuses the whole request before any write; bears on RC-673).
+      - Order: RC-747 (S-2) is fixed first as its own class A unit, then U-A1.
+      - Lab: whether Go adopts `task.flow_id` (a `MigrateForkSteps` step and `--migrate`) is **open, lab's call**.
+        Not decided 2026-12-14; decide when the lab ports RC-643 class L or the dataflow cancel route (RC-673
+        trigger).
   - **RC-644 (lab Go, pre-existing; found by the U8 design review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8design_sol_r1.md`; gate lead-read): on the lab's Qdrant engine
     every dataset-structure compile (knowledge graph, mind map, and timeline once U8 restores it) fails at the
