@@ -1,6 +1,6 @@
 # Handover 2026-12-14zc (lab session): budget checker fixed, OQ-U7-1/2 answered, RC-747 widened
 
-This replaces 14zb. Next free register number: **RC-753**. The 12c rules still apply (scripted steps, Sonnet for
+This replaces 14zb. Next free register number: **RC-762** (RC-753..761 registered in the follow-up round, see below). The 12c rules still apply (scripted steps, Sonnet for
 coding agents, Terra/Sol round 1, Neon round 2).
 
 ## Budget: STOP today after ONE more round (operator 2026-12-14)
@@ -56,7 +56,9 @@ coding agents, Terra/Sol round 1, Neon round 2).
 - Then reply to prod with the numbers (copy the `from` address of its last message:
   `uds:/run/user/1000/cc-socks/3423301.sock`, "Ragflow Prod fixes").
 
-- Prod relay received after this handover (budget STOP, not yet registered), to register next budget day:
+- **Follow-up round DONE (2026-12-14):** RC-753..759 (N1-N7), RC-760 (webhook stub) and RC-761 (message-routes stub,
+  lab D: file not in the lab tree) are registered and sent to prod. Day closed at budget STOP; no auto-handoff.
+- Prod relay received after this handover (now registered as RC-761):
   - New candidate, pre-existing, prod proposes D (test-only):
     `test/testcases/test_web_api/test_message_app/test_message_routes_unit.py::test_search_message_rejects_top_n_above_rest_api_max`
     fails on prod main at `c7954e87d8`: `AttributeError: _DummyMemoryApiService has no attribute 'search_message'`

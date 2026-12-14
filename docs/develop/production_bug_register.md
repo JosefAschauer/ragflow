@@ -13452,7 +13452,34 @@ not counted in the tally.
     (`service/document/knowledge_compile_status.go:37-46`).
     - Lab: **C proposed** (a toggle during a running fork re-parse of the same document).
     - Prod: twin not checked.
-    - Next free register number: **RC-753**.
+  - **RC-753..RC-759 (fork Python, pre-existing; prod relay 2026-12-14 with the RC-747 widening, N1-N7; lab classes
+    lead-read 2026-12-14, light treatment: the agent routes are not census go-live routes).** Prod classes are prod's
+    to set; the lab proposes only where obvious.
+    - **RC-753 (N1, security): agentbot visitors share the beta token's tenant and can continue each other's
+      sessions.** Prod: **C proposed** by the lab, prod's call. Lab: **C proposed**, same shape. A Go session is
+      private to its `user_id` (`permission/database_source.go` `agentSessionResource`), but every visitor of one
+      beta token is the same principal. Not read further.
+    - **RC-754 (N2): C1 session-existence oracle** (missing and foreign sessions answer differently). Prod: class
+      pending. Lab: **D**. Go `RunAgent` wraps both as `ErrUserCanvasNotFound` (`service/agent.go:1821-1827`).
+    - **RC-755 (N3): duplicate-keyword `TypeError`** on the completion path. Prod: class pending. Lab: **D**. Python
+      kwargs handling; Go binds typed request structs.
+    - **RC-756 (N4): non-dict `metadata` answers 500.** Prod: class pending. Lab: **D**, typed struct binding.
+    - **RC-757 (N5): case-sensitive session/agent binding compare** in Python. Prod: class pending. Lab: **D**. Go
+      binds in SQL (`id = ? AND dialog_id = ?`, `dao/api_for_conversation.go:161-163`), one collation on both sides.
+    - **RC-758 (N6): C5 `release=true` with no published version fails mid-stream.** Prod: class pending. Lab: **D**.
+      Go has no C5 (`/v1/canvas`) route; agentbot `runReleasedAgent` fails before the stream starts.
+    - **RC-759 (N7): refusal timing differs because the full row is decoded before the binding check.** Prod: class
+      pending. Lab: **D**. One bound query; a foreign row never loads.
+  - **RC-760 (fork Python test harness, pre-existing, not gated; prod relay 2026-12-14): the webhook unit stub red
+    set.** The `api.apps` stub in `test_agents_webhook_unit.py` lacks `AUTH_JWT`; 17 red cells. Prod: class pending
+    (test-only). Lab: **D**, the file is not in the lab tree (checked 2026-12-14).
+  - **RC-761 (fork Python test, pre-existing, not gated; prod relay 2026-12-14, found by the RC-643 existing-pin
+    baseline): stale test stub.**
+    `test/testcases/test_web_api/test_message_app/test_message_routes_unit.py::test_search_message_rejects_top_n_above_rest_api_max`
+    fails on prod main `c7954e87d8` with `AttributeError: _DummyMemoryApiService has no attribute 'search_message'`.
+    Prod: **D proposed** by prod (test-only), prod's call. Lab: **D**, the file is not in the lab tree (checked
+    2026-12-14).
+    - Next free register number: **RC-762**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
