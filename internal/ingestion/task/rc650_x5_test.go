@@ -185,6 +185,21 @@ func (e *x5Engine) opCount(op string) int {
 func (e *x5Engine) GetType() string { return "elasticsearch" }
 
 func (e *x5Engine) Search(_ context.Context, req *enginetypes.SearchRequest) (*enginetypes.SearchResult, error) {
+	// The store's active-state read: X5 no longer issues it, but a fixture
+	// that answers it truthfully keeps the RC-737 pins red on a pre-put read.
+	if req.Filter["type_kwd"] == "wiki_map_active" {
+		if err := e.call("map-get"); err != nil {
+			return nil, err
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		for _, id := range req.Filter["id"].([]string) {
+			if payload, ok := e.maps[id]; ok {
+				return &enginetypes.SearchResult{Total: 1, Chunks: []map[string]any{{"id": id, "content_with_weight": payload}}}, nil
+			}
+		}
+		return &enginetypes.SearchResult{}, nil
+	}
 	rows, op := e.source, "source"
 	if _, snapshot := req.Filter["doc_id"].([]string); snapshot {
 		rows, op = e.snapshot, "snapshot"

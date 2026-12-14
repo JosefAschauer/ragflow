@@ -159,14 +159,16 @@ Page pins P5.1-P5.11 hold with these changes and additions. Tiers as the page gi
 - (a), (b): the page's lost-lease residuals, unchanged (A6/A7: STOPPED written outside `runTask`, no discard).
 - (c) K4: after a start without the clear (removed COMPLETED task row), a failed attempt leaves the earlier rows,
   some possibly overwritten in place with this attempt's content (whether compiled ids are deterministic is NOT READ),
-  until the next DONE (K11) or X7's next re-parse or delete pass. MAP rows that existed before and were rewritten
-  likewise keep this attempt's payload. Rows of earlier failed attempts likewise stay (residuals (a), (b)).
+  until the next DONE (K11) or X7's next re-parse or delete pass. Rows of earlier failed attempts likewise stay
+  (residuals (a), (b)). Changed by RC-737 (2026-12-14): every MAP key the attempt writes is in `NewIDs`, so the discard
+  deletes an overwritten MAP row too and the next compile finds no base and runs in full.
 - The discard's and the stale delete's check-then-act window (C4, K11).
 - (e) K11: a stale delete that fails after DONE leaves the stale rows searchable until the next re-parse; MAP rows of
   templates the attempt no longer produces are not in the snapshot (their `doc_id` is `wiki_map_active:<doc>`) and
   are never stale-deleted.
 - (d) The X6 dirty worker holds no run lease (§2.14 #11; 13v item-5 premise): a dirty compile claimed before the run
-  can write rows the run's snapshot then owns. X6's brief chooses the fence.
+  can write rows the run's snapshot then owns. X6's brief chooses the fence. Closed by X6: the dirty worker holds the
+  document's run lease for its write window (`wiki_dirty_fork.go:231`) and compares its MAP base under it.
 - RC-719: a wiki mode switch re-plans only documents compiled afterwards.
 - RC-723: the redelivery leg (user metadata written during the run is purged on redelivery).
 - K8: prod raises on a missing or invalid `mode` and on mixed modes across templates; Go defaults each template to
