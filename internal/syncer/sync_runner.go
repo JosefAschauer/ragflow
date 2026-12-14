@@ -457,6 +457,11 @@ func (r *SyncRunner) processDocument(ctx context.Context, taskContext dao.SyncTa
 			return service.DocumentUpsertResult{}, fmt.Errorf("connector session cannot fetch %s", sourceDocument.FetchRef.Key)
 		}
 		blob, err := fetcher.Fetch(ctx, *sourceDocument.FetchRef)
+		if errors.Is(err, syncerconnector.ErrSourceDocumentGone) {
+			// Return explicitly: the inner err shadows the named err the [ERROR] defer reads.
+			recordTaskEvent(taskContext.Task.ID, dao.EventTypeMessage, "file", "[WARN] File "+docID+" no longer exists at the source; skipped")
+			return service.DocumentUpsertResult{DocID: docID, Action: service.DocumentActionSkipped}, nil
+		}
 		if err != nil {
 			return service.DocumentUpsertResult{}, err
 		}

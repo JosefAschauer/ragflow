@@ -376,6 +376,8 @@ When to use:
 - Large files or remote attachments should only be downloaded when the runner decides an upsert is needed.
 - Connectors such as Google Drive or blob-like storage should prefer lazy download.
 
+A `Fetch` error that wraps `connector.ErrSourceDocumentGone` means the source answered that the listed item no longer exists. `SyncRunner` then counts the document as Skipped (stats `Skipped` covers "unchanged or vanished"), records a `[WARN]` file event and continues; the stored document stays until prune removes it. Only the WebDAV session returns it today. Any other `Fetch` error fails the document and the run.
+
 > [!NOTE]
 > `FetchRef`'s contents are defined by the connector itself, but must contain the full context needed for the download. The runner has no knowledge of the remote API's account, page token, file ID, or URL semantics.
 

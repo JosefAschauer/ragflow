@@ -206,18 +206,14 @@ func (c *WebDAVConnector) OpenSync(ctx context.Context, request SyncRequest) (Sy
 		if !start.Before(file.modified) || file.modified.After(end) {
 			continue
 		}
-		if !c.isAcceptedExtension(file) || !file.hasSize || file.size > c.sizeThreshold {
+		if !c.acceptedForSync(file) {
 			continue
 		}
-		blob, err := c.downloadFile(ctx, file.url)
-		if err != nil || len(blob) == 0 {
-			continue
-		}
-		documents = append(documents, c.buildDocument(file, blob, nameCounts))
+		documents = append(documents, c.buildDocument(file, nameCounts))
 	}
 	sort.Slice(documents, func(i, j int) bool { return documents[i].SourceID < documents[j].SourceID })
 
-	session := &webdavSyncSession{documents: documents, batchSize: c.batchSize}
+	session := &webdavSyncSession{connector: c, documents: documents, batchSize: c.batchSize}
 	if err := session.applyResume(request.Resume); err != nil {
 		return nil, err
 	}
@@ -241,15 +237,30 @@ func (c *WebDAVConnector) OpenPrune(ctx context.Context, request PruneRequest) (
 	return &webdavPruneSession{documents: documents, batchSize: c.batchSize}, nil
 }
 
-func (c *WebDAVConnector) buildDocument(file webdavFile, blob []byte, nameCounts map[string]int) SourceDocument {
+// acceptedForSync reports whether a listed file is delivered by a sync: an accepted extension and a
+// non-zero size within the lower of the configured threshold and the download cap. Prune keeps the wider
+// threshold-only filter, so its retain set stays a superset of this one.
+func (c *WebDAVConnector) acceptedForSync(file webdavFile) bool {
+	if !c.isAcceptedExtension(file) || !file.hasSize || file.size <= 0 {
+		return false
+	}
+	limit := c.sizeThreshold
+	if limit > maxWebDAVResponseSize {
+		limit = maxWebDAVResponseSize
+	}
+	return file.size <= limit
+}
+
+// buildDocument returns a lazy document: the body is fetched through the session, and the empty
+// fingerprint makes the document sink hash the fetched body.
+func (c *WebDAVConnector) buildDocument(file webdavFile, nameCounts map[string]int) SourceDocument {
 	return SourceDocument{
 		SourceID:           c.sourceID(file.url),
 		SemanticIdentifier: webdavSemanticIdentifier(file, c.remotePath, nameCounts),
 		Extension:          webdavExtension(file.url),
-		Blob:               blob,
+		FetchRef:           &FetchReference{Key: file.url, SizeHint: file.size},
 		UpdatedAt:          file.modified,
 		SizeBytes:          file.size,
-		Fingerprint:        contentFingerprint(blob),
 	}
 }
 
@@ -274,6 +285,7 @@ func (c *WebDAVConnector) isAcceptedExtension(file webdavFile) bool {
 }
 
 type webdavSyncSession struct {
+	connector *WebDAVConnector
 	documents []SourceDocument
 	batchSize int
 	index     int
@@ -292,6 +304,23 @@ func (s *webdavSyncSession) NextBatch(ctx context.Context) (SyncBatch, error) {
 	batch := SyncBatch{Documents: batchDocuments, Checkpoint: webdavSyncCheckpoint(batchDocuments[len(batchDocuments)-1])}
 	s.index = end
 	return batch, nil
+}
+
+// Fetch downloads one listed file. A 404 wraps ErrSourceDocumentGone; every other failure, a body over
+// the size cap included, is a per-document error.
+func (s *webdavSyncSession) Fetch(ctx context.Context, ref FetchReference) ([]byte, error) {
+	blob, err := s.connector.downloadFile(ctx, ref.Key)
+	if err != nil {
+		var statusErr *webdavStatusError
+		if errors.As(err, &statusErr) && statusErr.status == http.StatusNotFound {
+			return nil, fmt.Errorf("webdav file %s: %w", ref.Key, ErrSourceDocumentGone)
+		}
+		return nil, err
+	}
+	if len(blob) == 0 {
+		return nil, fmt.Errorf("webdav returned an empty body for a file listed with %d bytes", ref.SizeHint)
+	}
+	return blob, nil
 }
 
 // Close closes the WebDAV sync session.

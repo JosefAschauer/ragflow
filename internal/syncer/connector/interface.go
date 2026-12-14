@@ -18,6 +18,7 @@ package connector
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -31,9 +32,15 @@ type SyncSession interface {
 	Close() error
 }
 
+// ErrSourceDocumentGone is wrapped by a Fetcher's error when the source answers that the
+// listed item no longer exists. SyncRunner counts such a document as skipped instead of
+// failing the run. Every other Fetch error is a per-document failure.
+var ErrSourceDocumentGone = errors.New("source document no longer exists")
+
 // Fetcher lazily downloads a source document body.
 type Fetcher interface {
-	// Fetch downloads a delayed source document body.
+	// Fetch downloads a delayed source document body. It returns an error wrapping
+	// ErrSourceDocumentGone when the source reports the item as deleted.
 	Fetch(ctx context.Context, ref FetchReference) ([]byte, error)
 }
 

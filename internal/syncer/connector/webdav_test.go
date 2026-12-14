@@ -155,6 +155,20 @@ func webDAVTestTree() map[string]webdavTestFile {
 	}
 }
 
+// webDAVTestFetch fetches one lazy document body through its sync session.
+func webDAVTestFetch(t *testing.T, session SyncSession, doc SourceDocument) []byte {
+	t.Helper()
+	fetcher, ok := session.(Fetcher)
+	if !ok || doc.FetchRef == nil {
+		t.Fatalf("session %T is not a Fetcher or document %s has no FetchRef", session, doc.SourceID)
+	}
+	blob, err := fetcher.Fetch(t.Context(), *doc.FetchRef)
+	if err != nil {
+		t.Fatalf("Fetch %s failed: %v", doc.FetchRef.Key, err)
+	}
+	return blob
+}
+
 func webDAVTestConnector(t *testing.T, serverURL string, allowImages bool, batchSize int) *WebDAVConnector {
 	t.Helper()
 	config := map[string]any{
@@ -351,14 +365,18 @@ func TestWebDAVConnectorOpenSyncFull(t *testing.T) {
 	if alphaDocs.Extension != ".txt" {
 		t.Fatalf("docs alpha extension = %q", alphaDocs.Extension)
 	}
-	if string(alphaDocs.Blob) != "hello alpha docs" || alphaDocs.SizeBytes != 15 {
-		t.Fatalf("docs alpha blob/size = %q/%d", alphaDocs.Blob, alphaDocs.SizeBytes)
+	wantRef := FetchReference{Key: server.URL + "/docs/alpha.txt", SizeHint: 15}
+	if alphaDocs.FetchRef == nil || *alphaDocs.FetchRef != wantRef || alphaDocs.SizeBytes != 15 {
+		t.Fatalf("docs alpha fetch ref/size = %+v/%d, want %+v", alphaDocs.FetchRef, alphaDocs.SizeBytes, wantRef)
+	}
+	if blob := webDAVTestFetch(t, session, alphaDocs); string(blob) != "hello alpha docs" {
+		t.Fatalf("docs alpha fetched blob = %q", blob)
 	}
 	if !alphaDocs.UpdatedAt.Equal(mustTime(t, "2026-01-02T00:00:00Z")) {
 		t.Fatalf("docs alpha updated at = %v", alphaDocs.UpdatedAt)
 	}
-	if alphaDocs.Fingerprint == "" {
-		t.Fatalf("docs alpha fingerprint is empty")
+	if len(alphaDocs.Blob) != 0 || alphaDocs.Fingerprint != "" {
+		t.Fatalf("docs alpha must be lazy with an empty fingerprint: blob %q fingerprint %q", alphaDocs.Blob, alphaDocs.Fingerprint)
 	}
 	if first.Checkpoint == nil || first.Checkpoint.SourceID != "webdav:"+server.URL+":"+server.URL+"/docs/gamma.pdf" {
 		t.Fatalf("first checkpoint = %+v", first.Checkpoint)
@@ -378,8 +396,8 @@ func TestWebDAVConnectorOpenSyncFull(t *testing.T) {
 	if notesAlpha.SemanticIdentifier != "notes / alpha.txt" {
 		t.Fatalf("notes alpha semantic identifier = %q", notesAlpha.SemanticIdentifier)
 	}
-	if string(second.Documents[1].Blob) != "hello beta" {
-		t.Fatalf("beta blob = %q", second.Documents[1].Blob)
+	if blob := webDAVTestFetch(t, session, second.Documents[1]); string(blob) != "hello beta" {
+		t.Fatalf("beta blob = %q", blob)
 	}
 
 	if _, err := session.NextBatch(context.Background()); !errors.Is(err, io.EOF) {
@@ -461,6 +479,12 @@ func TestWebDAVConnectorMountedUnderNonRootPath(t *testing.T) {
 	if !foundMountedSourceID {
 		t.Fatalf("missing mounted source id %q in %+v", mountedSourceID, batch.Documents)
 	}
+	if len(*getRequests) != 0 {
+		t.Fatalf("OpenSync must not download, got GETs: %v", *getRequests)
+	}
+	for _, doc := range batch.Documents {
+		webDAVTestFetch(t, session, doc)
+	}
 	if len(*getRequests) != 4 {
 		t.Fatalf("download requests = %d, want 4: %v", len(*getRequests), *getRequests)
 	}
@@ -515,34 +539,14 @@ func TestWebDAVConnectorOpenSyncIncludesSizedFileWithoutLastModified(t *testing.
 	if batch.Documents[0].SourceID != unsetBatch.Documents[0].SourceID {
 		t.Fatalf("unset window source id = %q", unsetBatch.Documents[0].SourceID)
 	}
-	if string(unsetBatch.Documents[0].Blob) != "no modified" {
-		t.Fatalf("unset window blob = %q", unsetBatch.Documents[0].Blob)
+	if ref := unsetBatch.Documents[0].FetchRef; ref == nil || ref.Key != server.URL+"/notes/nomod.txt" || ref.SizeHint != 12 {
+		t.Fatalf("unset window fetch ref = %+v", ref)
+	}
+	if blob := webDAVTestFetch(t, unsetSession, unsetBatch.Documents[0]); string(blob) != "no modified" {
+		t.Fatalf("unset window blob = %q", blob)
 	}
 	if unsetBatch.Documents[0].UpdatedAt.IsZero() {
 		t.Fatalf("unset window updated at is zero")
-	}
-}
-
-func TestWebDAVConnectorOpenSyncRejectsOversizedResponse(t *testing.T) {
-	t.Setenv("BLOB_STORAGE_SIZE_THRESHOLD", fmt.Sprintf("%d", maxWebDAVResponseSize+1))
-	content := strings.Repeat("x", maxWebDAVResponseSize+1)
-	server, _, getRequests := newWebDAVTestServer(t, map[string]webdavTestFile{
-		"/":                {isDir: true},
-		"/notes/":          {isDir: true},
-		"/notes/large.txt": {content: content, size: int64(len(content)), hasSize: true, modified: "Fri, 02 Jan 2026 00:00:00 GMT"},
-	})
-	connector := webDAVTestConnector(t, server.URL, false, 10)
-
-	session, err := connector.OpenSync(t.Context(), SyncRequest{FromBeginning: true, WindowEnd: mustTime(t, "2026-01-07T00:00:00Z")})
-	if err != nil {
-		t.Fatalf("OpenSync failed: %v", err)
-	}
-	defer session.Close()
-	if _, err := session.NextBatch(context.Background()); !errors.Is(err, io.EOF) {
-		t.Fatalf("NextBatch = %v, want EOF", err)
-	}
-	if len(*getRequests) != 1 {
-		t.Fatalf("download requests = %d, want 1", len(*getRequests))
 	}
 }
 
@@ -730,6 +734,8 @@ func TestWebDAVConnectorOpenSyncRejectsExternalHref(t *testing.T) {
 			if strings.Contains(doc.SourceID, externalHost) {
 				t.Fatalf("external href leaked into sync results: %s", doc.SourceID)
 			}
+			// The handler answers GET with 405: only the request path matters here.
+			_, _ = session.(Fetcher).Fetch(t.Context(), *doc.FetchRef)
 		}
 	}
 

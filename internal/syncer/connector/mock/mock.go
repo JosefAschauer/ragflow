@@ -33,6 +33,8 @@ type Connector struct {
 	PruneBatches                []syncerconnector.PruneBatch
 	PruneErrAt                  int
 	FetchBlobs                  map[string][]byte
+	// FetchErrors makes Fetch fail for a key; it is checked before FetchBlobs. Nil keeps the blob behaviour.
+	FetchErrors                 map[string]error
 	OnSyncBatch                 func(index int)
 	OnPruneBatch                func(index int)
 	SyncRequests                []syncerconnector.SyncRequest
@@ -96,6 +98,9 @@ func (s *SyncSession) NextBatch(ctx context.Context) (syncerconnector.SyncBatch,
 
 // Fetch returns a configured lazy blob.
 func (s *SyncSession) Fetch(ctx context.Context, ref syncerconnector.FetchReference) ([]byte, error) {
+	if err := s.connector.FetchErrors[ref.Key]; err != nil {
+		return nil, err
+	}
 	return s.connector.FetchBlobs[ref.Key], nil
 }
 
