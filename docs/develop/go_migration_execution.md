@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14c): RC-650 X8 verified, merged and deployed; RC-732
+
+- **X8 merged** (`3a042e02d0`, no-ff of `rc650/x8` at `cd4c61f1fa` = `0ccb79cd7f` + spike docs). Lead gate rerun on
+  `0ccb79cd7f`: `go`, `unit` (dd/sv/en), `it` (di/vi) all `ok`, every X8 cell PASS; 14/14 mutants killed; Terra r1
+  `audits/rc650_x8_review_terra_r1.md`: SHIP, 0 findings.
+- **Deployed** binary `097cf47c…` (LLD 20.1.8, four help modes rc 0), no migration, 0 restarts. Deploy smoke PASS: a
+  throwaway fork dataset's `chunks_` collection is gone after `DELETE /datasets`. Retrieval smoke 200 × 30 on
+  Psychology, music and TCM; log scan clean. Record: `audits/rc650_x8_deploy_20261214/README.md`.
+- **RC-732** (C provisional): a create admitted before a delete commits can orphan a `chunks_` collection after the
+  post-commit drop (Terra brief r1 F5, code read). One pre-X8 orphan collection (`…_d1dedb1d…`) is on qdrant-go, left
+  in place.
+- Trial record: X8 entry in `scripted_steps_20261212/trial_record.md`.
+
 ## 2026-12-14 (14b): X8 briefed and implementing; X6 fence designed and reviewed; X10 mapped; RC-731
 
 - **X8**: brief `audits/rc650_x8_implementer_brief.md` and gate `scripted_steps_20261212/x8_gate.sh` (lead dry run
