@@ -37,6 +37,21 @@ switch that works on a fork dataset.
 
 ## 1. Change
 
+Revision 2 folds Terra r1 (`rc731_switch_fix_design_review_terra_r1.md`, DO NOT SHIP: F1 blocker, F3 major, F2/F4-F7
+minor).
+
+**C0, write check before the first write (Terra F1; prod invariant 228, `ragflow_p1 chunk_api.py:392-402`,
+`:1661-1665`):** in `SwitchChunks`, every requested id is read (`GetChunk`, as today) and checked **before** any
+engine write, version or mirror. A refusal fails the whole request with
+`fmt.Errorf("can't switch %s: %s", id, reason)` and writes nothing. The reasons are:
+- `not found`: no row;
+- `not a chunk of this document`: the row's `doc_id` differs;
+- `not a chunk`: the row has a non-empty `compile_kwd`.
+
+A `GetChunk` error now fails the request instead of being logged. Without a row, membership cannot be checked, and
+the vision mirror would otherwise act on an unverified id. The rule is one helper, `chunkWriteRefusal(row,
+documentID) string`, beside `chunkSnapshotAvailability`. It applies to every dataset kind, as in prod.
+
 **C1, bounded engine (`internal/engine/qdrant/docengine.go`), availability shape only:**
 
 - Value: accept `{available_int}` as today, or `{available_int, id}` when `id` is a string equal to the condition's
@@ -49,6 +64,8 @@ switch that works on a fork dataset.
   purpose: Go has no pre-write membership check like prod's invariant 228, so the scope is what keeps a switch
   inside its document.
 - The doc comment of `UpdateChunks` lists the new accepted shape.
+- Side shapes this relaxation also admits (Terra F2), with nothing wider than the existing `{id:[..]}`:
+  `{id:[list], doc_id}` and `{id:"c"}` with `{available_int}`. Both are defined as accepted and pinned (S10).
 
 **C2, vision mirror:**
 
@@ -64,7 +81,7 @@ switch that works on a fork dataset.
   profile → nil, else one `GetWithVisionGeneration` read.
 - `SwitchChunks`: after `s.markWikiDirty(...)`, call `forkrun.SetVisionChunkAvailability(ctx, s.docEngine,
   targetTenantID, datasetID, chunkIDs, availableInt)` with **all** requested ids. On error return
-  `fmt.Errorf("vision availability update failed: %w", err)`.
+  `fmt.Errorf("vision availability update failed (repeat the switch to repair it): %w", err)` (Terra F5).
   - No revert, as in prod. The text switch and its version stand, and the dirty mark has already run.
   - A retry heals: the chunk no longer moves, so no version is written, while the engine write and the mirror run
     for every id again.
@@ -86,11 +103,20 @@ switch that works on a fork dataset.
 | V1 | engine/qdrant | `SetVisionChunkAvailability` with both collections present | two requests, filters and payload as in C2 |
 | V2 | engine/qdrant | per-dataset missing / legacy missing / empty ids / available=2 / duplicate ids | skip / skip / no request / error / one entry each |
 | V3 | ingestion/forkrun | no fork profile; profile at generation g | no call; call with g |
-| W1 | service/chunk | `SwitchChunks` success | the mirror gets all requested ids (moved or not) and `availableInt`, after the dirty mark |
-| W2 | service/chunk | mirror error | error returned with the prefix; no revert call; dirty mark ran; version committed |
+| W1 | service/chunk | `SwitchChunks` success | the mirror gets all requested ids (moved or not) and `availableInt`, after the dirty mark (`markWikiDirtyFunc`); the exact engine maps are recorded and equal the shared golden |
+| W2 | service/chunk | mirror error | error returned with the prefix; `markWikiDirtyFunc` ran; no revert call. The version clause is ee-only: under `!ee` (`stub.go`) no version exists and `revertChunkSwitches` never runs (Terra F4) |
+| W3a/b/c/d | service/chunk | a foreign-doc id / a missing id / a `compile_kwd` row / one valid plus one foreign id | refused with the C0 reason; **no** engine write, mirror call or dirty mark |
+| W3e | service/chunk | `GetChunk` error | request fails; no write |
+| W4 | service/chunk | stateful: per-dataset mirror succeeds, legacy fails; second identical call | the second call repeats the engine write and both mirror writes (Terra F3: pins the retry argument) |
+| S10 | engine/qdrant | `{id:["a","b"],doc_id:"d"}` and `{id:"c"}` with `{available_int}` | accepted; filter as S1 (Terra F2) |
+| V3b | ingestion/forkrun | fork mode off / nil DB | no call (twin of `forkmode_off_test.go:61`) |
 
-Use each package's existing fakes and `httptest` Qdrant pattern. Pins drive the maps `SwitchChunks` builds, not a
-hand-made sibling shape (S9, W1).
+Use each package's existing fakes and `httptest` Qdrant pattern. For W1-W4, use the `visionStatusEngine` pattern
+(`document_vision_status_test.go:26-45`): `forkmode` on and an engine that exposes a concrete `*qdrant.Client` over
+`httptest` (Terra F7). Pins drive the maps `SwitchChunks` builds, not a hand-made sibling shape. W1 records them, and
+S1, S2 and S9 load the same golden (`testdata/rc731_switch_maps.json` beside each test, or one shared Go var in a
+`_test.go` per package, kept equal by W1; Terra F6). Test doubles that embed `VisionLifecycle` (`purge_test.go:352`
+`fakeVision`; `fork_done_gate_test.go:654`, `fork_purge_open_test.go:70`) gain or tolerate the new method.
 
 ## 3. Verification and deploy smoke
 
@@ -105,4 +131,7 @@ hand-made sibling shape (S9, W1).
 ## 4. Out of scope (recorded)
 
 - RC-416 (chunk edit vision resync, its `available` twin).
-- Prod's invariant-228 membership pre-check: Go scopes by `doc_id` instead (C1). Not a defect; noted for parity.
+- Accepted gap, prod parity (Terra F5): when the mirror fails after the text switch, the chunk reads disabled while
+  its regions stay enabled until it is switched again. The web client does not refetch on error. A revert is not a
+  clean fix: `!ee` has none, and a mirror-before-commit order can diverge the same way on an enable. The error text
+  tells the user to repeat the switch.

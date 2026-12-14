@@ -1,0 +1,21 @@
+Round 2 (final, round cap) read-only review of a DESIGN page: /home/jo/rf/ragflow_go/docs/develop/audits/rc650_x6_fence_design.md (revision 2). You must NOT modify any file.
+
+TOOL LIMITS: you may not execute bash, sh, python or any script or `-c` snippet (a denied command ends your run with no output); reason from the source; mark behavioural claims as INFERRED. Web search only for public third-party documentation (Go standard library, GORM, MySQL); queries contain no repository identifiers, paths or code; never search for RAGFlow or this project's code; cite the URL and mark the claim EXTERNAL; where it conflicts with the repo, the repo wins. Prefer your own file tools (read_file). Do NOT read any .git file.
+
+HARD FACTS (verified by the lead this session):
+- Repository /home/jo/rf/ragflow_go, branch spike/go-qdrant-rc1, HEAD f79ddc2fee. Nothing in the page is implemented; no pins exist yet. Go code under internal/.
+- Round 1 (Sol) record with findings F1-F11: /home/jo/rf/ragflow_go/docs/develop/audits/rc650_x6_fence_review_sol_r1.md. Read it first; the page's revision note says how each finding was folded.
+- F2 (a fork chunk switch is refused by the bounded engine) is fixed by a separate unit X-SW (design docs/develop/audits/rc731_switch_fix_design.md), which X6 will be based on. Do not review X-SW.
+- Lead-verified this session: BumpWikiDocumentDirtyRevision only raises the revision of an existing row (internal/ingestion/knowledge_compile/wiki_dirty.go:162-176); markWikiDocumentDirty creates or raises+re-pends (:100-158). compileDirtyWikiDocument's three full-delete branches return before sources are loaded (internal/ingestion/task/knowledge_compiler_wiring.go:198-245). The MAP active state is read once per compile under a key of tenant/dataset/doc/template fingerprint/LLM fingerprint (internal/ingestion/component/knowledge_compiler/wiki/wiki_map_cache.go:40-60); X5 puts it under the run lease at internal/ingestion/task/fork_compile_run.go:180-196. RemoveChunks returns before markWikiDirty when stats or version errors (internal/service/chunk/chunk.go:1834-1878).
+- The repo's codegraph index covers internal/; use the codegraph MCP tool or CLI for callers and impact.
+
+IMPACT FIRST: for BumpWikiDocumentDirtyRevision, replaceDirtyWikiProducts, compileDirtyWikiDocument, loadActiveSourceChunks, HoldRunLease and the X5 MAP put site, list callers before judging. Include an "Impact checked" section.
+
+QUESTIONS (narrow):
+1. Resolution table: for each Sol r1 finding F1-F11, is the revision's fold correct and complete? RESOLVED / PARTIAL / NOT RESOLVED with evidence.
+2. Step 6 (X5 bumps after its MAP puts, under L): is the ordering argument right? Is there an interleaving where W reads the pre-put MAP state and still passes the revision check? Does the bump on X5's path have callers or failure modes the page misses (e.g. a bump error failing an otherwise good run)?
+3. I8 and I14: is "the late mark re-pends and recompiles" true given processWikiDirty deletes the row at (revision, owner)? Is the status-toggle equivalence argument (I14) sound?
+4. Step 2: is loading sources on every branch and digesting doc row + template ids + LLM id + ordered (id, content_with_weight) sufficient against the compile's actual inputs? Anything read by the compile but outside S and not fenced by step 6?
+5. Pins: any pin that cannot bite, or any listed mutant that survives every pin.
+
+Report each finding as: ID, VERDICT (BLOCKER/MAJOR/MINOR), REASON, EVIDENCE (file:line), SCOPE (what a fix may touch). Only new findings or unresolved r1 findings; no wording nits unless a citation is wrong. End with SHIP / SHIP WITH CHANGES / DO NOT SHIP.
