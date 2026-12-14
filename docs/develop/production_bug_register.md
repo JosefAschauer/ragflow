@@ -12938,6 +12938,13 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       knowledgebase-row read (`fork_qdrant_router.go:126-137`). X8 extends the window to a fork dataset's compile
       collection. The user delete removes the rows inside its transaction (`user_delete.go:1226`, `:1350`), which
       fences only up to its commit. Sibling: RC-734.
+    - **Class settled 2026-12-14 (session 14q, lead): C stands, no longer provisional.** A leftover compile claim
+      after the commit cannot recreate a collection: RC-734's 14q check shows `admitCreate` refusing it. The window
+      stays the one above, a create admitted before the commit.
+      - Re-check trigger: the next change to `ChunkStore.ensureStore`/`AdmitCreate`, to `admitCreate`, or to the
+        delete's drop order (`dropCompileStoreAfterDelete`, `dropDatasetStoresAfterDelete`). Also any qdrant-go
+        `chunks_` collection whose dataset id has no knowledgebase row, other than the known pre-X8 `…_d1dedb1d…`.
+      - Prod parity: not checked (prod's connector is Python).
   - **RC-733 (lab Go, found 2026-12-14 while designing the RC-731 fix; code read, lead-verified): a fork chunk switch
     never mirrors availability onto the chunk's vision region points.** Prod's switch calls
     `DocumentService.update_vision_regions_availability` on every requested chunk id, keyed by
@@ -12976,6 +12983,26 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Lab: **C** (provisional: a row leak unless the claim acts on it). Trigger: the next change to `deleteDataset`'s
       row transaction or to the compile scheduler's claim. Fix direction (not designed): delete the row in the
       dataset delete's transaction (the user delete's twin) and have the lock refuse a missing knowledgebase row.
+    - **Class settled 2026-12-14 (session 14q, code read, lead): C stands, no longer provisional.** The trigger has
+      not fired: since registration only a test file changed under `service/dataset/` and `knowledge_compile/`
+      (`95c7693b7c`).
+      - The claim does act on a leftover row. `deleteDataset` also leaves the dataset's
+        `knowledge_compile_backlog`/`_inflight` rows. `findClaimableID` (`scheduler.go:863-876`) picks any
+        non-failed row with no live lease and a queued entry, and `claimRow` (`:414-511`) claims it. A dataset
+        deleted with queued compile events is therefore processed after its delete.
+      - That processing cannot write a store back. The delete's transaction removes the fork profile row
+        (`crud.go:581-583`), so the router sends the dataset to the upstream surface. `admitCreate`
+        (`fork_qdrant_router.go:126-142`) refuses a create without a knowledgebase row (`ErrUpstreamDatasetMissing`).
+        `processBatch` drops a completion whose document row is gone, unless the same batch holds a doc_deleted
+        (`consumer.go:743-754`).
+      - Effect: leaked rows (lock row, queue rows, dataset compile log) and at most `maxClaimAttempts` = 3
+        failed claims (`scheduler.go:68`). After those the row is `failed` and `findClaimableID` skips it. Each
+        retract's delete is scoped to the deleted dataset. No wrong answer and no data loss.
+      - Not read: the retract path's store delete against a dropped collection (an ack or a counted failure; either
+        way it ends in the bounded leak above) and the artifact-version flush (`withArtifactVersionBatch`) for a
+        deleted dataset.
+      - Prod parity: n/a. Python prod has no `knowledge_compile` table; the hits in `ragflow_p1` are Go upstream files.
+      - The fix, when the trigger fires, must also delete the queue rows.
   - **RC-735 (lab Go, found by the RC-650 X6 fence review, Sol r1 F3, lead-verified 2026-12-14): a chunk remove whose
     engine delete landed skips the Wiki dirty mark when the stats or version step then errors.**
     `RemoveChunks` (`internal/service/chunk/chunk.go:1834-1878`) returns at the `decrementChunkStats` error or the
