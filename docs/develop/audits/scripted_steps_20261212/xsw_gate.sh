@@ -32,13 +32,17 @@ ALLOW=(
   internal/service/chunk/rc731_xsw_test.go
   # C0 refuses a missing row: these two existing switch tests return no row today and need one.
   internal/service/chunk/chunk_test.go internal/service/chunk/chunk_permissions_test.go
+  # C1 admits the two side shapes TestUpdateChunksRefusesOtherShapesBeforeHTTP lists as refused (Neon r2 R2-2).
+  $QD/docengine_test.go
+  # The one switch-map golden S1/S2 (qd), S9 (en) and W1 (ch) read by relative path (Neon r2 R2-3).
+  $QD/testdata/rc731_switch_maps.json
   internal/ingestion/forkrun/purge_test.go internal/ingestion/service/fork_done_gate_test.go
   internal/ingestion/service/fork_purge_open_test.go
 )
-# Lines X-SW keeps (file|line): each must occur exactly once outside a comment.
+# Lines X-SW keeps (file|count|line): each must occur exactly <count> times outside a comment.
 KEEP=(
-  "internal/service/chunk/chunk.go|s.markWikiDirty(ctx, targetTenantID, datasetID, documentID, chunkIDs, historyVersion)"
-  "internal/service/chunk/chunk.go|s.revertChunkSwitches(ctx, indexName, datasetID, documentID, applied)"
+  "internal/service/chunk/chunk.go|1|s.markWikiDirty(ctx, targetTenantID, datasetID, documentID, chunkIDs, historyVersion)"
+  "internal/service/chunk/chunk.go|2|s.revertChunkSwitches(ctx, indexName, datasetID, documentID, applied)"
 )
 declare -A PKGDIR=([qd]=$QD [en]=internal/engine [fr]=internal/ingestion/forkrun [ch]=internal/service/chunk [is]=internal/ingestion/service)
 declare -A CELLS=(
@@ -58,7 +62,10 @@ declare -A MUT_CELLS=(
   [qd-side-shapes-refused]="S10" [fr-forkmode-ignored]="V3b"
   [ch-no-mirror]="W1" [ch-mirror-moved-only]="W1" [ch-mirror-error-dropped]="W2" [ch-mirror-reverts]="W2"
   [ch-no-write-check]="W3a W3b W3c W3d" [ch-no-compile-kwd-check]="W3c" [ch-check-after-first-write]="W3d"
-  [ch-getchunk-error-logged]="W3e" [ch-skip-unmoved]="W4")
+  [ch-getchunk-error-logged]="W3e" [ch-skip-unmoved]="W4"
+  # Neon r2 R2-7: one mutant per remaining clause.
+  [qd-empty-scalar-id]="S6" [qd-vision-empty-request]="V2" [qd-vision-bad-available]="V2" [fr-nil-db]="V3b"
+  [ch-mirror-before-mark]="W1" [ch-error-text]="W2" [ch-no-docid-check]="W3a")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
 pkg_block() { awk -v n="$2" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
@@ -99,9 +106,9 @@ go)
     [ -z "$bad" ] || stop gofmt "not gofmt-clean: $bad (fix: gofmt -w <file>, then rerun go)"
   fi
   for kv in "${KEEP[@]}"; do
-    f=${kv%%|*}; l=${kv#*|}
+    f=${kv%%|*}; rest=${kv#*|}; want=${rest%%|*}; l=${rest#*|}
     n=$(grep -F -- "$l" "$WT/$f" | grep -cvE '^[[:space:]]*//')
-    [ "$n" = 1 ] || stop keep "$f must keep exactly one '$l' (found $n)"
+    [ "$n" = "$want" ] || stop keep "$f must keep exactly $want '$l' (found $n)"
   done
   echo "ok   step=scope+gofmt+keep ${#touched[@]} files"
   ;;
