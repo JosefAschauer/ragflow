@@ -73,6 +73,12 @@ Nothing here is implemented yet.
     stored document stays until prune deletes it, which it does only with `sync_deleted_files`. Today such a file
     is also kept (it is silently dropped before delivery).
   - Rejected: a WebDAV-local nil-blob return. The runner would upsert an empty body.
+  - The implementation must `return …, nil` explicitly in the mapping. The inner `blob, err :=` (`:459`) shadows
+    the named `err` that the `[ERROR]` defer reads (`:434-443`) (Terra r1).
+  - Documented in `internal/syncer/README.md`, in the `Fetcher` section (`:364-380`): the sentinel, who returns it,
+    and that the runner counts the document as Skipped (Terra r1 F6).
+  - Test support: `mock.SyncSession.Fetch` (`internal/syncer/connector/mock/mock.go:98-100`) gets a per-key error
+    field (`FetchErrors map[string]error`) for R1-R3 (Terra r1 F4).
 - **D2 (lazy WebDAV documents).**
   - `OpenSync` no longer downloads. Each accepted in-window file becomes a `SourceDocument` with
     `FetchRef{Key: file.url, SizeHint: file.size}`, `Blob: nil` and `Fingerprint: ""`. `SizeBytes`,
@@ -87,7 +93,15 @@ Nothing here is implemented yet.
     ≤ `min(c.sizeThreshold, maxWebDAVResponseSize)`. One helper, used by `OpenSync`.
   - `OpenPrune` keeps its current filter (accepted extension, has a size, size ≤ threshold). The prune retain set
     stays a superset of what sync accepts, so `DeleteStale` never deletes a document sync would still deliver.
-    Zero-size and over-cap files are retained by prune and never synced, which is unchanged behaviour.
+    Prune retains zero-size and over-cap files, and from R1 on sync no longer delivers them.
+  - Behaviour change, recorded (Terra r1 F5):
+    - Today, a file listed with size 0 is still delivered when its GET returns a body (`webdav.go:212-215` checks
+      only the body). Prod checks only the downloaded body too (`ragflow_p1 webdav_connector.py:305`).
+    - Under D3 such a file is dropped at listing, which is a divergence from prod for servers whose listed size
+      disagrees with the body.
+    - Lead choice: keep the listing filter, which was approved at the enumeration step. A size-0 listing that
+      serves bytes is a server inconsistency, and deciding at fetch time would need a second skip meaning for the
+      sentinel ("empty") next to "vanished".
 - **D4 (WebDAV `Fetch`).**
   - The session implements `Fetcher`. It reaches the connector's `downloadFile` hook, so tests keep overriding it.
   - The outcomes:
@@ -122,7 +136,11 @@ Each row is one pin. "Kill" names the mutant the pin must fail on. All pins are 
 | R1 | Runner | mock session, batch [a, b(gone), c], `Fetch(b)` returns wrapped `ErrSourceDocumentGone` | run completes; a and c upserted; b counted Skipped; checkpoint saved; `CompleteSync` reached; one `[WARN]` event for b and no `[ERROR]` | sentinel not mapped (run fails) |
 | R2 | Runner | same, `Fetch(b)` returns a plain error | a and c upserted; run returns the error; `CompleteSync` not reached; checkpoint of this batch not saved | plain error mapped to skip |
 | R3 | Runner | `Fetch(b)` returns `fmt.Errorf("x: %w", ErrSourceDocumentGone)` wrapped twice | Skipped (as R1) | `==` instead of `errors.Is` |
-| IT1 | Runner + real sink (IT) | WebDAV-shaped lazy doc, empty fingerprint, same bytes on two runs | run 2: action Skipped by the sink, `content_hash` unchanged, no new storage object, no second parse task | sink hash skip bypassed |
+| W12 | Fetch, real body cap | httptest server: listing size ≤ cap, GET body cap+1 bytes | error, not gone (replaces `webdav_test.go:526-547`) | remove the size check at `webdav.go:459-465` |
+| IT1 | Runner + real sink (IT) | run 1 stores the row with the eager shape (`Fingerprint = contentFingerprint(blob)`, today's code); run 2 lazy doc, empty fingerprint, same bytes; auto_parse on, task row present | run 2: Skipped by the sink, `content_hash` unchanged, no new storage object, no new parse task | sink hash skip bypassed; `contentHashHex` ≠ `contentFingerprint` |
+| IT2 | Post-write (IT) | as IT1, auto_parse on, task row deleted before run 2 | a parse task is created for the unchanged document (the existing "ensure" repair, now reached by WebDAV; pinned so the behaviour is explicit) | `task == nil` branch removed |
+| IT3 | Post-write (IT) | as IT1, auto_parse off, task row deleted | no parse task | auto_parse ignored |
+| IT4 | Post-write (IT) | as IT1, run 2 with a changed `SemanticIdentifier` | document and file row renamed, content not rewritten | name re-align removed |
 | G1 | `isGoogleRateLimited` | 403, body `{"error":{"errors":[{"reason":"dailyLimitExceeded"}]}}` | true | empty case body |
 | G2 | `isGoogleRateLimited` | 403, body `{"error":{"status":"RESOURCE_EXHAUSTED"}}` | true | empty case body |
 | G3 | `isGoogleRateLimited` | 403, body `{"error":{"errors":[{"reason":"forbidden"}],"status":"PERMISSION_DENIED"}}` | false; `isGooglePermissionDeniedOrNotFound` true | any 403 = rate limited |
@@ -133,15 +151,26 @@ Each row is one pin. "Kill" names the mutant the pin must fail on. All pins are 
 | G8 | Gmail | thread fetch gets G1's 403 | `nextDocumentPage` returns error, thread not skipped | — (path) |
 | G9 | Drive list, negative | G3's real permission 403 | scope skipped as today (prod parity for folder/shared-drive listings) | — (keeps intended skip) |
 
-Mutation runs: the "Kill" column for W1-W8, W10, R1-R3, IT1, G1-G3, each reverted after it fails its pin.
+Mutation runs: the "Kill" column for W1-W8, W10, W12, R1-R3, IT1-IT4 and G1-G8, each reverted after it fails its
+pin.
+
+G4-G8, folded from Terra r1 F1:
+- Their kill is also "empty case body".
+- Both classifiers type-assert `googleHTTPError` by value (`gmail.go:834`, `:844`), so the pins inject
+  `googleHTTPError{status: 403, body: …}` by value, never wrapped or as a pointer. Otherwise a pin passes with the
+  defect still in place.
+- G4 uses the real retry delay: `googleDriveListRetryBaseDelay` is a const of 200 ms with 4 attempts
+  (`google_drive.go:48-49`), so about 1.4 s. No const-to-var seam.
+
+R1 asserts the `[WARN]` text (OQ-D2).
 
 ## Existing tests to rewrite (not delete) in `webdav_test.go`
 
 - `TestWebDAVConnectorOpenSyncFull` (`:354-360`, `:381`): it asserts `Blob` and `Fingerprint`. The rewrite asserts
   the `FetchRef` and fetches through the session.
 - `TestWebDAVConnectorOpenSyncIncludesSizedFileWithoutLastModified` (`:518`): the same change.
-- `TestWebDAVConnectorOpenSyncRejectsOversizedResponse` (`:526`): it becomes W8 (fetch-time oversize). The
-  listing-time cap is W2 and W3.
+- `TestWebDAVConnectorOpenSyncRejectsOversizedResponse` (`:526`): it becomes W12, a real test server whose body
+  exceeds the cap at fetch time. The listing-time cap is W2 and W3.
 - `TestWebDAVConnectorOpenSyncResumesAfterCheckpoint` (`:549`): it still holds, and W10 is added next to it.
 - The other WebDAV tests (validate, mount path, filters/images, external href, prune) are re-run as they are, with
   edits only where they call `OpenSync` and read `Blob`.
@@ -162,6 +191,24 @@ Mutation runs: the "Kill" column for W1-W8, W10, R1-R3, IT1, G1-G3, each reverte
 - **OQ-D2 (stats).** Is it acceptable that `Skipped` counts vanished files too (D1), or should the runner add a
   separate counter? Lead view: keep `Skipped`. A new counter changes `SyncStats`, the checkpoint state and the
   batch message, for a rare case that the `[WARN]` event already records.
+
+## Review record
+
+Terra r1 (`review_design_terra_r1.md`, gpt-6.1-terra, high): APPROVE WITH CHANGES.
+- D1-D6 hold.
+- F1-F7 are folded above:
+  - F1: G4-G8 kills and value errors;
+  - F2: IT2-IT4;
+  - F3: W12;
+  - F4: mock fetch errors;
+  - F5: the D3 behaviour change, recorded with the lead choice;
+  - F6: the README;
+  - F7: IT1 run 1 uses the eager shape.
+- OQ-D1: keep the empty fingerprint. An ETag would match no stored `content_hash` and would rewrite every WebDAV
+  document on the first run; weak ETags can also stay the same when content changes. This holds because of IT2-IT4.
+- OQ-D2: keep `Skipped`.
+
+Round 2 (Neon) runs on the implementation diff, not on this table.
 
 ## Deferred (carried into DONE)
 
