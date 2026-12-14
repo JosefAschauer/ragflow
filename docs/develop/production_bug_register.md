@@ -12946,11 +12946,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       which filters the per-dataset collection by `kb_id` + `source_chunk_ids_kwd` and the legacy collection without
       `kb_id`. A failed mirror returns "repeat the switch to repair it" and reverts nothing (prod parity).
 
-      Deploy smoke (`rc731-evidence/vision_switch_smoke.sh`, `post_fix_vision/`) on music chunk `6f4d5c69b220e83a`,
-      which has two region points:
-      - switch to 0: the text row and both region points read 0, and `/retrieval` restricted to the document no
-        longer returns the chunk;
-      - switch to 1: all of them read 1 again, and the chunk is returned again.
+      Deploy smoke (`rc731-evidence/vision_switch_smoke.sh`, `post_fix_vision_r2/`) on music chunk
+      `6f4d5c69b220e83a`, which has two region points. Retrieval is judged by the hits whose `source_chunk_ids_kwd`
+      names the chunk:
+      - switch to 0: the text row and both region points read 0, and no `/retrieval` hit names the chunk;
+      - switch to 1: all of them read 1 again, and two hits name it.
+
+      Path isolation (direct payload flips on qdrant-go, restored afterwards):
+      - regions at 0 with the text row at 1: no hit names the chunk, so vision retrieval honours region availability;
+      - the text row at 0 with regions at 1: a region hit (id `ecccd899…`) still names it. That is the pre-fix
+        effect, which the mirror now prevents.
   - **RC-734 (lab Go, found 2026-12-14 by the RC-732 compile-path check; code read, lead-verified): a dataset delete
     leaves the dataset's `knowledge_compile_docs` row behind, and a later `WithDatasetLock` re-creates it for a
     deleted dataset.** `deleteDataset` (`internal/service/dataset/crud.go:580-857`) deletes no
@@ -12968,6 +12973,22 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     pages keep describing them until another mark.
     - Prod parity not checked (prod has no Wiki dirty worker). Lab: **B** (rides X6, whose fence depends on late
       marks; `audits/rc650_x6_fence_design.md` step 7, pin P6.13).
+  - **RC-736 (lab Go, found 2026-12-14 by the X-SW deploy smoke; live 500 plus a code read, lead-verified): the chunk
+    list of a fork-profile document fails with HTTP 500.** The route `GET /api/v1/datasets/<ds>/documents/<doc>/chunks`
+    (with or without `?id=`) reaches `ChunkService.List` (`internal/service/chunk/chunk.go:1021`). `List` sends a
+    search with an `OrderBy` (`chunk_order_int`, … `:1053-1060`), or with `MatchExprs` when keywords are given
+    (`:1085`). The fork router sends a fork dataset to the bounded engine. That engine's `Search` refuses any order or
+    match (`internal/engine/qdrant/docengine.go:395-396`, "retrieval search (fork datasets are retrieved through POST
+    /api/v1/retrieval)").
+    - Live evidence: the API log at 2026-12-14 02:27:32Z shows a 500 on the music dataset. The L30 rule (Gate Q1:
+      every upstream retrieval path refuses fork datasets by name) explains the refusal. It does not cover the chunk
+      list, which is a management read.
+    - Effect: the chunk page of a fork document cannot list or show its chunks, so chunk management depends on it.
+      No data is lost.
+    - Prod: prod lists a fork document's chunks through its own connector. Lab: **B** (provisional: a user action
+      fails). Fix direction (not designed): a bounded-engine list shape (doc scope, scroll order by the list's
+      fields, `?id=` match), or a fork-owned list route. Check whether the web chunk page of a fork document calls this
+      route, and what other `List`-shaped reads (`:1933`) reach the bounded engine.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

@@ -322,3 +322,26 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   brief review's F5 race (pre-existing class) is registered as RC-732. No fix round.
 - **Reading:** second stage with a linked design; the gate had Terra r1 folded and a lead dry run on base. 0 production fix cycles, 0 review
   findings.
+
+## RC-731 X-SW implementer (scripted; 14e/14f, lead-verified)
+
+- **Stage:** one Sonnet implementer, brief `rc731_xsw_implementer_brief.md` (197 lines, Terra brief r1 and Neon
+  design r2 folded), gate `xsw_gate.sh` (unit qd·en·fr·ch·is / go / mutants). Worktree `rc731/xsw`, commit
+  `3d88a3bb8f`.
+- **Cost (`tx_stats.py` on the subagent transcript):** 56 calls, 52 messages, 25.3 min transcript span (the harness
+  reports 14.6 min to the hand-back), 5.92M cache-read, 354k cache-creation and 60.8k output tokens; the harness
+  counted 179.9k subagent tokens.
+- **Output:** 22 cells in 21 test functions, 35 mutants, production diff +134/-19 over 4 files; tests and golden
+  +855 over 9 files.
+- **Quality, before review:** 3 STOPs, all intended RED at step 2; 0 fix cycles; 35/35 mutants killed. The lead
+  reran `unit`, `go` and `mutants` on `3d88a3bb8f`: all `ok`, 35/35.
+- **Brief challenges: 5**, none blocking: the trailer names Sonnet; no third `SwitchChunks` test caller; the
+  `compile_kwd` truthiness divergence; the `moved` set under `!ee`; the `GetChunk` error behaviour change.
+- **Reviewer findings:** Terra r1 `rc731_xsw_diff_review_terra_r1.md` (90.7k tokens, about 3 min): **SHIP**, with 2
+  Low findings. Both are prod-parity edges, unreachable today, and their origin is the design and brief: F2 is the
+  implementer's challenge 3. No fix round.
+- **Lead-side miss (process):** the first deploy smoke judged `/retrieval` by hit id and could not separate the text
+  path from the vision path. The advisor caught it and the smoke was redone by `source_chunk_ids_kwd` presence,
+  with path isolation. The smoke also found RC-736 (the chunk list of a fork document answers 500).
+- **Reading:** third stage with a linked design and a lead dry run on base: 0 production fix cycles, 0 review
+  findings above Low.

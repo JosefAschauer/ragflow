@@ -24,11 +24,17 @@
   - api, ingestor and admin run the new hash with RestartCount 0.
 - **Smoke**:
   - `repro_switch.sh` → HTTP 200 (`rc731-evidence/post_fix/`);
-  - the vision 0→1 smoke (`vision_switch_smoke.sh`, `post_fix_vision/smoke.txt`): the region points, the text row and
-    `/retrieval` agree after each step;
+  - the vision 0→1 smoke (`vision_switch_smoke.sh`, `post_fix_vision_r2/smoke.txt`): the region points, the text
+    row and `/retrieval` agree after each step. Retrieval is judged by the hits naming the chunk in
+    `source_chunk_ids_kwd`, since region hits can carry another id. The first run (`post_fix_vision/`) checked the hit
+    id only and could not tell the text path from the vision path; the advisor caught that, and the run was redone;
+  - path isolation by direct payload flips, restored afterwards:
+    - regions at 0 alone remove the vision hit;
+    - the text row at 0 alone leaves a region hit (the pre-fix RC-733 effect);
   - retrieval on music, Psychology and TCM: code 0, 5 hits each (music hits are image-only vision regions);
-  - log scan: no drift, traceback or panic. The one API 500 is the smoke's own chunk-list GET, which the fork
-    retrieval contract refuses on purpose.
+  - log scan: no drift, traceback or panic. The one API 500 is the smoke's own chunk-list GET on a fork document.
+    It is a new defect, registered as **RC-736** (B, provisional): `ChunkService.List` sends an ordered or matched
+    search, which the bounded engine refuses. L30 covers only retrieval paths.
 - **Next**: brief X6 (page revision 3, `249ee0caf0`). The binding narrow question of its diff review is step 3.2, the
   MAP base compare (strong reviewer, concurrency).
 
