@@ -27,6 +27,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	enginetypes "ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/parser/parser"
@@ -158,6 +159,20 @@ func (s *DocumentService) imageDocumentID(ctx context.Context, kbID, imageID, do
 			return "", fmt.Errorf("load image dataset tenant: %w", err)
 		}
 		return "", ErrDocumentImageNotFound
+	}
+	// A fork dataset's owner is proved by the engine's named read; served=false
+	// is any other dataset, which keeps the Search below.
+	owner, served, err := engine.FindDocumentImageOwner(ctx, s.docEngine, enginetypes.DocumentImageOwner{
+		IndexName: service.IndexName(tenantID), DatasetID: kbID, ImageID: imageID, DocID: docID,
+	})
+	if err != nil {
+		return "", fmt.Errorf("find document image: %w", err)
+	}
+	if served {
+		if owner == "" {
+			return "", ErrDocumentImageNotFound
+		}
+		return owner, nil
 	}
 	filter := map[string]any{"img_id": imageID}
 	if docID != "" {

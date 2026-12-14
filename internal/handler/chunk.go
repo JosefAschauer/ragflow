@@ -28,6 +28,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/compliance"
+	"ragflow/internal/engine/types"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -222,6 +223,13 @@ func (h *ChunkHandler) ListChunks(c *gin.Context) {
 	resp, err := h.chunkService.List(ctx, &req)
 	if err != nil {
 		if respondPermissionErrorIf(c, err, false) {
+			return
+		}
+		// A coded refusal (the keyword list of a fork document) answers its
+		// {code, message}; every other failure stays a server error.
+		var refusal *types.CodedRefusal
+		if errors.As(err, &refusal) {
+			respondCodedError(c, err)
 			return
 		}
 		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, err.Error())

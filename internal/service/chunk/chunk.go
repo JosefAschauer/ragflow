@@ -1141,10 +1141,36 @@ func (s *ChunkService) List(ctx context.Context, req *service.ListChunksRequest)
 	if invalidPrefix {
 		searchResp = &types.SearchResult{}
 	} else {
-		var searchErr error
-		searchResp, searchErr = s.docEngine.Search(ctx, searchReq)
-		if searchErr != nil {
-			return nil, fmt.Errorf("search failed: %w", searchErr)
+		// A fork document is listed by the engine's named read (prod's list
+		// order and filters); served=false is any other dataset, which keeps
+		// the Search below with the unchanged request.
+		listed, served, listErr := engine.ListDocumentChunks(ctx, s.docEngine, types.DocumentChunkList{
+			IndexName:    indexName,
+			DatasetID:    doc.KbID,
+			DocID:        req.DocID,
+			ChunkIDs:     req.ChunkIDs,
+			IDPrefix:     prefix,
+			AvailableInt: req.AvailableInt,
+			Keywords:     keywords,
+			Offset:       searchReq.Offset,
+			Limit:        searchReq.Limit,
+			Fields:       searchReq.SelectFields,
+		})
+		var coded service.ErrorCoder
+		switch {
+		case errors.As(listErr, &coded):
+			// A coded refusal keeps its message: the handler answers {code, message}.
+			return nil, listErr
+		case listErr != nil:
+			return nil, fmt.Errorf("search failed: %w", listErr)
+		case served:
+			searchResp = listed
+		default:
+			var searchErr error
+			searchResp, searchErr = s.docEngine.Search(ctx, searchReq)
+			if searchErr != nil {
+				return nil, fmt.Errorf("search failed: %w", searchErr)
+			}
 		}
 	}
 

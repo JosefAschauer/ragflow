@@ -83,56 +83,20 @@ func engineVision(docEngine engine.DocEngine) VisionLifecycle {
 
 // PurgeDocument purges the document's output at the dataset's current vision
 // generation, read once before any vision call, and at every generation its
-// ledger and enrichment rows name (documentVisionGenerations). A bump between the read and
+// ledger and enrichment rows name (dao.DocumentVisionGenerations). A bump between the read and
 // the point delete leaves the read generation empty (a bump needs 0 points in
 // the current generation), so nothing the purge should delete is lost. A
 // dataset without its knowledgebase row fails the purge before any change.
 func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID string) error {
 	var generation int64
 	if p.visionLifecycle() != nil {
-		read, err := datasetVisionGeneration(ctx, p.DB, kbID)
+		read, err := dao.DatasetVisionGeneration(ctx, p.DB, kbID)
 		if err != nil {
 			return err
 		}
 		generation = read
 	}
 	return p.purgeDocumentAt(ctx, tenantID, kbID, docID, generation)
-}
-
-// datasetVisionGeneration reads knowledgebase.vision_generation of the
-// dataset; no row is an error.
-func datasetVisionGeneration(ctx context.Context, db *gorm.DB, kbID string) (int64, error) {
-	var values []int32
-	if err := db.WithContext(ctx).Model(&entity.Knowledgebase{}).Where("id = ?", kbID).Limit(1).
-		Pluck("vision_generation", &values).Error; err != nil {
-		return 0, fmt.Errorf("vision generation of dataset %s: %w", kbID, err)
-	}
-	if len(values) == 0 {
-		return 0, fmt.Errorf("vision generation of dataset %s: no knowledgebase row", kbID)
-	}
-	return int64(values[0]), nil
-}
-
-// documentVisionGenerations is current followed by every other distinct
-// vision_generation of the document's ledger and enrichment rows, ascending
-// (P-RC267 U9 C1): a run stamps its ledger with the generation it wrote its
-// points in, and an enrichment row the generation of its verdict, so a purge
-// at these generations reaches every point the document's runs wrote, also
-// after a bump. These are the rows the purge deletes last; a failed read fails
-// the purge before any change.
-func documentVisionGenerations(ctx context.Context, db *gorm.DB, docID string, current int64) ([]int64, error) {
-	var stamped []int32
-	if err := db.WithContext(ctx).Model(&entity.Task{}).Where("doc_id = ? AND task_type IN ?", docID, []string{"", EnrichmentTaskType}).
-		Distinct().Order("vision_generation").Pluck("vision_generation", &stamped).Error; err != nil {
-		return nil, fmt.Errorf("vision generations of document %s: %w", docID, err)
-	}
-	generations := []int64{current}
-	for _, value := range stamped {
-		if at := int64(value); at != current {
-			generations = append(generations, at)
-		}
-	}
-	return generations, nil
 }
 
 // purgeDocumentAt is PurgeDocument with the vision calls at generation and at
@@ -163,7 +127,7 @@ func (p EnginePurger) purgeDocumentAt(ctx context.Context, tenantID, kbID, docID
 	vision := p.visionLifecycle()
 	var generations []int64
 	if vision != nil {
-		if generations, err = documentVisionGenerations(ctx, p.DB, docID, generation); err != nil {
+		if generations, err = dao.DocumentVisionGenerations(ctx, p.DB, docID, generation); err != nil {
 			return err
 		}
 		// Read before the points go: the images are named only by their payloads.

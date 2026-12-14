@@ -947,17 +947,25 @@ func (h *DatasetsHandler) GetKnowledgeGraph(c *gin.Context) {
 		return
 	}
 
-	searchResult, err := docEngine.Search(c.Request.Context(), &types.SearchRequest{
-		IndexNames:   []string{indexName},
-		KbIDs:        []string{datasetID},
-		Offset:       0,
-		Limit:        1,
-		SelectFields: []string{"content_with_weight", "type_kwd", "knowledge_graph_kwd"},
-		Filter: map[string]interface{}{
-			"kb_id":               []string{datasetID},
-			"knowledge_graph_kwd": []string{"graph"},
-		},
+	// A fork dataset's graph row is read by the engine's named read;
+	// served=false is any other dataset, which keeps the Search below.
+	graphFields := []string{"content_with_weight", "type_kwd", "knowledge_graph_kwd"}
+	searchResult, served, err := engine.DatasetGraph(c.Request.Context(), docEngine, types.DatasetGraphRow{
+		IndexName: indexName, DatasetID: datasetID, Fields: graphFields,
 	})
+	if err == nil && !served {
+		searchResult, err = docEngine.Search(c.Request.Context(), &types.SearchRequest{
+			IndexNames:   []string{indexName},
+			KbIDs:        []string{datasetID},
+			Offset:       0,
+			Limit:        1,
+			SelectFields: graphFields,
+			Filter: map[string]interface{}{
+				"kb_id":               []string{datasetID},
+				"knowledge_graph_kwd": []string{"graph"},
+			},
+		})
+	}
 	if err != nil {
 		jsonInternalError(c, err)
 		return
