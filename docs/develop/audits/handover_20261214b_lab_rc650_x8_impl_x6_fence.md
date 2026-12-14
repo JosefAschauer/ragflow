@@ -14,9 +14,28 @@ start/fan-outs/breaks, Sonnet for coding agents, Terra/Sol round 1, Neon round 2
 
 ## X8 result
 
-(Filled by the lead below when the implementer reported; if empty, the implementer's report was not received in
-14b: read `git -C /home/jo/rf/ragflow_go-rc650x8 log --oneline -3` and `$EV` =
-`/home/jo/rf/ragflow-go-lab/build-wp17/rc650x8-evidence/` (`mutants.tsv`, `unit_*.log`, `it_*.log`).)
+Implementer (Sonnet) reported, **not yet lead-verified**: commit `0ccb79cd7f` on `rc650/x8` (parent `e61a9f420c`;
+lead checked: it exists, tree clean, `mutants.tsv` has 14 rows). Claimed: every gate step `ok` (unit dd/sv/en; it di
+9 SKIP, vi 11 SKIP, both pre-existing; go 8 files), mutants 14/14 KILLED, RED shown (`$EV/red_dd.txt`,
+`red_sv.txt`), no X8 cell skipped. `$EV` = `/home/jo/rf/ragflow-go-lab/build-wp17/rc650x8-evidence/`.
+Trial numbers: ~62 tool calls, ~14 min wall, 164.7k subagent tokens, 49 harness tool uses, 15 cells, 14 mutants,
+7 STOPs (4 intended RED, 3 fixes, none past cycle 1). Log them in `scripted_steps_20261212/trial_record.md`.
+
+Brief challenges to weigh at verification:
+1. Trailer used `Claude Sonnet 5.5` (correct for the implementer; fine).
+2. Service unit pins run with fork mode off (`forkmodetest.Off`; with it on, DeleteUser of a fork dataset needs a
+   Kvrocks lease); integration pins run fork mode on with run locks and VG keys stubbed. Check the unit doubles
+   still exercise the fork branch that matters (the view calls are not profile-gated, so likely fine).
+3. X8P87 does not assert router-call order (a post-commit `WipeVisualGraph` follows the row delete); R7 stays in the
+   renamed `TestDeleteDatasetForkEngineCallsPrecedeTheProfileRowDelete`.
+4. `dropDatasetStoresAfterDelete`'s comment ("missing chunks_ collection drops as success") is now only the
+   backstop's wording: stale, left untouched per brief. Reword in a follow-up or at merge.
+5. Serena `find_referencing_symbols` not run (CodeGraph + grep only): run it at verification for the renamed
+   `dropCompileStoreAfterDelete` and the two `compileStoreOf` vars.
+
+Next: rerun `x8_gate.sh go`, `unit`, `it` at `0ccb79cd7f` (lead-observed), Terra diff review, merge, deploy (no
+migration; drop happens only on delete, so the deploy smoke is: delete a throwaway fork dataset with a compiled
+document and check its `chunks_` collection is gone on qdrant-go, by container IP, never localhost:6333).
 
 ## Fold notes for the X6 page (lead's reading of Sol r1; verify before writing)
 
