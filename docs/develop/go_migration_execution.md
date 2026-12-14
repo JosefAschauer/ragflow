@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14o): RC-737 FIXED; RC-744 registered
+
+- **Cleanup:** the `ragflow_go-rc740` worktree is removed.
+- **Fix:** `962f3d1272` + `bc05073061` (worktree `/home/jo/rf/ragflow_go-rc737`, branch `rc737/mapkey`), merged in
+  `e4fb8a86c8`. The merged tree is byte-identical to the tested branch.
+  - X5 records every MAP key before its put, so the discard deletes an overwritten state and the next compile runs
+    in full.
+  - The SUSPECTED missing-page outcome is confirmed in code: page ids derive from the slug.
+- **Evidence** (`build-wp17/rc737-evidence/`):
+  - `unit_whole.log`: whole `ingestion/task` and `ingestion/service` give 1042 PASS and 0 FAIL.
+  - `integ_qdrant_x5.log`: `TestRC650X5*` with tag integration on qdrant-go (mysql runner, U7IT env) passes with 0
+    SKIP. The `deepdoc/native` FAILs come from missing gitignored fixtures.
+  - `r2_fixed.log`, `r2_mutant_M1_old_guard.log`, `r2_mutant_M2_after_put.log`: both mutants are killed by the
+    committed fixture.
+  - The first mutant pair (`mutant_M*.log`) ran before the fake branch was removed, so it is not evidence for the
+    committed fixture (Terra F1).
+- **Review:** Terra r1 FIX (`audits/rc737_diff_review_terra_r1.md`). F1 is the fake's MAP read, restored; F2 is the
+  cell-table text, updated. Both were folded and checked by the mutant re-run, so no round 2 was run.
+- **Registered:** RC-744 (C, provisional): a partial discard can keep the MAP state.
+- **Deploy:** none of its own. It ships with the next lab binary.
+
 ## 2026-12-14 (14n): RC-740 FIXED (whole-package `internal/dao` is green again)
 
 - **Cleanup:** the worktrees `ragflow_go-rc736` and `ragflow_go-rc736-gate` are removed. The branch `rc736/reads`

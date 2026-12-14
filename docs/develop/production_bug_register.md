@@ -13089,6 +13089,30 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       connector, not checked. Lab: **A** (provisional; data the user sees can stay stale). Fix direction (X5 only):
       record every MAP key X5 overwrites so that the discard restores or deletes it, and the next compile then runs
       in full.
+    - **FIXED 2026-12-14** (`962f3d1272` + `bc05073061`, merge `e4fb8a86c8`). The SUSPECTED outcome is confirmed in
+      code. Page ids are `StableRowID(tenant, doc, "wiki", "page", slug)` (`wiki/page.go:174`), so a page for a new slug
+      falls outside the snapshot and the discard deletes it, while the overwritten plan still lists that slug.
+      - X5 now records every MAP key before its put, and the pre-put read is gone. The discard therefore deletes an
+        overwritten state too. With no stored state, the next compile marks every page affected
+        (`wiki_incremental_state.go:65-71`), and the dirty write removes pages that are no longer planned, judged
+        against the current plan (`knowledge_compiler_wiring.go:602-612`).
+      - Delete was chosen over restore because snapshot pages the failed attempt rewrote in place would not match a
+        restored older plan. Those in-place rewrites remain X5 residual (c).
+      - Evidence (`build-wp17/rc737-evidence/`): the whole-package unit tier of `ingestion/task` and
+        `ingestion/service` passes (1042 PASS, 0 FAIL). `TestRC650X5*` passes on qdrant-go at the integration tier
+        with 0 SKIP. The mutants `r2_mutant_M1_old_guard` and `r2_mutant_M2_after_put` are killed by the committed
+        fixture.
+      - Review: Terra r1 FIX (`audits/rc737_diff_review_terra_r1.md`). F1 (the fake lacked the MAP read, so the pins
+        could not catch the old guard) and F2 (stale cell-table text) were folded and checked by the mutant re-run. No
+        round 2.
+      - No runtime change of its own beyond X5; it ships with the next lab binary.
+  - **RC-744 (lab Go, found 2026-12-14 by the RC-737 Terra r1 review, Q1; lead-verified in code): a partial discard
+    can delete a failed attempt's pages and keep its MAP state.** `DeleteForkCompileIDs` deletes `NewIDs` in pages of
+    1000 and stops at the first error (`fork_compile_run.go`); the discard runs under a 5 s timeout
+    (`forkCompileDiscardTimeout`, `fork_document.go:357`). MAP keys are appended last, so a discard that fails partway can remove the pages and
+    leave the overwritten state behind, which is the RC-737 shape. Every such run logs `DISCARD-FAILED`. Prod: its own
+    connector, not checked. Lab: **C** (provisional), trigger: a `DISCARD-FAILED` line in a lab or go-live ingestor
+    log. Fix direction: delete the attempt's MAP keys before its compiled rows.
   - **RC-739 (lab Go, registered 2026-12-14 with the RC-736 U1 merge, by design): keyword search in a fork
     document's chunk list answers a coded refusal.** `GET /datasets/<ds>/documents/<doc>/chunks?keywords=…` on a fork
     dataset answers `CodeDataError` with "keyword search in the chunk list of fork dataset <id> is not available yet"
