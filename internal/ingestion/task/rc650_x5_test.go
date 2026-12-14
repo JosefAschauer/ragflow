@@ -185,6 +185,8 @@ func (e *x5Engine) opCount(op string) int {
 func (e *x5Engine) GetType() string { return "elasticsearch" }
 
 func (e *x5Engine) Search(_ context.Context, req *enginetypes.SearchRequest) (*enginetypes.SearchResult, error) {
+	// The store's active-state read: X5 no longer issues it, but a fixture
+	// that answers it truthfully keeps the RC-737 pins red on a pre-put read.
 	if req.Filter["type_kwd"] == "wiki_map_active" {
 		if err := e.call("map-get"); err != nil {
 			return nil, err
@@ -624,7 +626,7 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 		if !reflect.DeepEqual(res.Variants, []string{"tree"}) || len(f.compile.inserted) == 0 {
 			t.Fatalf("variants %v, inserted %d", res.Variants, len(f.compile.inserted))
 		}
-		if f.compile.opCount("map-get")+f.compile.opCount("map-put") != 0 {
+		if f.compile.opCount("map-put") != 0 {
 			t.Errorf("MAP ops %v for a template with no state", f.compile.ops)
 		}
 		for _, row := range f.compile.inserted {
@@ -641,7 +643,7 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 		if !reflect.DeepEqual(res.Variants, []string{"structure"}) || len(f.compile.inserted) == 0 {
 			t.Fatalf("variants %v, inserted %d", res.Variants, len(f.compile.inserted))
 		}
-		if f.compile.opCount("map-get")+f.compile.opCount("map-put") != 0 {
+		if f.compile.opCount("map-put") != 0 {
 			t.Errorf("MAP ops %v for a template with no state", f.compile.ops)
 		}
 		for _, row := range f.compile.inserted {
@@ -676,7 +678,9 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 		}
 	})
 
-	t.Run("a new MAP key is recorded and an existing one is not", func(t *testing.T) {
+	// RC-737: an overwritten MAP state is recorded like a new one, so a failed
+	// attempt's discard deletes it instead of leaving its plan as the next base.
+	t.Run("a new and an existing MAP key are both recorded", func(t *testing.T) {
 		f := x5Setup(t, wiki)
 		f.mustRun()
 		var key string
@@ -688,8 +692,26 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 		}
 		f.rec = ForkCompileRecord{}
 		f.mustRun()
-		if x5Contains(f.rec.NewIDs, key) {
-			t.Errorf("second run: existing key %s in NewIDs %v", key, f.rec.NewIDs)
+		if !x5Contains(f.rec.NewIDs, key) {
+			t.Errorf("second run: existing key %s not in NewIDs %v", key, f.rec.NewIDs)
+		}
+	})
+
+	t.Run("an existing MAP key is recorded before a put that fails", func(t *testing.T) {
+		f := x5Setup(t, wiki)
+		f.mustRun()
+		var key string
+		for k := range f.compile.maps {
+			key = k
+		}
+		f.rec = ForkCompileRecord{}
+		f.compile.failOn = map[string]error{"map-put": errors.New("put down")}
+		res, err := f.run(t.Context())
+		if err != nil || res.CompileErr == nil {
+			t.Fatalf("err %v, CompileErr %v; want a swallowed compile failure", err, res.CompileErr)
+		}
+		if !x5Contains(f.rec.NewIDs, key) {
+			t.Errorf("existing key %s not in NewIDs %v after a failed put", key, f.rec.NewIDs)
 		}
 	})
 
@@ -726,7 +748,6 @@ func TestRC650X5P54_CompileRun(t *testing.T) {
 		{"snapshot", wiki, func(f *x5Fix) { f.compile.failOn = map[string]error{"snapshot": errors.New("search down")} }, func(f *x5Fix) bool { return len(f.rec.NewIDs) == 0 }},
 		{"compiler", wiki, func(f *x5Fix) { f.depsErr = errors.New("model down") }, func(f *x5Fix) bool { return len(f.rec.NewIDs) == 0 }},
 		{"insert", wiki, func(f *x5Fix) { f.compile.failOn = map[string]error{"insert": errors.New("insert down")} }, func(f *x5Fix) bool { return len(f.rec.NewIDs) > 0 }},
-		{"MAP get", wiki, func(f *x5Fix) { f.compile.failOn = map[string]error{"map-get": errors.New("get down")} }, func(f *x5Fix) bool { return len(f.rec.NewIDs) > 0 }},
 		{"MAP put", wiki, func(f *x5Fix) { f.compile.failOn = map[string]error{"map-put": errors.New("put down")} }, func(f *x5Fix) bool { return len(f.rec.NewIDs) > 0 }},
 	}
 	for _, tc := range f1 {
