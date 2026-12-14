@@ -529,11 +529,9 @@ func TestUpdateChunksRefusesOtherShapesBeforeHTTP(t *testing.T) {
 		condition, value map[string]any
 	}{
 		{map[string]any{"doc_id": "docA"}, map[string]any{"docnm_kwd": "n", "title_tks": "n", "title_sm_tks": "n"}},
-		{map[string]any{"id": "c1"}, map[string]any{"available_int": 0}},
 		{map[string]any{"id": []string{"c1"}}, map[string]any{"available_int": 0, "content_with_weight": "x"}},
 		{map[string]any{"id": []string{"c1"}}, map[string]any{"available_int": "0"}},
 		{map[string]any{"doc_id": []string{"docA"}}, map[string]any{"available_int": 0}},
-		{map[string]any{"id": []string{"c1"}, "doc_id": "docA"}, map[string]any{"available_int": 0}},
 		{map[string]any{"kb_id": "kb1"}, map[string]any{"available_int": 0}},
 		{map[string]any{"id": []string{"c1"}, "kb_id": []string{"kb1"}}, map[string]any{"available_int": 0}},
 		{map[string]any{"doc_id": "docA"}, map[string]any{"pagerank_fea": 3}},

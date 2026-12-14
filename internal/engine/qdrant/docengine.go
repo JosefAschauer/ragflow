@@ -168,7 +168,7 @@ type chunkShape int
 
 const (
 	shapeDelete       chunkShape = iota // doc_id, doc_id list, id list or the bare dataset
-	shapeAvailability                   // id list or a single doc_id
+	shapeAvailability                   // id list, one id string, a single doc_id, or an id match inside one document
 	shapeSearch                         // doc_id or doc_id list (Search has already dropped a scope kb_id)
 )
 
@@ -208,6 +208,10 @@ func parseChunkCondition(condition map[string]any, datasetID string, shape chunk
 		case "id":
 			selectors++
 			ids, ok := stringList(value)
+			if scalar, isScalar := value.(string); isScalar && shape == shapeAvailability {
+				// The chunk switch names one chunk by its id string.
+				ids, ok = []string{scalar}, strings.TrimSpace(scalar) != ""
+			}
 			if !ok || shape == shapeSearch {
 				return sel, unsupported(fmt.Sprintf("chunk condition id=%T", value))
 			}
@@ -237,7 +241,9 @@ func parseChunkCondition(condition map[string]any, datasetID string, shape chunk
 	}
 	// The chunk API deletes selected ids of one document ({id: [...], doc_id}),
 	// which the fork's delete accepts: the document becomes part of the scope.
-	if selectors > 1 && (shape != shapeDelete || sel.scope.DocID == "") {
+	// The chunk switch does the same for one availability write: the document
+	// stays in the scope next to the id match.
+	if selectors > 1 && (shape == shapeSearch || sel.scope.DocID == "") {
 		return sel, unsupported("chunk condition with both id and doc_id")
 	}
 	if selectors == 0 {
@@ -600,7 +606,10 @@ func (e *DocEngine) GetChunk(ctx context.Context, baseName, chunkID string, data
 // UpdateChunks applies only payload-only patches, which qdrant_conn.py update
 // (:1586-1704) writes without touching vectors because neither available_int
 // nor pagerank_fea is a text-lexical source field. Supported:
-//   - {id: [..]} or {doc_id: s} with exactly {available_int: n};
+//   - {id: [..]}, {id: s}, {doc_id: s} or {id: [..] or s, doc_id: s} with
+//     exactly {available_int: n}; the chunk switch also repeats the id in the
+//     value ({id: s, doc_id: d} with {id: s, available_int: n}), and that id is
+//     never written;
 //   - {kb_id} with exactly {pagerank_fea: number};
 //   - {exists: pagerank_fea} with exactly {remove: pagerank_fea}.
 func (e *DocEngine) UpdateChunks(ctx context.Context, condition map[string]interface{}, newValue map[string]interface{}, baseName string, datasetID string) error {
@@ -614,7 +623,7 @@ func (e *DocEngine) UpdateChunks(ctx context.Context, condition map[string]inter
 	var suffix string
 	var body map[string]any
 	switch {
-	case len(newValue) == 1 && newValue["available_int"] != nil:
+	case newValue["available_int"] != nil && availabilityValue(condition, newValue):
 		n, ok := integerValue(newValue["available_int"])
 		if !ok {
 			return unsupported(fmt.Sprintf("available_int=%v", newValue["available_int"]))
@@ -651,6 +660,17 @@ func (e *DocEngine) UpdateChunks(ctx context.Context, condition map[string]inter
 		return fmt.Errorf("%w: %s", types.ErrIndexNotFound, baseName)
 	}
 	return e.client.request(ctx, "POST", baseName, suffix, body, nil)
+}
+
+// availabilityValue reports whether newValue is {available_int} or, for a
+// condition naming one chunk by id string, {available_int, id} with that same id.
+func availabilityValue(condition, newValue map[string]any) bool {
+	if len(newValue) == 1 {
+		return true
+	}
+	id, ok := newValue["id"].(string)
+	conditionID, scalar := condition["id"].(string)
+	return len(newValue) == 2 && ok && scalar && id == conditionID
 }
 
 func keysOf(m map[string]any) []string {

@@ -22,13 +22,14 @@ import (
 
 // VisionLifecycle is the vision-collection side of a fork document's
 // lifecycle at the dataset's vision generation: reading image references,
-// deleting points, mirroring document availability, and retiring a dataset
+// deleting points, mirroring document and chunk availability, and retiring a dataset
 // (its legacy points, its collections of every generation).
 // *qdrant.Client implements it.
 type VisionLifecycle interface {
 	VisionDocumentImageIDs(ctx context.Context, tenantID, datasetID string, generation int64, docID string) ([]string, error)
 	DeleteVisionDocumentPoints(ctx context.Context, tenantID, datasetID string, generation int64, docID string) (int, error)
 	SetVisionDocAvailability(ctx context.Context, tenantID, datasetID string, generation int64, docID string, available int) error
+	SetVisionChunkAvailability(ctx context.Context, tenantID, datasetID string, generation int64, chunkIDs []string, available int) error
 	DeleteLegacyDatasetPoints(ctx context.Context, tenantID, datasetID string) (int, error)
 	ListCollections(ctx context.Context) ([]string, error)
 	DropVisionCollection(ctx context.Context, tenantID, datasetID string, generation int64) error
@@ -357,6 +358,25 @@ func SetVisionDocAvailability(ctx context.Context, docEngine engine.DocEngine, t
 		return nil
 	}
 	return vision.SetVisionDocAvailability(ctx, tenantID, kbID, int64(generation), docID, available)
+}
+
+// SetVisionChunkAvailability mirrors a switch of chunks onto the vision points
+// naming them (update_vision_regions_availability, document_service.py:224-262)
+// at the dataset's vision generation, under the same gates as
+// SetVisionDocAvailability: no store, no DB or no fork profile is no call.
+func SetVisionChunkAvailability(ctx context.Context, docEngine engine.DocEngine, tenantID, kbID string, chunkIDs []string, available int) error {
+	vision := engineVision(docEngine)
+	if vision == nil || dao.DB == nil {
+		return nil
+	}
+	profile, generation, err := dao.NewForkProfileDAO().GetWithVisionGeneration(ctx, dao.DB, kbID)
+	if err != nil {
+		return fmt.Errorf("fork profile of dataset %s: %w", kbID, err)
+	}
+	if profile == nil {
+		return nil
+	}
+	return vision.SetVisionChunkAvailability(ctx, tenantID, kbID, int64(generation), chunkIDs, available)
 }
 
 // DeleteDatasetLegacyVision deletes a fork-profile dataset's points from the

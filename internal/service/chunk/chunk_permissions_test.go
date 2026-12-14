@@ -80,7 +80,7 @@ func TestChunkManagementDatasetPermissions(t *testing.T) {
 					return err
 				}},
 				{"switch", func(s *ChunkService) error {
-					s.docEngine = &updateChunkTestEngine{}
+					s.docEngine = &updateChunkTestEngine{existingChunk: map[string]interface{}{"id": "chunk-1", "doc_id": "doc-1"}}
 					return s.SwitchChunks(ctx, "kb-1", "doc-1", 0, []string{"chunk-1"})
 				}},
 				{"update", func(s *ChunkService) error {

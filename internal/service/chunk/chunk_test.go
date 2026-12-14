@@ -2761,7 +2761,10 @@ func TestSwitchChunksUpdatesDocEngineWithAvailableInt(t *testing.T) {
 		t.Fatalf("failed to create document: %v", err)
 	}
 
-	engine := &switchChunksEngineMock{}
+	engine := &switchChunksEngineMock{rows: map[string]map[string]interface{}{
+		"chunk-1": {"doc_id": "doc-1"},
+		"chunk-2": {"doc_id": "doc-1"},
+	}}
 	svc := &ChunkService{
 		docEngine: engine,
 		kbDAO:     dao.NewKnowledgebaseDAO(),

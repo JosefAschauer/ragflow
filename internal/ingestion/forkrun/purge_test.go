@@ -354,6 +354,9 @@ func (v *fakeVision) SetVisionDocAvailability(_ context.Context, tenantID, kbID 
 	v.availableAt = append(v.availableAt, generation)
 	return nil
 }
+func (v *fakeVision) SetVisionChunkAvailability(context.Context, string, string, int64, []string, int) error {
+	return nil
+}
 func (v *fakeVision) DeleteLegacyDatasetPoints(_ context.Context, tenantID, kbID string) (int, error) {
 	v.legacyFor = append(v.legacyFor, tenantID+"/"+kbID)
 	return 1, v.legacyErr

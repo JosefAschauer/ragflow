@@ -238,3 +238,52 @@ func (c *Client) SetVisionDocAvailability(ctx context.Context, tenantID, dataset
 	}
 	return nil
 }
+
+// SetVisionChunkAvailability sets available_int on the vision points that name
+// any of the chunks in source_chunk_ids_kwd, in the dataset's vision
+// collection at the generation and, when it exists, the legacy one
+// (update_vision_regions_availability, document_service.py:224-262). It is a
+// filtered payload write, as SetVisionDocAvailability is. The legacy filter has
+// no kb_id, the doc-level twin's rule for points without one. The ids are
+// deduplicated keeping their order; none sends no request.
+func (c *Client) SetVisionChunkAvailability(ctx context.Context, tenantID, datasetID string, generation int64, chunkIDs []string, available int) error {
+	perDataset, legacy, err := VisionCollectionNames(tenantID, datasetID, generation)
+	if err != nil {
+		return err
+	}
+	if available != 0 && available != 1 {
+		return fmt.Errorf("invalid availability %d", available)
+	}
+	ids := make([]string, 0, len(chunkIDs))
+	seen := make(map[string]bool, len(chunkIDs))
+	for _, id := range chunkIDs {
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	named := map[string]any{"key": "source_chunk_ids_kwd", "match": map[string]any{"any": ids}}
+	for _, target := range []struct {
+		collection string
+		must       []any
+	}{
+		{perDataset, []any{matchKey("kb_id", datasetID), named}},
+		{legacy, []any{named}},
+	} {
+		exists, err := c.CollectionExists(ctx, target.collection)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			continue
+		}
+		body := map[string]any{"payload": map[string]any{"available_int": available}, "filter": map[string]any{"must": target.must}}
+		if err := c.request(ctx, "POST", target.collection, "/points/payload?wait=true", body, nil); err != nil {
+			return fmt.Errorf("%s: %w", target.collection, err)
+		}
+	}
+	return nil
+}

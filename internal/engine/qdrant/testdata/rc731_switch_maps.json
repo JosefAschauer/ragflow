@@ -1,0 +1,10 @@
+{
+  "switch": {
+    "condition": {"id": "c1", "doc_id": "d1"},
+    "value": {"id": "c1", "available_int": 0}
+  },
+  "revert": {
+    "condition": {"id": "c1", "doc_id": "d1"},
+    "value": {"id": "c1", "available_int": 1}
+  }
+}

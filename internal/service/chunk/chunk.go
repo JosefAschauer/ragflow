@@ -1319,6 +1319,23 @@ func chunkSnapshotAvailability(snapshot map[string]interface{}) int {
 	return 1
 }
 
+// chunkWriteRefusal says why a per-chunk write may not touch the stored row, or
+// "" when it may (invariant 228, chunk_api.py _chunk_write_refusal). Compiled
+// rows (skills, wiki state, page graph) share the chunk index and some carry a
+// real doc_id: a write would make a vector-less row available.
+func chunkWriteRefusal(row map[string]interface{}, documentID string) string {
+	if row == nil {
+		return "not found"
+	}
+	if fmt.Sprint(row["doc_id"]) != documentID {
+		return "not a chunk of this document"
+	}
+	if compiled, ok := row["compile_kwd"]; ok && compiled != nil && compiled != "" {
+		return "not a chunk"
+	}
+	return ""
+}
+
 func (s *ChunkService) SwitchChunks(ctx context.Context, datasetID, documentID string, availableInt int, chunkIDs []string) error {
 	if s.docEngine == nil {
 		return fmt.Errorf("doc engine not initialized")
@@ -1351,25 +1368,26 @@ func (s *ChunkService) SwitchChunks(ctx context.Context, datasetID, documentID s
 
 	indexName := fmt.Sprintf("ragflow_%s", targetTenantID)
 
-	// The rows are read before the dataset version is taken: the snapshot a
-	// version stores is the pre-toggle row, and a chunk already in the requested
-	// state is not a change at all. A replay rebuilds an engine row from its
-	// snapshot alone, so a version storing only the availability would blank the
-	// chunk on the way back - the whole row is needed. A failed read only costs
-	// the history entry: the toggle itself must still be applied, so it is
-	// logged instead of returned.
+	// Every requested id is read and checked before anything is written
+	// (invariant 228): a missing row, a chunk of another document and a compiled
+	// row refuse the whole request, so a refused id leaves no earlier id
+	// switched. The rows are read before the dataset version is taken: the
+	// snapshot a version stores is the pre-toggle row, and a chunk already in
+	// the requested state is not a change at all. A replay rebuilds an engine
+	// row from its snapshot alone, so a version storing only the availability
+	// would blank the chunk on the way back - the whole row is needed. A failed
+	// read fails the request: without the row neither the history entry nor the
+	// membership of the id can be established.
 	targets := make([]chunkSwitchTarget, 0, len(chunkIDs))
 	moved := make(map[string]bool, len(chunkIDs))
 	for _, cid := range chunkIDs {
 		existingChunk, getErr := s.docEngine.GetChunk(ctx, indexName, cid, []string{datasetID})
-		var existing map[string]interface{}
 		if getErr != nil {
-			common.Warn("Chunk switch: failed to read the chunk before toggling it",
-				zap.String("dataset_id", datasetID),
-				zap.String("chunk_id", cid),
-				zap.Error(getErr))
-		} else {
-			existing, _ = existingChunk.(map[string]interface{})
+			return getErr
+		}
+		existing, _ := existingChunk.(map[string]interface{})
+		if reason := chunkWriteRefusal(existing, documentID); reason != "" {
+			return fmt.Errorf("can't switch %s: %s", cid, reason)
 		}
 		targets = append(targets, chunkSwitchTarget{chunkID: cid, existing: existing})
 		if chunkSwitchMoves(existing, availableInt) {
@@ -1425,6 +1443,14 @@ func (s *ChunkService) SwitchChunks(ctx context.Context, datasetID, documentID s
 		}
 	}
 	s.markWikiDirty(ctx, targetTenantID, datasetID, documentID, chunkIDs, historyVersion)
+	// A chunk's vision regions follow its availability, or a disabled chunk keeps
+	// answering through vision retrieval (invariant 12). Every requested id is
+	// mirrored, moved or not, so a repeated switch heals a failed mirror. There
+	// is no revert, as in prod: the text switch and its version stand, and the
+	// error tells the user to repeat the switch.
+	if err := forkrun.SetVisionChunkAvailability(ctx, s.docEngine, targetTenantID, datasetID, chunkIDs, availableInt); err != nil {
+		return fmt.Errorf("vision availability update failed (repeat the switch to repair it): %w", err)
+	}
 	return nil
 }
 
