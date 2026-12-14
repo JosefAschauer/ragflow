@@ -13023,6 +13023,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         `compile_kwd`, and qdrant-go holds 53,181 GROUP points. So a fork list must close that gap too.
       - Class: B2 can lift the entry to **A** if fork answer citations load images through this route. The design
         checks that.
+    - **Class A (lead, 2026-12-14 session 14k, U2 step 0 by call path; `audits/rc736_step0_20261214.md`).** Fork answer
+      citations carry `image_id`: `vision_sidecar/canonical_answer.py:657` → `dialog_service.async_chat` →
+      `dialog_service.py:5230` `chunks_format` → `generator.py:461-465` (visual-artifact and vision-provenance chunks).
+      Go stores the reference verbatim. The web loads those images through the doc route (the citation carousel) or
+      the legacy route (inline citations without a matching `doc_aggs`). So every image citation in a fork answer
+      fails to load today. Code-verified, no live probe. Fix: `audits/rc736_design.md` U2.
   - **RC-738 (lab Go, found 2026-12-14 by the RC-736 enumeration, rows S1/S2; Terra r1 confirmed; lead-verified in
     code): wiki reads of a fork dataset run on the router instead of the compile-store view, and the refusal is
     swallowed into an empty answer.**

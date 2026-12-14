@@ -25,7 +25,8 @@ graph). This design is reviewed before any code. Facts below were checked in thi
   - The order is `chunk_order_int`↑, `page_num_int`↑, `top_int`↑, `create_timestamp_flt`↓. It is applied as stable
     sorts from the last key to the first. The key is `(1, None)` for a missing value, which puts it last ascending and
     first descending; `(0, tuple(v))` for a list; and `(0, v)` otherwise.
-  - The total is exact.
+  - The total of the plain list (no keywords) is exact. On the keyword path it is the size of the sparse candidate
+    window, marked `gte` (U4; review r1 F9, Neon r2 R2-7).
   - Keywords run through a backend-ranked `text_lexical` sparse query plus highlight. A full scroll scoring is not
     allowed.
 - **Lab data (qdrant-go, 2026-12-14).**
@@ -94,7 +95,9 @@ type forkReader interface {
   `Search` goes to `store.Search` exactly as today. A profile-lookup error is returned as the error. A dataset id
   that is empty is refused by name, as `Search` refuses a request without datasets.
 - **Bounded methods** live on `qdrant.DocEngine` and build Qdrant filters directly, using the `scope`/`additional`
-  form that `scrollChunks` already takes. They reuse `scrollChunks`, `normalizeNumbers` and `externalPointID`.
+  form that `scrollChunks` already takes. U1 reads the whole document with `scrollChunks`; U2 and U3 read one page
+  of `limit 1` through `ScrollPoints`, except U2's legacy tenant-wide vision collection, which uses `scrollMatching`
+  (it pages to the end, `limit 256`). All reuse `normalizeNumbers` and `externalPointID` (Neon r2 R2-7).
 - **Rejected alternatives.**
   - An intent field on `SearchRequest` is still a shape test, and every engine would see it.
   - Widening `searchFilter` by key would put `img_id` scans and graph reads behind the same entry that the Q1
@@ -125,7 +128,10 @@ Each unit is its own commit. U4 is designed separately (below).
     total 0, as `Search` does (`docengine.go:432-435`) and prod does through `index_exist` (`chunk_api.py:838`).
     A raw scroll there would error into a 500 (review r1 F3).
   - **Scroll.** Read the whole document with `scrollChunks`. The projection is `Fields` ∪ {`id`, `doc_id`,
-    `chunk_order_int`, `page_num_int`, `top_int`, `create_timestamp_flt`}.
+    `chunk_order_int`, `page_num_int`, `top_int`, `create_timestamp_flt`}, plus `available_int` when `AvailableInt`
+    is set. `ScrollPoints` strips every key outside the projection (`storage.go:97-130`), so without it the re-check
+    below would see no value and count every row as available (Neon r2 R2-4). Every added key is stripped again at
+    the answer unless the caller asked for it.
   - **Availability re-check.** When `AvailableInt` is set, re-check each row's `available_int` after the scroll as
     prod does with `float()` (`qdrant_conn.py:475-485`), so a string value such as `"0"`, which a Qdrant range does
     not match, is classified as prod classifies it (review r1 F7).
@@ -166,37 +172,64 @@ Each unit is its own commit. U4 is designed separately (below).
   each path carries `documentId`, which decides the route (`web/src/components/image/index.tsx:44-59`). If an answer
   citation path uses these routes, RC-736 becomes class A. Record the result in the unit's commit message and the
   ledger.
+  - **Result (lead, 2026-12-14, by call path): class A.**
+    - Fork answers run `vision_sidecar/canonical_answer.py:657` → `dialog_service.async_chat` →
+      `dialog_service.py:5230` `chunks_format(refs)`. `generator.py:461-465` emits `image_id` for visual-artifact
+      and vision-provenance chunks, and Go stores that reference verbatim (`chat_fork_stream.go:283-290`).
+    - The web's citation carousel (`reference-image-list.tsx`) always takes the doc route. Inline citation images
+      (`markdown-content`) take the doc route when `doc_aggs` holds the document, and the legacy route otherwise.
+    - The chunk list's `image_id` takes the doc route (`chunk-card`).
+    - The fork retrieval test returns `img_id` without `image_id`, so it shows no image (no route).
+    - Record: `audits/rc736_step0_20261214.md`.
 - **Bounded read (`DocEngine.FindDocumentImageOwner`):**
+  0. **Collection presence.** Every collection the read touches (the text collection, each per-dataset vision
+     collection, the legacy one) is probed with `Client.CollectionExists` (`vision.go:62-74`) before it is
+     scrolled. `false` skips that collection; an error is returned as the error. A 404 from `/points/scroll` is
+     never read as "absent" (`StatusError` has no body, so a proxy or wrong-path 404 would become an image 404;
+     Neon r2 R2-3).
   1. **Text collection.** `scope` is `kb_id`; `must` is `img_id` (MatchValue), plus `doc_id` when given. Use limit 1
      and project `doc_id` and `img_id`. `kb_id` and `doc_id` are indexed, and `img_id` is checked inside that set.
   2. **If nothing is found, the dataset's vision collections at `q.Generations`.** These are
      `VisionCollectionNames(tenant, dataset, generation)` (`vision_lifecycle.go:10`), the per-dataset collection of
-     each generation plus the legacy tenant-wide one.
+     each generation plus the legacy tenant-wide one. The names are deduplicated, so the legacy collection, which
+     does not depend on the generation, is read once.
      - **The router resolves the generations; the engine stays DB-free** (review r1 F1). `forkrun` imports
        `engine/qdrant`, so the engine cannot call `forkrun`'s unexported `datasetVisionGeneration`/
-       `documentVisionGenerations` (`purge.go:104`, `:123`). Their queries move to `dao` (the current generation
-       already has `ForkProfileDAO.GetWithVisionGeneration`, `dao/fork_profile.go:143`); `forkrun` calls the `dao`
-       functions, so there is one implementation.
+       `documentVisionGenerations` (`purge.go:104`, `:123`). **Both functions move to `dao` verbatim**, with their
+       semantics unchanged (Neon r2 R2-1): the current generation reads `knowledgebase.vision_generation` alone and
+       a missing row is an error. `ForkProfileDAO.GetWithVisionGeneration` is **not** a substitute: it joins the
+       profile and answers `(nil, 0, nil)` when a row is absent. `forkrun` calls the moved `dao` functions, so there
+       is one implementation, and its existing tests (`purge_generations_test.go`, including the SQL callback hook
+       at `:170`) stay green unchanged.
      - **One generation policy for both routes** (review r1 F5). On the doc route, the document's generations
-       (`documentVisionGenerations`). On the legacy route, every generation recorded for the dataset's documents
-       plus the current one, read by a `dao` query next to the moved one. So an image of an earlier generation is
-       served on both URLs or on neither.
+       (`documentVisionGenerations`). On the legacy route, a new `dao` query next to the moved ones: the current
+       generation followed by every distinct `task.vision_generation` with `task_type IN ('', <enrichment>)` (the
+       same predicate as `documentVisionGenerations`) and `task.doc_id IN (SELECT id FROM document WHERE kb_id = ?)`.
+       `task` has no `kb_id` column. There is **no** `document.status` filter, because `DocumentDAO.GetByID` on the
+       doc route has none (Neon r2 R2-5). So the doc route's generations are a subset of the legacy route's. When the
+       legacy route finds an owner at a generation that the owner's own rows do not name, the delegation to the doc
+       route answers 404, so the image is still served on both URLs or on neither.
      - **Read.** On the per-dataset collection, match `kb_id`, `img_id` and `doc_id` when given. On the legacy
        tenant-wide collection, match `img_id` and `doc_id` when given, **without** `kb_id`: its points may carry no
        `kb_id`, and `ScrollPoints` always adds one from the scope (`storage.go:65-80`). So this read uses
        `scrollMatching` (as `VisionDocumentImageIDs` does, `vision_lifecycle.go:176-186`), not `scrollChunks`.
   3. **Answer.** The owner `doc_id` when the payload's `img_id` equals the request's exactly; otherwise `""`.
   4. **Dataset check (caller).** A legacy-collection hit can name a document of another dataset in the same tenant
-     (review r1 F2). `GetDocumentImageForDocument` already proves that the document belongs to the dataset it reads:
-     it rejects an owner other than its document (`:91`). The legacy route (`GetDocumentImage`) must also reject an
-     owner whose `kb_id` is not the image-id bucket before it delegates. Pin a legacy hit without `kb_id` and a hit
-     on a document of another dataset in the same tenant.
+     (review r1 F2). The image bytes are read from the image id's bucket (`document_artifact.go:100`), not from the
+     owner document's dataset. On the doc route the legacy read has no `kb_id` either, so a cross-dataset read is
+     possible on both URLs. The check therefore sits in `GetDocumentImageForDocument`, which both routes reach
+     (`GetDocumentImage` delegates to it at `:64`). It runs after the document load and the access check it already
+     does (`:70-82`) and before `imageDocumentID` and the storage read: when the image id's bucket is not `doc.KbID`,
+     it answers `ErrDocumentImageNotFound`. This needs no new document read. Its failure states are those of the
+     existing load: a DB error is an error, and a missing row is a 404 (Neon r2 R2-2). No writer copies an image id
+     into another dataset (`img_id = <kb_id>-<key>`; checked 2026-12-14), so valid data never hits the check.
 - **Caller (`imageDocumentID`):**
   - Call `engine.FindDocumentImageOwner` first, and run the existing `Search` on `served=false`.
   - `""` maps to `ErrDocumentImageNotFound`, so a miss is a 404 and not "Failed to find document image".
   - The ownership proof stays. Prod's route has none (`document_api.py:2119-2150`), and the lab does not drop it.
-- **Failure state:** a Qdrant error or a failed generation read returns the error, which is logged and rendered as
-  today. It is never a 404. A collection that does not exist is skipped, not an error.
+- **Failure state:** a Qdrant error, a `CollectionExists` error or a failed generation read returns the error, which
+  is logged and rendered as today. It is never a 404. A collection for which `CollectionExists` answers `false` is
+  skipped, not an error.
 
 ### U3 — dataset graph (B3)
 
@@ -244,21 +277,26 @@ engine's tests already run there.
 | U1 | projection | sort keys absent from the row unless requested |
 | U1 | missing text collection | served, empty, total 0 (not 500) |
 | U1 | empty list vs missing key; number vs list | `[]` before non-empty and before missing; the declared number-as-one-element order |
-| U1 | `available_int` stored as a string | classified as prod's `float()` classifies it |
+| U1 | `available_int` stored as a string | classified as prod's `float()` classifies it, with `available_int` **not** in `Fields` (kills a projection without it, R2-4); the key is absent from the answer row |
 | U1 | keywords on a fork doc | coded DataError, not 500 |
 | U1–U3 | profile or scroll error | an error, never `served=false` and never an empty answer |
-| U1–U3 | dataset id in another letter case | the same surface as `Search` routes it to |
+| U1–U3 | dataset id in another letter case | a fork dataset whose profile row matches only under a case-insensitive collation (MySQL, integration tier) answers `dao.ErrForkMixedRetrieval`, as `Search` does; a `surfaceOfDataset` mutant serves it instead (R2-6) |
 | U1 | upstream dataset | `served=false`; the existing `Search` runs with the unchanged request |
 | U1 | Q1 backstop | `DocEngine.Search` with `OrderBy` or `MatchExprs` still refuses |
 | U2 | text hit, legacy route / doc route | owner found; doc route with another document's image is not found |
 | U2 | vision-only image | owner found through the vision collection |
 | U2 | miss | `ErrDocumentImageNotFound` (404), not "Failed to find document image" |
-| U2 | legacy-collection hit without `kb_id`; hit on another dataset's document of the same tenant | found / rejected on both routes |
+| U2 | legacy-collection hit without `kb_id`; hit on another dataset's document of the same tenant | found / rejected on both routes; the caller has read access to **both** datasets, so the rejection comes from the bucket check and not from `CheckDocumentAccess` (R2-6) |
+| U2 | doc route, owner proven but the image id's bucket is another dataset | 404 before any storage read (R2-2) |
 | U2 | image of an earlier vision generation | served on both URLs |
 | U2 | failed generation read | an error, not 404 |
+| U2 | `CollectionExists` answers an error / `false` | an error, not 404 / skipped, and the next collection is read (R2-3) |
+| U2 | legacy collection with two generations | read once (names deduplicated) |
+| U2 | moved `dao` generation functions | missing `knowledgebase` row is an error; the existing `forkrun` purge tests stay green unchanged (R2-1) |
+| U2 | legacy generation query | a generation stamped only on a purge-open task row, or on another dataset's document, is not read; a disabled document's generation is read (R2-5) |
 | U2 | upstream dataset | `served=false`, existing path |
 | U3 | seeded graph row / none | the row's JSON answered / the empty object |
-| U3 | two graph rows, the first with bad JSON | the empty object (prod `[:1]` then skip) |
+| U3 | two graph rows, the first with bad JSON | the empty object (prod `[:1]` then skip); the engine pin asserts `len(Chunks) == 1`, which kills a dropped `limit 1` (R2-6) |
 | U3 | upstream dataset | `served=false`, existing path |
 
 ## DONE
@@ -277,6 +315,18 @@ engine's tests already run there.
   - if the operator can, a click on a fork document's chunk page and a chunk image.
 - Register: RC-736 FIXED for B1 plain, B2 and B3. RC-739 is registered for the keyword interim with the trigger
   "U4 lands". The class of RC-736 is updated from U2 step 0.
+
+## Review record and remaining risk
+
+- r1: Codex gpt-6.2-sol, SHIP WITH CHANGES, F1–F11 (`audits/rc736_design_review_r1.md`).
+- r2 (final round): Neon, 450 s, SHIP WITH CHANGES, R2-1 to R2-7, all verified by the lead against the code and folded
+  (`audits/rc736_design_review_neon_r2.md`). The R2-2 fold places the bucket check on both routes, not on the legacy
+  route alone, because the doc route's legacy vision read also carries no `kb_id`.
+- Remaining risk (round cap reached; the r2 folds themselves are unreviewed and go to the diff review):
+  - The bucket check on the doc route is a behaviour change for upstream datasets too. It is only safe if every valid
+    image id's bucket is its document's dataset. That holds for every writer checked, but it is not pinned for
+    upstream data.
+  - The R2-6 collation pin needs MySQL (integration tier). SQLite's default collation cannot express it.
 
 ## Register candidates (not fixed here)
 

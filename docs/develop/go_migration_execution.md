@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14k): RC-736 Neon r2 folded (round cap); U2 step 0 says class A; implementation next
+
+- **Neon r2** (`audits/rc736_design_review_neon_r2.md`; 450 s, 0 denials, no web search, tree unchanged): SHIP
+  WITH CHANGES, R2-1 to R2-7. The lead verified all seven against the code and folded them into `rc736_design.md`:
+  - the generation functions move to `dao` verbatim (`GetWithVisionGeneration` is no substitute: it answers
+    `nil` without a row);
+  - the dataset bucket check sits in `GetDocumentImageForDocument`, covering both routes with no new DB read;
+  - every collection is probed with `CollectionExists`, never inferred from a scroll 404;
+  - U1 projects `available_int`;
+  - the legacy generation predicate is spelled out;
+  - the pin cells are strengthened (collation on MySQL, access to both datasets, `len(Chunks)==1`);
+  - two stale lines are fixed.
+  The page records the remaining risk.
+- **U2 step 0** (`audits/rc736_step0_20261214.md`), done by the lead ahead of the implementer:
+  - Fork answer citations carry `image_id` (`canonical_answer.py:657` → `dialog_service.py:5230` `chunks_format`
+    → `generator.py:461-465`). The citation carousel takes the doc route; inline citation images take the doc route
+    or the legacy one. **RC-736 is class A.**
+  - The fork retrieval test returns `img_id` only, so it shows no image.
+- Worktree `/home/jo/rf/ragflow_go-rc736` (branch `rc736/reads`) was created and indexed by codegraph.
+
 ## 2026-12-14 (14j): RC-736 design written, Sol r1 folded; Neon r2 next
 
 - **Design** (`audits/rc736_design.md`, commits `2704a99367`, `b3cf8ed8b9` and the 14j commit). Three typed
