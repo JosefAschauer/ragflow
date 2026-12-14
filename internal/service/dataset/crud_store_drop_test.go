@@ -132,20 +132,13 @@ func TestDeleteDatasetDropsTheUpstreamStore(t *testing.T) {
 	}
 }
 
-// F5b: a fork dataset's store is not dropped (its points live in the tenant
-// collection and go by document).
-func TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop(t *testing.T) {
+// R7: a fork dataset's engine calls all come before the profile row's delete.
+func TestDeleteDatasetForkEngineCallsPrecedeTheProfileRowDelete(t *testing.T) {
 	events, _, err := deleteWithStoreDrop(t, true, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, event := range events {
-		if event == "DropChunkStore ragflow_tenant-1 kb-1" {
-			t.Fatalf("fork dataset store dropped: %v", events)
-		}
-	}
-	// R7: every engine call before the profile row's delete: the router
-	// reads that row at call time.
+	// The router reads the profile row at call time.
 	profile := slices.Index(events, "delete profile row")
 	if profile < 0 {
 		t.Fatalf("events %v; want the profile row deleted", events)

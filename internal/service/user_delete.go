@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -47,6 +48,23 @@ type DeleteUserResult struct {
 	UserTenantCount int      `json:"user_tenant_count"`
 	UserCount       int      `json:"user_count"`
 	DeletedDetails  []string `json:"deleted_details"`
+}
+
+// compileStoreOf is the user delete's compile-store handle: on the lab's qdrant
+// router the view of each dataset's own chunks_ collection, any other engine as
+// is. Unit pins replace it.
+var compileStoreOf = func(e engine.DocEngine) engine.DocEngine { return engine.CompileStore(e) }
+
+// sameEngine reports whether two engine handles are one store. Handles that
+// cannot be compared count as the same: engine.CompileStore returns a new handle
+// only for the router, which is a pointer, so an uncomparable handle was
+// returned unchanged. reflect.Value.Comparable checks the dynamic types, where
+// a == on an interface holding an uncomparable value panics.
+func sameEngine(a, b engine.DocEngine) bool {
+	if !reflect.ValueOf(a).Comparable() || !reflect.ValueOf(b).Comparable() {
+		return true
+	}
+	return a == b
 }
 
 // UserDeletionService removes a user and their associated data. Its zero value uses configured backends.
@@ -240,11 +258,18 @@ func (data *userDeletionData) preStageExternal(ctx context.Context, db *gorm.DB,
 			}
 			// On qdrant the dataset's store is dropped per dataset: a fork
 			// dataset's points leave the tenant collection, an upstream
-			// dataset's own collection goes; dropDatasetStoresAfterDelete
-			// drops the upstream store once more after the commit.
+			// dataset's own collection goes. The compile store, the dataset's
+			// own chunks_ collection, goes on the view too, whatever the
+			// dataset's profile; dropDatasetStoresAfterDelete drops it once
+			// more after the commit.
 			if docEngine.GetType() == "qdrant" {
 				if err := docEngine.DropChunkStore(ctx, IndexName(dataset.TenantID), dataset.ID); err != nil {
 					return fmt.Errorf("remove dataset chunks %s: %w", dataset.ID, err)
+				}
+				if view := compileStoreOf(docEngine); !sameEngine(view, docEngine) {
+					if err := view.DropChunkStore(ctx, IndexName(dataset.TenantID), dataset.ID); err != nil {
+						return fmt.Errorf("remove dataset compile store %s: %w", dataset.ID, err)
+					}
 				}
 			}
 		}
@@ -577,6 +602,19 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 			return fmt.Errorf("dataset %s for documents not found", kbID)
 		}
 		indexName := IndexName(tenantID)
+		// On qdrant the dataset's compile store holds rows of these documents
+		// whatever the router's existence answer, which is about the tenant
+		// collection of a fork dataset; the view needs no existence gate.
+		if docEngine.GetType() == "qdrant" {
+			if view := compileStoreOf(docEngine); !sameEngine(view, docEngine) {
+				for start := 0; start < len(docIDs); start += 1000 {
+					end := min(start+1000, len(docIDs))
+					if _, err := view.DeleteChunks(ctx, map[string]interface{}{"doc_id": docIDs[start:end]}, indexName, kbID); err != nil {
+						return fmt.Errorf("remove document compile rows for dataset %s: %w", kbID, err)
+					}
+				}
+			}
+		}
 		exists, err := docEngine.ChunkStoreExists(ctx, indexName, kbID)
 		if err != nil {
 			return fmt.Errorf("check document chunks for dataset %s: %w", kbID, err)
