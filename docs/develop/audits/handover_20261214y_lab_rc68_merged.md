@@ -21,8 +21,16 @@ The 12c rules still apply:
 | RC-649 U7, RC-652, RC-654 second half, RC-653 residual | Blocked on OQ11 | — |
 | X8 follow-up | Stale comment in `dropDatasetStoresAfterDelete` (`user_delete.go`) | Fold it into the next unit that touches that file |
 
-The next unit is the operator's choice, or the next open B in the ledger's open-B ranking (14v). The rest of RC-68
-(the connector-internal skips outside WebDAV) stays B (P-SYNC).
+**Next unit: none unblocked on a census-used route.** The current open-B index is the register's 14y paragraph.
+- RC-383 is census-used but blocked on OQ-R383.
+- RC-649 U7, RC-652 and RC-654's second half are blocked on OQ11.
+- RC-643 OP1 waits for prod.
+- The only unblocked items are RC-411 (not census-used; ranked last in 14v) and the RC-68 remainder (non-census
+  connector skips, P-SYNC).
+
+Ask the operator: answer OQ-R383 or OQ11, or start RC-411's enumeration. If there is no answer, RC-411's enumeration
+(an audit, no code) is the default; its first step is impact analysis of the Go DeepDOC path that RC-411 names in its
+register entry.
 
 ## Deferred (carried into DONE)
 

@@ -349,7 +349,7 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
 ## RC-68 R1 + RC-745 implementer (scripted; 14x, lead-verified; Neon r2 14y)
 
 - **Cost:** Sonnet implementer, 191,940 subagent tokens (tx_stats: 7.87M cache read, 190.5k cache write, 52.5k
-  output, 126 input), 66 tool calls, 13.6 min (818 s).
+  output, 126 input), 66 tool calls (tx_stats; ledger 14x said 65 from the hand-back), 13.6 min (818 s).
 - **Output:** 29 cells, 22 mutants, 0 first-run survivors. Gate all `ok`.
 - **STOPs: 2.** The cited WebDAV tests still asserted GETs at open. The first IT draft had a wrong column and a SQLite
   fixture.
