@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14n): RC-740 FIXED (whole-package `internal/dao` is green again)
+
+- **Cleanup:** the worktrees `ragflow_go-rc736` and `ragflow_go-rc736-gate` are removed. The branch `rc736/reads`
+  is kept, and it is merged.
+- **Fix:** `a784fe7fa2` (worktree `/home/jo/rf/ragflow_go-rc740`, branch `rc740/scan`), merged in `1380f203e0`.
+  - `ReadCompileBindings` reads `doc_id, parser_config` into a projection struct on `Table("fork_document_config")`.
+    Before, it filled a `[]entity.ForkDocumentConfig`, which the single-creator pin refuses.
+  - The scan was left alone: its own table pins a Find-filled entity slice as a creator (`fork_settings_test.go:621`).
+- **Evidence** (`build-wp17/rc740-evidence/`):
+  - `red_base.log`: the pin is red on the base with the registered message.
+  - `dryrun_probe.log`: only the SELECT list differs; the WHERE clause, its variables and `Statement.Table` are the
+    same.
+  - `unit_whole.log`: whole packages `dao`, `forkprofile`, `ingestion/task` and `service/datasetartifact` give
+    1814 PASS and 0 FAIL.
+  - `mysql_it.log`: `TestRC650X2P5_ReadOnMySQL` passes. The deepdoc/native FAILs in that run come from missing
+    gitignored fixtures and are unrelated.
+- **Review:** Terra r1 SHIP with no findings (`audits/rc740_diff_review_terra_r1.md`). It is a one-file read
+  refactor, so no round 2 was run.
+- **Deploy:** none of its own. The change has no runtime effect, so it ships with the next lab binary.
+
 ## 2026-12-14 (14m): RC-736 U1–U3 merged and deployed; RC-736 FIXED; RC-739, RC-741–743 registered
 
 - **Implementation** (one Sonnet implementer, worktree `/home/jo/rf/ragflow_go-rc736`, branch `rc736/reads`):

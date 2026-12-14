@@ -13050,8 +13050,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       Prod: not applicable (a Go-only pin). Lab: **A** (a red pin in the tree before go-live).
     - Fix direction: rewrite the read so that the scan does not see an entity-typed variable (for example a
       projection struct), or teach the scan to tell a `Find` target from a create. Do not add an allowlist entry,
-      because the pin's own self-check requires every allowed file to hold a creator. Until the fix lands, the
-      RC-736 gate (`rc736_gate.sh`, key `au`) tolerates exactly this one failure, with its message checked.
+      because the pin's own self-check requires every allowed file to hold a creator. The RC-736 gate
+      (`rc736_gate.sh`, key `au`) tolerated exactly this one failure; that script is frozen RC-736 evidence, and a
+      new gate must not copy the tolerance.
+    - **FIXED 2026-12-14** (`a784fe7fa2`, merge `1380f203e0`): the read selects `doc_id, parser_config` into a
+      projection struct on `Table("fork_document_config")`. A DryRun probe shows only the SELECT list differs. The pin
+      was red on the base with the registered message and is green after the fix. The whole-package unit tier of
+      `internal/dao`, `internal/forkprofile`, `internal/ingestion/task` and `internal/service/datasetartifact` passes
+      (1814 PASS, 0 FAIL), and `TestRC650X2P5_ReadOnMySQL` passes on MySQL. Evidence:
+      `build-wp17/rc740-evidence/`. Review: Terra r1 SHIP (`audits/rc740_diff_review_terra_r1.md`). No runtime
+      change, so it ships with the next lab binary and needs no deploy of its own.
   - **RC-738 (lab Go, found 2026-12-14 by the RC-736 enumeration, rows S1/S2; Terra r1 confirmed; lead-verified in
     code): wiki reads of a fork dataset run on the router instead of the compile-store view, and the refusal is
     swallowed into an empty answer.**
