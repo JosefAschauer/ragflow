@@ -320,6 +320,15 @@ lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over olde
   RC-653's residual; RC-713 and RC-714 (R713 and R714).
 - **UNSETTLED:** RC-97 and RC-328 (operator or lab question, see the UNSETTLED list).
 
+RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these ids. Not counted in the tally.
+- **Moves:** RC-650 (A, provisional) → DONE; RC-713 (B) → DONE; RC-714 (B) → DONE. R713 + R714 merged in
+  `9a4f1b1e12`, with a live smoke (see the RC-650 entry).
+- **Open A:** none.
+- **Open B:** RC-68 (P-SYNC); RC-383 and RC-411 (P-PARSERS); RC-649 U7 with RC-652 and RC-654's second half (blocked
+  on operator OQ11); RC-653's residual.
+- **Prod relay (session 71, 2026-12-14):** the invariant 329 live-smoke facts were added to RC-633 and RC-669. No class
+  change.
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
@@ -11422,6 +11431,11 @@ lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over olde
       `f9882c2df0` since 2026-12-13 21:25Z, closes **S2, S3 and RR-8** (the manual add now checks the purge lease).
       **S1 stays open.** **S4** (the unheld start) also stays open: it is reached through E1, E3 and E4 until the
       later U3 unit (X1a, RC-689). Lab class unchanged (**D**).
+    - **Prod live smoke (relay 2026-12-14, prod session 71, throwaway dataset, deleted afterwards; prod handover
+      `e456afcfe3`):** exercised invariant 329's refusal (c) (lease key held: the HTTP add answered 102 "purging";
+      counters, task rows and chunk list unchanged), the ok path (one point; document and dataset credit +1) and
+      invariant 328's normal purge on a document DELETE (row gone, counters 0, point gone, no lease key). Not
+      exercised: refusals (a), (b), (d), (e) and 328's compensation A2-A4, which rest on pins only. Class unchanged.
   - **RC-634 (prod, pre-existing; relayed 2026-12-10, found by prod's sol diff review r1 on W2-X4, lead-verified): on
     a team-shared dataset, three re-parse routes and the stop route wipe the requester's tenant stores instead of
     the dataset owner's.**
@@ -12030,6 +12044,17 @@ lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over olde
     - **Shape X status 2026-12-14 (sweep 14s):** X1-X10 are landed (X10 complete in 14r). R713 and R714, the
       pin-only units in `audits/rc650_fix_design_20261213.md`, are not built. Lab class stays **A, provisional** until
       they land.
+    - **DONE 2026-12-14 (14u): R713 + R714 landed, merge `9a4f1b1e12`** (pins `d992c0bd7c`, Terra r1 fixes
+      `381a4ef0a6`, Neon r2 NIT `665a916594`; test only, binary `1110a8b4…` unchanged). Cells:
+      `audits/rc650_r713_r714_cells_20261214.md`. Every cell green, no cell red on HEAD (no production change), 7/7
+      mutants killed (`build-wp17/rc650r713-evidence/`). Terra diff r1 SHIP WITH CHANGES (F1 whole tenant collection
+      compared: payload, vectors, exact count; F2 U-cell sqlite closed, shown red at `-count=2` without it; F3 left:
+      the backlog and inflight rows have no error column, and R714K's `processBatch` subtest pins the refusal). Neon r2
+      SHIP. Live smoke (`build-wp17/rc650r713-evidence/smoke/`, 13/13 PASS): on the unbound music fork dataset one
+      chunk switched off and on, each dirty row seen and gone within 90 s with no error_msg, `doc_completed` published
+      and the batch claimed, backlog + inflight drained, `knowledge_compile_docs` `completed` with `last_completed_at`
+      moved, 0 `compile failed` / batch-failed / panic lines, the chunk back at 1. All shape X units are landed: **RC-650
+      DONE.** Residuals stay as recorded (X6 R3, R5, R11; RC-737).
     - `runForkDocument` stages its compile event from `forkPipelineResult`
       (`internal/ingestion/service/fork_document.go:296-297`). That result sets no `CompiledVariants` (`:309-319`), so
       `stagePendingCompileEvent` (`ingestion_service.go:1641-1655`) stages nothing.
@@ -12275,6 +12300,8 @@ lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over olde
       (`doc_metadata_service.py:531`), so r0's "no lock" was wrong. Side findings: RC-675 to RC-677.
     - **Prod twin closed (relay 2026-12-13):** the twin (H1 of K7 and K11) is closed by invariant 329, live as prod
       main `f9882c2df0` since 21:25Z. The lab entry is Go, and it stays open as **C**.
+    - Prod live smoke of invariant 329 (relay 2026-12-14, prod session 71): refusal (c) and the ok path were
+      exercised; refusals (a), (b), (d), (e) rest on pins only. Details in RC-633. The lab entry stays **C**.
   - **RC-675 (prod, pre-existing; side finding of the manual-add guard enumeration r1, prod `b7661e979e`): chunk token
     accounting drifts.** `rm_chunk` takes a literal 1 off the tokens per delete call, a re-add credits +1 each time,
     and `update_chunk` leaves `token_num` unchanged. Lab: **D** for the vendored routes, which the lab does not serve; Go owns the chunk
@@ -12713,6 +12740,10 @@ lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over olde
     - 2026-12-14 (sweep 14s): RC-731 (`3d88a3bb8f`) re-opened the switch leg. X6 serves bound fork documents. The
       unbound, disabled and source-less cases are R713 (P713.1-3 in `audits/rc650_fix_design_20261213.md`), which
       is not built. RC-714's pins are R714 in the same design. Both stay B until those pins land.
+    - **DONE 2026-12-14 (14u):** R713 landed with RC-650 (merge `9a4f1b1e12`; cells P1-P6, U1-U2, control K). The
+      unbound, disabled, source-less and template-less dirty compiles end on the compile view with one publish, and a
+      nil compile deletes the dirty row. Live smoke: a switch off/on of an unbound fork document leaves no looping
+      dirty row (RC-650 entry).
   - **RC-714 (lab Go, regression from `9c04d6159f` (RC-653 P3); RC-650 enumeration delta N2, 2026-12-13, Terra r1
     confirmed): a reverted status toggle on a fork-profile document fails the dataset's compile.**
     `publishRevertedStatus` publishes with nil variants (`document_dataset_update.go:283-290`), and the publish
@@ -12721,6 +12752,10 @@ lead-checked: `audits/register_sweep_20261214s/`). This paragraph wins over olde
     with no variants, so nothing re-arms it. Reach: a status toggle whose availability update fails after the status
     commit. Consumer outcome INFERRED (not run). Lab: **B, rides RC-650** (shape X's consumer scope makes the event
     correct, or the corrective publish is suppressed for datasets without a compile store). Record: same delta, N2.
+    - **DONE 2026-12-14 (14u):** R714 landed with RC-650 (merge `9a4f1b1e12`). Through the compile view, the consumer
+      acknowledges completed, enabled, disabled and deleted events on a dataset without a compile collection (C1-C5,
+      none created), and merges or retracts by the stored status after a reverted toggle (S1-S4). Control K: the
+      router as the store meets the bounded engine's refusal and leaves the claim.
   - **RC-715 (lab Go, pre-existing; RC-650 fix design X8, 2026-12-13, design-read, not lead re-read): admin user delete
     leaves a deleted document's contribution in a surviving dataset's compiled products.** The delete publishes
     `doc_deleted` with nil variants (`user_delete.go:301`), and `PublishDeleted` drops an event without variants (delta

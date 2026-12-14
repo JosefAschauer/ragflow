@@ -1,5 +1,34 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14u): RC-650 R713 + R714 merged; RC-650, RC-713 and RC-714 DONE
+
+- **Fix round** (Terra r1 SHIP WITH CHANGES):
+  - `381a4ef0a6`, F1: R713 and R714 snapshot every point of the tenant collection (exact count, then one scroll with
+    payload and vectors) and compare it before and after. A probe that planted one extra point mid-action failed every
+    R713 P and every R714 C/S cell (reverted).
+  - F2: `r713ClaimedRow` closes its shared-cache sqlite database. Without the close, `-count=2` fails with a UNIQUE
+    error; with it, both runs pass.
+  - F3 is left as is: the backlog and inflight rows have no error column.
+- **Neon r2** (diff only, 31 tool calls, 0 denials, tree unchanged): SHIP. The NIT (S2/S3 did not check the tenant
+  collection right after the seed compile) is folded in `665a916594`. The NOTE (float64 decode, uint64 ids) needs no
+  change for these fixtures. One of its web queries named repo symbols, against the scoped-search line.
+- **Gate:** `go`, `unit`, `qdrant tq`, `qdrant kq` ok (2 and 13 MySQL-tier SKIPs, pre-existing). Mutants 7/7 after each
+  commit.
+- **Merge:** `9a4f1b1e12` (no-ff) into `spike/go-qdrant-rc1`. Outside `docs`, the tree is identical to the tested
+  `665a916594`. Worktree `-r713` removed, branch deleted. No deploy: test only, binary `1110a8b4…`.
+- **Live smoke** (`build-wp17/rc650r713-evidence/smoke/r713_smoke.sh`, `result.txt`, 13/13 PASS, 07:39-07:40Z):
+  - api and ingestor run `1110a8b4…`, 0 restarts;
+  - music fork dataset (unbound: group NULL), chunk `70495379…` of doc `10f9814e…` switched off, then on: HTTP code 0
+    both times;
+  - each time the dirty row was seen and gone within about 24 s, with no error_msg;
+  - `published backlog entry` (doc) ×2 and `claimed dataset batch` ×2; backlog + inflight drained;
+  - `knowledge_compile_docs` `completed`, `last_completed_at` 02:31 → 07:40;
+  - 0 dirty `compile failed`, 0 batch-failed, 0 panic/traceback/drift lines; the chunk is back at 1.
+- **Register** (paragraph "RC-650 close 2026-12-14 (14u)"): RC-650, RC-713, RC-714 → DONE. Open A: none. Prod
+  session-71 smoke facts added to RC-633 and RC-669.
+- **Next:** the open B list by census route: RC-68 (P-SYNC); RC-383 and RC-411 (P-PARSERS); RC-649 U7, RC-652 and
+  RC-654's second half wait on operator OQ11. The X8 follow-up comment folds into the next `user_delete.go` unit.
+
 ## 2026-12-14 (14s): register sweep; RC-720 and RC-718 closed; next unit RC-650 R713 + R714
 
 - **Sweep:** three explorers (`audits/register_sweep_20261214s/`, README and three TSVs) covered RC-433..RC-744 and the 14 ids still open in the 12-04
