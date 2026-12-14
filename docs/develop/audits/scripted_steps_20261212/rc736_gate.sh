@@ -91,6 +91,9 @@ declare -A MUT_CELLS=(
   [qi-u1-prefix-after-total]="L4" [qi-u1-window-off]="L6" [qi-u1-sortkeys-leak]="L7" [qi-u1-missing-coll-scroll]="L8"
   [qu-u1-missing-first-asc]="L5" [qu-u1-ts-asc]="L5" [qu-u1-unstable]="L5"
   [qu-u1-emptylist-as-missing]="L9" [qu-u1-num-vs-list]="L9" [qu-u1-search-accepts-order]="L15"
+  # Review folds (Sol r1 C2, Neon r2 F1-F3)
+  [qu-u1-lossy-int]="L5" [qu-u1-bool-as-text]="L5" [qu-u1-list-first-only]="L9"
+  [qi-u1-prefix-contains]="L4" [qi-u1-window-before-prefix]="L4"
   [eu-u1-swallow-profile-error]="X1a" [eu-u1-scroll-error-unserved]="X2" [eu-u1-upstream-served]="L14r"
   [ei-u1-surface-of-dataset]="C1" [cu-u1-fallback-changes-request]="L14c"
   [hi-u1-keywords-unfiltered]="L11" [hi-u1-coded-as-500]="L11" [hi-u1-handler-bypass]="H1"

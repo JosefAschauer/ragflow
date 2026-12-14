@@ -13030,6 +13030,15 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       Go stores the reference verbatim. The web loads those images through the doc route (the citation carousel) or
       the legacy route (inline citations without a matching `doc_aggs`). So every image citation in a fork answer
       fails to load today. Code-verified, no live probe. Fix: `audits/rc736_design.md` U2.
+    - **FIXED 2026-12-14 (lab) for B1 plain, B2 and B3**: merge `74dfc53355` (`rc736/reads`: U1 `0c2a857130`, U2
+      `33fb18a7c9`, U3 `643988c7af`, review folds `f50ced137c`, `9e0df96982`, `bc7e58bca7`), binary `da02057a…`.
+      Each read goes through a named bounded engine read behind the router's `surfaceOfScope`. The U2 bucket check
+      is fork-only. The gate (`rc736_gate.sh`) is green on every unit and integration key, and 60 mutants are killed
+      by their cells. Reviews: Sol r1 SHIP, Neon r2 SHIP; every finding was folded.
+      - Live smoke after the deploy: the chunk list of TCM document `69f1d25c…` answers code 0 with total 29712
+        (= `chunk_num`). Its first chunk image answers HTTP 200 `image/jpeg` on both the doc route and the legacy
+        route. `GET /datasets/<TCM>/graph` answers code 0.
+      - Keyword search in a fork chunk list stays a coded refusal: RC-739.
   - **RC-740 (lab Go, found 2026-12-14 by the RC-736 gate's base dry run; lead-verified in code): the
     `fork_document_config` single-creator pin fails on the spike.** `TestForkDocumentConfigHasOneCreator`
     (`internal/dao/fork_settings_test.go:559`) reports `forkprofile/compile_binding.go: variable of an
@@ -13072,6 +13081,28 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       connector, not checked. Lab: **A** (provisional; data the user sees can stay stale). Fix direction (X5 only):
       record every MAP key X5 overwrites so that the discard restores or deletes it, and the next compile then runs
       in full.
+  - **RC-739 (lab Go, registered 2026-12-14 with the RC-736 U1 merge, by design): keyword search in a fork
+    document's chunk list answers a coded refusal.** `GET /datasets/<ds>/documents/<doc>/chunks?keywords=…` on a fork
+    dataset answers `CodeDataError` with "keyword search in the chunk list of fork dataset <id> is not available yet"
+    (HTTP 200; pins L11 and `TestChunkHandlerListChunksAnswersOnlyTheRefusalWithItsCode`). The plain list, `?id=` and
+    the id prefix work.
+    - Prod: a backend-ranked `text_lexical` query plus highlight. Lab: **C**, trigger "U4 lands"
+      (`audits/rc736_design.md` U4: record prod's `list_chunks` keyword request first, then a wire golden tested on both
+      sides through `internal/forkquery`).
+  - **RC-741 (lab Go, candidate from the RC-736 design review r1 F8, registered 2026-12-14): `?id=` in the chunk list
+    differs from prod for every dataset kind.** A miss answers an empty list instead of "Chunk not found". A hit is
+    still subject to page, available and keywords, so `?id=x&page=2` answers an empty page; prod returns the chunk and
+    ignores the rest (`chunk_api.py:838-848`). Caller: the SDK; the web chunk page sends `chunk_ids` and `chunk_id_prefix`, never `id`
+    (`web/src/services/knowledge-service.ts:225-241`). Lab: **C**,
+    trigger: an SDK or API caller of a go-live dataset uses `?id=`.
+  - **RC-742 (lab Go, candidate from the RC-736 design review r1 F4, registered 2026-12-14): `sortKnowledgeGraph`
+    differs from prod for every dataset kind.** It sorts with `sort.Slice`, which is unstable where Python's sort is
+    stable, and it filters edges when the graph has no `nodes`, where prod leaves them unfiltered. Effect: the order of
+    equal-weight graph rows can vary between calls. Lab: **C**, trigger: a go-live dataset builds a knowledge graph.
+  - **RC-743 (lab web, candidate from the RC-736 design, registered 2026-12-14): reference images ignore
+    `display_img_id`.** The lab web shows `image_id` for a reference image; prod shows `display_img_id || image_id`.
+    For a chunk that carries both, the lab shows a different image than prod. Not checked: which go-live chunks carry a
+    `display_img_id`. Lab: **C** (provisional), trigger: a go-live dataset's chunks carry `display_img_id`.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

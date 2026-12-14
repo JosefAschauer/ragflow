@@ -1,5 +1,59 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14m): RC-736 U1–U3 merged and deployed; RC-736 FIXED; RC-739, RC-741–743 registered
+
+- **Implementation** (one Sonnet implementer, worktree `/home/jo/rf/ragflow_go-rc736`, branch `rc736/reads`):
+  - U1 `0c2a857130`, U2 `33fb18a7c9`, U3 `643988c7af`.
+  - One brief challenge was acted on by the lead: the `ListChunks` coded-error branch also caught other coded engine
+    errors, e.g. Infinity's pool error, and answered them HTTP 200. It is narrowed to `*types.CodedRefusal` in
+    `f50ced137c`, pinned by `TestChunkHandlerListChunksAnswersOnlyTheRefusalWithItsCode`, and a mutant restoring
+    the broad branch is killed.
+- **Gate** at `f50ced137c`, run in a detached copy (`/home/jo/rf/ragflow_go-rc736-gate`) so the mutants did not
+  touch the reviewed tree: every unit and it key is ok, and 55/55 mutants are killed by every listed cell.
+- **Reviews:**
+  - Sol r1 (`audits/rc736_diff_review_sol_r1.md`): SHIP.
+    - C2 (int64 above 2^53 sorted as text) is fixed in `9e0df96982`.
+    - C1 (image 404 vs 200) was killed: the handler is unchanged and matches prod's DataError envelope. The
+      brief's I4x wording "404" means the sentinel.
+  - Neon r2 (`audits/rc736_diff_review_neon_r2.md`, 0 denials, one stdlib web search): SHIP. Its F1–F4 are folded in
+    `bc7e58bca7`:
+    - a bool sort value counts as 0/1, as prod does;
+    - the L5 odd-integer row;
+    - L4 sorts a non-match first and adds an inner-prefix id;
+    - L9 adds lists that tie on the first element;
+    - comment fixes.
+  - The round cap is reached.
+- **New mutants:** `qu-u1-lossy-int`, `qu-u1-bool-as-text`, `qu-u1-list-first-only`, `qi-u1-prefix-contains` and
+  `qi-u1-window-before-prefix` were added to the gate's `MUT_CELLS`. At `bc7e58bca7`, U1 has 33/33 killed.
+- **Neon's "untested on MySQL" risk:** the `DatasetVisionGenerations` SQL runs on lab MySQL (`ONLY_FULL_GROUP_BY`)
+  with both indexes used. It was read-only, and TCM answers `0`.
+- **Merge and deploy:**
+  - Merge `74dfc53355` into the spike. The binary `da02057a…` was built from the main checkout (LLD 20.1.8), and help
+    is ok for `--api`, `--ingestor`, `--admin` and `--migrate`.
+  - Preflight: 0 active ingestion tasks, and only the 3 idle `visual_graph_due` rows. No schema or template change,
+    so no `--migrate`.
+  - Backup: `backups/ragflow_server.pre-rc736-20261214T060049Z` (`40e04a03…`).
+  - api, ingestor and admin all run `da02057a…` with 0 restarts.
+- **Smoke** (`audits/rc736_deploy_smoke_20261214.txt`, script `scripted_steps_20261212/rc736_smoke.sh`):
+  - retrieval 3/3: HTTP 200, code 0, 30 chunks;
+  - fork chunk list of TCM `69f1d25c…`: code 0, total 29712 (= `chunk_num`);
+  - chunk image: HTTP 200 `image/jpeg` on the doc route and the legacy route;
+  - graph: code 0;
+  - logs: 0 `byte drift|traceback|panic` hits.
+  - The ingestor's warning "embedding tokenizers unavailable" is the known start warning, logged since 11-19 (see
+    the ledger entries that mention it below).
+- **Register:**
+  - RC-736 FIXED (B1 plain, B2, B3);
+  - RC-739 (C, keyword interim, trigger "U4 lands");
+  - RC-741 (`?id=` parity, C), RC-742 (`sortKnowledgeGraph`, C) and RC-743 (web `display_img_id`, C, provisional)
+    from the design's candidates.
+- **Open:**
+  - The operator's click on a fork chunk page and an image. The API path is live-verified; the browser render is
+    not.
+  - RC-740 (A, a separate small unit).
+  - RC-738, RC-737, RC-732/734, X10 and the X8 follow-up are unchanged.
+  - Worktrees `ragflow_go-rc736` and `ragflow_go-rc736-gate` can be removed.
+
 ## 2026-12-14 (14l): RC-736 U2 precondition settled, gate + brief reviewed (Terra r1 folded); RC-740 registered; implementer next
 
 - **U2 brief precondition: failed for upstream data, so the check is narrowed to fork datasets** (`62275e8b0f`).
