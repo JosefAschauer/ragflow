@@ -223,6 +223,10 @@ Round 2 (Neon) runs on the implementation diff, not on this table.
     discards.
   - Named question for Neon r2: should the skip also log through `common.Warn` (`sync_runner.go` already uses it,
     `:191`), so the lab binary and the P-SYNC live check have evidence?
+  - **Resolved by the Neon r2 fold (`224607d218`).** The skip also logs `common.Warn("source document no longer
+    exists; skipped")` with `task_id` and `doc_id` only, because the source URL can carry credentials. R1 pins it
+    with a zap observer, and the new mutant `su-gone-warn-removed` fails R1. The `[WARN]` task event remains
+    enterprise-only.
 - **W5: pointer, not value.** `download` returns `&webdavStatusError{…}` (`webdav.go:457`). W5 injects the pointer.
   New cell **W5r**: a real 404 from W12's httptest server, through the real `client.download`, reaches
   `ErrSourceDocumentGone`. Mutant `404-not-wrapped` must fail W5 and W5r.
@@ -248,7 +252,8 @@ Round 2 (Neon) runs on the implementation diff, not on this table.
 ## Deferred (carried into DONE)
 
 At P-SYNC's syncer deploy: one live WebDAV sync with one failing file (expect FAIL with the message, then a retry
-that succeeds after the fix), one with a file deleted between listing and fetch (expect `[WARN]` and completion),
+that succeeds after the fix), one with a file deleted between listing and fetch (expect the server-log warning `source document no longer
+exists; skipped` and completion; the `[WARN]` task event only in an enterprise build),
 and one prune run.
 
 ## Out of scope (recorded)

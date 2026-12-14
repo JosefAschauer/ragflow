@@ -1,5 +1,33 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14y): RC-68 R1 + RC-745 reviewed (Neon r2), folded, merged; register FIXED in lab
+
+- **Neon r2** on `a1b0d83c5c..5237374e07`: SHIP WITH CHANGES, 1 Medium + 3 Low. It took 379 s, with 0 denials and 0
+  `search_web` calls, and left the tree unchanged. Record: `audits/rc68_sync_20261214/review_diff_neon_r2.md`; the
+  lead's verification table is appended there.
+  - The four named questions all came back valid: warn yes; prune ⊇ sync; the defer is silent; IT runs on MySQL.
+  - Before folding, the lead read the prune reach of RC-745 (advisor): G6 and G7 pin a rate-limit 403 during prune
+    with the new reasons.
+- **Fold** `224607d218`: `common.Warn` on the gone-skip, carrying `task_id` and `doc_id` only (the source URL can
+  carry credentials). R1 pins it with a zap observer.
+  - Test changes: W5r now deletes the listed file, W6 gains a 410 case, and W8 asserts propagation. README:
+    `5f76677da3`.
+  - New mutants: `su-gone-warn-removed`, `cu-410-gone`, `cu-fetch-error-replaced`. The three `su-*` patches were
+    regenerated with the same +/- lines; the originals are in `rc68-evidence/mutants_old/`.
+  - Gate re-run: go, unit cu+su, it di all `ok`; **25/25 mutants KILLED**.
+- This was round 2 (the cap). The fold was not reviewed again; it is covered by the gate and the new mutants.
+- Recorded gaps:
+  - F3: a `strings.Contains` substitution and the Drive prune twin of G9 are not pinned (Low).
+  - F4: `DocID: ""` in the result is equivalent in `!ee`.
+- **Merge:** the spike tip was merged into `rc68/r1` (`1d00dde09d`; the spike side brought docs only), then
+  `spike/go-qdrant-rc1` was fast-forwarded. Nothing was deployed: there is no syncer in the lab, and the lab binary is
+  unchanged.
+- **Register:** RC-68 R1 and RC-745 are FIXED in lab. The prod queue is unchanged. The trial record has the RC-68 entry.
+- Deferred to P-SYNC (carried into DONE):
+  - a live WebDAV sync with a failing file;
+  - a sync with a deleted file (expect the server-log warning `source document no longer exists; skipped`);
+  - one prune run.
+
 ## 2026-12-14 (14x): RC-68 R1 + RC-745 implemented (gate green, 22/22 mutants); RC-747..749 registered
 
 - **Brief-time amendments** to the RC-68 design (commit `7f1f5971cb`), from an advisor pass. These are the gaps the

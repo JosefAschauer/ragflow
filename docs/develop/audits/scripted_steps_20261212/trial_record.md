@@ -345,3 +345,18 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   with path isolation. The smoke also found RC-736 (the chunk list of a fork document answers 500).
 - **Reading:** third stage with a linked design and a lead dry run on base: 0 production fix cycles, 0 review
   findings above Low.
+
+## RC-68 R1 + RC-745 implementer (scripted; 14x, lead-verified; Neon r2 14y)
+
+- **Cost:** Sonnet implementer, 191,940 subagent tokens (tx_stats: 7.87M cache read, 190.5k cache write, 52.5k
+  output, 126 input), 66 tool calls, 13.6 min (818 s).
+- **Output:** 29 cells, 22 mutants, 0 first-run survivors. Gate all `ok`.
+- **STOPs: 2.** The cited WebDAV tests still asserted GETs at open. The first IT draft had a wrong column and a SQLite
+  fixture.
+- **Brief challenge: 1.** `.serena/project.yml` is absent in the worktree, so the md5 step did not apply.
+- **Reviewer findings:** Neon r2 on the diff (`rc68_sync_20261214/review_diff_neon_r2.md`, 379 s, 0 denials, 0
+  `search_web`): SHIP WITH CHANGES, 1 Medium + 3 Low, all valid. The Medium (no server-log evidence of the gone-skip
+  in `!ee`) came from a named question in the brief. It was folded in `224607d218` with 3 new mutants; 25/25 killed on
+  the re-run. F4 is equivalent in `!ee`.
+- **Reading:** a named question on a known observability gap (the brief-time amendment) produced the only Medium;
+  the implementer had no production fix cycle.

@@ -60,7 +60,9 @@ declare -A MUT_CELLS=(
   [cu-empty-case-body]="G1 G2 G4 G5 G6 G7 G8" [cu-any-403-rate-limited]="G3 G9"
   [su-sentinel-not-mapped]="R1 R3" [su-plain-error-skipped]="R2" [su-eq-not-errors-is]="R3"
   [di-hash-skip-bypassed]="IT1" [di-content-hash-changed]="IT1" [di-task-nil-branch-removed]="IT2"
-  [di-autoparse-ignored]="IT3" [di-rename-removed]="IT4")
+  [di-autoparse-ignored]="IT3" [di-rename-removed]="IT4"
+  # Neon r2 fold (2026-12-14): the gone-skip server log, 410 stays a plain error, other errors propagate unchanged.
+  [su-gone-warn-removed]="R1" [cu-410-gone]="W6" [cu-fetch-error-replaced]="W6 W8")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
 pkg_block() { awk -v n="$2" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
