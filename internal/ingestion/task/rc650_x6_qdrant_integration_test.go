@@ -59,6 +59,21 @@ type x6qFix struct {
 // created through the router before the fork profile row exists.
 func x6qSetup(t *testing.T, kb string, compiled ...map[string]any) *x6qFix {
 	t.Helper()
+	return x6qSetupWith(t, kb, x6qOpts{}, compiled...)
+}
+
+// x6qOpts varies the dataset x6qSetup builds. The zero value is the X6 dataset: the compile
+// collection created, the profile bound to a group holding one wiki template, the
+// document at status "1".
+type x6qOpts struct {
+	noCompile  bool   // the compile collection is never created
+	noGroup    bool   // the profile names no compilation template group (an unbound dataset)
+	templateOf string // the kind of the group's one template; "wiki" when empty
+	docStatus  string // the document's status; "1" when empty
+}
+
+func x6qSetupWith(t *testing.T, kb string, o x6qOpts, compiled ...map[string]any) *x6qFix {
+	t.Helper()
 	env := x1bSetup(t)
 	// The shared-cache database lets the dirty transaction and the readers inside
 	// it use separate connections; x1bSetup's single-connection database cannot.
@@ -83,25 +98,41 @@ func x6qSetup(t *testing.T, kb string, compiled ...map[string]any) *x6qFix {
 	}
 	env.db, env.router, env.view = db, router, engine.CompileStore(router)
 	env.dataset(kb)
-	if len(compiled) > 0 {
+	switch {
+	case o.noCompile && len(compiled) > 0:
+		t.Fatal("x6qSetupWith: compiled rows need the compile collection")
+	case o.noCompile:
+	case len(compiled) > 0:
 		env.plantC(kb, compiled...)
-	} else {
+	default:
 		env.store(kb)
 	}
 	valid, group, tenant := "1", "x6q-group", env.tenant
+	status, kind := valid, o.templateOf
+	if o.docStatus != "" {
+		status = o.docStatus
+	}
+	if kind == "" {
+		kind = "wiki"
+	}
 	create := func(row any) {
 		t.Helper()
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	create(&entity.ForkDatasetProfile{KbID: kb, Profile: entity.ForkProfileV1,
-		ParserConfig: entity.JSONMap{"compilation_template_group_id": group, "llm_id": "m1"}})
-	create(&entity.CompilationTemplateGroup{ID: group, TenantID: tenant, Name: group, Scope: "tenant", Status: &valid})
-	create(&entity.CompilationTemplate{ID: "x6q-template", TenantID: &tenant, GroupID: &group, Name: "wiki", Kind: "wiki",
-		Config: entity.JSONMap{}, Status: &valid})
+	profile := entity.JSONMap{"llm_id": "m1"}
+	if !o.noGroup {
+		profile["compilation_template_group_id"] = group
+	}
+	create(&entity.ForkDatasetProfile{KbID: kb, Profile: entity.ForkProfileV1, ParserConfig: profile})
+	if !o.noGroup {
+		create(&entity.CompilationTemplateGroup{ID: group, TenantID: tenant, Name: group, Scope: "tenant", Status: &valid})
+		create(&entity.CompilationTemplate{ID: "x6q-template", TenantID: &tenant, GroupID: &group, Name: kind, Kind: kind,
+			Config: entity.JSONMap{}, Status: &valid})
+	}
 	doc := "x6q-doc"
-	create(&entity.Document{ID: doc, KbID: kb, Status: &valid, ParserConfig: entity.JSONMap{}})
+	create(&entity.Document{ID: doc, KbID: kb, Status: &status, ParserConfig: entity.JSONMap{}})
 	create(&entity.WikiDocumentDirty{DocumentID: doc, DatasetID: kb, TenantID: tenant, Revision: 2,
 		State: entity.WikiDirtyStateRunning, ClaimOwner: "worker"})
 	var sources []map[string]any
