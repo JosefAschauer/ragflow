@@ -23,6 +23,11 @@ func r713ClaimedRow(t *testing.T) (*gorm.DB, entity.WikiDocumentDirty) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

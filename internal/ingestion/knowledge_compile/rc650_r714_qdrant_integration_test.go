@@ -4,7 +4,10 @@ package knowledge_compile
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -25,7 +28,8 @@ import (
 // compiled) or has one (S1-S4, a compiled document and a corrective status event). Each
 // cell publishes through the SQL scheduler, claims, runs processClaim, and needs an empty
 // queue: a batch that errors leaves its claim and cannot pass. The decoy is a source row
-// of the document in the tenant collection, byte-equal after. The K control runs the same
+// of the document in the tenant collection; every point of that collection is byte-equal
+// after (payload, vectors and count). The K control runs the same
 // scenario with the router as the consumer's store (the shape before the view) and must
 // meet the bounded engine's refusal.
 
@@ -38,7 +42,61 @@ type r714Fix struct {
 	docDB *gorm.DB
 	sched *mysqlScheduler
 	c     *Consumer
-	decoy map[string]any
+	decoy r714Snapshot
+}
+
+// r714Snapshot is every point of a collection (id, payload and vectors) keyed by id, with
+// the exact point count.
+type r714Snapshot struct {
+	count  int
+	points map[string]any
+}
+
+func (e *x1bEnv) r714Snapshot(collection string) r714Snapshot {
+	e.t.Helper()
+	code, body := e.raw(http.MethodPost, "/collections/"+collection+"/points/count", map[string]any{"exact": true})
+	if code/100 != 2 {
+		e.t.Fatalf("count %s = %d %s", collection, code, body)
+	}
+	var counted struct {
+		Result struct {
+			Count int `json:"count"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &counted); err != nil {
+		e.t.Fatal(err)
+	}
+	code, body = e.raw(http.MethodPost, "/collections/"+collection+"/points/scroll",
+		map[string]any{"limit": counted.Result.Count + 1, "with_payload": true, "with_vector": true})
+	if code/100 != 2 {
+		e.t.Fatalf("scroll %s = %d %s", collection, code, body)
+	}
+	var out struct {
+		Result struct {
+			Points []map[string]any `json:"points"`
+			Next   any              `json:"next_page_offset"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		e.t.Fatal(err)
+	}
+	points := map[string]any{}
+	for _, p := range out.Result.Points {
+		points[fmt.Sprint(p["id"])] = p
+	}
+	if out.Result.Next != nil || len(points) != counted.Result.Count {
+		e.t.Fatalf("scroll %s returned %d points (next %v), count says %d", collection, len(points), out.Result.Next, counted.Result.Count)
+	}
+	return r714Snapshot{count: counted.Result.Count, points: points}
+}
+
+// assertTenantUnchanged requires every point of the tenant collection byte-equal to the
+// snapshot taken at setup.
+func (f *r714Fix) assertTenantUnchanged(t *testing.T) {
+	t.Helper()
+	if after := f.env.r714Snapshot(f.env.base); !reflect.DeepEqual(f.decoy, after) {
+		t.Errorf("the tenant collection changed: before %v, after %v", f.decoy, after)
+	}
 }
 
 type r714Opts struct {
@@ -88,7 +146,8 @@ func r714Setup(t *testing.T, kb string, o r714Opts) *r714Fix {
 	if o.reader != nil {
 		opts = append(opts, WithReader(o.reader))
 	}
-	return &r714Fix{env: env, kb: kb, docDB: docDB, sched: sched, c: NewConsumer(sched, opts...), decoy: env.decoy(r714Decoy)}
+	env.decoy(r714Decoy) // the source row must be there before the action
+	return &r714Fix{env: env, kb: kb, docDB: docDB, sched: sched, c: NewConsumer(sched, opts...), decoy: env.r714Snapshot(env.base)}
 }
 
 func (f *r714Fix) publish(t *testing.T, event EventType, variants []string) {
@@ -155,7 +214,7 @@ func r714EmptyCell(t *testing.T, kb, status string, event EventType, variants []
 	f.requireNoCompileCollection(t, "before")
 	f.run(t, event, variants)
 	f.requireNoCompileCollection(t, "after")
-	f.env.assertDecoyUnchanged(r714Decoy, f.decoy)
+	f.assertTenantUnchanged(t)
 }
 
 func TestRC650R714C1_CompletedWikiOfAnEnabledDocumentOnAnEmptyDataset(t *testing.T) {
@@ -248,7 +307,7 @@ func TestRC650R714S1_EnabledEventMergesTheStructureRows(t *testing.T) {
 	if !f.hasRows(t) {
 		t.Fatal("d's structure rows are absent after doc_enabled at status 1")
 	}
-	f.env.assertDecoyUnchanged(r714Decoy, f.decoy)
+	f.assertTenantUnchanged(t)
 }
 
 func TestRC650R714S2_DisabledEventRetractsTheStructureRows(t *testing.T) {
@@ -258,7 +317,7 @@ func TestRC650R714S2_DisabledEventRetractsTheStructureRows(t *testing.T) {
 	if f.hasRows(t) {
 		t.Fatal("d's structure rows are present after doc_disabled at status 0")
 	}
-	f.env.assertDecoyUnchanged(r714Decoy, f.decoy)
+	f.assertTenantUnchanged(t)
 }
 
 // S3 and S4: the event of a toggle that was reverted names the opposite status; the stored
@@ -270,7 +329,7 @@ func TestRC650R714S3_EnabledEventAfterARevertRetractsByTheStoredStatus(t *testin
 	if f.hasRows(t) {
 		t.Fatal("d's structure rows are present after doc_enabled at stored status 0; the stored status wins")
 	}
-	f.env.assertDecoyUnchanged(r714Decoy, f.decoy)
+	f.assertTenantUnchanged(t)
 }
 
 func TestRC650R714S4_DisabledEventAfterARevertMergesByTheStoredStatus(t *testing.T) {
@@ -282,5 +341,5 @@ func TestRC650R714S4_DisabledEventAfterARevertMergesByTheStoredStatus(t *testing
 	if !f.hasRows(t) {
 		t.Fatal("d's structure rows are absent after doc_disabled at stored status 1; the stored status wins")
 	}
-	f.env.assertDecoyUnchanged(r714Decoy, f.decoy)
+	f.assertTenantUnchanged(t)
 }

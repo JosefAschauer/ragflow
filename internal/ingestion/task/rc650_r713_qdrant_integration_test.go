@@ -3,6 +3,8 @@
 package task
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -40,20 +42,66 @@ func (f *x6qFix) requireAbsentCompileCollection(t *testing.T, when string) {
 	}
 }
 
-func (f *x6qFix) requireDecoy(t *testing.T) map[string]map[string]any {
+// r713Snapshot is every point of a collection (id, payload and vectors) keyed by id, with
+// the exact point count.
+type r713Snapshot struct {
+	count  int
+	points map[string]any
+}
+
+func (e *x1bEnv) r713Snapshot(collection string) r713Snapshot {
+	e.t.Helper()
+	code, body := e.raw(http.MethodPost, "/collections/"+collection+"/points/count", map[string]any{"exact": true})
+	if code/100 != 2 {
+		e.t.Fatalf("count %s = %d %s", collection, code, body)
+	}
+	var counted struct {
+		Result struct {
+			Count int `json:"count"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &counted); err != nil {
+		e.t.Fatal(err)
+	}
+	code, body = e.raw(http.MethodPost, "/collections/"+collection+"/points/scroll",
+		map[string]any{"limit": counted.Result.Count + 1, "with_payload": true, "with_vector": true})
+	if code/100 != 2 {
+		e.t.Fatalf("scroll %s = %d %s", collection, code, body)
+	}
+	var out struct {
+		Result struct {
+			Points []map[string]any `json:"points"`
+			Next   any              `json:"next_page_offset"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		e.t.Fatal(err)
+	}
+	points := map[string]any{}
+	for _, p := range out.Result.Points {
+		points[fmt.Sprint(p["id"])] = p
+	}
+	if out.Result.Next != nil || len(points) != counted.Result.Count {
+		e.t.Fatalf("scroll %s returned %d points (next %v), count says %d", collection, len(points), out.Result.Next, counted.Result.Count)
+	}
+	return r713Snapshot{count: counted.Result.Count, points: points}
+}
+
+// requireDecoy requires the document's source rows in the tenant collection and returns
+// the whole collection.
+func (f *x6qFix) requireDecoy(t *testing.T) r713Snapshot {
 	t.Helper()
-	before := f.tenantRows()
-	for id, row := range before {
+	for id, row := range f.tenantRows() {
 		if row == nil {
 			t.Fatalf("source row %s is absent before the action", id)
 		}
 	}
-	return before
+	return f.env.r713Snapshot(f.env.base)
 }
 
 // r713Run drives the dirty compile of the document and asserts the end shared by every
-// cell: nil, one publish, the decoy source rows byte-equal.
-func r713Run(t *testing.T, f *x6qFix, tenantBefore map[string]map[string]any) {
+// cell: nil, one publish, every point of the tenant collection byte-equal.
+func r713Run(t *testing.T, f *x6qFix, tenantBefore r713Snapshot) {
 	t.Helper()
 	if err := compileDirtyWikiDocument(t.Context(), f.req); err != nil {
 		t.Fatalf("compileDirtyWikiDocument: %v", err)
@@ -61,7 +109,7 @@ func r713Run(t *testing.T, f *x6qFix, tenantBefore map[string]map[string]any) {
 	if f.pub.calls != 1 {
 		t.Fatalf("publishes = %d, want 1", f.pub.calls)
 	}
-	if after := f.tenantRows(); !reflect.DeepEqual(tenantBefore, after) {
+	if after := f.env.r713Snapshot(f.env.base); !reflect.DeepEqual(tenantBefore, after) {
 		t.Fatalf("the tenant collection changed: before %v, after %v", tenantBefore, after)
 	}
 }
