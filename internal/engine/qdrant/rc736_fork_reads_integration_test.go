@@ -429,3 +429,59 @@ func TestRC736I8s_AbsentCollectionIsSkipped(t *testing.T) {
 		t.Errorf("legacy collection owner = %q; want d1", got)
 	}
 }
+
+func (e *rc736Env) graph(index, kb string) *types.SearchResult {
+	e.t.Helper()
+	result, served, err := e.engine.DatasetGraph(context.Background(), types.DatasetGraphRow{IndexName: index, DatasetID: kb,
+		Fields: []string{"content_with_weight", "type_kwd", "knowledge_graph_kwd"}})
+	if err != nil || !served || result == nil {
+		e.t.Fatalf("DatasetGraph = %v, served %v, %v", result, served, err)
+	}
+	return result
+}
+
+// G1: the graph row of the dataset is read, though plain rows come before it
+// in scroll order; a dataset with plain rows only answers nothing.
+func TestRC736G1_GraphRowOrNone(t *testing.T) {
+	e := newRC736Env(t)
+	graph := func(kb, content string) map[string]any {
+		return map[string]any{"kb_id": kb, "doc_id": "d1", "id": "graph-" + kb, "knowledge_graph_kwd": "graph", "content_with_weight": content}
+	}
+	t.Run("seeded row", func(t *testing.T) {
+		index := e.collection("ragflow_" + e.tenant("g1"))
+		e.upsert(index, 1,
+			rc736Row("kb1", "d1", "plain-1", nil),
+			rc736Row("kb1", "d1", "plain-2", map[string]any{"knowledge_graph_kwd": "entity"}),
+			rc736Row("kb2", "d2", "other", map[string]any{"knowledge_graph_kwd": "graph"}),
+			graph("kb1", `{"nodes":[]}`),
+		)
+		got := e.graph(index, "kb1")
+		if len(got.Chunks) != 1 || got.Chunks[0]["content_with_weight"] != `{"nodes":[]}` || got.Chunks[0]["knowledge_graph_kwd"] != "graph" {
+			t.Fatalf("chunks %v; want the graph row of kb1", got.Chunks)
+		}
+		if _, ok := got.Chunks[0]["kb_id"]; ok {
+			t.Errorf("row carries kb_id: %v", got.Chunks[0])
+		}
+	})
+	t.Run("none", func(t *testing.T) {
+		index := e.collection("ragflow_" + e.tenant("g1none"))
+		e.upsert(index, 1, rc736Row("kb1", "d1", "plain-1", nil), rc736Row("kb1", "d1", "plain-2", nil))
+		if got := e.graph(index, "kb1"); len(got.Chunks) != 0 {
+			t.Fatalf("chunks %v; want none for plain rows only", got.Chunks)
+		}
+	})
+}
+
+// G2e: two graph rows answer one (prod's first row of the read).
+func TestRC736G2e_TwoGraphRowsAnswerOne(t *testing.T) {
+	e := newRC736Env(t)
+	index := e.collection("ragflow_" + e.tenant("g2e"))
+	graph := func(id, content string) map[string]any {
+		return map[string]any{"kb_id": "kb1", "doc_id": "d1", "id": id, "knowledge_graph_kwd": "graph", "content_with_weight": content}
+	}
+	e.upsert(index, 1, graph("first", "first"), graph("second", "second"))
+	got := e.graph(index, "kb1")
+	if len(got.Chunks) != 1 || got.Chunks[0]["content_with_weight"] != "first" {
+		t.Fatalf("chunks %v; want exactly the first graph row", got.Chunks)
+	}
+}

@@ -298,3 +298,41 @@ func (e *DocEngine) FindDocumentImageOwner(ctx context.Context, q types.Document
 	}
 	return "", true, nil
 }
+
+// DatasetGraph reads a fork dataset's first knowledge-graph row, as prod does
+// (dataset_api_service.py:1224-1262: the first {kb_id, knowledge_graph_kwd:
+// graph} row of an unsorted read): one point of the dataset in scroll order,
+// with the caller's projection. A missing collection is an empty result.
+func (e *DocEngine) DatasetGraph(ctx context.Context, q types.DatasetGraphRow) (*types.SearchResult, bool, error) {
+	if err := chunkCollection(q.IndexName); err != nil {
+		return nil, true, err
+	}
+	if strings.TrimSpace(q.DatasetID) == "" {
+		return nil, true, ErrScope
+	}
+	empty := &types.SearchResult{Chunks: []map[string]interface{}{}}
+	exists, err := e.client.CollectionExists(ctx, q.IndexName)
+	if err != nil {
+		return nil, true, err
+	}
+	if !exists {
+		return empty, true, nil
+	}
+	page, err := e.client.ScrollPoints(ctx, q.IndexName, Scope{DatasetID: q.DatasetID}, ScrollOptions{
+		Limit:            1,
+		PayloadFields:    q.Fields,
+		AdditionalFilter: map[string]any{"key": "knowledge_graph_kwd", "match": map[string]any{"any": []string{"graph"}}},
+	})
+	if err != nil {
+		return nil, true, err
+	}
+	result := &types.SearchResult{Chunks: []map[string]interface{}{}, Total: int64(len(page.Points))}
+	for _, p := range page.Points {
+		row := normalizeNumbers(p.Payload).(map[string]any)
+		id := externalPointID(p)
+		row["id"] = id
+		row["_id"] = id
+		result.Chunks = append(result.Chunks, row)
+	}
+	return result, true, nil
+}

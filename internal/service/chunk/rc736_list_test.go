@@ -23,6 +23,14 @@ func (e *notServingEngine) ListDocumentChunks(_ context.Context, q types.Documen
 	return nil, false, nil
 }
 
+func (e *notServingEngine) FindDocumentImageOwner(context.Context, types.DocumentImageOwner) (string, bool, error) {
+	return "", false, nil
+}
+
+func (e *notServingEngine) DatasetGraph(context.Context, types.DatasetGraphRow) (*types.SearchResult, bool, error) {
+	return nil, false, nil
+}
+
 // L14c: when the engine does not serve the named read, List runs its existing
 // Search with the request it built before the named read existed.
 func TestRC736L14c_NotServedFallsBackToTheUnchangedSearch(t *testing.T) {

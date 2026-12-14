@@ -47,6 +47,7 @@ type forkQdrantRouter struct {
 
 var (
 	_ DocEngine          = (*forkQdrantRouter)(nil)
+	_ forkReader         = (*forkQdrantRouter)(nil)
 	_ upstreamChunkStore = (*qdrant.ChunkStore)(nil)
 )
 
@@ -285,7 +286,7 @@ func (r *forkQdrantRouter) forkReadSurface(ctx context.Context, datasetID string
 	return r.surfaceOfScope(ctx, []string{datasetID})
 }
 
-// ListDocumentChunks is the fork document's chunk list (documentChunkLister).
+// ListDocumentChunks is the fork document's chunk list (forkReader).
 // A dataset without a fork profile answers served=false, and the caller's
 // Search runs on the upstream store as before.
 func (r *forkQdrantRouter) ListDocumentChunks(ctx context.Context, q types.DocumentChunkList) (*types.SearchResult, bool, error) {
@@ -299,7 +300,7 @@ func (r *forkQdrantRouter) ListDocumentChunks(ctx context.Context, q types.Docum
 	return r.bounded.ListDocumentChunks(ctx, q)
 }
 
-// FindDocumentImageOwner is the fork image owner proof (documentImageOwnerFinder).
+// FindDocumentImageOwner is the fork image owner proof (forkReader).
 // The router resolves the vision generations to read, so the bounded engine
 // stays free of the database: the document's own generations on the document
 // route, and every generation of the dataset's documents on the legacy route,
@@ -329,6 +330,18 @@ func (r *forkQdrantRouter) FindDocumentImageOwner(ctx context.Context, q types.D
 		return "", true, err
 	}
 	return r.bounded.FindDocumentImageOwner(ctx, q)
+}
+
+// DatasetGraph is the fork dataset's graph row (forkReader).
+func (r *forkQdrantRouter) DatasetGraph(ctx context.Context, q types.DatasetGraphRow) (*types.SearchResult, bool, error) {
+	surface, err := r.forkReadSurface(ctx, q.DatasetID)
+	if err != nil {
+		return nil, false, err
+	}
+	if surface != surfaceBounded {
+		return nil, false, nil
+	}
+	return r.bounded.DatasetGraph(ctx, q)
 }
 
 func searchesDatasetIndex(indexNames []string) bool {

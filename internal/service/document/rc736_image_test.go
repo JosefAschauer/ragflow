@@ -26,6 +26,14 @@ func (e *ownerEngine) FindDocumentImageOwner(_ context.Context, q enginetypes.Do
 	return e.owner, true, nil
 }
 
+func (e *ownerEngine) ListDocumentChunks(context.Context, enginetypes.DocumentChunkList) (*enginetypes.SearchResult, bool, error) {
+	return nil, false, nil
+}
+
+func (e *ownerEngine) DatasetGraph(context.Context, enginetypes.DatasetGraphRow) (*enginetypes.SearchResult, bool, error) {
+	return nil, false, nil
+}
+
 // imageFixture is a dataset (a 32-hex id, as the legacy route requires), one
 // document and one stored image of the dataset's bucket.
 func imageFixture(t *testing.T) (ctx context.Context, kbID, imageID string, image []byte, store *fakeUploadStorage) {

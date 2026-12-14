@@ -57,3 +57,10 @@ func TestRC736C2_ImageDatasetInAnotherLetterCase(t *testing.T) {
 		t.Fatalf("FindDocumentImageOwner(%s) = %v; want ErrForkMixedRetrieval", upperCaseDataset, err)
 	}
 }
+
+func TestRC736C3_GraphDatasetInAnotherLetterCase(t *testing.T) {
+	r := caseRouter(t, "rc736_c3")
+	if _, _, err := r.DatasetGraph(t.Context(), graphQ(upperCaseDataset)); !errors.Is(err, dao.ErrForkMixedRetrieval) {
+		t.Fatalf("DatasetGraph(%s) = %v; want ErrForkMixedRetrieval", upperCaseDataset, err)
+	}
+}

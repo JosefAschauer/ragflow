@@ -130,6 +130,12 @@ func TestRC736L14r_UpstreamDatasetIsNotServed(t *testing.T) {
 			t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want none, false, nil", owner, served, err)
 		}
 	})
+	t.Run("graph", func(t *testing.T) {
+		result, served, err := f.router.DatasetGraph(t.Context(), graphQ(routerUp))
+		if result != nil || served || err != nil {
+			t.Fatalf("DatasetGraph = %v, %v, %v; want nil, false, nil", result, served, err)
+		}
+	})
 	if calls := f.server.recorded(); len(calls) != 0 {
 		t.Errorf("Qdrant got %v", calls)
 	}
@@ -322,6 +328,49 @@ func TestRC736I12_UpstreamImageOwnerIsNotServed(t *testing.T) {
 	owner, served, err := f.router.FindDocumentImageOwner(t.Context(), q)
 	if owner != "" || served || err != nil {
 		t.Fatalf("FindDocumentImageOwner = %q, %v, %v; want none, false, nil", owner, served, err)
+	}
+	if calls := f.server.recorded(); len(calls) != 0 {
+		t.Errorf("Qdrant got %v", calls)
+	}
+}
+
+func graphQ(dataset string) types.DatasetGraphRow {
+	return types.DatasetGraphRow{IndexName: routerIndex, DatasetID: dataset, Fields: []string{"content_with_weight"}}
+}
+
+// X1c: a profile read error is the graph read's error, and nothing is scrolled.
+func TestRC736X1c_GraphProfileErrorIsReturned(t *testing.T) {
+	r, server, _ := scriptedRouter(t, nil)
+	r.db = func() *gorm.DB { return brokenDB(t) }
+	result, served, err := r.DatasetGraph(t.Context(), graphQ(routerFork))
+	if err == nil {
+		t.Fatalf("DatasetGraph = %v, %v, nil; want the profile error", result, served)
+	}
+	if calls := server.recorded(); len(calls) != 0 {
+		t.Errorf("Qdrant got %v", calls)
+	}
+}
+
+// X2g: a scroll error is the graph read's error, never an empty graph.
+func TestRC736X2g_GraphScrollErrorIsReturned(t *testing.T) {
+	r, _, _ := scriptedRouter(t, existsAndScrollFails)
+	result, served, err := r.DatasetGraph(t.Context(), graphQ(routerFork))
+	if err == nil || result != nil || !served {
+		t.Fatalf("DatasetGraph = %v, %v, %v; want nil, true, the scroll error", result, served, err)
+	}
+	var status *qdrant.StatusError
+	if !errors.As(err, &status) || status.Status != http.StatusInternalServerError {
+		t.Errorf("error %v; want the 500 status error", err)
+	}
+}
+
+// G3: an upstream dataset is not served by the graph read.
+func TestRC736G3_UpstreamGraphIsNotServed(t *testing.T) {
+	forkmodetest.On(t)
+	f := newRouterFixture(t)
+	result, served, err := f.router.DatasetGraph(t.Context(), graphQ(routerUp))
+	if result != nil || served || err != nil {
+		t.Fatalf("DatasetGraph = %v, %v, %v; want nil, false, nil", result, served, err)
 	}
 	if calls := f.server.recorded(); len(calls) != 0 {
 		t.Errorf("Qdrant got %v", calls)
