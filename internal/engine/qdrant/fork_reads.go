@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -220,7 +221,34 @@ func compareScalars(a, b any) int {
 		}
 		return 0
 	}
+	// An integer beyond float64's exact range stays an int64 (normalizeNumbers);
+	// it still compares numerically, with NaN last as above.
+	xn, aNum := exactNumber(a)
+	yn, bNum := exactNumber(b)
+	if aNum && bNum {
+		switch {
+		case aok && math.IsNaN(x):
+			return 1
+		case bok && math.IsNaN(y):
+			return -1
+		}
+		return xn.Cmp(yn)
+	}
 	return strings.Compare(fmt.Sprint(a), fmt.Sprint(b))
+}
+
+// exactNumber holds an int64 or a non-NaN float64 exactly.
+func exactNumber(v any) (*big.Float, bool) {
+	switch n := v.(type) {
+	case int64:
+		return new(big.Float).SetInt64(n), true
+	case float64:
+		if math.IsNaN(n) {
+			return nil, true
+		}
+		return big.NewFloat(n), true
+	}
+	return nil, false
 }
 
 // FindDocumentImageOwner proves which document owns an exact image id of a

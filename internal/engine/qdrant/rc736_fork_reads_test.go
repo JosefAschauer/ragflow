@@ -62,6 +62,20 @@ func TestRC736L5_SortKeys(t *testing.T) {
 			t.Fatalf("order %v; want %v", sortIDs(rows), want)
 		}
 	})
+	// Integers beyond 2^53 stay int64 (normalizeNumbers) and still sort by
+	// value, also against a float64; as text "1e16" would sort first.
+	t.Run("integers beyond float64 precision", func(t *testing.T) {
+		rows := []map[string]any{
+			{"id": "int-1e16", "chunk_order_int": int64(10000000000000000)},
+			{"id": "int-just-below", "chunk_order_int": int64(9999999999999998)},
+			{"id": "float-5", "chunk_order_int": 5.0},
+		}
+		sortChunkRows(rows)
+		want := []string{"float-5", "int-just-below", "int-1e16"}
+		if !reflect.DeepEqual(sortIDs(rows), want) {
+			t.Fatalf("order %v; want %v", sortIDs(rows), want)
+		}
+	})
 }
 
 // L9: an empty list is a present value (before every non-empty list and
