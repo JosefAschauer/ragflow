@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14v): open-B ranking; RC-68 R1 enumeration approved (Terra r1); RC-745 registered
+
+- **Ranking** (`audits/rc68_sync_20261214/ENUMERATION.md`, "Why this unit"):
+  - RC-383 is census-used and deployed, but **blocked**. The lab has no MinerU endpoint, and prod's is a production
+    service. Operator question OQ-R383: a lab MinerU service, a scripted stub as the oracle, or first a Docling
+    input-validation measurement over the 766 unparsed PDFs.
+  - Prod reach is unchanged (read-only SELECT): 766 never parsed, 106 done, 1 failed, 0 rejection traces.
+  - RC-411: the Go DeepDOC path is not census-used (the RC-418 reasoning), so last.
+  - RC-68 picked, narrowed to the census connectors (prod: WebDAV ×5, Drive ×1). No syncer is deployed in the lab.
+- **RC-68 R1 enumeration**, Terra r1 (gpt-6.1-terra) APPROVE WITH CHANGES, all folded
+  (`review_enum_terra_r1.md`):
+  - fix option (c), a lazy `FetchRef` fetch for WebDAV (the sink hashes the blob, so the content skip is kept);
+  - zero-size files dropped when listing, and an empty body with size > 0 is an error;
+  - oversize capped when listing, and a download 404 is skipped;
+  - any other error holds the window (a visible FAIL).
+- **Prune flags** (read-only SELECT): the census connectors' `sync_deleted_files` is false or NULL.
+- **RC-745** (new, B, rides with R1): `isGoogleRateLimited`'s empty switch case. Rate-limit 403s are read as permission
+  denied: the Drive scope is skipped or, in prune, its documents are deleted.
+- Prod notes relayed to the prod session.
+- Commit `09896e65f2`.
+- **Next:** the R1 design cell table (pins per the enumeration) → Terra r1 → Sonnet implementer in its own worktree.
+  The live smoke is deferred to P-SYNC's syncer deploy and carried into DONE.
+
 ## 2026-12-14 (14u): RC-650 R713 + R714 merged; RC-650, RC-713 and RC-714 DONE
 
 - **Fix round** (Terra r1 SHIP WITH CHANGES):
