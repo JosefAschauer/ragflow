@@ -320,5 +320,5 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   comment left per brief; Serena not run). The lead's reference sweep found no stale name.
 - **Reviewer findings:** Terra r1 `rc650_x8_review_terra_r1.md` (75k tokens, 2.3 min): **SHIP, 0 findings**. The
   brief review's F5 race (pre-existing class) is registered as RC-732. No fix round.
-- **Reading:** second stage with a linked design and an advisor-checked gate. 0 production fix cycles, 0 review
+- **Reading:** second stage with a linked design; the gate had Terra r1 folded and a lead dry run on base. 0 production fix cycles, 0 review
   findings.

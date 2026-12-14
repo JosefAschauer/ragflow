@@ -10,6 +10,7 @@ Evidence: `/home/jo/rf/ragflow-go-lab/build-wp17/rc650x8-evidence/` (`window.sh`
 |---|---|
 | Lead gate rerun on `0ccb79cd7f` (`x8_gate.sh go`, `unit`, `it`) | all `ok`; every X8 cell PASS; SKIPs only pre-existing unrelated tests (di 9, vi 11: OpenGauss, live provider, env-gated) |
 | Mutants (implementer run) | 14/14 KILLED (`mutants.tsv`) |
+| Brief challenge 2 (service unit pins run with fork mode off) | covered on the fork side by the integration cells X8P84, X8P84r, X8P85, which run with fork mode on and PASS in the lead rerun (`it_vi.log`) |
 | Diff review | Terra r1 `rc650_x8_review_terra_r1.md`: SHIP, 0 findings |
 | Reference sweep (Serena not activated: it rewrites `.serena/project.yml`) | grep: no stale `dropUpstreamStoreAfterDelete`; three package-local `compileStoreOf` vars, each used only in its package |
 | Spike drift since X8's base `e61a9f420c` | docs only; spike merged into `rc650/x8` as `cd4c61f1fa` |
@@ -30,10 +31,11 @@ empty). Force-recreate. All three containers on `097cf47c`, RestartCount 0.
 |---|---|
 | Delete smoke (`smoke_delete.sh`, `smoke/result.txt`) | **PASS.** A throwaway fork dataset `907cbbbf…` (fork profile row 1); its `chunks_ragflow_<tenant>_<kb>` collection was created by hand on qdrant-go (private IP) as a compile-leftover stand-in: exists before. `DELETE /datasets`: code 0. After: collection `exists:false`, knowledgebase rows 0 |
 | Retrieval smoke (`g9_smoke/smoke_retrieval.sh`) | Psychology, music, TCM: HTTP 200, 30 chunks each |
-| Log scan api/ingestor/admin since 01:29:20Z | `byte drift`/traceback/panic 0; error lines 0 |
+| Log scan api/ingestor/admin since 01:29:20Z (raw `docker logs`, 159 lines; the smoke dataset id is in `log_api.txt`) | `byte drift`/traceback/panic 0; levels: info 137, warn 3, error 0 |
 
 ## Observation (not cleaned up)
 
 qdrant-go holds `chunks_ragflow_18ae692a…_d1dedb1d005346749921afc26b934320`, whose dataset has no knowledgebase row:
-an orphan compile collection left by a delete before X8 (the class X8 closes; the RC-732 race is the other source).
-Left in place; a one-off cleanup is the operator's call.
+an orphan compile collection. `d1dedb1d…` is the X3 PDF smoke dataset (`rc650x3-evidence/smoke_pdf/ids.env`), a fork
+dataset whose compile ran and which was deleted before X8, so its compile store was never dropped: the class X8
+closes. Left in place; a one-off cleanup is the operator's call.

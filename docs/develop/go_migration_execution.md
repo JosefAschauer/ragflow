@@ -9,8 +9,8 @@
   throwaway fork dataset's `chunks_` collection is gone after `DELETE /datasets`. Retrieval smoke 200 × 30 on
   Psychology, music and TCM; log scan clean. Record: `audits/rc650_x8_deploy_20261214/README.md`.
 - **RC-732** (C provisional): a create admitted before a delete commits can orphan a `chunks_` collection after the
-  post-commit drop (Terra brief r1 F5, code read). One pre-X8 orphan collection (`…_d1dedb1d…`) is on qdrant-go, left
-  in place.
+  post-commit drop (Terra brief r1 F5; chunk-add/insert path by code read, compile path SUSPECTED). One pre-X8 orphan
+  collection (`…_d1dedb1d…`, the X3 PDF smoke dataset) is on qdrant-go, left in place.
 - Trial record: X8 entry in `scripted_steps_20261212/trial_record.md`.
 
 ## 2026-12-14 (14b): X8 briefed and implementing; X6 fence designed and reviewed; X10 mapped; RC-731
