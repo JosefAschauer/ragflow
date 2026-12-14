@@ -115,7 +115,7 @@ stop and report it. An empty section is a valid answer.
 
 - **`RemoveChunks`** (`internal/service/chunk/chunk.go:1810-1904`) runs in this order:
   1. the engine delete (`:1860`);
-  2. when `deletedCount > 0`: `decrementChunkStats` (`:1865-1867`, which returns an error **before** the mark);
+  2. when `deletedCount > 0`: `decrementChunkStats` (`:1866-1868`, which returns an error **before** the mark);
   3. `chunkHistoryVersion` (`:1884-1887`, which returns an error before the mark);
   4. the tombstones;
   5. `s.markWikiDirty(ctx, targetTenantID, doc.KbID, req.DocID, req.ChunkIDs, historyVersion)` (`:1901`).
@@ -132,8 +132,8 @@ stop and report it. An empty section is a valid answer.
   - That engine double's `Search` **fatals** on any filter other than `doc_id: []string{"document"}` with
     `available_int` 0/1 (`:37-45`). So the fork loader's `{doc_id: "document"}` needs its own double in `rc650_x6_test.go`.
   - X5's qdrant fixture `x5QdrantSetup` (`task/rc650_x5_qdrant_integration_test.go:42-…`) has a real component, a
-    fake chat and the real MAP store. Raw-HTTP planting is `x1bEnv` (`rc650_x1b_qdrant_integration_test.go:48-…`).
-  - In-memory lock patterns: `exclusiveLocks` and `hookLock` (`forkrun/purge_test.go:250`, `lookahead_test.go:959`).
+    fake chat and the real MAP store. Raw-HTTP planting is `x1bSetup` (`rc650_x1b_qdrant_integration_test.go:48-…`; the type `x1bEnv` is at `:37`).
+  - In-memory lock patterns: `exclusiveLocks` and `hookLock` (`forkrun/purge_test.go:250`, `lookahead_test.go:959`). They are test files of another package: **copy** the pattern, do not import it.
 - **Engine call-site inventory:** `TestRC650X1P2_SiteInventory` (`internal/engine/compile_sites_test.go:290`) scans
   `ingestion/task` among others. It fails on a new call of `Search`, `InsertChunks`, `DeleteChunks` or another chunk
   verb that has no row in `internal/engine/testdata/compile_sites.tsv`. X6 needs none: it calls `loadForkSourceChunks`
@@ -161,7 +161,7 @@ The snapshot's binding is read in two steps:
 1. `forkprofile.ReadCompileBinding(ctx, kcWiringDeps.DB, request.TenantID, request.DatasetID, request.DocumentID)`.
 2. Its template ids are restricted to wiki kinds by a helper `wikiTemplateIDs(ctx, ids []string) ([]string, error)`.
 
-Extract that helper from `resolveWikiTemplateIDs` `:351-366`. Both paths call it. Valid status and kind `wiki` or
+Extract that helper from `resolveWikiTemplateIDs` `:351-366`. Both paths call it. It returns ids in **database order**, exactly as the filter does today (`id IN ?`, no ORDER BY). The non-fork path therefore stays unchanged. The fork path then keeps `binding.TemplateIDs` in binding order, restricted to the helper's set (Terra r1 F5). Valid status and kind `wiki` or
 `wiki_page` (case-folded), which includes the `Config["kind"]` override, keep today's semantics. Also:
 - Keep prod's order of the binding in the compile loop. Only the digest sorts the ids.
 - Params per template are exactly X5's: `{"compilation_template_id": id}`, plus `"llm_id": binding.LLMID` when not empty.
@@ -258,7 +258,7 @@ The pipeline and X5 ignore the field. `PutWikiMapActiveState` does not store it.
 ### D8. RC-735
 
 In `RemoveChunks`, both error returns after a delete that removed rows mark first, with source version 0:
-- the stats return `:1865-1867`;
+- the stats return `:1866-1868`;
 - the version return `:1884-1887`.
 
 Use the same call with `0` for `historyVersion`. The happy path keeps its line `:1901` unchanged (KEEP). The
@@ -282,7 +282,7 @@ rows that an attempt which failed midway left behind (page step 5). That is a fi
   cancels.
 - **Fork profile:** `forkmode.Set(true)` and a `fork_dataset_profile` row. The binding is a `fork_document_config` row
   with `compilation_template_group_id` → a group → templates. Read `compile_binding_test.go` for the minimal rows.
-- **Engines:** a source engine double that serves `{doc_id: "document"}` pages; this is **the engine below the
+- **Engines:** a source engine double that serves `{doc_id: "document"}` pages and returns `ctx.Err()` once its ctx is cancelled (X6P7e depends on that: Terra r1 F7); this is **the engine below the
   loader**. The compile store double answers the MAP get and records writes.
 
 ### Cell table
@@ -300,9 +300,9 @@ rows that an attempt which failed midway left behind (page step 5). That is a fi
 | tk | X6P7c | The hook keeps the ids and changes `content_with_weight`. Assert: the same |
 | tk | X6P7d | The hook swaps two rows' `chunk_order_int`, with the same ids and content. Assert: the same |
 | tk | X6P7e | The lease seam returns a ctx that is cancelled during the re-load, with the parent live. Assert: an error, no insert, no publish |
-| tk | X6P7f | The seam asserts that L is free (a second owner can acquire it) while it runs. Assert: the happy path completes |
-| tk | X6P8 | The publisher blocks. While it blocks, another owner's acquire fails; after it returns, L is free |
-| tk | X6P9 | (a) `wikiDirtyWriteWindow` = 1 ms, and the compile-store insert waits for ctx done. (b) The lease ctx is cancelled at the write, with the parent live. Assert for each: an error, no publish |
+| tk | X6P7f | Bound fork doc. The seam asserts that L is free (a second owner can acquire it) while it runs. Assert: the seam was called once, the page was inserted, publish was called once, nil returned (Terra r1 F1: on base the unbound path never calls the seam) |
+| tk | X6P8 | The publisher blocks, for **at most 2 s** (a test-set bound, then `t.Errorf`). While it blocks, another owner's acquire fails; after it returns, L is free |
+| tk | X6P9 | (a) `wikiDirtyWriteWindow` = 1 ms, and the compile-store insert waits for ctx done, **bounded at 2 s** (then `t.Errorf` and return an error, so that a mutant without the deadline fails the cell by name instead of hanging the package: Terra r1 F2). (b) The lease ctx is cancelled at the write, with the parent live. Assert for each: an error, no publish |
 | tk | X6P10a | An unbound fork doc with source rows, inputs stable. The engine double's delete asserts that L is held. Assert: the full delete ran, nil |
 | tk | X6P10b | The same for a disabled doc (status "0") |
 | tk | X6P10c | Unbound at S; the hook binds a wiki template. Assert: `errDirtyInputsChanged`, no delete, no publish |
@@ -314,12 +314,12 @@ rows that an attempt which failed midway left behind (page step 5). That is a fi
 | tk | X6P16 | The hook changes `doc.KbID`. Assert: the full delete (no compiled insert), L held at the delete, nil |
 | tk | X6P17 | The hook sets the status to "0". Assert: `errDirtyInputsChanged` |
 | tk | X6P18 | The hook changes the dataset's embedding model. Assert: `errDirtyInputsChanged` |
-| kw | X6P11c | Real `wikiPipeline` with a MAP store double: (a) a stored payload P → the returned state's `BaseSHA256` = hex sha256(P); (b) no stored row → `""` |
+| kw | X6P11c | Real `wikiPipeline` with a MAP store double: (a) a stored payload P → the returned state's `BaseSHA256` = hex sha256(P). P must **differ** from the state this run produces, for example with an extra chunk entry that is not in the inputs, so that hashing `nextActiveState` cannot equal it (Terra r1 F6); (b) no stored row → `""` |
 | kc | X6P11d | `wikiActiveStateValues` emits `base_sha256` equal to the field |
 | kd | X6P14 | SQLite with the real dirty table. The compiler set by `SetWikiDirtyCompiler` calls `MarkWikiDocumentDirty` (the late mark) and returns nil, then `processWikiDirty` runs. Assert: the row stays pending at revision R+1 |
 | ch | X6P13 | (a) The delete removes 1 row and `decrementChunkStatsFunc` errors. Assert: the mark is called once, with (doc, ids, 0), and the error is returned. (b) Happy path: the mark is called once |
 | en | X1P2 | Unchanged; it must still pass |
-| tq | X6P1q | On qdrant-go: a fork dataset, a bound doc, three source rows in the tenant collection. Switch one off through the router with the X-SW shape: `UpdateChunks({id: "<id>", doc_id: "<doc>"}, {available_int: 0, id: "<id>"})`. Run `compileDirtyWikiDocument`, with the real component and X5's fake chat. Assert: the compile collection holds wiki rows whose `source_chunk_ids` exclude the switched chunk; the tenant collection is unchanged apart from that row's availability; publish is called. **Run it a second time** with a new claim and assert nil: the real base hash equals the stored state |
+| tq | X6P1q | On qdrant-go: a fork dataset, a bound doc, three source rows in the tenant collection. Switch one off through the router with the X-SW shape: `UpdateChunks({id: "<id>", doc_id: "<doc>"}, {available_int: 0, id: "<id>"})`. Run `compileDirtyWikiDocument`, with the real component and X5's fake chat. Assert: the compile collection holds wiki rows whose `source_chunk_ids` are **non-empty**, name the two remaining chunks and exclude the switched one; an active state row exists for the key after run 1, with a non-empty payload; the tenant collection is unchanged apart from that row's availability; publish is called. **Run it a second time** with a new claim and assert nil: the real base hash equals the stored, non-empty state. Without `base_sha256` on the wire, run 2 would refuse. That the compare runs at all is pinned by X6P11a/b (Terra r1 F3) |
 | tq | X6P2q | Every source row is switched off, and wiki rows plus an active state are planted in the compile collection. Assert: they are deleted and the tenant rows are untouched |
 
 **Setup conditions that decide whether a mutant dies:**
@@ -444,4 +444,12 @@ The lead ran a dry run on base `3fe6c9f38e`, 2026-12-14, with `CHECK_NAMES=0`. L
 - The fence page has had three reviews: Sol r1 (`rc650_x6_fence_review_sol_r1.md`), Neon r2
   (`rc650_x6_fence_review_neon_r2.md`, folded in revision 3), and the round cap. Step 3.2 is unreviewed and is binding
   on the diff review.
-- Brief: Terra r1 is pending.
+- Brief: Terra r1 (`rc650_x6_brief_review_terra_r1.md`, gpt-6.1-terra high) said SHIP WITH CHANGES. All findings were lead-checked and folded:
+  - F1: X6P7f asserts the compiled path ran.
+  - F2: X6P8/X6P9 waits are bounded.
+  - F3: X6P1q asserts non-empty ids and a stored state.
+  - F5: the template order.
+  - F6: X6P11c uses P different from the produced state.
+  - F7: the source double honours ctx.
+  - F8: the citations are fixed.
+  - F4 (the gate judges log text, not the runner's exit) is accepted: `pins_check` needs the package `ok` line.
