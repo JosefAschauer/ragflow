@@ -223,7 +223,8 @@ Each unit is its own commit. U4 is designed separately (below).
     recorded list-keyword request.
 - **First deliverable:** record prod's `list_chunks` keyword request on the lab sidecar image with the vendored code
   (as `q1a/inventory_probe.py` did), then the wire contract with one golden tested on both sides. The design follows
-  the recording. U1's coded refusal is the state until then.
+  the recording. U1's coded refusal is the state until then. The golden pins prod's keyword total, which is not
+  exact: it is the size of the candidate window, marked `gte` (`qdrant_conn.py:1745`, `:1799`; review r1 F9).
 - **Failure state:** while U4 is open, keyword search on a fork chunk page answers the coded refusal. The id search
   (`chunk_ids`, prefix) and the plain list work.
 

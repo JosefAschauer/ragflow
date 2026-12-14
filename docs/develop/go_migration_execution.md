@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14j): RC-736 design written, Sol r1 folded; Neon r2 next
+
+- **Design** (`audits/rc736_design.md`, commits `2704a99367`, `b3cf8ed8b9` and the 14j commit). Three typed
+  reads on the router: `ListDocumentChunks` (B1), `FindDocumentImageOwner` (B2) and `DatasetGraph` (B3).
+  - Each answers `served=false` for upstream datasets, which then keep their existing `Search`.
+  - `DocEngine.Search` (the Q1 backstop) is unchanged.
+  - Keyword search on a fork chunk list answers a coded refusal; this is to be registered as RC-739 with the trigger
+    "U4 lands", and U4 (forkquery keyword list) starts by recording prod's request.
+- **Lab facts measured** (qdrant-go):
+  - prod lists navigation rows;
+  - 7 of 615 text rows carry another chunk's `img_id`;
+  - 71 of 122 vision `img_id`s have no text row, so U2 must read the vision collections;
+  - no lab collection or writer has `knowledge_graph_kwd=graph`;
+  - the upstream `chunks_*` collections hold no group or parent rows.
+- **Review**: Sol r1 (`audits/rc736_design_review_r1.md`), SHIP WITH CHANGES; F1–F11 folded:
+  - U2 generations are resolved by the router through `dao`, with one generation policy for both routes;
+  - the legacy collection is read without `kb_id`, and the caller checks the dataset;
+  - U1 answers a missing collection with an empty result and re-checks `available_int`;
+  - routing uses `surfaceOfScope`;
+  - the types move to `engine/types`;
+  - the U3 register candidate is corrected, and more pin cells are added.
+
 ## 2026-12-14 (14i): RC-736 enumeration done and reviewed; RC-738 registered; design next
 
 - **Enumeration** (`audits/rc736_enumeration_20261214.md`; fact tables in `audits/rc736/out_*.tsv`):
