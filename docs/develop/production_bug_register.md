@@ -13382,6 +13382,34 @@ not counted in the tally.
         another agent finds no row; the session is bound to the agent.
       - NOT read: whether the handler checks the caller's access to `agent_id` itself before the run. That is
         separate from S-2's binding gap. Check it at the lab twin read if the agent routes become census-used.
+    - **Widened (prod relay 2026-12-14, enumeration `aftermath_cleanup_20261204/rc747_enumeration.md`, prod
+      5934d4b37f), folded here as C3-C6, all prod class A.** The sink is `canvas_service.completion`: with a session
+      id it loads the session by id alone and writes into it (`append_message`); without one it loads any agent via
+      `get_agent_dsl_with_release` with no access check.
+      - C3: S-2 above (OpenAI mode, `id` / `metadata.id`).
+      - C4: OpenAI mode with no session id returns before the `accessible` check (`agent_api.py:1644`): any
+        authenticated user runs any agent by id.
+      - C5: `POST /v1/canvas/<canvas_id>/completion` (`canvas_app.py:272`, `exp_agent_completion`): no access check,
+        request `session_id` passed through.
+      - C6: `POST /api/v1/agentbots/<agent_id>/completions` (`bot_api.py:176`): agent checked, `session_id` not
+        bound to it.
+    - **Prod: FIXED, LIVE** (ragflow_test main abbb57a68a, invariant 332, operator OK 2026-12-14; cutover ff
+      309c5fd931..abbb57a68a at 12:49:59Z, 4 live-file md5s equal to HEAD, 0 ERROR/Traceback after restart).
+      `UserCanvasService.authorize_run(agent_id, tenant_id, session_id=None)`: access first, then with a session the
+      binding `conv.dialog_id == agent_id`, one refusal "Session not found!" for missing and foreign. The sink awaits
+      it before any Canvas/save/append_message; C3/C4/C5/C6 routes refuse before any response; C1 untouched. Plan
+      `plan_rc747_agent_sink_authz.md`, review `rc747_build/diff_rc747_sol_r1.md`. The plan's §7 two-tenant smoke
+      was not run. Contract change: `test_agents_openai_compatibility_unit` pinned the ungated C3 path.
+    - **Lab: D for C3-C6 (lead-read 2026-12-14).**
+      - C3/C4: every run goes through `AgentService.RunAgent`, whose first step is
+        `loadCanvasForUser(ctx, canvasID, OperationRun)` (`internal/service/agent.go:1797`, `:1168-1187`,
+        `CheckResource` on the canvas), so a new run needs run access to the agent. A supplied session is loaded by
+        `GetMetadataBySessionID(sessionID, canvasID)` (`id = ? AND dialog_id = ?`, `dao/api_for_conversation.go:163`)
+        and then `checkAgentSessionRunPermission` (`agent.go:2268-2289`, the session is private to its `user_id`,
+        `permission/database_source.go` `agentSessionResource`).
+      - C5: Go registers no `/v1/canvas` routes (RC-748).
+      - C6: `BotService.AgentbotCompletion` checks `loadCanvas(agentID, OperationRun)` (`service/bot.go:156`), then
+        `RunAgent` / `runReleasedAgent` (`agent.go:2218-2224`, which calls `RunAgent`), so the same binding applies.
   - **RC-748 (fork Python, upstream legacy route, pre-existing, security; prod relay 2026-12-14, RC-643 enumeration
     §2.6, observed only): legacy `PUT /v1/canvas/<canvas_id>/sessions` has no access check.** It clears
     `<canvas_id>-cancel` through `reset()` and answers with the canvas DSL of any canvas (`canvas_app.py:727`).
