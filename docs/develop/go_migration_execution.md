@@ -15,6 +15,18 @@
 - **RC-732 compile path: not fenced** (lead-verified). The compile lock's `knowledge_compile_docs` row is untouched by
   the dataset delete, and `WithDatasetLock` uses `FirstOrCreate`. **RC-734** (C provisional): a dataset delete leaves
   that row behind, and the lock re-creates it.
+- **X-SW design r2** (`8b224b50d0`): Terra r1 `audits/rc731_switch_fix_design_review_terra_r1.md` said DO NOT SHIP
+  (F1 blocker: no per-chunk write check, so the mirror could flip a foreign document's regions). All findings were
+  folded:
+  - C0 ports prod's invariant-228 refusal before the first write;
+  - pins W3a-e, W4 (retry), S10 and V3b, and a shared maps golden.
+
+  Gate `scripted_steps_20261212/xsw_gate.sh`: the base dry run is green for qd, en, fr and ch (`is` was added
+  later and has not been dry-run yet). Worktree `/home/jo/rf/ragflow_go-rc731xsw` (`rc731/xsw`, indexed).
+- **X6 page revision 2** (`f79ddc2fee`, Sol r1 folded). Neon r2 `audits/rc650_x6_fence_review_neon_r2.md` says DO NOT
+  SHIP: R2-1 blocker (the step 6 bump: a failure mode and a DB-handle mismatch), R2-2 to R2-5 major, R2-6 and R2-7
+  minor. Not yet lead-verified. This was the second and last review round.
+- **RC-735** (B, rides X6): chunk remove skips the dirty mark when stats or version errors after the delete landed.
 
 ## 2026-12-14 (14c): RC-650 X8 verified, merged and deployed; RC-732
 
