@@ -13,7 +13,7 @@ The 12c rules still apply:
 | Item | State | Next |
 |---|---|---|
 | Lab binary | `1110a8b4…` unchanged (R713/R714 are test only) | — |
-| RC-650 | **DONE.** R713 + R714 merged in `9a4f1b1e12`; live smoke 13/13 (`build-wp17/rc650r713-evidence/smoke/`). Ledger 14u has the facts | — |
+| RC-650 | **DONE.** R713 + R714 merged in `9a4f1b1e12`; live smoke 11/11 checks (`build-wp17/rc650r713-evidence/smoke/`). Ledger 14u has the facts | — |
 | RC-713, RC-714 | DONE with RC-650 | — |
 | Open A | none | — |
 | Open B | RC-68 (P-SYNC); RC-383 and RC-411 (P-PARSERS); RC-649 U7, RC-652 and RC-654's second half (blocked on operator OQ11); RC-653's residual | Pick by census route |
@@ -31,4 +31,4 @@ The 12c rules still apply:
   `-rc650x5`, `-rc650x7`, `-rc650x8`, `-rc650x9`, `-rc731xsw` (from 14f; not re-checked this session).
 - `.serena/project.yml` md5 `26876eb1f0c84ef9a0595b7e492d5eee`. The operator's `AGENTS.md` change stays unstaged.
 - Neon r2 made one web query that named repo symbols ("StorageID qdrant UpdateChunks processWikiDirty"), which breaks the
-  scoped-search line. It was reported to the operator.
+  scoped-search line. It is reported in the 14u session's final report to the operator.

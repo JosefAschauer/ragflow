@@ -9,19 +9,22 @@
   - F2: `r713ClaimedRow` closes its shared-cache sqlite database. Without the close, `-count=2` fails with a UNIQUE
     error; with it, both runs pass.
   - F3 is left as is: the backlog and inflight rows have no error column.
-- **Neon r2** (diff only, 31 tool calls, 0 denials, tree unchanged): SHIP. The NIT (S2/S3 did not check the tenant
+- **Reviews** (records in `audits/`: `rc650_r713_diff_review_terra_r1.md`, `rc650_r713_diff_review_neon_r2{,_brief}.md`;
+  probe logs in `build-wp17/rc650r713-evidence/probes/`).
+- **Neon r2** (diff only, 31 tool calls, 0 denials, tree unchanged): SHIP. Not re-reviewed after the NIT fold: round 2 is the cap. The NIT (S2/S3 did not check the tenant
   collection right after the seed compile) is folded in `665a916594`. The NOTE (float64 decode, uint64 ids) needs no
   change for these fixtures. One of its web queries named repo symbols, against the scoped-search line.
 - **Gate:** `go`, `unit`, `qdrant tq`, `qdrant kq` ok (2 and 13 MySQL-tier SKIPs, pre-existing). Mutants 7/7 after each
   commit.
 - **Merge:** `9a4f1b1e12` (no-ff) into `spike/go-qdrant-rc1`. Outside `docs`, the tree is identical to the tested
   `665a916594`. Worktree `-r713` removed, branch deleted. No deploy: test only, binary `1110a8b4…`.
-- **Live smoke** (`build-wp17/rc650r713-evidence/smoke/r713_smoke.sh`, `result.txt`, 13/13 PASS, 07:39-07:40Z):
+- **Live smoke** (`build-wp17/rc650r713-evidence/smoke/r713_smoke.sh`, `result.txt`, 11/11 checks PASS, 07:39-07:40Z, run before the merge on the same binary):
   - api and ingestor run `1110a8b4…`, 0 restarts;
   - music fork dataset (unbound: group NULL), chunk `70495379…` of doc `10f9814e…` switched off, then on: HTTP code 0
     both times;
   - each time the dirty row was seen and gone within about 24 s, with no error_msg;
-  - `published backlog entry` (doc) ×2 and `claimed dataset batch` ×2; backlog + inflight drained;
+  - `published backlog entry` (doc, `doc_completed ["wiki"]`) ×2 and `claimed dataset batch` ×2; backlog + inflight
+    drained;
   - `knowledge_compile_docs` `completed`, `last_completed_at` 02:31 → 07:40;
   - 0 dirty `compile failed`, 0 batch-failed, 0 panic/traceback/drift lines; the chunk is back at 1.
 - **Register** (paragraph "RC-650 close 2026-12-14 (14u)"): RC-650, RC-713, RC-714 → DONE. Open A: none. Prod

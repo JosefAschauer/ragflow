@@ -12047,14 +12047,22 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     - **DONE 2026-12-14 (14u): R713 + R714 landed, merge `9a4f1b1e12`** (pins `d992c0bd7c`, Terra r1 fixes
       `381a4ef0a6`, Neon r2 NIT `665a916594`; test only, binary `1110a8b4…` unchanged). Cells:
       `audits/rc650_r713_r714_cells_20261214.md`. Every cell green, no cell red on HEAD (no production change), 7/7
-      mutants killed (`build-wp17/rc650r713-evidence/`). Terra diff r1 SHIP WITH CHANGES (F1 whole tenant collection
-      compared: payload, vectors, exact count; F2 U-cell sqlite closed, shown red at `-count=2` without it; F3 left:
-      the backlog and inflight rows have no error column, and R714K's `processBatch` subtest pins the refusal). Neon r2
-      SHIP. Live smoke (`build-wp17/rc650r713-evidence/smoke/`, 13/13 PASS): on the unbound music fork dataset one
-      chunk switched off and on, each dirty row seen and gone within 90 s with no error_msg, `doc_completed` published
-      and the batch claimed, backlog + inflight drained, `knowledge_compile_docs` `completed` with `last_completed_at`
-      moved, 0 `compile failed` / batch-failed / panic lines, the chunk back at 1. All shape X units are landed: **RC-650
-      DONE.** Residuals stay as recorded (X6 R3, R5, R11; RC-737).
+      mutants killed (`build-wp17/rc650r713-evidence/`, probe logs in `probes/`). Terra diff r1
+      (`audits/rc650_r713_diff_review_terra_r1.md`) SHIP WITH CHANGES:
+      - F1: the whole tenant collection is compared (payload, vectors, exact count);
+      - F2: the U-cell sqlite is closed, shown red at `-count=2` without the close;
+      - F3 is left: the backlog and inflight rows have no error column, and R714K's `processBatch` subtest pins the
+        refusal.
+
+      Neon r2 (`audits/rc650_r713_diff_review_neon_r2.md`) SHIP; its NIT is folded. Live smoke
+      (`build-wp17/rc650r713-evidence/smoke/`, 11/11 checks PASS, binary recorded): on the unbound music fork dataset,
+      one chunk was switched off and then on.
+      - Each dirty row was seen and gone within 90 s, with no error_msg.
+      - `doc_completed ["wiki"]` was published for the document and the batch claimed; backlog + inflight drained.
+      - `knowledge_compile_docs` is `completed`, with `last_completed_at` moved.
+      - 0 `compile failed`, batch-failed or panic lines; the chunk is back at 1.
+
+      All shape X units are landed: **RC-650 DONE.** Residuals stay as recorded (X6 R3, R5, R11).
     - `runForkDocument` stages its compile event from `forkPipelineResult`
       (`internal/ingestion/service/fork_document.go:296-297`). That result sets no `CompiledVariants` (`:309-319`), so
       `stagePendingCompileEvent` (`ingestion_service.go:1641-1655`) stages nothing.
