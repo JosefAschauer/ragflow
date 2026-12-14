@@ -1,5 +1,16 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14z): operator decisions OQ11 (a) and OQ-R383 (stub); D6 checked
+
+- **D6** (RC-649 design), code read: the task table and the compile scheduler share `dao.DB` in both the ingestor
+  and the API. Citations are in the design's D6 row.
+- **Operator:** OQ11 → (a), the enqueue in the same transaction as the cause. OQ-R383 → a scripted MinerU stub
+  oracle. RC-411 is not scheduled: its 12-04 enumeration stands, and only the C-trigger census is open.
+- **Unblocked, census-used:** RC-649 U7 (with RC-652, RC-654's second half and RC-653's residual) and RC-383.
+- **Next:** the U7 mechanism design under (a). It is a design unit: impact analysis first on `MarkCompleted`,
+  `MarkCompletedIfGeneration`, the toggle, the delete transaction and `publishEntry`. Then RC-383's stub-oracle
+  design.
+
 ## 2026-12-14 (14y): RC-68 R1 + RC-745 reviewed (Neon r2), folded, merged; register FIXED in lab
 
 - **Neon r2** on `a1b0d83c5c..5237374e07`: SHIP WITH CHANGES, 1 Medium + 3 Low. It took 379 s, with 0 denials and 0

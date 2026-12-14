@@ -342,6 +342,15 @@ RC-68 R1 close 2026-12-14 (14y). This paragraph wins over the 14u lines for thes
   - RC-649 U7 with RC-652 and RC-654's second half (blocked on OQ11);
   - RC-653's residual.
 
+Operator decisions 2026-12-14 (14z). This paragraph wins over the 14y lines for these ids. No class change, and it is
+not counted in the tally.
+- **OQ11 → (a):** the compile event is enqueued in the same transaction as the cause. D6 was checked by code read: the
+  task table and the scheduler share `dao.DB` (`audits/rc649_fix_design_20261211.md`, D6 row). RC-649 U7, RC-652,
+  RC-654's second half and RC-653's residual are unblocked; the U7 mechanism design comes next.
+- **OQ-R383 → scripted stub oracle:** a scripted MinerU stub replays the response shapes. RC-383 is unblocked.
+- **RC-411:** unchanged (B, provisional, not census-used). Its enumeration was done on 2026-12-04. The only open step is
+  the larger real-producer census that moves it to C, and it is not scheduled.
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
