@@ -215,22 +215,32 @@ Each unit is its own commit. U4 is designed separately (below).
        `kb_id`, and `ScrollPoints` always adds one from the scope (`storage.go:65-80`). So this read uses
        `scrollMatching` (as `VisionDocumentImageIDs` does, `vision_lifecycle.go:176-186`), not `scrollChunks`.
   3. **Answer.** The owner `doc_id` when the payload's `img_id` equals the request's exactly; otherwise `""`.
-  4. **Dataset check (caller).** A legacy-collection hit can name a document of another dataset in the same tenant
-     (review r1 F2). The image bytes are read from the image id's bucket (`document_artifact.go:100`), not from the
-     owner document's dataset. On the doc route the legacy read has no `kb_id` either, so a cross-dataset read is
-     possible on both URLs. The check therefore sits in `GetDocumentImageForDocument`, which both routes reach
-     (`GetDocumentImage` delegates to it at `:64`). It runs after the document load and the access check it already
-     does (`:70-82`) and before `imageDocumentID` and the storage read: when the image id's bucket is not `doc.KbID`,
-     it answers `ErrDocumentImageNotFound`. This needs no new document read. Its failure states are those of the
-     existing load: a DB error is an error, and a missing row is a 404 (Neon r2 R2-2).
-     - **Precondition of the U2 brief (not yet established).** The guard is safe only if no valid image id's bucket
-       differs from its document's dataset. So far only `fork_eval_copy.py` was read (it reads image ids and does not
-       write them). Before the brief, three checks:
-       - an enumeration of every `img_id` writer, Go and sidecar;
-       - a qdrant-go count of points whose `img_id` prefix is not the payload `kb_id`, over the fork text, vision
-         and upstream `chunks_ragflow_*` collections;
-       - a read of the image fixtures in `preview_image_test.go` and `document_test.go`.
-       If any of them finds a mismatch, the guard is narrowed to fork datasets.
+  4. **Dataset check, fork datasets only (in the bounded read).** A legacy-collection hit can name a document of
+     another dataset in the same tenant (review r1 F2). The image bytes are read from the image id's bucket
+     (`document_artifact.go:100`), not from the owner document's dataset. On the doc route the legacy read has no
+     `kb_id` either, so a cross-dataset read is possible on both URLs. **Before any collection is read**,
+     `FindDocumentImageOwner` answers `""` when the image id's bucket (the part before the first `-`) is not
+     `q.DatasetID`. Both routes end in `GetDocumentImageForDocument` → `imageDocumentID(ctx, doc.KbID, imageID,
+     doc.ID)` (`document_artifact.go:64`, `:88`), so the doc-route call compares the bucket with the document's own
+     dataset; the legacy route's first call passes the bucket itself as the dataset. A `""` maps to
+     `ErrDocumentImageNotFound` before the storage read. No new DB read, no new caller branch (Neon r2 R2-2, narrowed
+     2026-12-14).
+     - **Why only fork datasets (the precondition failed for upstream, 2026-12-14).** The three checks:
+       - Writers (`explorer`, `audits/rc736_img_id_writers_20261214.md`): every Go writer and every vendored fork writer builds `<kb_id>-…`,
+         except the Dataflow parser: `vendor/rag/flow/parser/parser.py:1479` and `pdf_chunk_metadata.py:328` call
+         `image2id` without a bucket, so they write `imagetemps-<uuid>` (`base64_image.py:36`).
+       - Fixtures: `TestGetDocumentImageForDocumentAllowsIndexedSharedBucketImage` (`document_test.go:5262`) and
+         `TestGetDocumentImageConvertsStoredTIFF` (`preview_image_test.go:103`) serve an `imagetemps-…` id on the doc
+         route on purpose. An unconditional caller guard breaks both.
+       - qdrant-go (`audits/rc736_img_id_count_20261214.py`): 0 of 686,596 fork text and vision points carries an
+         `img_id` or `display_img_id` whose prefix is not the payload `kb_id`. The upstream `chunks_ragflow_*` collections hold **no** `img_id` point at all: no data,
+         not "0 mismatches".
+       - Fork reach of the `imagetemps` writers, by call path: they run under `run_dataflow`, which needs a
+         `dataflow_id`. Every fork parse passes `forkrun.Runner.Run` → `refuseCustomPipeline` (`runner.go:311`,
+         `admit.go:147`), which refuses a document with a pipeline id (rebase invariant L19). So no fork dataset
+         holds an `imagetemps` id, and the bounded read, which only fork datasets reach, is the right place.
+     - Upstream datasets keep today's behaviour: a shared-bucket image proven by an indexed chunk of the document is
+       served. That is unchanged and pinned (row below).
 - **Caller (`imageDocumentID`):**
   - Call `engine.FindDocumentImageOwner` first, and run the existing `Search` on `served=false`.
   - `""` maps to `ErrDocumentImageNotFound`, so a miss is a 404 and not "Failed to find document image".
@@ -295,7 +305,8 @@ engine's tests already run there.
 | U2 | vision-only image | owner found through the vision collection |
 | U2 | miss | `ErrDocumentImageNotFound` (404), not "Failed to find document image" |
 | U2 | legacy-collection hit without `kb_id`; hit on another dataset's document of the same tenant | found / rejected on both routes; the caller has read access to **both** datasets, so the rejection comes from the bucket check and not from `CheckDocumentAccess` (R2-6) |
-| U2 | doc route, owner proven but the image id's bucket is another dataset | 404 before any storage read (R2-2) |
+| U2 | fork dataset, doc route, the image id's bucket is another dataset (a chunk of the document carries it) | the bounded read answers `""` without reading a collection; 404 before any storage read (R2-2) |
+| U2 | upstream dataset, doc route, shared-bucket id `imagetemps-…` proven by an indexed chunk | served as today; kills a guard moved to the caller unconditionally (2026-12-14 narrowing). The existing `…AllowsIndexedSharedBucketImage` and `…ConvertsStoredTIFF` stay green unchanged |
 | U2 | image of an earlier vision generation | served on both URLs |
 | U2 | failed generation read | an error, not 404 |
 | U2 | `CollectionExists` answers an error / `false` | an error, not 404 / skipped, and the next collection is read (R2-3) |
@@ -331,10 +342,12 @@ engine's tests already run there.
   (`audits/rc736_design_review_neon_r2.md`). The R2-2 fold places the bucket check on both routes, not on the legacy
   route alone, because the doc route's legacy vision read also carries no `kb_id`.
 - Remaining risk (round cap reached; the r2 folds themselves are unreviewed and go to the diff review):
-  - The bucket check on the doc route is a behaviour change for upstream datasets too. It is only safe if every valid
-    image id's bucket is its document's dataset. That holds for every writer checked, but it is not pinned for
-    upstream data.
-  - The R2-6 collation pin needs MySQL (integration tier). SQLite's default collation cannot express it.
+  - The bucket check is narrowed to fork datasets and moved into the bounded read (2026-12-14, U2 step 4), because
+    upstream writes shared-bucket `imagetemps-…` ids. This narrowing is unreviewed and is binding on the diff review,
+    which must confirm that the fork-reach argument (`runner.go:311`) holds for every fork write path.
+  - The R2-6 collation pin needs MySQL (integration tier). SQLite's default collation cannot express it. Lab MySQL
+    has `fork_dataset_profile.kb_id` and `knowledgebase.id` as `utf8mb4_unicode_ci` (checked 2026-12-14), so the
+    pin is buildable as written.
 
 ## Register candidates (not fixed here)
 
