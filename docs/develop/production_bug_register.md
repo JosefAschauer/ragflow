@@ -11679,6 +11679,18 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
         clears `<canvas_id>-cancel` via `reset()` and returns the foreign canvas DSL; session GET/DELETE (`:757/:769`)
         do not bind the session to its canvas.
       - Lab twin of class L: **RC-673** (Go keeps the same per-file-only gate on both routes).
+    - Prod plan r1 FINAL (relay 2026-12-14, session 73, prod `c006e9b559`, no code yet;
+      `docs/develop/audits/aftermath_cleanup_20261204/plan_rc643_cancel_authz.md`; operator rulings OP1-OP7 open,
+      each with a lead default):
+      - Class A first. `_cancel_task` gets a required `user_id` and a read-only resolver that runs before any Redis
+        write: memory, graph/raptor, dataflow, document, orphan, session or agent id, otherwise refuse.
+      - Envelope change: an unknown id and a refusal both answer `get_data_error_result("Task not found.")`. Before
+        the change the route answered code 0 with data True.
+      - OP1 default: a nullable `Task.flow_id` owner record for dataflow tasks. This is a SCHEMA CHANGE; the lab
+        mirrors it only if Go adopts the column, which is to be decided at prod's ruling.
+      - Class L follows as its own unit (invariant 331).
+      - The lab class for class A is unchanged, **D**: the twin read of 2026-12-10 above, `CancelSessionRun` with an
+        owner check. The `/v1/canvas` session items of the "also observed" line are now **RC-748** and **RC-749**.
   - **RC-644 (lab Go, pre-existing; found by the U8 design review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8design_sol_r1.md`; gate lead-read): on the lab's Qdrant engine
     every dataset-structure compile (knowledge graph, mind map, and timeline once U8 restores it) fails at the
@@ -13308,6 +13320,38 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     - Lab: **D.** On the Go route, `listFilePageWithRetry` (`google_drive.go:368-390`) retries a 429. A 5xx or a
       timeout returns an error, so `NextBatch` fails the run and the window holds. Nothing is lost silently. Rate-limit
       403s are RC-745's.
+  - **RC-747 (fork Python, pre-existing, security; prod relay 2026-12-14, session 73, candidate S-2 from the RC-643
+    enumeration; prod read the code, not exercised): the OpenAI-compatible agent completion runs a foreign session.**
+    - `POST /api/v1/agents/chat/completions` takes `id` / `metadata.id` as the session id (`agent_api.py:1555`).
+    - That skips the continuation gate (`:1528-1543`: `dialog_id` binding plus `UserCanvasService.accessible`).
+    - `canvas_service.completion` (`:366-374`) then loads that session with no binding and no access check. It runs
+      the session's stored DSL under the caller's tenant.
+    - Prod: class **A** (proposed by prod lead). Queue: with RC-643.
+    - Lab: **D proposed, partly read.**
+      - Go serves the route (`internal/router/agent_routes.go:92`, `AgentHandler.AgentChatCompletions`,
+        `internal/handler/agent.go:1092`).
+      - The session is run through `AgentService.RunAgent(agentID, sessionID, …)`, which loads it with
+        `GetRunSession(sessionID, canvasID)` (`internal/service/agent.go:2006`). That lookup filters
+        `id = ? AND dialog_id = ?` (`internal/dao/api_for_conversation.go:161-163`). So a foreign session id under
+        another agent finds no row; the session is bound to the agent.
+      - NOT read: whether the handler checks the caller's access to `agent_id` itself before the run. That is
+        separate from S-2's binding gap. Check it at the lab twin read if the agent routes become census-used.
+  - **RC-748 (fork Python, upstream legacy route, pre-existing, security; prod relay 2026-12-14, RC-643 enumeration
+    §2.6, observed only): legacy `PUT /v1/canvas/<canvas_id>/sessions` has no access check.** It clears
+    `<canvas_id>-cancel` through `reset()` and answers with the canvas DSL of any canvas (`canvas_app.py:727`).
+    - Prod: class pending, prod's call (relayed as a candidate with RC-643).
+    - Lab: **D.** Go registers no `/v1/canvas` routes and no `PUT …/sessions` route. The agent session routes are
+      `GET`, `POST` and `DELETE` only (`internal/router/agent_routes.go:72-76`).
+  - **RC-749 (fork Python, upstream legacy route, pre-existing, security; prod relay 2026-12-14, RC-643 enumeration
+    §2.6, observed only): legacy session `GET` and `DELETE /v1/canvas/<canvas_id>/sessions/<session_id>` do not bind
+    the session to its canvas** (`canvas_app.py:757`, `:769`).
+    - Prod: class pending, prod's call.
+    - Lab: **D.** The Go twins bind the session to the agent id:
+      - `GetAgentSession` → `GetBySessionID(sessionID, agentID)`;
+      - `DeleteAgentSessionItem` checks delete access, then `GetMetadataBySessionID(sessionID, agentID)`
+        (`internal/service/agent_sessions.go:333-348`, `:366-379`);
+      - both filter `id = ? AND dialog_id = ?` (`api_for_conversation.go:161-163`).
+    - Next free register number: **RC-750**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
