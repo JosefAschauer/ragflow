@@ -329,6 +329,19 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
 - **Prod relay (session 71, 2026-12-14):** the invariant 329 live-smoke facts were added to RC-633 and RC-669. No class
   change.
 
+RC-68 R1 close 2026-12-14 (14y). This paragraph wins over the 14u lines for these ids. It is not counted in the tally.
+- **Moves:** RC-745 (B) → DONE in the lab code, merged `1d00dde09d`.
+- **RC-68 narrowed:** the census WebDAV route is fixed. The Drive fetch already held the window, and the Drive scope
+  skip is prod parity.
+- **Still B (P-SYNC) for RC-68:** the non-census connector-internal skips listed in the entry, and the deferred
+  live checks.
+- **Open B:**
+  - RC-68 remainder (P-SYNC, non-census);
+  - RC-383 (blocked on OQ-R383);
+  - RC-411 (not census-used);
+  - RC-649 U7 with RC-652 and RC-654's second half (blocked on OQ11);
+  - RC-653's residual.
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
@@ -2740,7 +2753,7 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     - WebDAV now fetches lazily. A 404 maps to `ErrSourceDocumentGone`: the document is counted as Skipped and
       logged as a server-log warning, and the run completes. Any other fetch error, an empty body or an over-cap body
       fails the document and the run, so the window holds.
-    - Pins: R1-R3, W1-W12 (W5r with a real 404), FP, IT1-IT4 (MySQL). Gate
+    - Pins: R1-R3, W1-W10 and W12 (W5r with a real 404; W11 is a cited existing test), FP, IT1-IT4 (MySQL). Gate
       `scripted_steps_20261212/rc68_gate.sh`: 25/25 mutants killed. Records: `audits/rc68_sync_20261214/`, including
       `review_diff_neon_r2.md`.
     - Still deferred to P-SYNC's syncer deploy (carried into DONE): live checks with a failing file, a deleted file
