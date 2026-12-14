@@ -2722,6 +2722,19 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     - Class: **B stays, P-SYNC**, re-scoped to these connector-internal skips. The census connectors (WebDAV, Google
       Drive) come first: the WebDAV skip is read; Google Drive was swept by pattern only and needs a line read in P-SYNC.
       Fix shape: a skipped item makes the run fail or keeps the window, per connector.
+  - **R1 enumeration (lab, 2026-12-14; `audits/rc68_sync_20261214/ENUMERATION.md`; Terra r1 APPROVE WITH CHANGES,
+    folded):** census connectors only (WebDAV ×5 and Drive ×1 in prod).
+    - WebDAV download swallow (`webdav.go:212-215`): fix by a lazy `FetchRef`/`Fetcher` fetch. With an empty
+      fingerprint the sink hashes the blob, so the content skip is kept.
+    - Zero-size files are dropped when listing. An empty body with size > 0 is an error.
+    - Oversize is capped when listing. A download 404 is skipped. Any other fetch error holds the window: the stall is
+      visible as FAIL.
+    - Drive's fetch already holds the window. Its 403/404 scope skip is prod parity for folder and shared-drive
+      listings (`google_util/util.py:140-144`). For my-drive and OAuth prod raises: a recorded divergence.
+    - Found: RC-745.
+    - Live smoke deferred to P-SYNC's syncer deploy (carried into DONE). Prod notes (relay):
+      - an empty body vs size 0;
+      - prod's window moves to the newest delivered `doc_updated_at` (`rag/svr/sync_data_source.py:283-291`).
 - **RC-69 (code-read 2026-11-02, RC-59 code review r2; production; accepted residual, RC-60 class):** on the
   connector path (no step B) and between step B and `task_service.queue_tasks` (~749) on the route paths, a run that
   takes the enrichment lease after step A is not flagged again before `queue_tasks` deletes the rows. The DONE check
@@ -13251,6 +13264,23 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     `display_img_id`.** The lab web shows `image_id` for a reference image; prod shows `display_img_id || image_id`.
     For a chunk that carries both, the lab shows a different image than prod. Not checked: which go-live chunks carry a
     `display_img_id`. Lab: **C** (provisional), trigger: a go-live dataset's chunks carry `display_img_id`.
+  - **RC-745 (lab Go, upstream-authored `dd52dee600`, pre-existing, Medium; found 2026-12-14 by the RC-68 R1
+    enumeration, confirmed by Terra r1 F10; lead-verified in code): Google rate-limit 403s read as permission denied.**
+    - Mechanism: `isGoogleRateLimited` (`internal/syncer/connector/gmail.go:843-863`) parses the error reasons, but
+      the `switch` at `:857-861` has an empty case body. A 403 whose body carries only `dailyLimitExceeded` or the
+      status `RESOURCE_EXHAUSTED` is therefore not rate-limited. `isGooglePermissionDeniedOrNotFound` (`:833-841`)
+      then reads it as permission denied. Identical on `origin/main`.
+    - Effects:
+      - Drive sync scope listing: no retry, the scope is skipped and the window advances
+        (`google_drive.go:637-642`).
+      - Folder children: the subfolders are dropped (`:676-681`, no retry).
+      - Drive prune: the scope's documents are deleted (`:935`, `:967`). Only with `sync_deleted_files`, which the
+        census Drive connector has as false.
+      - Gmail: the thread is skipped.
+    - Fix: return true in the case, with a pin per reason and per path. It rides with RC-68 R1.
+    - Lab: **B** (P-SYNC; the Drive route is census-used, no syncer deployed).
+    - Prod analogue (relay): listings with `continue_on_404_or_403=True` (`google_util/util.py:140-144`) treat every
+      403 as empty, rate-limited ones included. It is suspected, not read, that the retry is missing.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
