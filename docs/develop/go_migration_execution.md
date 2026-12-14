@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14x): RC-68 R1 + RC-745 implemented (gate green, 22/22 mutants); RC-747..749 registered
+
+- **Brief-time amendments** to the RC-68 design (commit `7f1f5971cb`), from an advisor pass. These are the gaps the
+  approved design missed:
+  - `recordTaskEvent` is a no-op in `!ee`, so R1 pins the outcome and the `[WARN]` text is UNVERIFIED;
+  - W5 must inject a pointer, and a new cell W5r covers it;
+  - IT1-IT4 live in `internal/service/document`, on MySQL, plus a golden hash and the new cell FP;
+  - for G4 the fold wins (real delay).
+- Gate `scripted_steps_20261212/rc68_gate.sh`; anchors 33/33. The base dry run was green on every key.
+- **Implementer** (Sonnet, scripted): commit `5237374e07` on `rc68/r1` (worktree `/home/jo/rf/ragflow_go-rc68r1`),
+  11 files, +952/-42.
+  - Gate: go, unit cu (22 cells plus 12 cited tests), unit su (3 plus 2), it di (4 cells), mutants 22/22 KILLED, all
+    ok. The lead checked the logs, the tsv and the tree.
+  - Report: `audits/rc68_sync_20261214/impl_report.md`.
+  - Trial numbers: 191,940 subagent tokens, 65 tool calls, 818 s, 29 cells, 22 mutants, 2 STOPs fixed inside the
+    allowlist.
+- **Register** (commit `6d25dc39cd`):
+  - RC-747: S-2, agent completion runs a foreign session. Prod A, lab D proposed; the Go session lookup is bound to
+    the agent, and the agent-access check is not read.
+  - RC-748: legacy PUT canvas sessions, lab D.
+  - RC-749: legacy GET/DELETE session not bound to its canvas, lab D.
+  - The RC-643 plan r1 FINAL relay is recorded. Next free number: **RC-750**.
+
 ## 2026-12-14 (14w): RC-68 R1 design approved (Terra r1); RC-746 registered; RC-637 closed in prod
 
 - **RC-68 R1 design** (`audits/rc68_sync_20261214/DESIGN.md`): Terra r1 (gpt-6.1-terra, high) APPROVE WITH
