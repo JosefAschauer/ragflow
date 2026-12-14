@@ -303,6 +303,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   the U0 trigger notes). Those lines are left as history.
 - The tally below does not count these moves either.
 
+Register sweep 2026-12-14 (14s; explorer tables RC-433..RC-744 plus the 14 ids still open in the 12-04 recount,
+lead-checked). This paragraph wins over older lines for these ids. Not counted in the tally.
+- **Moves:**
+  - RC-720 (A, provisional) → DONE: it is the same defect as RC-731, which was FIXED in `3d88a3bb8f` and deployed
+    as `9275ecf0…` (ledger 14f, `repro_switch.sh` HTTP 200).
+  - RC-718 (B, rides X5) → DONE: X5a `343196d25f` (wiki mode overlay, K8), merged in `ffe6751380`.
+- **Confirmed, no move:**
+  - RC-266 and RC-342 are DONE. "Come with R2" in the U12 paragraph means the U0 vendor pass, deployed at U12, and
+    the B list already says all P-RC267 items are DONE.
+  - RC-721's trigger fired (`3d88a3bb8f` changed `UpdateChunks`), but `{id}` with `pagerank_fea` is still refused
+    (`docengine.go:608-614`), so it stays C.
+- **Open A:** RC-650 only. X1-X10 are landed; R713 and R714, the pin units of `audits/rc650_fix_design_20261213.md`,
+  are not built.
+- **Open B:** RC-68 (P-SYNC); RC-383 and RC-411 (P-PARSERS); RC-649 U7 with RC-652 and RC-654's second half;
+  RC-653's residual; RC-713 and RC-714 (R713 and R714).
+- **UNSETTLED:** RC-97 and RC-328 (operator or lab question, see the UNSETTLED list).
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
@@ -12010,6 +12027,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       bound fork document switched off, the dirty row cleared, the 8 compile rows dropped the chunk,
       `doc_completed ["wiki"]` was published and acked, the logs were clean, and the stub had 0 misses. Residuals:
       R5 and R11 (language outside the digest), and a lease lost while a put is in flight (R3).
+    - **Shape X status 2026-12-14 (sweep 14s):** X1-X10 are landed (X10 complete in 14r). R713 and R714, the
+      pin-only units in `audits/rc650_fix_design_20261213.md`, are not built. Lab class stays **A, provisional** until
+      they land.
     - `runForkDocument` stages its compile event from `forkPipelineResult`
       (`internal/ingestion/service/fork_document.go:296-297`). That result sets no `CompiledVariants` (`:309-319`), so
       `stagePendingCompileEvent` (`ingestion_service.go:1641-1655`) stages nothing.
@@ -12690,6 +12710,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Correction 2026-12-13 (RC-720, lead-read): the switch leg is not reached today. The bounded engine refuses the
       switch, and the error returns at `chunk.go:1415`, before `markWikiDirty`. The remove leg stands. Fixing RC-720
       re-opens the switch leg, so RC-650's U10 answer must still cover the switch.
+    - 2026-12-14 (sweep 14s): RC-731 (`3d88a3bb8f`) re-opened the switch leg. X6 serves bound fork documents. The
+      unbound, disabled and source-less cases are R713 (P713.1-3 in `audits/rc650_fix_design_20261213.md`), which
+      is not built. RC-714's pins are R714 in the same design. Both stay B until those pins land.
   - **RC-714 (lab Go, regression from `9c04d6159f` (RC-653 P3); RC-650 enumeration delta N2, 2026-12-13, Terra r1
     confirmed): a reverted status toggle on a fork-profile document fails the dataset's compile.**
     `publishRevertedStatus` publishes with nil variants (`document_dataset_update.go:283-290`), and the publish
@@ -12736,6 +12759,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (ruling (a) on pre-read item 1) runs fork wiki templates through this Compiler, so X5 maps `mode` onto `Plan`
     when the DSL leaves `plan` unset, and states what a mode change does to existing wiki state. Record:
     `audits/rc650_x5x6_preread_20261213.md` item 1.
+    - **DONE 2026-12-13 (recorded by the 14s sweep):** X5a `343196d25f` (the wiki mode overlay, K8, with pins in
+      `rc650_x5_test.go`), merged in `ffe6751380`.
   - **RC-719 (lab Go, pre-existing; RC-650 X5 pre-read item 1 follow-up, 2026-12-13, lead-read): a wiki mode change
     does not reset the dataset's wiki state.** Prod detects a mode switch (or an embedding-model change) against the
     stored mode and resets all wiki-derived state before a first build
@@ -12772,6 +12797,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     payload breakdown shows prod users never switch chunks. A working switch is again a writer of D's rows that takes
     no run lease (like RC-430's toggles), and it reaches `markWikiDirty` (RC-713's loop): the fix must keep both in
     view. Record: `audits/rc650_x5_concurrent_writers_review_terra_r1.md` (F-1).
+    - **DONE 2026-12-14 (register sweep 14s):** this is the same defect as RC-731, FIXED in `3d88a3bb8f` and deployed
+      as binary `9275ecf0…`. RC-650 X6 now serves the switch leg on bound fork documents; R713 covers unbound ones.
   - **RC-721 (lab Go, pre-existing; RC-650 X5 concurrent-writer review item 4, 2026-12-13, lead-read): chat feedback
     never changes a chunk's weight on a fork-profile dataset.** `updateChunkWeight` writes `{pagerank_fea: w}` under
     condition `{id: chunkID}` (`internal/service/chat_session.go:1011-1016`). The bounded engine admits a

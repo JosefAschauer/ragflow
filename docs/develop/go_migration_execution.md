@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14s): register sweep; RC-720 and RC-718 closed; next unit RC-650 R713 + R714
+
+- **Sweep:** three explorers (scratchpad TSVs; not kept) covered RC-433..RC-744 and the 14 ids still open in the 12-04
+  recount. The lead checked every A, B and UNSETTLED row against the entry, the ledger or git. Two explorer rows were
+  wrong and were corrected by the lead: RC-223 is DONE (`classes.tsv`), and RC-266/RC-342 are DONE (the U12
+  paragraph).
+- **Correction to 14i/14r:** "the 14i list has no open A/B items" was wrong. RC-650 (A, provisional) and RC-720 (A,
+  provisional) were open, and so were several B items.
+- **Register** (triage paragraph "Register sweep 2026-12-14 (14s)", plus status lines in RC-650, RC-713, RC-718 and
+  RC-720):
+  - RC-720 → DONE, as the same defect as RC-731 (X-SW, `3d88a3bb8f`);
+  - RC-718 → DONE (X5a `343196d25f`);
+  - RC-721 stays C (its trigger fired, the shape is still refused).
+  - Open A: RC-650 only. Its unit map (`audits/rc650_fix_design_20261213.md` §1.2) lists R713 and R714 besides
+    X1-X10, and no P713/P714 pin exists in `internal/`. (`TestRC650X7P714c` is an X7 cell, not R714.)
+- **Next:** RC-650 R713 + R714. They are pin-only, integration tier (real MySQL scheduler, Qdrant seam, real nav
+  service), as in design §"R713 and R714", pins P713.1-3 and P714.1-4. Before the brief, re-check the design's trace
+  (`consumer.go`, `wiki_dirty.go:263-266`) against HEAD: X5 and X6 changed both paths since 12-13. A red pin means a
+  production fix on that page (`EMPTY-BATCH-FAILS`). Landing them closes RC-650, RC-713 and RC-714.
+
 ## 2026-12-14 (14r): X10 P10.5 pinned; RC-650 X10 complete
 
 - **P10.5** (`audits/rc650_x10_pin_map.md`): new unit pin `TestRC650X10P105_PublishFailureIsLoggedNotRetried`
