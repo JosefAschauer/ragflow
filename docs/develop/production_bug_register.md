@@ -11566,6 +11566,14 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
       and is named by path in the offline golden generator `vision_sidecar/harness/gen_fork_settings_golden.py`
       (`:570`), so no canonical
       mode reaches it. Go twins not read: a test-stub defect with no runtime path.
+    - **Prod: CLOSED 2026-12-14 (relay; prod commit `cd9dd4a2bc`).** It was a stale test, not a product bug.
+      - After layer 1 the file stood at 9 failed and 6 passed. Every failing row traces to a deliberate commit:
+        - upstream #17738, #17833, #19116, #18166, #19303, #18219 and #16744;
+        - fork inv-197/198, C3-F5 B-U2, slice 3a, RC-634 and the metadata purge.
+      - Table: prod `docs/develop/audits/prodbug_round4_20261025/rc637/rc637_layer2_enumeration.md`.
+      - Fix: test-only. 15 passed, 10 mutants killed. Terra review: SHIP WITH FIXES, both Lows taken.
+      - RC-635's and RC-637's files now have a `--noconftest` row in `verify_vision_rebase.sh`.
+      - No new RC. Lab stays **D**.
   - **RC-638 (prod and upstream Go before `8d301ed26`, pre-existing; found by the lab's sol design review of U7,
     2026-12-10, `audits/wp17_merge_plan_v110_20261207/review_u7design_sol_r1.md` finding 5; code read by the
     lead): the DingTalk AI Table Go connector forwards its token on redirects and puts the whole error body in its
