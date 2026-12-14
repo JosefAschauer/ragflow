@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14r): X10 P10.5 pinned; RC-650 X10 complete
+
+- **P10.5** (`audits/rc650_x10_pin_map.md`): new unit pin `TestRC650X10P105_PublishFailureIsLoggedNotRetried`
+  (`internal/ingestion/service/rc650_x10_test.go`), test only.
+  - It drives `runTask` DONE with a publisher that refuses every event. The pin asserts:
+    - the task stays `COMPLETED`;
+    - one `doc_completed` attempt is made for the document;
+    - the staged slot is gone;
+    - one warning names the document and the error;
+    - a second pass attempts nothing.
+  - Four mutants are killed on the final pin: retry, re-stage, dropped warning, and `PublishDeleted`.
+  - `wp17run.sh test ./internal/ingestion/service/...` is ok.
+  - The Terra round-1 review returned SHIP. Finding 2 (assert event identity) is applied. Finding 1 (the logger
+    cleanup does not restore `atomicLevel`/`Sugar`) is the same pattern as the X5 fixture and has no reader in the
+    package, so it is not fixed.
+- Every X10 cell is now pinned. **Next:** pick from the register by class (the 14i list has no open A/B items); the
+  X8 follow-up comment folds into the next unit that touches `user_delete.go`.
+
 ## 2026-12-14 (14q): RC-732/734 class C settled; RC-737 first-compile regression smoke on the live binary
 
 - **RC-732, RC-734** (`40756acba9`): code read by the lead; C stands for both, no longer provisional.
