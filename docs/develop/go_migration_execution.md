@@ -1,5 +1,45 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14h): X6 (RC-650 X6 + RC-735) merged and deployed; RC-737 registered; RC-736 reach confirmed
+
+- **Implementer** (Sonnet): `95c7693b7c` (ALLOW files), then `458887c618`, then fix round `fd846cdf49` (test only).
+  - STOP, lead-verified: the brief's hard fact was wrong. Fork mode unset answers **on** (`forkmode.Enabled`,
+    `forkmode.go:41-45`). So D1's `forkprofile.Of` ran in the existing `TestDirtyWikiStoredSourceTextReachesMAPRequest`,
+    whose SQLite has no `fork_dataset_profile` table.
+  - Fix: one `AutoMigrate` entry (`458887c618`). The lead added that test file to the gate's ALLOW (dated comment).
+  - Co-author trailer: Sonnet 5.5, kept, as in X-SW.
+- **Lead verify**:
+  - gate rerun on `458887c618`: `go` 16 files, `unit` 6 keys, `qdrant`, `mutants` 34/34;
+  - `ingestion/service` unit (imports `task`) ok;
+  - production diff read;
+  - build `40e04a03…`, LLD 20.1.8, help ok for api/ingestor/admin/migrate.
+  - After the fix round: `go`, `unit tk` (28 cells), mutants 37/37.
+- **Astra diff review r1** (`audits/rc650_x6_diff_review_astra_r1.md`, the binding step 3.2 question): the compare
+  closes (a), including X5's partial puts. Every MAP writer a fork document reaches holds the run lease. SHIP WITH
+  CHANGES.
+  - F2, three compare cells: folded as X6P11f/g/h with mutants `tk-map-compare-skip-empty-base`,
+    `-absent-matches` and `-first-only`. All three are killed, and each was RED alone before it was kept. No round 2:
+    the change is test-only and mutant-proven.
+  - F1, a failed X5 attempt leaves an overwritten MAP state: registered as **RC-737** (A provisional, X5 only,
+    pre-existing).
+- **Deploy** (`rc650x6-evidence/lead/window.sh`, `window.txt`):
+  - preflight: 0 active ingestion, 0 running task rows, 0 dirty rows;
+  - dump `ragflow_go.pre-rc650x6-20261214T033229Z.sql.gz`;
+  - ff `225b9d286a..fd846cdf49`; the commits after the built one touch `_test.go` only;
+  - api, ingestor and admin run `40e04a03` with RestartCount 0. No `--migrate`.
+- **Smoke** (`lead/smoke/x6_smoke.sh`, `result.txt`, no paid LLM):
+  - fixture: throwaway fork dataset `887ed732…`, bound to group `e0eb5af1…` (rc649acc-wiki, `llm_id` = the chat
+    stub). The document `ad5027e3…` is a Kestrel text PDF (`mkpdf.py`), 4 chunks, with 8 X5 compile rows;
+  - switch-off of chunk `4e71fda6…` returned HTTP 200, and the dirty row went pending → running → cleared;
+  - the compile ran over 3 chunks and wrote 8 rows; 0 rows still cite the chunk;
+  - `doc_completed ["wiki"]` was published, claimed and acked;
+  - 0 panic/traceback/drift, 0 error lines, and the stub had 0 misses;
+  - retrieval smoke: Psychology, music and TCM each HTTP 200 with 30 chunks.
+- **RC-736 reach**: the dataset table's document click opens the chunk page with no fork gate, so every fork
+  document's chunk page returns a 500 when it loads. B stands.
+- **Next**: RC-736 (rank first: a plain user click), then RC-737 (X5), RC-732/734, X10, the X8 follow-up. Merged
+  worktrees can be removed (14g list + `-rc650x6`).
+
 ## 2026-12-14 (14g): X6 brief and gate ready (Terra r1 folded); implementer not launched
 
 - **Brief** `audits/rc650_x6_implementer_brief.md` and **gate** `scripted_steps_20261212/x6_gate.sh`, base `3fe6c9f38e`.

@@ -40,6 +40,9 @@ ALLOW=(
   $T/rc650_x6_test.go $T/rc650_x6_qdrant_integration_test.go
   $KC/rc650_x6_test.go $KC/wiki/rc650_x6_test.go
   internal/ingestion/knowledge_compile/rc650_x6_test.go internal/service/chunk/rc650_x6_test.go
+  # Lead amendment 2026-12-14 (14h): fork mode unset answers on (forkmode.Enabled), so the
+  # existing dirty MAP-request test needs the fork profile table (one AutoMigrate entry).
+  $T/knowledge_compiler_wiki_reconcile_test.go
 )
 # Lines X6 keeps (file|count|line): each must occur exactly <count> times outside a comment.
 KEEP=(
@@ -50,7 +53,7 @@ KEEP=(
 declare -A PKGDIR=([tk]=$T [kw]=$KC/wiki [kc]=$KC [kd]=internal/ingestion/knowledge_compile
   [ch]=internal/service/chunk [en]=internal/engine [tq]=$T)
 declare -A UNIT_PINS=(
-  [tk]="X6P1 X6P3 X6P3w X6P4 X6P5 X6P6 X6P7 X6P7b X6P7c X6P7d X6P7e X6P7f X6P8 X6P9 X6P10a X6P10b X6P10c X6P11a X6P11b X6P11e X6P12 X6P15 X6P16 X6P17 X6P18"
+  [tk]="X6P1 X6P3 X6P3w X6P4 X6P5 X6P6 X6P7 X6P7b X6P7c X6P7d X6P7e X6P7f X6P8 X6P9 X6P10a X6P10b X6P10c X6P11a X6P11b X6P11e X6P11f X6P11g X6P11h X6P12 X6P15 X6P16 X6P17 X6P18"
   [kw]="X6P11c" [kc]="X6P11d" [kd]="X6P14" [ch]="X6P13" [en]="X1P2")
 declare -A QD_PINS=([tq]="X6P1q X6P2q")
 UNIT_KEYS=(tk kw kc kd ch en); QD_KEYS=(tq)
@@ -63,6 +66,7 @@ declare -A MUT_CELLS=(
   [tk-window-parent-ctx]="X6P7e X6P9" [tk-lease-whole-compile]="X6P7f" [tk-release-before-publish]="X6P8"
   [tk-no-window-deadline]="X6P9" [tk-fulldelete-outside-lease]="X6P10a X6P10b" [tk-digest-no-binding]="X6P10c"
   [tk-no-map-compare]="X6P11a X6P11b" [tk-map-compare-before-lease]="X6P11b" [tk-decode-drops-base]="X6P11e"
+  [tk-map-compare-first-only]="X6P11h" [tk-map-compare-skip-empty-base]="X6P11f" [tk-map-compare-absent-matches]="X6P11g"
   [tk-no-doc-reread]="X6P12" [tk-digest-no-llm]="X6P15" [tk-moved-not-rechecked]="X6P16"
   [tk-digest-no-status]="X6P17" [tk-digest-no-embedding]="X6P18" [tk-lease-nonfork]="X6P3"
   [tk-no-wiki-filter]="X6P3w" [tk-fork-legacy-params]="X6P3w" [tk-no-incremental]="X6P3w"

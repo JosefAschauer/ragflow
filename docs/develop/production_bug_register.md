@@ -12000,6 +12000,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - **RC-650 (lab Go, a parity gap, not a prod bug; found by the RC-644 fix design, 2026-12-11, lead-read): a
     fork-profile document never starts a knowledge compile, so prod-shaped datasets have no wiki or structure compile
     in the lab.**
+    - **X6 FIXED 2026-12-14 (lab), `95c7693b7c` + `458887c618` + `fd846cdf49`** (spike ff, binary `40e04a03…`): the
+      Wiki dirty recompile of a fork document now uses the fork binding (wiki kinds only) and the fork loader. It
+      compiles without the run lease, then writes in a window under it. The window re-reads a snapshot digest (kb,
+      status, templates, LLM, embedding model, ordered sources) and compares the MAP active state's base hash
+      (`BaseSHA256`, carried over the component boundary as `base_sha256`). 31 + 3 cells, 37/37 mutants killed.
+      Astra diff review r1 (`audits/rc650_x6_diff_review_astra_r1.md`): SHIP WITH CHANGES; F2 (three compare
+      cells) folded, F1 → RC-737. Deploy smoke (`build-wp17/rc650x6-evidence/lead/smoke/`): with one chunk of a
+      bound fork document switched off, the dirty row cleared, the 8 compile rows dropped the chunk,
+      `doc_completed ["wiki"]` was published and acked, the logs were clean, and the stub had 0 misses. Residuals:
+      R5 and R11 (language outside the digest), and a lease lost while a put is in flight (R3).
     - `runForkDocument` stages its compile event from `forkPipelineResult`
       (`internal/ingestion/service/fork_document.go:296-297`). That result sets no `CompiledVariants` (`:309-319`), so
       `stagePendingCompileEvent` (`ingestion_service.go:1641-1655`) stages nothing.
@@ -12973,6 +12983,10 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     pages keep describing them until another mark.
     - Prod parity not checked (prod has no Wiki dirty worker). Lab: **B** (rides X6, whose fence depends on late
       marks; `audits/rc650_x6_fence_design.md` step 7, pin P6.13).
+    - **FIXED 2026-12-14 (lab), `95c7693b7c`** (unit X6, with RC-650 X6; spike ff to `fd846cdf49`, binary `40e04a03…`).
+      Both error returns after a delete that removed rows now mark first, with source version 0. Pinned: the stats
+      branch (X6P13, mutants `ch-stats-error-no-mark`/`-swallowed` killed). Unpinned by design under `!ee`: the
+      version-error mark (`chunkHistoryVersion` is a `(0, nil)` stub) and "0 vs `historyVersion`" (both 0).
   - **RC-736 (lab Go, found 2026-12-14 by the X-SW deploy smoke; live 500 plus a code read, lead-verified): the chunk
     list of a fork-profile document fails with HTTP 500.** The route `GET /api/v1/datasets/<ds>/documents/<doc>/chunks`
     (with or without `?id=`) reaches `ChunkService.List` (`internal/service/chunk/chunk.go:1021`). `List` sends a
@@ -12989,6 +13003,25 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       fails). Fix direction (not designed): a bounded-engine list shape (doc scope, scroll order by the list's
       fields, `?id=` match), or a fork-owned list route. Check whether the web chunk page of a fork document calls this
       route, and what other `List`-shaped reads (`:1933`) reach the bounded engine.
+    - Reach (lead, 2026-12-14 session 14h, web code read): a plain user click reaches it. Clicking a document name
+      in the dataset table opens the chunk page for any readable document, with no fork gate
+      (`web/src/pages/dataset/dataset/use-dataset-table-columns.tsx:131-136`). That page loads through
+      `useFetchNextChunkList` → `kbService.chunkList` → this route (`web/src/hooks/use-chunk-request.ts:253`,
+      `web/src/utils/api.ts:296`). So every fork document's chunk page fails on load. Class **B** stands.
+  - **RC-737 (lab Go, found 2026-12-14 by the RC-650 X6 Astra diff review r1 F1; lead-verified in code): a failed X5
+    compile leaves an overwritten wiki MAP active state behind.** X5 (`internal/ingestion/task/fork_compile_run.go:185-195`)
+    adds a MAP key to the run's `NewIDs` only when no state was stored before its put. The discard deletes only
+    `NewIDs` (`fork_document.go:398-416`). The terminal cancel, timeout and failure paths
+    (`ingestion_service.go:1084/1095/1105`) discard and do not redeliver.
+    - Effect: an X5 attempt that overwrote an existing state and then failed leaves its plan stored, while its page
+      rows are discarded. The next dirty recompile (X6) takes that payload as its base, and the base compare passes
+      because nothing changed since the read. The incremental REFINE then regenerates only the affected slugs
+      (`wiki_incremental_state.go:61-94`), so pages the discard removed can stay missing. That last outcome is
+      **SUSPECTED**: whether X5's page ids for new slugs fall outside the old snapshot is unchecked.
+    - Not an X6 regression: the dirty path passed `wiki_incremental: true` before X6 as well. Prod: its own
+      connector, not checked. Lab: **A** (provisional; data the user sees can stay stale). Fix direction (X5 only):
+      record every MAP key X5 overwrites so that the discard restores or deletes it, and the next compile then runs
+      in full.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
