@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (13zh): RC-650 X3 merged; spike-tip binary deployed with it
+
+- **X3 merged** (`e3b93efbee`, no-ff of `rc650/x3` at `ecadd49b06` = `9f6c2f99fc` + spike). Deployed in one window
+  with the spike-tip binary `d05c623c…` (LLD 20.1.8), because the live binary was RC-710's (`08827df0`) and the design
+  forbids X3 before X5 (`rc650_fix_design_20261213.md:293-294`). Every RC-650 Go unit is now live. No migration.
+- Before: offline boundary checks ok; lab-runtime suite 47/48 OK (`test_q1e_window`: no docker in the container,
+  documented); X7's recorded gaps closed (integration tier of all caller packages: every caller test PASS; help of the
+  four modes rc 0).
+- After: in-container binary and sidecar md5s match; 0 restarts; deploy-time `wikiMapVectorSizeResolver` check PASS
+  (bound fork PDF admitted, COMPLETED, compile reached the stub past the size step); retrieval smoke Psychology/music/TCM
+  200 with 30 chunks; log scan clean. Record: `audits/rc650_x3_deploy_20261214/README.md`.
+- Observation: `.txt` on a fork dataset is refused at admission (`parser:naive/DeepDOC`), bound or not.
+
 ## 2026-12-13 (13zb): RC-650 X5 merged; RC-724
 
 - **X5 merged** (`ffe6751380`; `rc650/x5` A `343196d25f` shared helpers + RC-718 wiki mode overlay, B `a308b0a8f8`
