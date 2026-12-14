@@ -218,10 +218,13 @@ func TestRC736L4_Prefix(t *testing.T) {
 	e := newRC736Env(t)
 	index := e.collection("ragflow_" + e.tenant("l4"))
 	e.upsert(index, 1,
-		rc736Row("kb1", "d1", "ab1", map[string]any{"chunk_order_int": 1}),
-		rc736Row("kb1", "d1", "ac1", map[string]any{"chunk_order_int": 2}),
-		rc736Row("kb1", "d1", "ab2", map[string]any{"chunk_order_int": 3}),
-		rc736Row("kb1", "d1", "b1", map[string]any{"chunk_order_int": 4}),
+		// A non-match sorts first (a window cut before the prefix would answer
+		// nothing) and "xab" holds the prefix only inside the id.
+		rc736Row("kb1", "d1", "ac1", map[string]any{"chunk_order_int": 1}),
+		rc736Row("kb1", "d1", "ab1", map[string]any{"chunk_order_int": 2}),
+		rc736Row("kb1", "d1", "xab", map[string]any{"chunk_order_int": 3}),
+		rc736Row("kb1", "d1", "ab2", map[string]any{"chunk_order_int": 4}),
+		rc736Row("kb1", "d1", "b1", map[string]any{"chunk_order_int": 5}),
 	)
 	q := listQuery(index, "kb1", "d1")
 	q.IDPrefix, q.Limit = "ab", 1

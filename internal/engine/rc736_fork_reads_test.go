@@ -20,7 +20,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// RC-736: the router's named reads of a fork dataset (U1 chunk list).
+// RC-736: the router's named reads of a fork dataset (U1 chunk list, U2 image
+// owner, U3 dataset graph).
 
 // scriptedQdrant is a fake Qdrant that answers per route and records every
 // request. A route is "METHOD /path-suffix" matched by suffix; the answer is

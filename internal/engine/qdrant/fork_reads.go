@@ -176,7 +176,7 @@ func sortChunkRows(rows []map[string]any) {
 }
 
 // compareSortValues orders two payload values as prod's sort key does
-// (search.py:1560-1574 and qdrant_conn.py:526-545): a missing value is
+// (qdrant_conn.py:526-545, _sortable_value and _sort_hits): a missing value is
 // (1, None), above every present value; a list is (0, tuple(v)), compared
 // element by element and then by length, so an empty list is a present value
 // below every non-empty one; any other value is (0, v). Prod raises a
@@ -221,8 +221,9 @@ func compareScalars(a, b any) int {
 		}
 		return 0
 	}
-	// An integer beyond float64's exact range stays an int64 (normalizeNumbers);
-	// it still compares numerically, with NaN last as above.
+	// An integer beyond float64's exact range stays an int64 (normalizeNumbers),
+	// and Python counts a bool as 0 or 1; both compare numerically, with NaN
+	// last as above.
 	xn, aNum := exactNumber(a)
 	yn, bNum := exactNumber(b)
 	if aNum && bNum {
@@ -237,9 +238,14 @@ func compareScalars(a, b any) int {
 	return strings.Compare(fmt.Sprint(a), fmt.Sprint(b))
 }
 
-// exactNumber holds an int64 or a non-NaN float64 exactly.
+// exactNumber holds an int64, a bool (0 or 1) or a non-NaN float64 exactly.
 func exactNumber(v any) (*big.Float, bool) {
 	switch n := v.(type) {
+	case bool:
+		if n {
+			return big.NewFloat(1), true
+		}
+		return big.NewFloat(0), true
 	case int64:
 		return new(big.Float).SetInt64(n), true
 	case float64:

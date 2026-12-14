@@ -65,13 +65,30 @@ func TestRC736L5_SortKeys(t *testing.T) {
 	// Integers beyond 2^53 stay int64 (normalizeNumbers) and still sort by
 	// value, also against a float64; as text "1e16" would sort first.
 	t.Run("integers beyond float64 precision", func(t *testing.T) {
+		// 9999999999999999 rounds to 1e16 as a float64: a lossy compare would
+		// tie it with both 1e16 rows and keep this input order.
 		rows := []map[string]any{
 			{"id": "int-1e16", "chunk_order_int": int64(10000000000000000)},
-			{"id": "int-just-below", "chunk_order_int": int64(9999999999999998)},
+			{"id": "float-1e16", "chunk_order_int": 1e16},
+			{"id": "int-odd-below", "chunk_order_int": int64(9999999999999999)},
 			{"id": "float-5", "chunk_order_int": 5.0},
 		}
 		sortChunkRows(rows)
-		want := []string{"float-5", "int-just-below", "int-1e16"}
+		want := []string{"float-5", "int-odd-below", "int-1e16", "float-1e16"}
+		if !reflect.DeepEqual(sortIDs(rows), want) {
+			t.Fatalf("order %v; want %v", sortIDs(rows), want)
+		}
+	})
+	// Prod's Python sort counts a bool as the integer 0 or 1.
+	t.Run("booleans as integers", func(t *testing.T) {
+		rows := []map[string]any{
+			{"id": "two", "chunk_order_int": 2.0},
+			{"id": "true", "chunk_order_int": true},
+			{"id": "half", "chunk_order_int": 0.5},
+			{"id": "false", "chunk_order_int": false},
+		}
+		sortChunkRows(rows)
+		want := []string{"false", "half", "true", "two"}
 		if !reflect.DeepEqual(sortIDs(rows), want) {
 			t.Fatalf("order %v; want %v", sortIDs(rows), want)
 		}
@@ -88,9 +105,12 @@ func TestRC736L9_EmptyListAndNumberAgainstList(t *testing.T) {
 		{"id": "half-nine", "top_int": []any{0.5, 9.0}},
 		{"id": "one", "top_int": 1.0},
 		{"id": "empty", "top_int": []any{}},
+		// Equal first elements: the second decides.
+		{"id": "two-five", "top_int": []any{2.0, 5.0}},
+		{"id": "two-four", "top_int": []any{2.0, 4.0}},
 	}
 	sortChunkRows(rows)
-	want := []string{"empty", "half-nine", "one", "two", "two-three", "missing"}
+	want := []string{"empty", "half-nine", "one", "two", "two-three", "two-four", "two-five", "missing"}
 	if !reflect.DeepEqual(sortIDs(rows), want) {
 		t.Fatalf("order %v; want %v", sortIDs(rows), want)
 	}
