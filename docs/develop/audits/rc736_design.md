@@ -61,7 +61,9 @@ methods carry the three management reads. They take no `SearchRequest` and no fr
 reach them by building a request shape:
 
 ```go
-// internal/engine/fork_reads.go (new): the pattern of RefuseDatasetFeature
+// Request types in internal/engine/types (the bounded methods on qdrant.DocEngine cannot import internal/engine;
+// review r1 F10). The interface and the engine.* helpers live in internal/engine/fork_reads.go (new), on the
+// pattern of RefuseDatasetFeature.
 type DocumentChunkList struct {
     IndexName, DatasetID, DocID string
     ChunkIDs    []string // exact ids (?chunk_ids= / ?id=)
@@ -71,7 +73,10 @@ type DocumentChunkList struct {
     Offset, Limit int
     Fields      []string // the caller's projection; sort keys are fetched and stripped
 }
-type DocumentImageOwner struct{ IndexName, DatasetID, ImageID, DocID string } // DocID "" on the legacy route
+type DocumentImageOwner struct {
+    IndexName, DatasetID, ImageID, DocID string // DocID "" on the legacy route
+    Generations []int64 // vision generations to read, resolved by the router (U2)
+}
 type DatasetGraphRow   struct{ IndexName, DatasetID string; Fields []string }
 
 type forkReader interface {
@@ -83,7 +88,8 @@ type forkReader interface {
 // served=false; the caller then runs its existing Search. That is one branch at each of the three callers.
 ```
 
-- **Router.** It resolves the surface with `surfaceOfDataset(ctx, q.DatasetID)`. On `surfaceBounded` it calls the
+- **Router.** It resolves the surface with `surfaceOfScope(ctx, []string{q.DatasetID})`, the same classifier
+  `Search` uses (Classify guards the exact spelling; `surfaceOfDataset` does not, review r1 F6). On `surfaceBounded` it calls the
   bounded method and answers `served=true`. On `surfaceUpstream` it answers `served=false`, and the caller's existing
   `Search` goes to `store.Search` exactly as today. A profile-lookup error is returned as the error. A dataset id
   that is empty is refused by name, as `Search` refuses a request without datasets.
@@ -115,14 +121,21 @@ Each unit is its own commit. U4 is designed separately (below).
     - `must`: `doc_id`; `is_empty` on `compile_kwd`, `artifact_group_kind` and `mom_kwd`; `id` MatchAny when
       `ChunkIDs` is set; `available_int` as prod (0 → `range lt 1` on `must`, otherwise `must_not range lt 1`).
     - Navigation rows stay in.
+  - **Missing collection.** When `CollectionExists` answers false, answer `served=true` with an empty result and
+    total 0, as `Search` does (`docengine.go:432-435`) and prod does through `index_exist` (`chunk_api.py:838`).
+    A raw scroll there would error into a 500 (review r1 F3).
   - **Scroll.** Read the whole document with `scrollChunks`. The projection is `Fields` ∪ {`id`, `doc_id`,
     `chunk_order_int`, `page_num_int`, `top_int`, `create_timestamp_flt`}.
+  - **Availability re-check.** When `AvailableInt` is set, re-check each row's `available_int` after the scroll as
+    prod does with `float()` (`qdrant_conn.py:475-485`), so a string value such as `"0"`, which a Qdrant range does
+    not match, is classified as prod classifies it (review r1 F7).
   - **Prefix.** When `IDPrefix` is set, keep only rows whose `id` starts with it. This happens before the sort,
     the total and the window. Qdrant has no prefix match on an unindexed keyword, and the whole document is in memory
     anyway.
   - **Sort.** Prod's stable multi-pass sort, last key first, in Go:
     - A missing value is last ascending and first descending.
-    - Two lists compare lexicographically, then by length.
+    - Two lists compare lexicographically, then by length. An empty list is a present value: it sorts before
+      every non-empty list, and a missing key still sorts last (prod `(0, ())` against `(1, None)`).
     - Two numbers compare numerically.
     - A number against a list compares as a one-element list. Prod raises a `TypeError` there; the Go answer is
       deterministic. This is named in a comment, not hidden.
@@ -156,22 +169,34 @@ Each unit is its own commit. U4 is designed separately (below).
 - **Bounded read (`DocEngine.FindDocumentImageOwner`):**
   1. **Text collection.** `scope` is `kb_id`; `must` is `img_id` (MatchValue), plus `doc_id` when given. Use limit 1
      and project `doc_id` and `img_id`. `kb_id` and `doc_id` are indexed, and `img_id` is checked inside that set.
-  2. **If nothing is found, the dataset's vision collections.** These are
-     `VisionCollectionNames(tenant, dataset, generation)` (`vision_lifecycle.go:10`), both per-dataset and legacy.
-     - The generations are the document's (`documentVisionGenerations`, as `forkrun/purge.go:166` reads them) when
-       `DocID` is given.
-     - On the legacy route they are the dataset's current vision generation. The implementer cites the source that
-       fork retrieval uses to pick the collection. If none can be cited without a new DB read in the engine, the
-       router resolves the generation and passes it in, and the engine stays DB-free.
-     - Match on `img_id`, plus `kb_id` on the per-dataset collection and `doc_id` when given, as
-       `VisionDocumentImageIDs` scopes them.
+  2. **If nothing is found, the dataset's vision collections at `q.Generations`.** These are
+     `VisionCollectionNames(tenant, dataset, generation)` (`vision_lifecycle.go:10`), the per-dataset collection of
+     each generation plus the legacy tenant-wide one.
+     - **The router resolves the generations; the engine stays DB-free** (review r1 F1). `forkrun` imports
+       `engine/qdrant`, so the engine cannot call `forkrun`'s unexported `datasetVisionGeneration`/
+       `documentVisionGenerations` (`purge.go:104`, `:123`). Their queries move to `dao` (the current generation
+       already has `ForkProfileDAO.GetWithVisionGeneration`, `dao/fork_profile.go:143`); `forkrun` calls the `dao`
+       functions, so there is one implementation.
+     - **One generation policy for both routes** (review r1 F5). On the doc route, the document's generations
+       (`documentVisionGenerations`). On the legacy route, every generation recorded for the dataset's documents
+       plus the current one, read by a `dao` query next to the moved one. So an image of an earlier generation is
+       served on both URLs or on neither.
+     - **Read.** On the per-dataset collection, match `kb_id`, `img_id` and `doc_id` when given. On the legacy
+       tenant-wide collection, match `img_id` and `doc_id` when given, **without** `kb_id`: its points may carry no
+       `kb_id`, and `ScrollPoints` always adds one from the scope (`storage.go:65-80`). So this read uses
+       `scrollMatching` (as `VisionDocumentImageIDs` does, `vision_lifecycle.go:176-186`), not `scrollChunks`.
   3. **Answer.** The owner `doc_id` when the payload's `img_id` equals the request's exactly; otherwise `""`.
+  4. **Dataset check (caller).** A legacy-collection hit can name a document of another dataset in the same tenant
+     (review r1 F2). `GetDocumentImageForDocument` already proves that the document belongs to the dataset it reads:
+     it rejects an owner other than its document (`:91`). The legacy route (`GetDocumentImage`) must also reject an
+     owner whose `kb_id` is not the image-id bucket before it delegates. Pin a legacy hit without `kb_id` and a hit
+     on a document of another dataset in the same tenant.
 - **Caller (`imageDocumentID`):**
   - Call `engine.FindDocumentImageOwner` first, and run the existing `Search` on `served=false`.
   - `""` maps to `ErrDocumentImageNotFound`, so a miss is a 404 and not "Failed to find document image".
   - The ownership proof stays. Prod's route has none (`document_api.py:2119-2150`), and the lab does not drop it.
-- **Failure state:** a Qdrant error returns the error, which is logged and rendered as today. A collection that does
-  not exist is skipped, not an error.
+- **Failure state:** a Qdrant error or a failed generation read returns the error, which is logged and rendered as
+  today. It is never a 404. A collection that does not exist is skipped, not an error.
 
 ### U3 — dataset graph (B3)
 
@@ -180,9 +205,9 @@ Each unit is its own commit. U4 is designed separately (below).
   `["graph"]` (an indexed field). Use limit 1, the caller's projection and scroll order. Prod takes `sres.ids[:1]`
   from the same unsorted read.
 - **Caller (`handler/dataset.go:950`):** call `engine.DatasetGraph`, and run the existing `Search` on `served=false`.
-  - The rest of the handler is unchanged: parsing, and the empty object for no row or bad JSON.
-  - Out of scope, recorded: the handler does not apply prod's node and edge trimming (pagerank top 256, weight top
-    128, `dataset_api_service.py:1256-1261`). That holds for every dataset kind, so it is a register candidate.
+  - The rest of the handler is unchanged: parsing, the empty object for no row or bad JSON (prod skips a bad first
+    row inside `[:1]` and answers empty too), and `sortKnowledgeGraph` (`handler/dataset.go:1537-1577`), which
+    already trims as prod does.
 - **Class note:** today no lab writer produces the row, so for a fork dataset the honest answer is the empty object.
   The named read keeps that answer correct when a writer appears. The pin seeds a row.
 - **Failure state:** a Qdrant error is answered through `jsonInternalError` as today.
@@ -216,14 +241,23 @@ engine's tests already run there.
 | U1 | sort | list keys lexicographic; missing `chunk_order_int` last; missing timestamp first under desc; ties in scroll order |
 | U1 | window | offset beyond the total answers empty with the right total |
 | U1 | projection | sort keys absent from the row unless requested |
+| U1 | missing text collection | served, empty, total 0 (not 500) |
+| U1 | empty list vs missing key; number vs list | `[]` before non-empty and before missing; the declared number-as-one-element order |
+| U1 | `available_int` stored as a string | classified as prod's `float()` classifies it |
 | U1 | keywords on a fork doc | coded DataError, not 500 |
+| U1–U3 | profile or scroll error | an error, never `served=false` and never an empty answer |
+| U1–U3 | dataset id in another letter case | the same surface as `Search` routes it to |
 | U1 | upstream dataset | `served=false`; the existing `Search` runs with the unchanged request |
 | U1 | Q1 backstop | `DocEngine.Search` with `OrderBy` or `MatchExprs` still refuses |
 | U2 | text hit, legacy route / doc route | owner found; doc route with another document's image is not found |
 | U2 | vision-only image | owner found through the vision collection |
 | U2 | miss | `ErrDocumentImageNotFound` (404), not "Failed to find document image" |
+| U2 | legacy-collection hit without `kb_id`; hit on another dataset's document of the same tenant | found / rejected on both routes |
+| U2 | image of an earlier vision generation | served on both URLs |
+| U2 | failed generation read | an error, not 404 |
 | U2 | upstream dataset | `served=false`, existing path |
 | U3 | seeded graph row / none | the row's JSON answered / the empty object |
+| U3 | two graph rows, the first with bad JSON | the empty object (prod `[:1]` then skip) |
 | U3 | upstream dataset | `served=false`, existing path |
 
 ## DONE
@@ -245,6 +279,9 @@ engine's tests already run there.
 
 ## Register candidates (not fixed here)
 
-- `?id=` miss answers an empty list instead of "Chunk not found", for every dataset kind (SDK caller).
-- `GetKnowledgeGraph` does not trim nodes and edges as prod does, for every dataset kind.
+- `?id=` differs from prod for every dataset kind (SDK caller). A miss answers an empty list instead of "Chunk not
+  found". A hit is subject to page, available and keywords, so `?id=x&page=2` answers an empty page, where prod
+  returns the chunk and ignores the rest (`chunk_api.py:838-848`, review r1 F8).
+- `sortKnowledgeGraph` sorts with `sort.Slice` (unstable; Python's sort is stable) and filters edges when the graph
+  has no `nodes` (prod leaves them unfiltered), for every dataset kind (review r1 F4).
 - The lab web does not use `display_img_id` for reference images (prod: `display_img_id || image_id`).
