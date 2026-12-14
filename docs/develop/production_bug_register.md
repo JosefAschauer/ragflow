@@ -13388,7 +13388,34 @@ not counted in the tally.
       - `DeleteAgentSessionItem` checks delete access, then `GetMetadataBySessionID(sessionID, agentID)`
         (`internal/service/agent_sessions.go:333-348`, `:366-379`);
       - both filter `id = ? AND dialog_id = ?` (`api_for_conversation.go:161-163`).
-    - Next free register number: **RC-750**.
+  - **RC-750 (lab Go, pre-existing; RC-649 U7 enumeration 2026-12-14, lead-read `service/connector.go:1166-1226`,
+    `:1362-1388`, `dao/connector.go:368`): a connector rebuild deletes its documents' rows and chunks and publishes no
+    `doc_deleted`.** The dataset-level compiled products keep the deleted documents' contributions until the dataset
+    is rebuilt. A missing publisher, not a lost event (outside U7, design `audits/rc649_u7_design_20261214.md` A2).
+    - Lab: **C proposed**; whether connector rebuild is on a census-used route was not checked. Closing option: the U7
+      row-delete append (`EnqueueTx`, unscoped `doc_deleted`) inside `RebuildConnector`'s tx.
+    - Prod: twin not checked (relay with the next prod batch).
+  - **RC-751 (lab Go, pre-existing; RC-649 U7 Sol r1 F6, 2026-12-14; schema and code lead-read, not reproduced):
+    admin user delete and a dataset-level compile can wait on each other across two connections.** `DeleteTx` deletes
+    `file_commit_item` by `file_id` (`user_delete.go:1184`), which leads no index (unique `(commit_id, file_id)`,
+    `entity/file_commit.go:51-52`), so under REPEATABLE READ the delete scans and next-key locks the table, then
+    reaches the `knowledge_compile_docs` row. A consumer closure holding that row inserts `file_commit_item` on a
+    second connection (trace S6, `service/file/file_commit.go:933-941`). InnoDB cannot see the cycle; the 50 s lock
+    wait timeout fails the user delete (retryable), and the consumer proceeds.
+    - Lab: **C proposed** (admin user delete during a running compile of one of that user's joined datasets; ends in a
+      retryable failure, no data loss). Closing options: an index leading on `file_commit_item.file_id` (shared schema:
+      both sides, AGENTS.md), or delete by primary keys read first.
+    - Prod: twin not checked.
+  - **RC-752 (lab Go, pre-existing; RC-649 U7 Sol r1 F9, 2026-12-14, lead-read): a status event can merge a running
+    fork attempt's tentative compiled rows.** A status winner loads the document's products by `doc_id` only
+    (`kc/reader.go:190-194`, no generation filter), which includes rows a fork compile attempt has written but not
+    yet settled (`ingestion/task/fork_compile_run.go:160-170` records them as `NewIDs`). If that attempt then ends
+    STOPPED or FAILED, its rows are discarded but the merged output keeps them until the document's next completion.
+    Base reaches the same rows: `documentKnowledgeCompileTypes` finds them and the toggle publishes
+    (`service/document/knowledge_compile_status.go:37-46`).
+    - Lab: **C proposed** (a toggle during a running fork re-parse of the same document).
+    - Prod: twin not checked.
+    - Next free register number: **RC-753**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
