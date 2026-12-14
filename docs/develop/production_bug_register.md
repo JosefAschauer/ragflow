@@ -12887,6 +12887,23 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       a scalar condition `id` and `id` with `doc_id` would be refused next (`docengine.go:206-209`, `:240-242`).
       Prod: n/a (prod's switch sends `{id}` / `{available_int}` to its own connector). Fix designed:
       `audits/rc731_switch_fix_design.md` (unit X-SW, with RC-733).
+    - **FIXED 2026-12-14 (lab), `3d88a3bb8f`**, deployed as binary `9275ecf0…`. The fix has three parts:
+      - every requested chunk is read and checked before the first write: a missing row, a chunk of another
+        document or a compiled row refuses the request, and so does a `GetChunk` error;
+      - the bounded engine accepts the switch's scalar `id`, `id` + `doc_id`, and the repeated value `id` (never
+        written);
+      - the vision mirror (RC-733).
+
+      Verification:
+      - the lead reran the gate: `unit` (5 keys) and `go` are green, and 35 of 35 mutants are killed;
+      - the Terra r1 diff review (`audits/rc731_xsw_diff_review_terra_r1.md`) says SHIP;
+      - the deploy smoke `rc731-evidence/post_fix/`: `repro_switch.sh` returns HTTP 200.
+
+      Accepted gaps (Low, unreachable today, recorded rather than fixed), from Terra r1 F1/F2:
+      - `chunkWriteRefusal` reads `doc_id` only (prod falls back to `document_id`; no engine or writer stores that
+        key);
+      - a non-string `compile_kwd` that is falsy in Python (`[]`, `{}`, `0`, `false`) is refused by Go and accepted
+        by prod; every writer stores a kind string or a non-empty list.
   - **RC-732 (lab Go, found by the RC-650 X8 brief review, Terra r1 F5; chunk-add/ingestion-insert path lead-verified by code read 2026-12-14, compile path SUSPECTED): a
     collection create admitted before a dataset delete commits can land after the post-commit drop and orphan a
     `chunks_` collection.** `ChunkStore.ensureStore` admits a create through an unlocked knowledgebase-row read and
@@ -12924,6 +12941,16 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     - Production status: prod has the mirror; nothing to carry over.
     - Lab: **B** (provisional: rides with the RC-731 fix, unit X-SW). Design: `audits/rc731_switch_fix_design.md` C2.
       The chunk-edit twin (`UpdateChunk`'s `available`, prod `chunk_api.py:1506`) stays with RC-416.
+    - **FIXED 2026-12-14 (lab), `3d88a3bb8f`** (unit X-SW, with RC-731). `SwitchChunks` mirrors every requested id
+      after the dirty mark, through `forkrun.SetVisionChunkAvailability` → `qdrant.Client.SetVisionChunkAvailability`,
+      which filters the per-dataset collection by `kb_id` + `source_chunk_ids_kwd` and the legacy collection without
+      `kb_id`. A failed mirror returns "repeat the switch to repair it" and reverts nothing (prod parity).
+
+      Deploy smoke (`rc731-evidence/vision_switch_smoke.sh`, `post_fix_vision/`) on music chunk `6f4d5c69b220e83a`,
+      which has two region points:
+      - switch to 0: the text row and both region points read 0, and `/retrieval` restricted to the document no
+        longer returns the chunk;
+      - switch to 1: all of them read 1 again, and the chunk is returned again.
   - **RC-734 (lab Go, found 2026-12-14 by the RC-732 compile-path check; code read, lead-verified): a dataset delete
     leaves the dataset's `knowledge_compile_docs` row behind, and a later `WithDatasetLock` re-creates it for a
     deleted dataset.** `deleteDataset` (`internal/service/dataset/crud.go:580-857`) deletes no

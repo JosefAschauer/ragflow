@@ -1,5 +1,37 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14f): X-SW (RC-731 + RC-733) merged and deployed
+
+- **Implementer** (Sonnet): commit `3d88a3bb8f` on `rc731/xsw`. It ran the fixed command list with no fix cycles:
+  every cell that should be RED on base was RED, and S3-S8 plus V3b were GREEN as expected. Brief challenges: none
+  blocking. The commit's co-author trailer names Sonnet 5.5, the model that wrote the code, not the brief's Opus
+  line; it was kept.
+- **Lead verify**:
+  - the lead reran `xsw_gate.sh unit` (5 keys green), `go` (13 files) and `mutants` (35/35 killed by every listed
+    cell);
+  - the lead read the production diff;
+  - `chunkShape` has three values, so the rewritten `selectors > 1` guard equals "delete or availability with a
+    doc_id": search is not widened.
+- **Diff review**: Terra r1 (`audits/rc731_xsw_diff_review_terra_r1.md`, gpt-6.1-terra high) says SHIP. F1 (no
+  `document_id` fallback) and F2 (Python-falsy `compile_kwd`) are Low and unreachable today: the lead checked that
+  the `document_id` hits in Go are response maps only. Both are recorded as accepted gaps in the register.
+- **Merge**: fast-forward of `spike/go-qdrant-rc1` to `3d88a3bb8f`.
+- **Deploy**:
+  - binary `9275ecf0…` (`build-wp17/bin-rc731xsw`, LLD 20.1.8, help ok for api/ingestor/admin);
+  - preflight: 0 active `ingestion_task`; open `task` rows are the 31 + 3 by-design ones;
+  - backup `backups/ragflow_server.pre-rc731xsw-20261214T022631Z`;
+  - no `--migrate` (no schema or template change);
+  - api, ingestor and admin run the new hash with RestartCount 0.
+- **Smoke**:
+  - `repro_switch.sh` → HTTP 200 (`rc731-evidence/post_fix/`);
+  - the vision 0→1 smoke (`vision_switch_smoke.sh`, `post_fix_vision/smoke.txt`): the region points, the text row and
+    `/retrieval` agree after each step;
+  - retrieval on music, Psychology and TCM: code 0, 5 hits each (music hits are image-only vision regions);
+  - log scan: no drift, traceback or panic. The one API 500 is the smoke's own chunk-list GET, which the fork
+    retrieval contract refuses on purpose.
+- **Next**: brief X6 (page revision 3, `249ee0caf0`). The binding narrow question of its diff review is step 3.2, the
+  MAP base compare (strong reviewer, concurrency).
+
 ## 2026-12-14 (14e): X6 page revision 3 (MAP base compare replaces the X5 bump); X-SW design revision 3 and brief
 
 - **X6 page revision 3** (`249ee0caf0`): all seven Neon r2 findings lead-verified true and folded. R2-1: revision 2's
