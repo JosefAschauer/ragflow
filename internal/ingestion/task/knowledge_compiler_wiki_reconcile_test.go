@@ -187,7 +187,7 @@ func (c *dirtyWikiMAPCapture) Chat(_ context.Context, request kc.ChatRequest) (*
 
 func TestDirtyWikiStoredSourceTextReachesMAPRequest(t *testing.T) {
 	eng, publisher, request := dirtyWikiReconcileSetup(t)
-	if err := kcWiringDeps.DB.AutoMigrate(&entity.Document{}, &entity.CompilationTemplate{}); err != nil {
+	if err := kcWiringDeps.DB.AutoMigrate(&entity.Document{}, &entity.CompilationTemplate{}, &entity.ForkDatasetProfile{}); err != nil {
 		t.Fatal(err)
 	}
 	doc := entity.Document{ID: "document", KbID: "dataset", ParserConfig: entity.JSONMap{"compilation_template_id": "template"}}
