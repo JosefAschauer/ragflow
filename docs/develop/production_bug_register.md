@@ -13008,6 +13008,36 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (`web/src/pages/dataset/dataset/use-dataset-table-columns.tsx:131-136`). That page loads through
       `useFetchNextChunkList` → `kbService.chunkList` → this route (`web/src/hooks/use-chunk-request.ts:253`,
       `web/src/utils/api.ts:296`). So every fork document's chunk page fails on load. Class **B** stands.
+    - Enumeration (2026-12-14, `audits/rc736_enumeration_20261214.md`, 82 engine `Search` sites, Terra r1 "accurate
+      with corrections", folded).
+      - A second ground: `List`'s filter (`must_not.exists=compile_kwd`, `id?`, `id_prefix?`, `available_int?`) is
+        also outside `searchFilter` (`docengine.go:362-385`). So lifting the order and match refusal alone still
+        fails.
+      - Two sibling reads hit the same refusal with no fork gate:
+        - B2, the document image lookup `imageDocumentID` (`document_artifact.go:166`, `Filter{img_id[,doc_id]}`).
+          Every chunk image of a fork dataset fails through `GET /documents/images/:id` and
+          `GET /documents/:id/images/:id`. Code-verified, no live probe.
+        - B3, the dataset graph (`handler/dataset.go:950`). `GET /datasets/:id/graph` answers `CodeServerError`. The
+          sidebar offers no graph page, so it is reached only by direct URL or the API.
+      - Prod's list contract also excludes `artifact_group_kind` and `mom_kwd`. The lab `List` excludes only
+        `compile_kwd`, and qdrant-go holds 53,181 GROUP points. So a fork list must close that gap too.
+      - Class: B2 can lift the entry to **A** if fork answer citations load images through this route. The design
+        checks that.
+  - **RC-738 (lab Go, found 2026-12-14 by the RC-736 enumeration, rows S1/S2; Terra r1 confirmed; lead-verified in
+    code): wiki reads of a fork dataset run on the router instead of the compile-store view, and the refusal is
+    swallowed into an empty answer.**
+    - Cause: wiki rows of every dataset profile live in the dataset's `ChunkStore` collection
+      (`compile_store.go:17-19`). These reads address `ragflow_<tenant>` through `engine.Get()`. For a fork dataset the
+      router sends them to the bounded engine, which refuses their filter or match.
+    - S1, the commit view: `file_commit.go:1295` `readCurrentPageContent`, and the `"es"` snapshot `GetChunk` at
+      `:1268`. The current page goes blank for a fork dataset's commits that lack a usable storage snapshot.
+    - S2, the agent `wiki_query` tool: `wikisearch/engine_service.go:55` `AvailableFor` answers false and `:110`
+      `QueryPages` answers empty. The router's `RefuseDatasetFeature` admits fork datasets (`fork_qdrant_router.go:417-431`).
+      The compile-store view refuses keyword search for every kind (`compile_store.go:105-116`). So moving S2 to the
+      view gives an explicit refusal, not wiki search.
+    - Prod: wiki KB tasks are used by 0 datasets (`audits/readiness_20261107/prod_usage_census.md:38,148`). Lab: **C**
+      (no census use). Trigger: wiki compile or the `wiki_query` tool is enabled for a go-live dataset. Fix direction:
+      read through `engine.CompileStore(...)`, and give S2 an explicit refusal.
   - **RC-737 (lab Go, found 2026-12-14 by the RC-650 X6 Astra diff review r1 F1; lead-verified in code): a failed X5
     compile leaves an overwritten wiki MAP active state behind.** X5 (`internal/ingestion/task/fork_compile_run.go:185-195`)
     adds a MAP key to the run's `NewIDs` only when no state was stored before its put. The discard deletes only

@@ -1,5 +1,35 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14i): RC-736 enumeration done and reviewed; RC-738 registered; design next
+
+- **Enumeration** (`audits/rc736_enumeration_20261214.md`; fact tables in `audits/rc736/out_*.tsv`):
+  - Four Sonnet fact units covered 83 rows. 82 are engine `Search` sites, since `retrieval.go:299` is the wrapper.
+  - The lead assigned the verdicts by applying the bounded admission rule in code, and verified every broken row.
+  - Commit `aa1fd3c048`.
+- **Review**: Terra r1 (`audits/rc736_enumeration_review_terra_r1.md`), ACCURATE WITH CORRECTIONS. All five
+  corrections are folded:
+  - B3's code is 200 + `CodeServerError`, and the page is reached by direct URL only;
+  - S1 is narrowed to commits without a usable snapshot, with the `"es"` `GetChunk` path added by the lead;
+  - the count is 82 sites;
+  - `:1584` is held off by a data condition;
+  - the add-chunk guard is confirmed.
+  - No round 2: these are prose corrections only.
+- **Result**:
+  - B1: the chunk list (RC-736). Its order or match is refused, and so is its filter.
+  - B2: the document image lookup (`document_artifact.go:166`). Every fork chunk image fails. Code-verified only:
+    the API token read was denied, so there was no live probe.
+  - B3: the dataset graph.
+  - B2 and B3 are folded into RC-736.
+  - S1 and S2 (commit view, wiki_query) read wiki rows on the router instead of the compile-store view. Registered
+    as **RC-738**, class C (wiki is used by 0 datasets in the prod census).
+- **Design inputs** (in the enumeration doc):
+  - Prod `list_chunks` excludes `compile_kwd`, `artifact_group_kind` and `mom_kwd`. The lab `List` excludes only
+    `compile_kwd`, and qdrant-go holds 53,181 GROUP points.
+  - Keywords use a Python `text_lexical` sparse query, and Go has no builder for it, so a keyword list needs the
+    worker (`internal/forkquery`).
+  - Widening `DocEngine.Search` by shape would weaken the Q1 backstop. So the fix needs a named list entry.
+- Next free register number: **RC-739**.
+
 ## 2026-12-14 (14h): X6 (RC-650 X6 + RC-735) merged and deployed; RC-737 registered; RC-736 reach confirmed
 
 - **Implementer** (Sonnet): `95c7693b7c` (ALLOW files), then `458887c618`, then fix round `fd846cdf49` (test only).

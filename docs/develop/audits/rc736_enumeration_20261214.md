@@ -18,7 +18,10 @@ cites. Four fact-only units (Sonnet explorers) produced them. The lead assigned 
   grep over `internal/` for `SearchRequest` and `(ctx, req)` forms, 10 builder-variable calls (`nlp/retrieval.go`,
   `memory.go`, `graph/pipeline.go`), and 4 helper calls inside `internal/engine/`. Those helpers are `group.go:56`
   (`VisitChunkGroups`), `walk.go:83` (`WalkRows`) and `compile_store.go:85/90`. The full list is
-  `audits/rc736/sites.txt`; all 83 rows came back, and none is missing.
+  `audits/rc736/sites.txt`; all 83 rows came back. One row, `nlp/retrieval.go:299`, is the `RetrievalService.Search`
+  wrapper, not an engine call, so there are 82 engine sites. The r1 review diffed a fresh `.Search(` sweep against
+  the list and found no missing site outside the engine implementations. `infinity/walk.go:70` passes `e.Search` as
+  a method value inside an engine and cannot reach the router.
 - **Columns.** Each row records the site, the enclosing function, the entry (a route or task, reached by call path),
   the engine value it holds (router, `compileStoreView` or other), the index kind, the `KbIDs` cardinality, and
   `OrderBy`, `MatchExprs`, `RankFeature`, the exact `Filter` keys, a `*`/`*_vec` projection, the window, the fork gate
@@ -44,24 +47,27 @@ cites. Four fact-only units (Sonnet explorers) produced them. The lead assigned 
 
 | # | Site | Entry and reach | Why the bounded engine refuses | Effect |
 |---|---|---|---|---|
-| B1 | `service/chunk/chunk.go:1145` `ChunkService.List` | `GET /api/v1/datasets/<ds>/documents/<doc>/chunks`. A click on a document name opens the chunk page (register RC-736 "Reach") | `OrderBy`, or a text `MatchExpr` when keywords are given. The filter is refused as well: `must_not.exists=compile_kwd`, plus `id?`, `id_prefix?` and `available_int?`, while `searchFilter` (`docengine.go:362-385`) admits only `{doc_id[,kb_id]}`. So lifting the order and match refusal alone still refuses every request | The chunk page of every fork document fails with 500 (RC-736) |
+| B1 | `service/chunk/chunk.go:1145` `ChunkService.List` | `GET /api/v1/datasets/<ds>/documents/<doc>/chunks`. A click on a document name opens the chunk page (register RC-736 "Reach") | `OrderBy`, or a text `MatchExpr` when keywords are given. The filter is refused as well: `must_not.exists=compile_kwd`, plus `id?`, `id_prefix?` and `available_int?`, while `searchFilter` (`docengine.go:362-385`) admits only `{doc_id[,kb_id]}`. So lifting the order and match refusal alone still refuses every request that reaches `Search`; an unusable id prefix answers empty without asking the engine (`:1139-1142`) | The chunk page of every fork document fails with 500 (RC-736) |
 | B2 | `service/document/document_artifact.go:166` `imageDocumentID` | `GetDocumentImage` (`:45-65`) for `GET /documents/images/:image_id`, and `GetDocumentImageForDocument` (`:87`) for `GET /documents/:id/images/:image_id` | `Filter{img_id}`, with `doc_id` only on the second route. `img_id` is not an admitted key, and without `doc_id` `searchFilter` fails | The error is not `ErrDocumentImageNotFound`, so `GetDocumentImage` logs it and returns "Failed to find document image". So every chunk image of a fork dataset fails to load (chunk page cards, and any citation image that uses this route). Verified in code; **no live probe** |
-| B3 | `handler/dataset.go:950` dataset graph | `GET /api/v1/datasets/:id/graph` (`router.go:380`). The web calls it from the knowledge-graph page (`web/src/pages/dataset/knowledge-graph/index.tsx:12` → `use-knowledge-request.ts:696-711`) | `Filter{kb_id: list, knowledge_graph_kwd}` | `jsonInternalError`, a 500 on the knowledge-graph page of a fork dataset. Whether the dataset sidebar offers that page for a fork dataset is **unchecked** |
+| B3 | `handler/dataset.go:950` dataset graph | `GET /api/v1/datasets/:id/graph` (`router.go:380`). The web calls it from the knowledge-graph page (`web/src/pages/dataset/knowledge-graph/index.tsx:12` → `use-knowledge-request.ts:696-711`) | `Filter{kb_id: list, knowledge_graph_kwd}` | `jsonInternalError` answers HTTP 200 with `CodeServerError` (`handler/error.go:43-52`), so the knowledge-graph page of a fork dataset shows a server error. The open-source dataset sidebar offers no knowledge-graph entry for any dataset (`web/src/pages/dataset/sidebar/index.tsx:42-73`, ee stub `use-dataset-sidebar-extra-items.ts:13`), so the page is reached by direct URL (`routes.tsx:273`) or the API only (review r1 F1) |
 
 ### Wrong surface, error swallowed: an empty answer that looks valid
 
 | # | Site | Entry | Cause | Effect |
 |---|---|---|---|---|
-| S1 | `service/file/file_commit.go:1295` `readCurrentPageContent` | `GET /datasets/:dataset_id/commits/:commit_id` | A wiki page read of `ragflow_<tenant>` runs through the router (`engine.Get()`). Wiki rows of every profile live in the dataset's `ChunkStore` collection (`compile_store.go:17-19`, X-series). So a fork dataset's read goes to the bounded engine, which refuses the `type_kwd`, `page_type_kwd`, `slug_kwd` and `available_int` filter | The error is logged and the read answers `""`. The commit view shows a blank current page for a fork dataset |
+| S1 | `service/file/file_commit.go:1295` `readCurrentPageContent` | `GET /datasets/:dataset_id/commits/:commit_id` | A wiki page read of `ragflow_<tenant>` runs through the router (`engine.Get()`). Wiki rows of every profile live in the dataset's `ChunkStore` collection (`compile_store.go:17-19`, X-series). So a fork dataset's read goes to the bounded engine, which refuses the `type_kwd`, `page_type_kwd`, `slug_kwd` and `available_int` filter | The error is logged and the read answers `""`. `readPageContent` (`file_commit.go:1254-1280`) serves the commit's stored snapshot first and falls back to this read only when that fails. The snapshot read on `"es"` storage uses the router's `GetChunk` (`:1268`), which for a fork dataset also addresses the bounded engine, where wiki rows do not live (lead, after review r1 F2). So the commit view goes blank for a fork dataset's commits that have no usable storage snapshot: `"es"`-stored snapshots, older records, and failed storage reads |
 | S2 | `service/wikisearch/engine_service.go:55` `AvailableFor`, `:110` `QueryPages` | The agent `wiki_query` tool (`wiki_query.go:94`) | The same wrong surface: router instead of the compile store. The router's `RefuseDatasetFeature` (`fork_qdrant_router.go:417-431`) admits fork datasets. The search then carries `MatchExprs` and a `type_kwd`/`available_int` filter, and the bounded engine refuses it | `AvailableFor` answers false and `QueryPages` answers empty, so a fork dataset's wiki is never searched. Note: `compileStoreView.RefuseDatasetFeature` (`compile_store.go:105-116`) refuses keyword search on the store for every dataset kind. So moving S2 to the view turns a silent empty into an explicit refusal; it does not turn wiki search on |
 
 S1 and S2 are not RC-736: they are a separate defect, compile reads on the router instead of the compile-store view.
-They are to be registered as their own entry.
+They are registered as RC-738.
 
 ### Refused by design (Gate Q1): retrieval paths
 
-- `nlp/retrieval.go:931, 951, 998, 1034, 1154` sit behind `guardFork` (`retrieval.go:856`). `:1266` and `:1584` are
-  reached only from a guarded retrieval.
+- `nlp/retrieval.go:931, 951, 998, 1034, 1154` sit behind `guardFork` (`retrieval.go:856`). `:1266` is reached only from a guarded retrieval. `:1584` (`FetchChunkVectors`) is also reached from Ask through
+  `RetrievalTest`'s fork branch (`chunk.go:306`) and `HydrateChunkVectors` (`chat_pipeline.go:3153-3226`). What holds
+  it off is a data condition, not a code guard: hydration runs only for a chunk that carries `vector`, and fork
+  worker chunks are said to carry none, which is unverified. If one did, the refusal would be swallowed into
+  token-only citation scoring, not a user-visible error (review r1 F4, PLAUSIBLE).
 - The `agentic_rag/*` sites (12 rows) are reached only through `agentic_rag.Run` from `AsyncChat`. The guard is the
   fork chat refusal (`chat_pipeline.go:424-433`, and `bot_completion.go:323-326` for chatbots).
   `tool_navigate_structure` adds its own guard (`:993`). `agentic_reference.go:188` sits behind the same chat guard.
@@ -79,8 +85,8 @@ They are to be registered as their own entry.
 
 - `chunk.go:1932` `nextSourceChunkOrder`. `PrecheckAddChunk` runs `refuseForkChunkWrite` (`chunk.go:1983`) before
   any add path reaches it.
-  - The add handler always runs the precheck first. That ordering is taken from the A1 row; the lead has not read
-    the handler.
+  - The handler runs the precheck before dispatch (`handler/chunk.go:763`), and `AddChunk` runs it again first
+    (`chunk.go:2154`, before `:2198`). That handler is `AddChunk`'s only production caller (review r1 F8).
 - `chunk/vector.go:78` is reached only when `forkprofile.Scope` is `ForkNone` (`chunk.go:227-243`).
 - `dataset/embedding.go:386/431` sit behind the `forkDatasetOf` diversion (`handler/dataset.go:1066-1073`).
 - `knowledge_compiler_wiring.go:396` `loadActiveSourceChunks` is on the non-fork branch after `forkprofile.Of`
