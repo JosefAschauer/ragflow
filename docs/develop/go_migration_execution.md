@@ -14,8 +14,9 @@
   - two stale lines are fixed.
   The page records the remaining risk.
 - **U2 step 0** (`audits/rc736_step0_20261214.md`), done by the lead ahead of the implementer:
-  - Fork answer citations carry `image_id` (`canonical_answer.py:657` → `dialog_service.py:5230` `chunks_format`
-    → `generator.py:461-465`). The citation carousel takes the doc route; inline citation images take the doc route
+  - Fork answer citations carry `image_id` (`canonical_answer.py:639-640` `format_answer` →
+    `conversation_service.py:188-195` `structure_answer`/`chunks_format` → `generator.py:461-465`; both the chat and
+    the agent branch). The citation carousel takes the doc route; inline citation images take the doc route
     or the legacy one. **RC-736 is class A.**
   - The fork retrieval test returns `img_id` only, so it shows no image.
 - Worktree `/home/jo/rf/ragflow_go-rc736` (branch `rc736/reads`) was created and indexed by codegraph.

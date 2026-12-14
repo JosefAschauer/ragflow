@@ -173,8 +173,9 @@ Each unit is its own commit. U4 is designed separately (below).
   citation path uses these routes, RC-736 becomes class A. Record the result in the unit's commit message and the
   ledger.
   - **Result (lead, 2026-12-14, by call path): class A.**
-    - Fork answers run `vision_sidecar/canonical_answer.py:657` → `dialog_service.async_chat` →
-      `dialog_service.py:5230` `chunks_format(refs)`. `generator.py:461-465` emits `image_id` for visual-artifact
+    - Every fork answer frame passes through `vision_sidecar/canonical_answer.py:639-640` `format_answer` →
+      `conversation_service.structure_answer` (`:188`) → `chunks_format` (`:195`). That covers both the `async_chat`
+      branch (`:658`, `:694`) and the `rag_agent` branch (`:701`). `generator.py:461-465` emits `image_id` for visual-artifact
       and vision-provenance chunks, and Go stores that reference verbatim (`chat_fork_stream.go:283-290`).
     - The web's citation carousel (`reference-image-list.tsx`) always takes the doc route. Inline citation images
       (`markdown-content`) take the doc route when `doc_aggs` holds the document, and the legacy route otherwise.
@@ -221,8 +222,15 @@ Each unit is its own commit. U4 is designed separately (below).
      (`GetDocumentImage` delegates to it at `:64`). It runs after the document load and the access check it already
      does (`:70-82`) and before `imageDocumentID` and the storage read: when the image id's bucket is not `doc.KbID`,
      it answers `ErrDocumentImageNotFound`. This needs no new document read. Its failure states are those of the
-     existing load: a DB error is an error, and a missing row is a 404 (Neon r2 R2-2). No writer copies an image id
-     into another dataset (`img_id = <kb_id>-<key>`; checked 2026-12-14), so valid data never hits the check.
+     existing load: a DB error is an error, and a missing row is a 404 (Neon r2 R2-2).
+     - **Precondition of the U2 brief (not yet established).** The guard is safe only if no valid image id's bucket
+       differs from its document's dataset. So far only `fork_eval_copy.py` was read (it reads image ids and does not
+       write them). Before the brief, three checks:
+       - an enumeration of every `img_id` writer, Go and sidecar;
+       - a qdrant-go count of points whose `img_id` prefix is not the payload `kb_id`, over the fork text, vision
+         and upstream `chunks_ragflow_*` collections;
+       - a read of the image fixtures in `preview_image_test.go` and `document_test.go`.
+       If any of them finds a mismatch, the guard is narrowed to fork datasets.
 - **Caller (`imageDocumentID`):**
   - Call `engine.FindDocumentImageOwner` first, and run the existing `Search` on `served=false`.
   - `""` maps to `ErrDocumentImageNotFound`, so a miss is a 404 and not "Failed to find document image".

@@ -13024,8 +13024,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - Class: B2 can lift the entry to **A** if fork answer citations load images through this route. The design
         checks that.
     - **Class A (lead, 2026-12-14 session 14k, U2 step 0 by call path; `audits/rc736_step0_20261214.md`).** Fork answer
-      citations carry `image_id`: `vision_sidecar/canonical_answer.py:657` → `dialog_service.async_chat` →
-      `dialog_service.py:5230` `chunks_format` → `generator.py:461-465` (visual-artifact and vision-provenance chunks).
+      citations carry `image_id`. Every answer frame passes `vision_sidecar/canonical_answer.py:639-640` `format_answer`
+      → `conversation_service.py:188-195` `structure_answer` → `chunks_format`, on both the chat and the agent branch.
+      `generator.py:461-465` emits `image_id` for visual-artifact and vision-provenance chunks.
       Go stores the reference verbatim. The web loads those images through the doc route (the citation carousel) or
       the legacy route (inline citations without a matching `doc_aggs`). So every image citation in a fork answer
       fails to load today. Code-verified, no live probe. Fix: `audits/rc736_design.md` U2.
