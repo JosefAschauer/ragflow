@@ -305,3 +305,20 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   No second round.
 - **Reading:** the first stage with a brief that links the design instead of restating it. 0 production fix cycles,
   and 0 gate defects found by the implementer (the advisor pass and the base dry-run found them before the spawn).
+
+## RC-650 X8 implementer (scripted; 14b, lead-verified 14c)
+
+- **Stage:** one Sonnet implementer, brief `rc650_x8_implementer_brief.md` (199 lines, Terra r1 folded), gate
+  `x8_gate.sh` (go / unit dd·sv·en / it di·vi / mutants). Worktree `rc650/x8`, commit `0ccb79cd7f`.
+- **Cost (implementer's own report):** ~62 tool calls, ~14 min wall, 164.7k subagent tokens, 49 harness tool uses.
+- **Output:** 15 cells, 14 mutants, production diff +75/-26 over 3 files (`crud.go`, `user_delete.go`,
+  `compile_sites.tsv`); tests +1128 over 5 files.
+- **Quality, before review:** 7 STOPs (4 intended RED, 3 fixes, none past cycle 1); 14/14 mutants killed. The lead
+  re-ran `go`, `unit` and `it` on `0ccb79cd7f` (14c): all `ok`, every X8 cell PASS, SKIPs only pre-existing
+  unrelated tests (OpenGauss, live provider, env-gated: di 9, vi 11).
+- **Brief challenges: 5** (trailer; unit pins with fork mode off; X8P87 has no order assertion; a stale backstop
+  comment left per brief; Serena not run). The lead's reference sweep found no stale name.
+- **Reviewer findings:** Terra r1 `rc650_x8_review_terra_r1.md` (75k tokens, 2.3 min): **SHIP, 0 findings**. The
+  brief review's F5 race (pre-existing class) is registered as RC-732. No fix round.
+- **Reading:** second stage with a linked design and an advisor-checked gate. 0 production fix cycles, 0 review
+  findings.

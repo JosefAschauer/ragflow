@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14b): X8 briefed and implementing; X6 fence designed and reviewed; X10 mapped; RC-731
+
+- **X8**: brief `audits/rc650_x8_implementer_brief.md` and gate `scripted_steps_20261212/x8_gate.sh` (lead dry run
+  on base exit 0, every tier). Terra r1 brief review `audits/rc650_x8_brief_review_terra_r1.md`: DO NOT SHIP as
+  written (F1: obsolete fork "no drop" pin; F2: an added view call breaks the user-delete drop counts), F1-F10 folded
+  (X7's `sameEngine` rule, cells X8P84e and X8P88s, runner exit check in the gate). Sonnet implementer launched in
+  `/home/jo/rf/ragflow_go-rc650x8` (`rc650/x8`).
+- **X6 fence** (§2.14 #11, 13v item 5): `audits/rc650_x6_fence_design.md`, option C (W takes the run lease only
+  around its write and re-checks a source digest under it; not A, run bump, and not B, lease through the compile).
+  Sol r1 `audits/rc650_x6_fence_review_sol_r1.md`: C holds; DO NOT SHIP the page until F1 (unbound/disabled branches
+  never load sources → endless re-pend), F3 (status toggle, `DELETE /chunk-store` and chunk remove change the
+  selection with no L and no bump before the change), F4 (digest misses the prior MAP state and the binding), F10
+  (surviving mutants) and F11 (citations) are folded.
+- **RC-731** (B provisional): a fork chunk switch is refused by the bounded engine before it marks dirty, so X6 has
+  no switch trigger on the lab (Sol r1 F2, lead-verified).
+- **X10**: `audits/rc650_x10_pin_map.md`: every cell maps to an existing pin (RC-649 T11/T12/T14/T21, X7 P71, X5 P55
+  and P59, all lead-read) except P10.5 (publish failure after DONE logged, not retried): one new unit pin.
+- `.txt` on a fork dataset: a named allow-list refusal (`canonical_plan.py:398-403`, Go relays "not yet ported"),
+  known since D16; parity backlog, no register entry (`audits/rc650_txt_refusal_lookup_20261214.md`).
+
 ## 2026-12-14 (13zh): RC-650 X3 merged; spike-tip binary deployed with it
 
 - **X3 merged** (`e3b93efbee`, no-ff of `rc650/x3` at `ecadd49b06` = `9f6c2f99fc` + spike). Deployed in one window
