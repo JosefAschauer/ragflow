@@ -64,8 +64,14 @@ func ReadCompileBindings(ctx context.Context, db *gorm.DB, tenantID, kbID string
 	ids := slices.Compact(slices.Sorted(slices.Values(docIDs)))
 	rows := make(map[string]map[string]any, len(ids))
 	for batch := range slices.Chunk(ids, forkRowBatch) {
-		var found []entity.ForkDocumentConfig
-		if err := db.WithContext(ctx).Where("doc_id IN ?", batch).Find(&found).Error; err != nil {
+		// A projection, not the entity: the single-creator pin
+		// (TestForkDocumentConfigHasOneCreator) refuses an entity-typed variable.
+		var found []struct {
+			DocID        string         `gorm:"column:doc_id"`
+			ParserConfig entity.JSONMap `gorm:"column:parser_config"`
+		}
+		if err := db.WithContext(ctx).Table("fork_document_config").Select("doc_id, parser_config").
+			Where("doc_id IN ?", batch).Find(&found).Error; err != nil {
 			return nil, fmt.Errorf("read the fork configs of %d documents of dataset %s: %w", len(batch), kbID, err)
 		}
 		for _, row := range found {
