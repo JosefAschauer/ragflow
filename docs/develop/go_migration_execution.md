@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14p): RC-737 and RC-740 deployed (lab binary `1110a8b4…`)
+
+- **Cleanup:** the `ragflow_go-rc737` worktree is removed (branch merged, only untracked index folders).
+- **Build:** from the main checkout at `81fd5119fc` with `wp17run.sh build --go`. The binary `1110a8b4…` is new
+  (not the live `da02057a…`), linked with LLD 20.1.8, and copied to `build-wp17/bin-rc737-740/`. Help prints usage
+  for `--api`, `--ingestor`, `--admin` and `--migrate`.
+- **Scope:** since the RC-736 deploy (`74dfc53355`), only `internal/forkprofile/compile_binding.go`,
+  `internal/ingestion/task/fork_compile_run.go` and one test changed. No schema, entity or template change, so no
+  `--migrate`.
+- **Preflight** (right before the stop): 0 active ingestion tasks; only the 3 idle `visual_graph_due` rows.
+- **Swap:** backup `backups/ragflow_server.pre-rc737-740-20261214T062842Z` (`da02057a…`), `.new` + rename, recreate.
+  api, ingestor and admin all run `1110a8b4…` with 0 restarts.
+- **Smoke** (`audits/rc737_rc740_deploy_smoke_20261214.txt`, a copy of `scripted_steps_20261212/rc736_smoke.sh` with
+  this session's scratchpad), compared line by line with the RC-736 smoke:
+  - retrieval 3/3: HTTP 200, code 0, 30 chunks. TCM returns 11 documents (10 before); music's first call took 23 s
+    (cold after the recreate);
+  - chunk list, both image routes (the same 85125-byte JPEG) and the graph route are unchanged;
+  - log scan: 0 `byte drift|traceback|panic` hits and 0 restarts; the same warn lines as before.
+  - The script exits 1 because its last `grep` finds no warn line on admin, which was also true in the RC-736 run.
+- **Caveat:** the smoke covers boot and read routes only. The RC-737 X5 compile path is covered by the integration
+  pins and was not exercised live.
+
 ## 2026-12-14 (14o): RC-737 FIXED; RC-744 registered
 
 - **Cleanup:** the `ragflow_go-rc740` worktree is removed.

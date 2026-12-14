@@ -1,0 +1,16 @@
+Retrieval smoke after the rc737-rc740 recreate, 2026-12-14T06:29:02Z:
+music (fb3d6b9e7c4811f1b87fb7e4956d8186, "Welche Wirkung hat Akupunktur?"): http 200 23.146831 application/json ; code 0 chunks 30 docs 7
+Psychology (119fa2d4b2a511f181271de208d4ec14, "What is cognitive dissonance?"): http 200 4.248003 application/json ; code 0 chunks 30 docs 7
+TCM (415b04a62bad11f1b4cf95d41b044d0b, "Welche Wirkung hat Akupunktur?"): http 200 7.686618 application/json ; code 0 chunks 30 docs 11
+RC-736 routes on TCM document 69f1d25c7e0911f1acc2755379fdd7ca:
+chunk list: http 200 1.125523 application/json; charset=utf-8 ; code 0 total 29712 rows 30 with image 30 first ids ['3639d663ccb4839b', 'bfd1cdfc23f7b33e', '348e2b4b50be7722']
+image (doc route) 415b04a62bad11f1b4cf95d41b044d0b-3639d663ccb4839b: http/time/type 200 0.096115 image/jpeg bytes 85125 magic ffd8ffe0
+image (legacy route): http/time/type 200 1.390817 image/jpeg bytes 85125 magic ffd8ffe0
+graph: http 200 0.005743 application/json; charset=utf-8 ; code 0 nodes 0 edges 0 message success
+Log scan (byte drift|traceback|panic) since the recreate, 2026-12-14T06:29:41Z:
+api: lines=63 hits=0 restarts=0
+          1 warn	Admin server is available
+ingestor: lines=57 hits=0 restarts=0
+          1 warn	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored
+          1 warn	Admin server is available
+admin: lines=40 hits=0 restarts=0

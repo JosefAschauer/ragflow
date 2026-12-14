@@ -13060,6 +13060,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       (1814 PASS, 0 FAIL), and `TestRC650X2P5_ReadOnMySQL` passes on MySQL. Evidence:
       `build-wp17/rc740-evidence/`. Review: Terra r1 SHIP (`audits/rc740_diff_review_terra_r1.md`). No runtime
       change, so it ships with the next lab binary and needs no deploy of its own.
+    - **Deployed 2026-12-14** in lab binary `1110a8b4…` (built at `81fd5119fc`); smoke
+      `audits/rc737_rc740_deploy_smoke_20261214.txt`.
   - **RC-738 (lab Go, found 2026-12-14 by the RC-736 enumeration, rows S1/S2; Terra r1 confirmed; lead-verified in
     code): wiki reads of a fork dataset run on the router instead of the compile-store view, and the refusal is
     swallowed into an empty answer.**
@@ -13106,6 +13108,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         could not catch the old guard) and F2 (stale cell-table text) were folded and checked by the mutant re-run. No
         round 2.
       - No runtime change of its own beyond X5; it ships with the next lab binary.
+    - **Deployed 2026-12-14** in lab binary `1110a8b4…` (built at `81fd5119fc`). The read-route smoke passed; the X5
+      compile path itself is covered by the integration pins and was not exercised live.
   - **RC-744 (lab Go, found 2026-12-14 by the RC-737 Terra r1 review, Q1; lead-verified in code): a partial discard
     can delete a failed attempt's pages and keep its MAP state.** `DeleteForkCompileIDs` deletes `NewIDs` in pages of
     1000 and stops at the first error (`fork_compile_run.go`); the discard runs under a 5 s timeout
