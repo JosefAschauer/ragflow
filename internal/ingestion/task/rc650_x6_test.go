@@ -32,6 +32,8 @@ import (
 const (
 	x6Doc       = "document"
 	x6Key       = "x6-map-key"
+	x6Key2      = "x6-map-key-2"
+	x6WikiTpl2  = "tpl-wiki-2"
 	x6OldState  = `{"plan":[{"slug":"old","page_type":"entity"}],"chunks":{}}`
 	x6NewState  = `{"plan":[{"slug":"a","page_type":"entity"}],"chunks":{}}`
 	x6PageID    = "x6-page"
@@ -317,6 +319,7 @@ type x6Opts struct {
 	docStatus   string // "" keeps the default
 	docConfig   entity.JSONMap
 	mixed       bool // add a non-wiki template to the group
+	twoWiki     bool // add a second wiki template to the group
 	language    string
 	rows        []map[string]any
 	storedState bool // plant x6OldState under x6Key
@@ -399,6 +402,12 @@ func x6Setup(t *testing.T, o x6Opts) *x6Fix {
 		graph.CreateTime = &ct2
 		create(graph)
 	}
+	if o.twoWiki {
+		second := &entity.CompilationTemplate{ID: x6WikiTpl2, Name: "wiki2", Kind: "wiki", Config: entity.JSONMap{}, GroupID: &group, Status: &valid, TenantID: &tenant}
+		ct3 := int64(102)
+		second.CreateTime = &ct3
+		create(second)
+	}
 	if !o.noProfile {
 		create(&entity.ForkDatasetProfile{KbID: "dataset", Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap{}})
 	}
@@ -449,11 +458,15 @@ func x6Setup(t *testing.T, o x6Opts) *x6Fix {
 			}
 		}
 		f.calls = append(f.calls, call)
-		base := x6Hash(f.cmp.payload(x6Key))
+		key := x6Key
+		if params["compilation_template_id"] == x6WikiTpl2 {
+			key = x6Key2
+		}
+		base := x6Hash(f.cmp.payload(key))
 		if f.seam != nil {
 			f.seam(f, call)
 		}
-		return x6Output(base), nil
+		return x6Output(key, base), nil
 	}
 	t.Cleanup(func() {
 		kcWiringDeps = prevDeps
@@ -465,11 +478,11 @@ func x6Setup(t *testing.T, o x6Opts) *x6Fix {
 
 // x6Output is the component output the seam returns: one wiki page and one
 // complete active state under x6Key, reporting base as the hash it read.
-func x6Output(base string) map[string]any {
+func x6Output(key, base string) map[string]any {
 	return map[string]any{
 		"chunks": []any{map[string]any{"id": x6PageID, "slug_kwd": "entity/a", "type_kwd": "wiki_page", "compile_kwd": "wiki",
 			"doc_id": x6Doc, "kb_id": "dataset", "content_with_weight": "page body"}},
-		"wiki_active_map_states": []map[string]any{{"key": x6Key, "tenant_id": "tenant", "dataset_id": "dataset",
+		"wiki_active_map_states": []map[string]any{{"key": key, "tenant_id": "tenant", "dataset_id": "dataset",
 			"document_id": x6Doc, "payload": x6NewState, "base_sha256": base}},
 	}
 }
@@ -933,4 +946,50 @@ func TestRC650X6P18_EmbeddingModelChangedAtTheWindowIsRefused(t *testing.T) {
 			f.t.Fatal(err)
 		}
 	})
+}
+
+// X6P11f: no state was stored when the compile read, so it reports the empty
+// hash; a state stored before the window is a change.
+func TestRC650X6P11f_StateStoredAfterAnAbsentReadIsRefused(t *testing.T) {
+	f := x6Setup(t, x6Opts{binding: x6Binding("")})
+	f.onWindowAcquire(func() { f.cmp.setState(x6Key, `{"plan":[],"chunks":{"run":{}}}`) })
+	if err := f.run(); !errors.Is(err, errDirtyInputsChanged) {
+		t.Fatalf("error %v, want errDirtyInputsChanged", err)
+	}
+	if len(f.calls) != 1 {
+		t.Fatalf("seam calls = %d, want 1", len(f.calls))
+	}
+	f.wantNothingWritten()
+}
+
+// X6P11g: a state was stored and read; it is gone at the window.
+func TestRC650X6P11g_StateDeletedAtTheWindowIsRefused(t *testing.T) {
+	f := x6Setup(t, x6Opts{binding: x6Binding(""), storedState: true})
+	f.onWindowAcquire(func() {
+		f.cmp.mu.Lock()
+		delete(f.cmp.rows, x6Key)
+		f.cmp.mu.Unlock()
+	})
+	if err := f.run(); !errors.Is(err, errDirtyInputsChanged) {
+		t.Fatalf("error %v, want errDirtyInputsChanged", err)
+	}
+	if len(f.calls) != 1 {
+		t.Fatalf("seam calls = %d, want 1", len(f.calls))
+	}
+	f.wantNothingWritten()
+}
+
+// X6P11h: two wiki templates, one state each; only the second key's stored
+// state changes at the window.
+func TestRC650X6P11h_SecondTemplateStateChangedAtTheWindowIsRefused(t *testing.T) {
+	f := x6Setup(t, x6Opts{binding: x6Binding(""), twoWiki: true, storedState: true})
+	f.cmp.setState(x6Key2, x6OldState)
+	f.onWindowAcquire(func() { f.cmp.setState(x6Key2, `{"plan":[],"chunks":{"run":{}}}`) })
+	if err := f.run(); !errors.Is(err, errDirtyInputsChanged) {
+		t.Fatalf("error %v, want errDirtyInputsChanged", err)
+	}
+	if len(f.calls) != 2 {
+		t.Fatalf("seam calls = %d, want 2 (one per wiki template)", len(f.calls))
+	}
+	f.wantNothingWritten()
 }
