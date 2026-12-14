@@ -224,6 +224,13 @@ func (h *ChunkHandler) ListChunks(c *gin.Context) {
 		if respondPermissionErrorIf(c, err, false) {
 			return
 		}
+		// A coded refusal (the keyword list of a fork document) answers its
+		// {code, message}; every other failure stays a server error.
+		var coded service.ErrorCoder
+		if errors.As(err, &coded) {
+			respondCodedError(c, err)
+			return
+		}
 		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, err.Error())
 		return
 	}

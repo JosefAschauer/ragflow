@@ -78,6 +78,10 @@ var ErrUpstreamDatasetMissing = errors.New("the dataset's knowledgebase row does
 // other kind.
 var ErrSearchWithoutDatasets = errors.New("a search on a dataset index must name its datasets (kb_ids) on the qdrant document engine")
 
+// ErrForkReadWithoutDataset refuses a named fork read that names no dataset:
+// either surface would answer it with a silent empty read for the other kind.
+var ErrForkReadWithoutDataset = errors.New("a named fork read must name its dataset")
+
 type datasetSurface int
 
 const (
@@ -269,6 +273,30 @@ func (r *forkQdrantRouter) Search(ctx context.Context, req *types.SearchRequest)
 		return r.bounded.Search(ctx, req)
 	}
 	return r.store.Search(ctx, req)
+}
+
+// forkReadSurface classifies the one dataset of a named fork read with the
+// classifier Search uses (surfaceOfScope guards the exact spelling of the
+// dataset id; surfaceOfDataset does not).
+func (r *forkQdrantRouter) forkReadSurface(ctx context.Context, datasetID string) (datasetSurface, error) {
+	if strings.TrimSpace(datasetID) == "" {
+		return surfaceBounded, ErrForkReadWithoutDataset
+	}
+	return r.surfaceOfScope(ctx, []string{datasetID})
+}
+
+// ListDocumentChunks is the fork document's chunk list (documentChunkLister).
+// A dataset without a fork profile answers served=false, and the caller's
+// Search runs on the upstream store as before.
+func (r *forkQdrantRouter) ListDocumentChunks(ctx context.Context, q types.DocumentChunkList) (*types.SearchResult, bool, error) {
+	surface, err := r.forkReadSurface(ctx, q.DatasetID)
+	if err != nil {
+		return nil, false, err
+	}
+	if surface != surfaceBounded {
+		return nil, false, nil
+	}
+	return r.bounded.ListDocumentChunks(ctx, q)
 }
 
 func searchesDatasetIndex(indexNames []string) bool {
