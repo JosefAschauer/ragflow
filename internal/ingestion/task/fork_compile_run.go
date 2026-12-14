@@ -40,8 +40,8 @@ type ForkCompileInput struct {
 }
 
 // ForkCompileRecord is what one attempt attempted to write. NewIDs lists every
-// compiled id that was not in the attempt's snapshot and every MAP key that had
-// no row, each added before its write; StaleIDs lists the snapshot ids the
+// compiled id that was not in the attempt's snapshot and every MAP key the
+// attempt writes, each added before its write; StaleIDs lists the snapshot ids the
 // attempt did not rewrite and is set only after every write succeeded. The
 // caller owns the record and reads it after a failure or a panic.
 type ForkCompileRecord struct {
@@ -183,13 +183,9 @@ func CompileForkDocument(ctx context.Context, in ForkCompileInput, rec *ForkComp
 			return fail("MAP store", errors.New("active MAP store is unavailable"))
 		}
 		for _, state := range activeStates {
-			existing, err := store.GetWikiMapActiveState(ctx, state.TenantID, state.DatasetID, state.Key)
-			if err != nil {
-				return fail("MAP get", err)
-			}
-			if len(existing) == 0 {
-				rec.NewIDs = append(rec.NewIDs, state.Key)
-			}
+			// An overwritten state is recorded too: the discard deletes it, so
+			// the next compile finds no base and runs in full.
+			rec.NewIDs = append(rec.NewIDs, state.Key)
 			if err := store.PutWikiMapActiveState(ctx, state); err != nil {
 				return fail("MAP put", err)
 			}
