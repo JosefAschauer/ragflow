@@ -317,6 +317,7 @@ func wikiActiveStateValues(states []common.WikiMapActiveState) []map[string]any 
 			"dataset_id":  state.DatasetID,
 			"document_id": state.DocumentID,
 			"payload":     string(state.Payload),
+			"base_sha256": state.BaseSHA256,
 		})
 	}
 	return values

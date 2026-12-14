@@ -102,17 +102,18 @@ type wikiPipeline struct {
 	planBudget wikiPlanBudget
 	// planCapacityExcluded counts the planned pages dropped to fit the global
 	// hard cap; testable and reported for observability.
-	planCapacityExcluded int
-	neighborCache        map[string]*common.WikiPageCandidate
-	incremental          bool
-	activeStateKey       string
-	previousActiveState  wikiMapActiveSnapshot
-	nextActiveState      wikiMapActiveSnapshot
-	affectedPageSlugs    map[string]struct{}
-	removedPageSlugs     []string
-	mapChanged           bool
-	affectedTerms        map[string]struct{}
-	pendingActiveState   *common.WikiMapActiveState
+	planCapacityExcluded  int
+	neighborCache         map[string]*common.WikiPageCandidate
+	incremental           bool
+	activeStateKey        string
+	activeStateBaseSHA256 string
+	previousActiveState   wikiMapActiveSnapshot
+	nextActiveState       wikiMapActiveSnapshot
+	affectedPageSlugs     map[string]struct{}
+	removedPageSlugs      []string
+	mapChanged            bool
+	affectedTerms         map[string]struct{}
+	pendingActiveState    *common.WikiMapActiveState
 }
 
 type wikiExtract struct {

@@ -128,6 +128,7 @@ func (p *wikiPipeline) buildActiveMapState(plan []wikiPlanPage) (*common.WikiMap
 		DatasetID:  p.datasetID,
 		DocumentID: p.docID,
 		Payload:    payload,
+		BaseSHA256: p.activeStateBaseSHA256,
 	}, nil
 }
 

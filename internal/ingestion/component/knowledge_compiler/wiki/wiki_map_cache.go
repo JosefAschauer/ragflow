@@ -16,6 +16,8 @@
 package wiki
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -48,12 +50,15 @@ func (p *wikiPipeline) runVersionedMap() error {
 		wikiMapActiveStateSchemaVersion, "active",
 	}, "\x00"))
 	p.previousActiveState = wikiMapActiveSnapshot{Chunks: map[string]wikiMapActiveChunk{}}
+	p.activeStateBaseSHA256 = ""
 	if activeStore, ok := p.deps.WikiMapVersions.(common.WikiMapActiveStateStore); ok {
 		payload, err := activeStore.GetWikiMapActiveState(p.ctx, p.tenantID, p.datasetID, p.activeStateKey)
 		if err != nil {
 			return fmt.Errorf("wiki: load active MAP state: %w", err)
 		}
 		if len(payload) > 0 {
+			sum := sha256.Sum256(payload)
+			p.activeStateBaseSHA256 = hex.EncodeToString(sum[:])
 			if err := json.Unmarshal(payload, &p.previousActiveState); err != nil {
 				return fmt.Errorf("wiki: decode active MAP state: %w", err)
 			}

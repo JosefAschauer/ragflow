@@ -211,6 +211,10 @@ type WikiMapActiveState struct {
 	DatasetID  string
 	DocumentID string
 	Payload    []byte
+	// BaseSHA256 is the lowercase hex sha256 of the exact payload the compile
+	// read under Key before it ran ("" when none was stored). The dirty worker
+	// compares it with the stored payload under the run lease. It is not stored.
+	BaseSHA256 string
 }
 
 // WikiMapActiveStateStore persists the active MAP/plan snapshot separately

@@ -30,6 +30,7 @@ import (
 	enginetypes "ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/entity/models"
+	"ragflow/internal/forkprofile"
 	knowledgecompiler "ragflow/internal/ingestion/component/knowledge_compiler"
 	kc "ragflow/internal/ingestion/component/knowledge_compiler/common"
 	"ragflow/internal/ingestion/knowledge_compile"
@@ -195,6 +196,16 @@ func datasetArtifactHistorySubject(ctx context.Context, datasetID string, datase
 	return datasetVersion, meta, nil
 }
 
+// dirtyWikiCompile runs one template's compile of the dirty document. Both the
+// non-fork and the fork path call it; tests replace it.
+var dirtyWikiCompile = func(ctx context.Context, params, inputs map[string]any) (map[string]any, error) {
+	component, err := knowledgecompiler.NewKnowledgeCompilerComponent("Compiler", params)
+	if err != nil {
+		return nil, err
+	}
+	return component.Invoke(ctx, kcWiringDeps.DB, inputs)
+}
+
 func compileDirtyWikiDocument(ctx context.Context, request knowledge_compile.WikiDirtyRequest) error {
 	// The worker runs without a request user, so the version it records would name
 	// nobody. The edit that scheduled the regeneration left its user on the dirty
@@ -215,6 +226,13 @@ func compileDirtyWikiDocument(ctx context.Context, request knowledge_compile.Wik
 			return nil
 		}
 		return fmt.Errorf("Wiki dirty compile: load document: %w", err)
+	}
+	profile, err := forkprofile.Of(ctx, kcWiringDeps.DB, request.DatasetID)
+	if err != nil {
+		return fmt.Errorf("Wiki dirty compile: read the fork profile: %w", err)
+	}
+	if profile != nil {
+		return compileDirtyForkWikiDocument(ctx, request, doc)
 	}
 	if doc.KbID != request.DatasetID || (doc.Status != nil && *doc.Status == "0") {
 		return replaceDirtyWikiProducts(ctx, request, nil, nil, nil, nil, true)
@@ -251,11 +269,7 @@ func compileDirtyWikiDocument(ctx context.Context, request knowledge_compile.Wik
 		delete(params, "compilation_template_group_id")
 		delete(params, "compilation_template_group_ids")
 		params["compilation_template_id"] = templateID
-		component, err := knowledgecompiler.NewKnowledgeCompilerComponent("Compiler", params)
-		if err != nil {
-			return err
-		}
-		output, err := component.Invoke(ctx, kcWiringDeps.DB, map[string]any{
+		output, err := dirtyWikiCompile(ctx, params, map[string]any{
 			"chunks":           sourceChunks,
 			"tenant_id":        request.TenantID,
 			"dataset_id":       request.DatasetID,
@@ -348,6 +362,12 @@ func resolveWikiTemplateIDs(ctx context.Context, tenantID string, params map[str
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	return wikiTemplateIDs(ctx, ids)
+}
+
+// wikiTemplateIDs keeps the valid wiki-kind templates among ids, in database
+// order (id IN ?, no ORDER BY). A configured kind overrides the column.
+func wikiTemplateIDs(ctx context.Context, ids []string) ([]string, error) {
 	var templates []entity.CompilationTemplate
 	if err := kcWiringDeps.DB.WithContext(ctx).
 		Where("id IN ? AND status = ?", ids, string(entity.StatusValid)).Find(&templates).Error; err != nil {

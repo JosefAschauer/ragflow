@@ -1181,6 +1181,9 @@ func wikiActiveStates(output map[string]any) ([]kccommon.WikiMapActiveState, err
 			DatasetID:  strings.TrimSpace(anyString(value["dataset_id"])),
 			DocumentID: strings.TrimSpace(anyString(value["document_id"])),
 		}
+		if base, ok := value["base_sha256"].(string); ok {
+			state.BaseSHA256 = base
+		}
 		switch payload := value["payload"].(type) {
 		case string:
 			state.Payload = []byte(payload)

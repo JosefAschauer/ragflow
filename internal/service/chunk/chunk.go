@@ -1864,6 +1864,10 @@ func (s *ChunkService) RemoveChunks(ctx context.Context, req *service.RemoveChun
 
 	if deletedCount > 0 {
 		if err = s.decrementChunkStats(req.DocID, doc.KbID, 0, deletedCount, 0); err != nil {
+			// The rows are already gone from the engine: the wiki rebuilt from them
+			// is stale. The source version is unknown, so it is 0 and the rebuild
+			// takes the dataset's current version.
+			s.markWikiDirty(ctx, targetTenantID, doc.KbID, req.DocID, req.ChunkIDs, 0)
 			return deletedCount, fmt.Errorf("failed to update chunk stats: %w", err)
 		}
 		// The chunk history is kept: a dataset content version recorded before
@@ -1883,6 +1887,7 @@ func (s *ChunkService) RemoveChunks(ctx context.Context, req *service.RemoveChun
 		// anchored at the version the removal was recorded under.
 		historyVersion, err := chunkHistoryVersion(ctx, req.DatasetID, changes)
 		if err != nil {
+			s.markWikiDirty(ctx, targetTenantID, doc.KbID, req.DocID, req.ChunkIDs, 0)
 			return deletedCount, err
 		}
 		// The removal is recorded as a tombstone so a replay knows the chunk did
