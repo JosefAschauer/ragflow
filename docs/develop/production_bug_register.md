@@ -13281,6 +13281,25 @@ RC-650 close 2026-12-14 (14u). This paragraph wins over the 14s lines for these 
     - Lab: **B** (P-SYNC; the Drive route is census-used, no syncer deployed).
     - Prod analogue (relay): listings with `continue_on_404_or_403=True` (`google_util/util.py:140-144`) treat every
       403 as empty, rate-limited ones included. It is suspected, not read, that the retry is missing.
+    - Prod reply (relay 2026-12-14, prod main `5a29dbbfa2`; lab read the function the same day): confirmed by a read.
+      `_execute_single_retrieval` (`common/data_source/google_util/util.py:117-157`) returns `{}` on any 403 or 404
+      when `continue_on_404_or_403=True`, rate-limit 403s included, and `.execute()` at `:124` has no `num_retries`.
+      True-callers: `google_drive/file_retrieval.py:65,101,211,230` and `gmail_connector.py:257,264,322` (Gmail has
+      the same hole). Prod class **A** (proposed by prod): it reaches the census-used Drive connector, and a
+      rate-limited listing drops a folder or shared drive while the window advances. Reach: `sync_data_source` → Drive
+      connector → `file_retrieval` listing → the 403 branch of `_execute_single_retrieval` → `{}`. Prod queue: behind
+      RC-637, RC-643 and RC-596, together with RC-68.
+  - **RC-746 (fork Python, upstream code, pre-existing, prod reach live; prod relay 2026-12-14, lab-verified by a read
+    of prod main `5a29dbbfa2`): Google listing retries return an unexecuted request.** `_execute_single_retrieval`
+    (`common/data_source/google_util/util.py`) retries the 5xx branch (`:127-128`), the 429 branch (`:146-147`) and the
+    timeout branch (`:151-156`) with a bare `retrieval_function()`. That call drops `request_kwargs` and never calls
+    `.execute()`. It returns a request object, or a request for the wrong scope, where a result dict is expected.
+    A transient 5xx, 429 or timeout either raises downstream or yields an empty or garbage page.
+    - Prod: class **A** (proposed by prod), with the same reach as RC-745 (census-used Drive listing). Prod queue: with
+      RC-745.
+    - Lab: **D.** On the Go route, `listFilePageWithRetry` (`google_drive.go:368-390`) retries a 429. A 5xx or a
+      timeout returns an error, so `NextBatch` fails the run and the window holds. Nothing is lost silently. Rate-limit
+      403s are RC-745's.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
