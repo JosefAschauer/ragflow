@@ -40,7 +40,22 @@ Its first step is impact analysis (CodeGraph plus Serena for callbacks) on these
 - `appendQueueEntries`;
 - the toggle and delete transactions.
 
-Points the design must settle:
+Points the design must settle (constraints already read, with citations):
+- **Order, `ingestion_service.go:1134-1138`.** `deleteForkCompileStale` runs before the event, because the consumer
+  reads the document's rows. A same-transaction enqueue commits the event with COMPLETED, before that delete: either
+  the stale delete moves inside, or the consumer's claim tolerates it.
+- **Two completion shapes.** `MarkCompletedIfGeneration` has a `dao.DB.Transaction` (`:771`). `MarkCompleted` →
+  `transition` is a bare CAS (`UpdateStatusIfCurrent`, `:1056`/`:1079`) with an idempotent already-terminal early
+  return. Does an already-terminal redelivery enqueue? All of this is wrapped in `backoff.Retry` ×3
+  (`completeTask`, `:1225`).
+- **`publishEntry` opens its own transaction** on the root `s.db`, behind the package-level `Publisher` interface. It
+  needs a variant that takes a transaction (`appendQueueEntries` already takes a `tx`), and `s.db == nil` returns nil
+  silently.
+- **Delete.** The event is published today inside `deleteDocEngineData` (`document_crud.go:663`), after the engine
+  sweep and before the MySQL row delete (`deleteDocRecordWithCounters`, `:409`/`:486`). Under (a), it is enqueued in
+  the record-delete write. A second delete publisher is `user_delete.go:326`.
+- **Toggle cause writes** are bare `UpdateByID` calls on `dao.DB` (`document_dataset_update.go:125`,
+  `document_parse.go:1175`), and `revertStatusToggle` emits the corrective event.
 - **Lock order.** The task row is locked FOR UPDATE, then the knowledgebase row FOR SHARE (invariant L18). Where does
   the `knowledge_compile_dataset` lock go?
 - **`notify` after commit.** It must not run inside the transaction.
