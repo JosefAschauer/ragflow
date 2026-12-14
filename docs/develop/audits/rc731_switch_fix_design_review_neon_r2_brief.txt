@@ -1,0 +1,23 @@
+Round 2 (final, round cap) read-only review of a DESIGN page: /home/jo/rf/ragflow_go/docs/develop/audits/rc731_switch_fix_design.md (revision 2). You must NOT modify any file.
+
+TOOL LIMITS: you may not execute bash, sh, python or any script or `-c` snippet (a denied command ends your run with no output); reason from the source; mark behavioural claims as INFERRED. Web search only for public third-party documentation (Go standard library, Qdrant REST API); queries contain no repository identifiers, paths or code; never search for RAGFlow or this project's code; cite the URL and mark the claim EXTERNAL; where it conflicts with the repo, the repo wins. Prefer your own file tools (read_file). Do NOT read any .git file.
+
+HARD FACTS (verified by the lead):
+- Repository /home/jo/rf/ragflow_go, branch spike/go-qdrant-rc1, HEAD fe38778bad. Nothing in the page is implemented; no pins exist yet. Go code under internal/.
+- Round 1 (Terra) record with findings F1-F7: /home/jo/rf/ragflow_go/docs/develop/audits/rc731_switch_fix_design_review_terra_r1.md. Read it first; the page's "Revision 2" paragraph and the cited F-numbers say how each finding was folded.
+- Runtime repro (lab): a no-op switch of a fork dataset chunk answers HTTP 500 `qdrant contract operation unsupported: chunk update [available_int id]`.
+- The switch is SwitchChunks in internal/service/chunk/chunk.go (switch write ~:1404-1410, revert ~:1448-1454); the router is internal/engine/fork_qdrant_router.go:175-184; the bounded engine is internal/engine/qdrant/docengine.go (UpdateChunks ~:606-647, stringList ~:261-283, condition rules ~:206-242). Vision per-document mirror: internal/engine/qdrant/vision_lifecycle.go:209 and internal/ingestion/forkrun/purge.go:347.
+- Prod reference (read-only, a different repository): /home/jo/rf/ragflow_p1/api/apps/restful_apis/chunk_api.py:392-402 and :1637-1685 (write check, invariant 228, and the vision availability mirror).
+- Under the default (!ee) build, chunk versions are a stub (internal/service/chunk/stub.go): no version row is written and revertChunkSwitches never runs.
+- The unit's test gate is docs/develop/audits/scripted_steps_20261212/xsw_gate.sh (CELLS and MUT_CELLS are the pin and mutant tables).
+- The repo's codegraph index covers internal/; use the codegraph MCP tool or CLI for callers and impact.
+
+IMPACT FIRST: for SwitchChunks, the bounded engine UpdateChunks, SetVisionDocAvailability (both the qdrant.Client method and the forkrun function), the forkrun.VisionLifecycle interface and GetChunk, list callers/implementers before judging. Include an "Impact checked" section.
+
+QUESTIONS (narrow; scope is the revision-2 changes only: C0, the C1 side shapes, the C2 error text and retry argument, pins S10/V3b/W3a-e/W4, the gate's mutant table, and section 4):
+1. Resolution table: for each Terra r1 finding F1-F7, is the fold correct and complete? RESOLVED / PARTIAL / NOT RESOLVED with evidence.
+2. C0: does the check run before every write the switch performs (engine write, version, dirty mark, vision mirror)? Is the refusal set (not found / not a chunk of this document / compile_kwd) the same as prod's invariant 228 for a switch, and is failing on a GetChunk error correct? Does C0 change any other caller (GetChunk, chunkSnapshotAvailability)?
+3. W4 retry argument: does a repeated identical switch really repeat the engine write and both mirror writes when nothing moves (read SwitchChunks' moved/unmoved handling)?
+4. Gate: does any pin listed in CELLS fail to bite its listed mutant in MUT_CELLS, or is a C0/C1/C2 behaviour left without a mutant? Does the ALLOW list miss a file the design must touch (e.g. a VisionLifecycle implementer or double outside it)?
+
+Report each finding as: ID, VERDICT (BLOCKER/MAJOR/MINOR), REASON, EVIDENCE (file:line), SCOPE (what a fix may touch). Only new findings or unresolved r1 findings; no wording nits unless a citation is wrong. End with SHIP / SHIP WITH CHANGES / DO NOT SHIP.

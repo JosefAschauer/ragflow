@@ -30,6 +30,8 @@ ALLOW=(
   $QD/docengine.go $QD/vision_lifecycle.go internal/ingestion/forkrun/purge.go internal/service/chunk/chunk.go
   $QD/rc731_xsw_test.go internal/engine/rc731_xsw_test.go internal/ingestion/forkrun/rc731_xsw_test.go
   internal/service/chunk/rc731_xsw_test.go
+  # C0 refuses a missing row: these two existing switch tests return no row today and need one.
+  internal/service/chunk/chunk_test.go internal/service/chunk/chunk_permissions_test.go
   internal/ingestion/forkrun/purge_test.go internal/ingestion/service/fork_done_gate_test.go
   internal/ingestion/service/fork_purge_open_test.go
 )
