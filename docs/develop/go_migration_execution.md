@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14g): X6 brief and gate ready (Terra r1 folded); implementer not launched
+
+- **Brief** `audits/rc650_x6_implementer_brief.md` and **gate** `scripted_steps_20261212/x6_gate.sh`, base `3fe6c9f38e`.
+  Decisions D1-D9 settle what the specs left open against the code:
+  - the binding reader is `forkprofile.ReadCompileBinding`; `forkCompilerParams` does not exist. It does no wiki-kind
+    filtering, so the filter is extracted as `wikiTemplateIDs`. The fork choice reads `forkprofile.Of` on its own;
+  - a compile seam `dirtyWikiCompile`;
+  - the base-hash carrier is `WikiMapActiveState.BaseSHA256` → `base_sha256` on the wire, pinned at the wiki
+    pipeline, the encode and the decode;
+  - RC-735 under `!ee`: only the stats branch can be pinned. The version branch and "0 vs `historyVersion`" are named
+    unpinned clauses.
+- The lead's base dry run (`CHECK_NAMES=0`): `go`, `unit` (tk kw kc kd ch en) and `qdrant` exit 0. The two qdrant
+  skips predate X6.
+- **Terra brief r1** `audits/rc650_x6_brief_review_terra_r1.md` said SHIP WITH CHANGES. F1-F8 were lead-checked and
+  folded (`86596164ce`). F4, that the gate judges log text, is accepted.
+- **Worktree** `/home/jo/rf/ragflow_go-rc650x6`, branch `rc650/x6` at `3fe6c9f38e`, CodeGraph-indexed.
+- **Next**: launch one Sonnet implementer on the brief. Then the lead verifies the gate, and the diff review gets the
+  binding narrow question (strong reviewer, concurrency, step 3.2). The deploy smoke uses the lab chat stub.
+
 ## 2026-12-14 (14f): X-SW (RC-731 + RC-733) merged and deployed
 
 - **Implementer** (Sonnet): commit `3d88a3bb8f` on `rc731/xsw`. It ran the fixed command list with no fix cycles:
