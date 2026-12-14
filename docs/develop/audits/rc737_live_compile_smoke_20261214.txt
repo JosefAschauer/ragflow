@@ -1,0 +1,28 @@
+# RC-737 live X5 compile smoke on lab binary 1110a8b4 (copy of rc650x6-evidence/lead/smoke/x6_smoke.sh setup, O=scratchpad, chat stub script mode)
+setup start 2026-12-14T06:35:38Z run rc737smk063538 group e0eb5af13b7e4340b472df7ae286ed69
+stub begin: {"run": "rc737smk063538", "mode": "script", "fixtures": 0}
+dataset 4f19640f279a4886a2dc69bb45341ee0 fork_parser_config={'auto_keywords': 0, 'auto_questions': 0, 'children_delimiter': '', 'chunk_token_num': 24, 'compilation_template_group_id': ['e0eb5af13b7e4340b472df7ae286ed69'], 'delimiter': '\n', 'enable_vision_rag': False, 'graphrag': {'batch_chunk_token_size': 4096, 'build_subgraph_min_timeout_seconds': 600, 'bu
+doc 494d04faa1e842c4b2a809ba477e1fa8
+ingest: {"code":0,"message":"success"}
+ingestion_status=COMPLETED progress_msg=
+source chunks: 4; compile rows of doc: 8
+{"id":"e251107ef6855c7d","a":1,"text":"\nThis is copy 1 of the Kestrel note."}
+{"id":"9191e1d922c0bc8e","a":1,"text":"\nThe Mirelle Engine is a small turbine product. The Mirelle "}
+{"id":"fee4fd96c6e4b933","a":1,"text":"\nKestrel Labs is a research company located in Tallinn. Kest"}
+{"id":"7df65e8c3738dde9","a":1,"text":"\nThermal cascade cooling is a method that passes coolant thr"}
+{"id":"03a13aee-a84c-51ba-b4be-49a514eabdef","t":"wiki_page","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"0ebffda5-652a-55ee-be5f-3f1e163f1232","t":"wiki_section","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"0f994506-9dcd-5cd2-a0b0-3513cdb8cbbd","t":"wiki_section","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"3b337016-5ea3-5bb9-a88b-3372a18a68aa","t":"wiki_section","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"42b0d932-0686-5b46-9a09-c563c3465ed3","t":"wiki_section","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"50994842-d58a-5483-a855-ff9f6dbe2e15","t":"wiki_page","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"ae0a7951-9959-54f8-84a9-da300b58bf97","t":"wiki_page","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+{"id":"f3dd997b-9e00-554a-b655-06a53d8d3fed","t":"wiki_section","c":"wiki","a":0,"src":["fee4fd96c6e4b933","e251107ef6855c7d","9191e1d922c0bc8e","7df65e8c3738dde9"]}
+SETUP_DONE (stub run rc737smk063538 stays open for the switch step)
+--- stub end
+{"run": "rc737smk063538", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc737smk063538.bodies.jsonl", "requests": 4, "hits": 4, "misses": 0, "statuses": {"200": 4}, "kinds": {"batch": 4}, "distinct_hashes": 4, "multiset_sha256": "bb47117fad6728782de6c877799f777ac46044a00520dcfa843a92243ebe7e16", "seconds": 130.7}
+
+--- log scan since T0 (ingestor, api): panic/traceback/drift 0/0, error-level 0/0, 'MAP get|MAP put|DISCARD' 0/0; 5 ingestor compile lines name the doc
+--- dataset deleted (DELETE /datasets success_count 1); after 8 s:
+knowledge_compile_docs row: state=completed claim_attempts=0; backlog 0; inflight 0  (RC-734 lock-row leak, live; not claimable)
+compile collection chunks_ragflow_<tenant>_<kb>: HTTP 404 (X8 drop)

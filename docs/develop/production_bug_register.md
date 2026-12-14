@@ -13003,6 +13003,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         deleted dataset.
       - Prod parity: n/a. Python prod has no `knowledge_compile` table; the hits in `ragflow_p1` are Go upstream files.
       - The fix, when the trigger fires, must also delete the queue rows.
+      - Live (14q, `audits/rc737_live_compile_smoke_20261214.txt`): after `DELETE /datasets` of a throwaway compiled
+        fork dataset, its `knowledge_compile_docs` row stays (`completed`, 0 attempts), and its backlog and inflight
+        are 0, so it is not claimable. The compile collection is gone (404).
   - **RC-735 (lab Go, found by the RC-650 X6 fence review, Sol r1 F3, lead-verified 2026-12-14): a chunk remove whose
     engine delete landed skips the Wiki dirty mark when the stats or version step then errors.**
     `RemoveChunks` (`internal/service/chunk/chunk.go:1834-1878`) returns at the `decrementChunkStats` error or the
@@ -13137,6 +13140,12 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
       - No runtime change of its own beyond X5; it ships with the next lab binary.
     - **Deployed 2026-12-14** in lab binary `1110a8b4…` (built at `81fd5119fc`). The read-route smoke passed; the X5
       compile path itself is covered by the integration pins and was not exercised live.
+    - **Live compile 2026-12-14 (session 14q)** on `1110a8b4…` (`audits/rc737_live_compile_smoke_20261214.txt`): a copy
+      of the X6 smoke's `setup` ran a throwaway fork dataset through X5 with the chat stub (4/4 hits, 0 misses). It
+      gave 4 source chunks, 8 compile rows and `COMPLETED`. The log scan shows 0 panic/traceback/drift lines, 0
+      error-level lines and 0 `MAP get|MAP put|DISCARD` lines. This exercises the changed success path (unconditional
+      record, then put) live. The failure-discard branch is still covered only by the integration pins and the killed
+      mutants. The dataset is deleted.
   - **RC-744 (lab Go, found 2026-12-14 by the RC-737 Terra r1 review, Q1; lead-verified in code): a partial discard
     can delete a failed attempt's pages and keep its MAP state.** `DeleteForkCompileIDs` deletes `NewIDs` in pages of
     1000 and stops at the first error (`fork_compile_run.go`); the discard runs under a 5 s timeout

@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14q): RC-732/734 class C settled; RC-737 X5 compile exercised live
+
+- **RC-732, RC-734** (`40756acba9`): code read by the lead; C stands for both, no longer provisional.
+  - RC-734's open item: a leftover lock row is claimed when it still has queue rows, and `deleteDataset` does not
+    delete those either. The writes after the commit route upstream, where `admitCreate` refuses them (no
+    knowledgebase row). The effect stays a row leak plus at most 3 failed claims.
+  - RC-734's trigger has not fired (only a test changed on its paths since registration).
+  - RC-732 gets its re-check trigger.
+  - Prod parity: RC-734 n/a (Python prod has no `knowledge_compile` table); RC-732 not checked.
+- **RC-737 live** (`audits/rc737_live_compile_smoke_20261214.txt`): a copy of the X6 smoke's `setup` (scratchpad `O`)
+  on `1110a8b4…`.
+  - Throwaway fork dataset `4f19640f…` and document `494d04fa…`; the chat stub got 4/4 hits and 0 misses, which
+    gave 4 source chunks, 8 compile rows and `COMPLETED`.
+  - Logs show 0 panic/traceback/drift lines and 0 error-level lines.
+  - Only the success path was exercised live; the discard branch stays pin-covered.
+  - The dataset was deleted: its compile collection returns 404 (X8). Its `knowledge_compile_docs` row stays with
+    empty queues, which is RC-734 confirmed live.
+- **Next**: X10 (the one new unit pin P10.5, `audits/rc650_x10_pin_map.md`), then the X8 follow-up comment (it folds
+  into the next unit that touches `user_delete.go`).
+
 ## 2026-12-14 (14p): RC-737 and RC-740 deployed (lab binary `1110a8b4…`)
 
 - **Cleanup:** the `ragflow_go-rc737` worktree is removed (branch merged, only untracked index folders).
