@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-14 (14w): RC-68 R1 design approved (Terra r1); RC-746 registered; RC-637 closed in prod
+
+- **RC-68 R1 design** (`audits/rc68_sync_20261214/DESIGN.md`): Terra r1 (gpt-6.1-terra, high) APPROVE WITH
+  CHANGES, F1-F7 folded (`review_design_terra_r1.md`). Commits `b4f7d4d705` and `5237b12efb`.
+  - D1: a new `ErrSourceDocumentGone`. WebDAV `Fetch` returns it for a 404, and `processDocument` maps it to
+    Skipped with a `[WARN]` event.
+  - D2: WebDAV is lazy, with an empty fingerprint, so the sink's content hash keeps the skip. Unchanged in-window
+    files now reach `ensureSyncDocumentPostWrite`, pinned by IT1-IT4.
+  - D3: the listing accepts 0 < size ≤ min(threshold, 32 MiB). Prune is unchanged and stays a superset.
+    Recorded divergence: prod delivers a size-0 listing that serves a body.
+  - D4: `Fetch` outcomes. D5: resume needs no code. D6 (RC-745): the reason case returns true. G1-G9 pin it, with
+    value errors.
+- **Lead finding:** WebDAV is the first lazy connector with an empty fingerprint. Every other `FetchRef` connector
+  ships an ETag or a metadata hash.
+- **Register:**
+  - RC-745: prod confirmed it and proposed class A.
+  - **RC-746** (new): prod's Google listing retries return an unexecuted request. Prod A, lab D.
+  - RC-637: closed in prod (a stale test).
+  - Commits `3efc1eb03f` and `00c6bc5548`. Next free: **RC-747**.
+- Worktree `/home/jo/rf/ragflow_go-rc68r1` (branch `rc68/r1` at `00c6bc5548`) is created and indexed. Rebase it on
+  main before the implementer starts.
+- **Next:** brief the Sonnet implementer on DESIGN.md (scripted steps) → Neon r2 on the diff → merge. The live smoke
+  is deferred to P-SYNC.
+
 ## 2026-12-14 (14v): open-B ranking; RC-68 R1 enumeration approved (Terra r1); RC-745 registered
 
 - **Ranking** (`audits/rc68_sync_20261214/ENUMERATION.md`, "Why this unit"):
