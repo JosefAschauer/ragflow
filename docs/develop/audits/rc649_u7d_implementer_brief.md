@@ -183,14 +183,19 @@ Fix it if the fix stays inside SCOPE. Otherwise stop and report it. An empty sec
 | F1b "i bump 1", "iv sweep" | no publish | pre-S exits: no D | **unchanged** (they are D4e's negative pins; check they pass) |
 | F1b "ii bump 2", "iii final sweep" | `publish doc_deleted` attempted once, no metadata | best-effort D on the fence exit | expect `enqueue doc_deleted` once in place of `publish doc_deleted`; still no metadata delete |
 | F1b "v publish" (`p.err` set) | Warn, delete succeeds | the in-tx enqueue fails → row-delete tx rolls back → best effort fails too | **flips**: rename the subtest `v enqueue`; error contains `DELETE-ENQUEUE-FAILED`; the row is kept; `metadata` ran; two `enqueue doc_deleted` log lines (tx, best effort) |
-| F1d (`deleteDocEngineData` direct, detached fence) | one event | success: no event from `deleteDocEngineData` | expect zero events; keep the detached-fence assertion |
+| F1d (`deleteDocEngineData` direct, detached fence) | whole log ending in `publish doc_deleted` (`:736-738`), one event | success: no event from `deleteDocEngineData` | drop `publish doc_deleted` from the expected whole log; expect zero events; keep the detached-fence assertion |
 | P74o, P74p (`rc650_x7_test.go`) | `wantEvents("doc-1/doc_deleted/tree,wiki")` after the retry | unchanged events (the enqueue records the same string) | check by running; adjust only an expectation that compares the whole `log` (STOP rule below) |
-| P74s | filtered log order `S2 < publish` | `enqueue doc_deleted` after the row delete | expected order: the final sweep, then `enqueue doc_deleted` |
+| P74s | log filtered by the prefixes `bump`, `R.delete`, `C.delete`, `publish` (`rc650_x7_test.go:471-472`) | `enqueue doc_deleted` after the row delete | replace the `publish` prefix with `enqueue` in the filter; expected order: the final sweep, then `enqueue doc_deleted` |
 | P710p, P711 (`deleteDocEngineData` subtest) | no event assertion | no change | none expected |
 | P72d (qdrant) | `x.events()` none (never compiled) | the fake ignores `OnlyIfScheduled` and records an empty-variant D | expect `x.events("doc-1/doc_deleted/")` and a comment: the fake ignores `OnlyIfScheduled`, D7 pins the real behaviour |
 | P73, P74 (qdrant) | `doc-1/doc_deleted/tree,wiki` | same string | none expected |
 | F1c (MySQL + qdrant, real scheduler) | no event assertion | D in the row-delete tx | none expected; it must PASS (cited) |
-| `fork_snapshot_test.go:198`, `document_delete_order_test.go:126`, `document_test.go` delete tests | `deleteDocRecordWithCounters(…)` | new parameter | pass `nil`; nothing else |
+| `fork_snapshot_test.go:198`, `document_delete_order_test.go:126`, `document_test.go` delete tests, `cleanup_file_key_test.go:49` | `deleteDocRecordWithCounters(…)` | new parameter | pass `nil`; nothing else |
+
+**Deviation from design B7 L1 (stated, review F4).** The design puts the document L1 cells into the existing pins
+`fork_snapshot_test.go:198` and `document_delete_order_test.go:126`. This brief keeps those pins on `nil` (their
+meaning, the rollback shape and the mappings-first order, is unchanged) and pins the kc tail in the new cell L1d,
+which covers the same three sequences (fork mode, fork mode off, already gone). Coverage is equal.
 
 A re-mapped test whose assertion compares a **whole** log and fails on something other than the rows above is a
 STOP: report it, do not widen.
@@ -217,18 +222,19 @@ the callback's own `*gorm.DB` (`Session(&gorm.Session{NewDB: true})`) and record
 | D4d | du | D4a(a) with the backlog insert failing on every try | `DELETE-RETRACT-PENDING` logged naming `doc-1`; the returned error contains `DELETE-ENQUEUE-FAILED` (the original); row kept; backlog empty | NEW |
 | D4e | du | `full`: (i) store set fails; (ii) bump 1 fails; (iii) the first sweep fails (subtests) | error returned; row kept; backlog empty | GUARD |
 | D5 | du | (a) `rollbackAddFileFromKBError`, (b) `rollbackSyncInsert`, scheduled dataset | row gone; backlog empty | GUARD |
-| D6 | du | D1(`full`) with `forkmode.Set(false)` | backlog exactly one `doc_deleted`; `obs` saw 0 | RED (base: `obs` 1) |
+| D6 | du | D1(`full`) with `forkmode.Set(false)` | backlog exactly one `doc_deleted`; `obs` saw 0 | RED (base: `obs` 1; design: GUARD, review F8) |
 | D7 | du | **unscheduled** dataset, document with compiled rows, `full` | row gone; backlog empty; **no** kc dataset row created | RED (base: `publishEntry` creates the row) |
-| D8 | du | `deleteRetractTimeout` = 2 s; `full`; the first-sweep double cancels the request ctx; the row-delete tx then fails on it | row kept; backlog exactly one `doc_deleted`; a `Before("gorm:create")` callback on the backlog table saw a ctx with `Err() == nil` and a deadline ≤ call start + 2 s + 1 s | NEW |
+| D8 | du | `deleteRetractTimeout` = 2 s; `full` with `metadataSvc = nil` (as F1d; the metadata double returns `ctx.Err()`, review F2); the first-sweep double cancels the request ctx; the row-delete tx then fails on it | the returned error is the row-delete tx's (a context error, not a metadata error); row kept; backlog exactly one `doc_deleted`; a `Before("gorm:create")` callback on the backlog table saw a ctx with `Err() == nil` and a deadline ≤ call start + 2 s + 1 s | NEW (design: GUARD; the ctx assertion is new, review F8) |
 | D9 | du | `deleteDocRecordWithCounters` direct with an event, the document row already deleted | returns nil; backlog empty | NEW |
 | D12 | du | the sqlite scheduler with a recording queue; `full` succeeds | exactly 1 notify; at the notify the document row is gone (read through `dao.DB`) | NEW |
 | L1d | du | `locktest.Record` on `dao.DB`; (a) `full` in fork mode; (b) `full` with fork mode off; (c) D9's already-gone row in fork mode | (a) `AssertSequence(t, "document", "knowledgebase", "fork_document_config", "knowledge_compile_docs")` for the row-delete tx; (b) `"document", "knowledgebase", "knowledge_compile_docs"`; (c) no `knowledge_compile_docs` | NEW |
 | D3 | kcu | consumer with a fake writer (precedent `TestRC649R6RetractionDeletesNoDocumentRows`); batch `doc_deleted` for `d1`, unscoped vs scoped (`tree,wiki`), `d2` present | identical writer calls for `d1` in both; nothing of `d2` touched | GUARD |
-| D10m | di | MySQL, the real scheduler on that DB, kb ensured; a second connection holds the kc row (`SELECT … FOR UPDATE` in an open tx); `full` in a goroutine | `AwaitLockWait` sees the delete wait; `DumpLockState` while waiting shows the delete tx holding the `document` and `knowledgebase` rows X; after the holder commits the delete returns nil with one `doc_deleted` in the backlog; no 1213 | NEW |
+| D3l | kcu | the dataset-log harness (precedent `dataset_log_test.go`); a delete-only batch for `d1`, unscoped vs scoped (`tree,wiki`) | the unscoped batch writes no dataset-log row; the scoped one writes its row (design B7 D3, "separately") | GUARD |
+| D10m | di | MySQL, the real scheduler on that DB, kb ensured; a second connection holds the kc row (`SELECT … FOR UPDATE` in an open tx); `full` in a goroutine | `AwaitLockWait` sees the delete wait. While it waits, the U7b P7 query (`internal/service/rc649_u7b_completion_mysql_integration_test.go:66-78`: `performance_schema.data_locks` joined to `data_lock_waits` on the requesting transaction) counts the waiting tx's GRANTED X record locks on `document` and, separately, on `knowledgebase`; each must be > 0 (on 0: `DumpLockState`, then fail). After the holder commits, the delete returns nil with one `doc_deleted` in the backlog; no 1213 | NEW |
 
-D3's dataset-log half (design B4: an unscoped delete-only batch writes no dataset-log row) is **not** a cell here:
-`dataset_log_test.go` is the place, and the design states it as an expectation, not a pin. Report under "Brief
-challenges" if the harness makes it a one-line addition.
+D3l is the design's dataset-log half of D3 (B7 lists it under D3's Expected; B4 says it is stated separately: here it
+is its own cell, review F5). It pins unchanged consumer code and has no mutant. If the harness cannot express a
+delete-only batch without a new seam, stop and report it under "Brief challenges"; do not add a seam.
 
 The cited tests (gate `CITED`, PASS by name):
 - `du`: `TestRC649R7DocumentDeleteKeepsItsDocIDDelete`, `TestRC649F1aDocumentDeleteOrder`,
@@ -250,7 +256,7 @@ The cited tests (gate `CITED`, PASS by name):
 | # | Command / action | Guard (stop when) |
 |---|---|---|
 | 1 | `bash $S/wt_setup.sh $WT d918ad8d5a $S/u7d_anchors.txt`; then the step-1 references (Code lookup rules) | no `DONE` line |
-| 2 | Stubs: `deletedEvent`, the new parameter (ignored), `enqueueDeletedBestEffort` as a no-op, `deleteRetractTimeout` declared; the re-maps; then every cell. Run `$G unit du`, `$G unit kcu`, `$G it di` and copy the FAIL lines. RED is expected on D1, D2, D2n, D4a, D4d, D6, D7, D8, D12, L1d, D10m and on the re-mapped R7, F1a, F1b, F1d, P74s and P72d. D4b, D4c, D4e, D5, D9 and D3 may pass | an existing (non-re-mapped) test fails: fix (three cycles at most), then stop |
+| 2 | Stubs: `deletedEvent`, the new parameter (ignored), `enqueueDeletedBestEffort` as a no-op, `deleteRetractTimeout` declared; the re-maps; then every cell. Run `$G unit du`, `$G unit kcu`, `$G it di` and copy the FAIL lines. RED is expected on D1, D2, D2n, D4a, D4d, D6, D7, D8, D12, L1d, D10m and on the re-mapped R7, F1a, F1b, F1d, P74s and P72d. D4b, D4c, D4e, D5, D9, D3 and D3l may pass. A STOP that names only these expected REDs is expected: go on | an existing (non-re-mapped) test fails: fix (three cycles at most), then stop |
 | 3 | The production change and the L109/L18 edits; then `$G go`, `$G unit` (all keys), `$G it` | any STOP: fix, rerun 3 |
 | 4 | Commit, staged by name, subject "fix(document): RC-649 U7d the doc_deleted event in the row-delete transaction". The body names `deletedEvent`, the in-tx `EnqueueTx` with `OnlyIfScheduled` and empty snapshots, the row check, the fork-mode restructure, `enqueueDeletedBestEffort` and its three exits, `deleteRetractTimeout`, the nil-engine change and the re-maps. Trailers below | the worktree is not clean after the commit |
 | 5 | Write the mutants (table below; `git -C $WT diff > $EV/mutants/<id>.patch; git -C $WT checkout -- .`). `$G mutants` | SURVIVED or PARTIAL: strengthen the pin, amend, rerun 3-5 |
@@ -313,8 +319,8 @@ The gate's `ALLOW` list (`u7d_gate.sh`):
   - `internal/service/document/rc649_cleanup_test.go`
   - `internal/service/document/rc650_x7_test.go`
   - `internal/service/document/rc650_x7_qdrant_integration_test.go`
-  - `internal/service/document/document_test.go`, `document_delete_order_test.go`, `fork_snapshot_test.go`
-    (the new parameter only)
+  - `internal/service/document/document_test.go`, `document_delete_order_test.go`, `fork_snapshot_test.go`,
+    `cleanup_file_key_test.go` (the new parameter only)
 
 One docs file changes as well: `docs/develop/go_lab_rebase_prompt.md` (§L109 and §L18 only). The gate's scope check
 skips `docs/`. A needed change elsewhere (for example `sync_document.go` for the rollback's `nil`) is expected only
@@ -354,4 +360,19 @@ As expected.
 
 ## Review record
 
-(to fill)
+Terra r1 (`audits/rc649_u7d_brief_review_terra_r1.md`), REWORK. Codex gpt-6.1-terra high, through the
+`codex-code-reviewer` agent, which checked each finding against `d918ad8d5a`. Q1 (B4 implemented exactly, no exit
+after S escapes), Q2 (re-map set complete but for F1) and Q5 (both stated choices fine) were clean. All folded by the
+lead; F1 and F3 were re-read against the code:
+- F1 (BLOCKER): `cleanup_file_key_test.go:49` calls `deleteDocRecordWithCounters`. It is added to the re-map table,
+  Scope and the gate's `ALLOW`.
+- F2: D8 runs with `metadataSvc = nil` and asserts the row-tx exit.
+- F3 (MAJOR): D10m now counts the waiting tx's GRANTED X locks on `document` and `knowledgebase` (the U7b P7 query),
+  so `di-u7d-kc-before-document` is killed.
+- F4: the L1 placement deviation is stated.
+- F5: the dataset-log half of D3 is its own GUARD cell, D3l (this resolves the design's B4/B7 wording without an
+  operator decision).
+- F6, F7: the F1d and P74s rows are corrected.
+- F8: the D6 and D8 label differences from the design are noted in the rows.
+
+No round 2: this is prose. The step-2 RED lines and the diff review are the next checks.

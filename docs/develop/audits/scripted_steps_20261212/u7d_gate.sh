@@ -41,13 +41,14 @@ ALLOW=(
   internal/service/document/rc649_cleanup_test.go internal/service/document/rc650_x7_test.go
   internal/service/document/rc650_x7_qdrant_integration_test.go internal/service/document/document_test.go
   internal/service/document/document_delete_order_test.go internal/service/document/fork_snapshot_test.go
+  internal/service/document/cleanup_file_key_test.go
 )
 declare -A PKGDIR=(
   [du]=internal/service/document [kcu]=internal/ingestion/knowledge_compile [di]=internal/service/document)
 # Cells per key (brief, "Cells").
 declare -A CELLS=(
   [du]="D1 D2 D2n D4a D4b D4c D4d D4e D5 D6 D7 D8 D9 D12 L1d"
-  [kcu]="D3"
+  [kcu]="D3 D3l"
   [di]="D10m")
 declare -A CITED=(
   [du]="TestRC649R7DocumentDeleteKeepsItsDocIDDelete TestRC649F1aDocumentDeleteOrder TestRC649F1bDocumentDeleteFailureStates TestRC649F1dFenceRunsDetachedAfterTheSweep TestRC650X7P74o_RouterSweepsFirst TestRC650X7P74p_CompileSweepFailureKeepsTheVariants TestRC650X7P74s_FinalSweepCoversTheCompileStore TestRC650X7P710p_OneStorePerPassOnASingleEngine TestRC650X7P711_StoreSetFailsBeforeBump1 TestInsertAndDeleteDocumentFollowTheL18LockOrder TestDeleteDocRecordDropsTheMappingsFirst TestRC649R8dCleanupOrder TestRC649R3CompiledDeleteFailureAfterPublishThenRetry"
