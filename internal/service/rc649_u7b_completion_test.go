@@ -104,11 +104,21 @@ var u7bForms = []u7bForm{
 }
 
 // u7bCommitted is P1's body: the completion commits the event with COMPLETED.
+// The hook runs after the CAS: on tx it already reads the task COMPLETED.
 func u7bCommitted(t *testing.T, form u7bForm) {
 	f := u7bCompletionFixture(t, common.RUNNING)
-	persisted, after, err := form.call(f, f.hook)
+	var seen []string
+	persisted, after, err := form.call(f, func(tx *gorm.DB) (func(), error) {
+		if err := tx.Model(&entity.IngestionTask{}).Where("id = ?", "task-1").Pluck("status", &seen).Error; err != nil {
+			return nil, err
+		}
+		return f.hook(tx)
+	})
 	if err != nil || persisted != common.COMPLETED {
 		t.Fatalf("%s: %q, %v; want COMPLETED and nil", form.name, persisted, err)
+	}
+	if !reflect.DeepEqual(seen, []string{common.COMPLETED}) {
+		t.Fatalf("%s: the hook read the task %v on tx; want [%s] (the hook runs after the CAS)", form.name, seen, common.COMPLETED)
 	}
 	if after == nil {
 		t.Fatal("after is nil; want a func")
