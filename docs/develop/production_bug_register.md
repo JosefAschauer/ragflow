@@ -13609,11 +13609,20 @@ not counted in the tally.
     - Prod: **B** (prod's proposal).
     - Lab: reach **open**. Go owns the lab's debug run (`internal/handler/agent_pipeline_preview_lab.go`); not traced
       this session.
-  - **RC-771 (prod, pre-existing, security question, SUSPECTED; relayed the same day, same review): memory retrieval
-    filters `memory_ids` by no tenant.** `MemoryService.get_by_ids(memory_ids)` (`agent/tools/retrieval.py:258`) and
-    `query_message` (`memory_message_service.py:274-275`) have no tenant predicate on `memory_ids`. **Not read:**
-    whether saving a canvas DSL validates `memory_ids` against the tenant. If it does, this is not a defect.
-    - Prod: **class pending** the DSL-save read (B if the save does not validate).
+  - **RC-771 (prod, pre-existing, security; relayed the same day, same review; read, not exercised): an agent run reads
+    from and writes into any memory whose id the DSL names, with no tenant check.**
+    - Read: `MemoryService.get_by_ids(memory_ids)` (`agent/tools/retrieval.py:258`) and `query_message`
+      (`memory_message_service.py:274-275`) have no tenant predicate on `memory_ids`.
+    - Write: `agent/component/message.py:615-627` calls `queue_save_to_memory_task(self._param.memory_ids, …)`
+      (`memory_message_service.py:380-424`). It looks each id up with `get_by_memory_id` only, then calls
+      `embed_and_save(memory, …)`; the embedding cost probably falls on the memory's tenant (not read).
+    - DSL save does not validate `memory_ids`. The prod session read this on 12-15 at `976b235add` (source prod
+      `90d3b77d7e`): no memory check in `canvas_app.py`, `agent_api.py`, `canvas_service.py` or
+      `canvas_replica_service.py`.
+    - Contrast: the REST memory API is guarded (`memory_api_service.py:77-81` `_filter_accessible_memories` →
+      `_memory_accessible`, `:272-280`).
+    - Precondition: the caller knows a foreign memory id (a uuid).
+    - Prod: **B**. No prod fix is planned yet; it is queued behind RC-765, RC-768 and RC-769.
     - Lab: reach **open**, not checked.
     - Next free register number: **RC-772**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
