@@ -23,8 +23,8 @@ otherwise stop and report it. An empty section is a valid answer.
 
 ## Hard facts (verified by the lead this session on `ce24ad0e3f`; U7a's allowlist touches none of the files below)
 
-- **Worktree.** `/home/jo/rf/ragflow_go-u7`, branch `rc649/u7`. Base: **the U7a commit** after its diff review (the
-  lead sets `BASE` in the gate before the launch). CodeGraph-indexed. Not bind-mounted anywhere. U7e1 ends at **one
+- **Worktree.** `/home/jo/rf/ragflow_go-u7`, branch `rc649/u7`. Base: **`c0d2d99842`**: the reviewed U7a commit
+  `f7fd9ea5a7` plus the lead's RC-763 test fix. It is set as `BASE` in the gate. CodeGraph-indexed. Not bind-mounted anywhere. U7e1 ends at **one
   commit** on `rc649/u7`. The lead merges; U7e1 is deployed with the rest of U7.
 - **The transaction.** `deleteDatabaseRows` (`user_delete.go:959-1398`) runs inside `DeleteTx`'s row transaction
   (retried on 1213/1205). Its helpers:
@@ -99,6 +99,9 @@ otherwise stop and report it. An empty section is a valid answer.
   `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL` (`:84`) and
   `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (`:213`) run the real `DeleteTx` on a throwaway MySQL database.
   They are the gate's cited `it` tests.
+  - Until RC-763 (`c0d2d99842`, lead, test-only) they skipped on the lab runner, which grants one database. Since
+    then they open through `mysqltest.Open` and call `userDeletionTables()`, so the queue tables added for F1 reach
+    them too. Their line numbers shifted by about -16.
 - **L18 prose.** `docs/develop/go_lab_rebase_prompt.md` §L18 names the admin user-delete order (`:963-967`) and the
   pinning tests (`:1003-1014`). The rebase doc changes in the same commit as the pins (standing rule).
 - **X8 follow-up.** `dropDatasetStoresAfterDelete`'s doc comment (`user_delete.go:695-704`) says the fork dataset's
@@ -250,8 +253,14 @@ test there is a STOP, not a fix.
 
 ## Dry run
 
-Pending. On the reviewed U7a commit the lead sets `BASE` in the gate and runs `CHECK_NAMES=0` `go`, `unit` (all keys)
-and `it si` before the launch, recording each key here. The rank-only probe (hard facts) covered `su`, `du`, `dsu` and
+Done (lead, session 15e). Base `c0d2d99842` = U7a `f7fd9ea5a7` (Astra r1 ACCEPT, F2 folded) + the RC-763 test fix.
+`BASE` is set in the gate. `CHECK_NAMES=0`, evidence under `build-wp17/u7e1-dryrun/`:
+- `go`: `ok step=touched none (dry run)`.
+- `unit`, on `f7fd9ea5a7`: `ok` for su, dsu, du, au, ltu and adu. RC-763 changes only an `integration`-tagged
+  file, so these results carry to the base.
+- `it si`: the first run on `f7fd9ea5a7` gave `STOP step=it-si: missing=` both cited tests (skipped: "needs CREATE
+  DATABASE …", the U3-carried tier gap). After RC-763 on `c0d2d99842` it gives `ok step=it-si whole package ok`, with
+  both cited tests `--- PASS` (`rc763_si.log`: 0.96 s, 1.15 s) and 12 SKIP. The rank-only probe (hard facts) covered `su`, `du`, `dsu` and
 `au` on the pre-U7a base.
 
 ## Review record

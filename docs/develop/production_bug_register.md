@@ -13491,7 +13491,22 @@ not counted in the tally.
       (`kb_test.go:71`). Verified with the U7a gate on base: `unit au` and `it ai` whole-package ok, T23 PASS. DONE
       when `rc649/u7` merges.
     - Prod: **D** (Go test file; not in the fork).
-    - Next free register number: **RC-763**.
+  - **RC-763 (lab Go tests, pre-existing at least since the v1.1.0 merge tree, recorded and carried by U3-end B4 2026-12-09;
+    found by the U7e1 dry run 2026-12-15): three MySQL lock pins never ran.** Each created its own database by name
+    and skipped when `FORKQUERY_TEST_MYSQL_DB` was set. The lab runner (`docker/go-lab-mysql-it.sh`) always sets it
+    and grants one database. Affected: `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL`,
+    `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (`internal/service/user_delete_mysql_integration_test.go`)
+    and `TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL` (`internal/dao/add_column_mysql_integration_test.go`).
+    Effect: tests only. The user-delete lock order (L18) and the add-column race had no real-MySQL run on the merged
+    tree.
+    - Lab, user delete: **FIXED** on `rc649/u7` (`c0d2d99842`, test-only). `userDeleteMySQL` opens through
+      `mysqltest.Open` and filters the `performance_schema` wait on the opened database's name; the runner's user
+      already has SELECT on those views. Both tests PASS on the lab MySQL tier
+      (`build-wp17/u7e1-dryrun/rc763_si.log`). DONE when `rc649/u7` merges.
+    - Lab, add column: **C**, same skip in `add_column_mysql_integration_test.go`. Trigger: the next change to that
+      file or to `addColumn`'s migrate-lock path. The fix is the same: open through `mysqltest.Open`.
+    - Prod: **D** (Go test files; not in the fork).
+    - Next free register number: **RC-764**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

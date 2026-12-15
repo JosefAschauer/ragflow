@@ -360,3 +360,26 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   the re-run. F4 is equivalent in `!ee`.
 - **Reading:** a named question on a known observability gap (the brief-time amendment) produced the only Medium;
   the implementer had no production fix cycle.
+
+## RC-649 U7a implementer (scripted; 15d; Astra r1 and lead re-gate on the amended commit, 15e)
+
+- **Cost:** Sonnet implementer. tx_stats: 63 messages, 65 tool calls, 22.4 min; 7.16M cache read, 166.7k cache write,
+  68.6k output, 128 input.
+- **Output:** 17 cells, 21 mutants (21/21 killed), production diff +330/-49 over 5 files, 12 files in all. One
+  commit `6964d5ac25`, amended by the lead to `f7fd9ea5a7` (the O4 fixture).
+- **STOPs: 1**, the O4 fixture. With the counter, the seeded backlog was out of order. The implementer re-mapped it.
+  The re-map weakened the fixture check from `>= 0` to `> 0`, and reported that. 1 mutant patch was regenerated (it
+  did not compile). One overlapping gate run was discarded.
+- **Brief challenges: 4.**
+  - A2, P10 and P9e were not RED on stubs.
+  - The `appendLocked` tenant.
+  - Empty `entries`.
+  - `exitScheduler` also embeds `FakeScheduler`.
+- **Reviewer findings:** Astra r1 `rc649_u7a_diff_review_astra_r1.md` (82.7k subagent tokens, 18 tool uses, about
+  3 min): **ACCEPT**, 2 Low.
+  - F1: the gap lock on a missing row. A constraint for the U7b-U7d briefs.
+  - F2: the O4 fold no longer ends below zero, so the test's name overstated its check. It came from the
+    implementer's re-map, which the implementer itself had reported. The lead folded it: the seed went to {1,2} and
+    the check back to `>= 0`; `it ki` is ok. No implementer fix round.
+- **Reading:** a fourth stage with a linked design. There were 0 production fix cycles and 0 findings above Low. The
+  one test-strength gap was flagged by the implementer and closed by a named review question.
