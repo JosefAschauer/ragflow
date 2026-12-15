@@ -13504,7 +13504,8 @@ not counted in the tally.
       already has SELECT on those views. Both tests PASS on the lab MySQL tier
       (`build-wp17/u7e1-dryrun/rc763_si.log`). DONE when `rc649/u7` merges.
     - Lab, add column: **C**, same skip in `add_column_mysql_integration_test.go`. Trigger: the next change to that
-      file or to `addColumn`'s migrate-lock path. The fix is the same: open through `mysqltest.Open`.
+      file or to `addColumn`'s migrate-lock path. It has the same skip guard (`:22-24`) and creates
+      `forksettings_add_column_it` on a server handle. Its fix needs its own read of how that handle is used.
     - Prod: **D** (Go test files; not in the fork).
     - Next free register number: **RC-764**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two

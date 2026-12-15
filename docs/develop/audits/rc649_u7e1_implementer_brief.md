@@ -85,7 +85,7 @@ otherwise stop and report it. An empty section is a valid answer.
     `queue`, `entity/knowledge_compile_doc.go:76-78`).
   - **Fixtures (Terra r1 F1).** No user-delete fixture creates the queue tables. `userDeletionTables`
     (`internal/service/user_delete_test.go:121-138`) is used by 13 test files and AutoMigrated by the MySQL test
-    (`user_delete_mysql_integration_test.go:75`). The admin fixture has its own list
+    (`user_delete_mysql_integration_test.go:58`). The admin fixture has its own list
     (`internal/admin/user_delete_test.go:55-69`). Add `&entity.KnowledgeCompileBacklog{}` and
     `&entity.KnowledgeCompileInflight{}` next to `&entity.KnowledgeCompileDataset{}` in both lists. That is the only
     edit allowed in those two files.
@@ -96,12 +96,16 @@ otherwise stop and report it. An empty section is a valid answer.
   - **Lock cycles (Terra r1 F7, static only).** No new cycle found; no test covers a publish on a neighbouring dataset
     racing the queue deletes. Recorded as a residual.
 - **MySQL tier.** `internal/service/user_delete_mysql_integration_test.go` (tag `integration`):
-  `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL` (`:84`) and
-  `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (`:213`) run the real `DeleteTx` on a throwaway MySQL database.
+  `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL` (`:67`) and
+  `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (`:195`) run the real `DeleteTx` on a throwaway MySQL database.
   They are the gate's cited `it` tests.
   - Until RC-763 (`c0d2d99842`, lead, test-only) they skipped on the lab runner, which grants one database. Since
     then they open through `mysqltest.Open` and call `userDeletionTables()`, so the queue tables added for F1 reach
-    them too. Their line numbers shifted by about -16.
+    them too. The lines cited here are those of `c0d2d99842`.
+  - The file's own `lockOrderRanked` (`:29`) is the pause trigger of the run-creation pin: the delete pauses after its
+    first statement on a listed table (`:93`). U7e1 does not edit it. The kc tables are not in it, so a kc rank does
+    not move the pause point (the first `document` delete in the base run). The file is not in ALLOW; a red there is a
+    STOP to report.
 - **L18 prose.** `docs/develop/go_lab_rebase_prompt.md` §L18 names the admin user-delete order (`:963-967`) and the
   pinning tests (`:1003-1014`). The rebase doc changes in the same commit as the pins (standing rule).
 - **X8 follow-up.** `dropDatasetStoresAfterDelete`'s doc comment (`user_delete.go:695-704`) says the fork dataset's

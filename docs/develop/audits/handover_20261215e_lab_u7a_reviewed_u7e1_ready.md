@@ -34,8 +34,14 @@ Budget at the start: day 3, weekly 58 % against an allowance of 66.7, so ok. Run
 1. **Launch the U7e1 implementer** (Sonnet, `implementer` agent, worktree `/home/jo/rf/ragflow_go-u7`, base
    `c0d2d99842`). The brief `audits/rc649_u7e1_implementer_brief.md` is the specification. Add the hard facts from
    above: RC-763's line shift in `user_delete_mysql_integration_test.go`, and the untracked `.serena/` in the worktree
-   (from Codex; never stage it). Then the lead re-check, the diff review (Terra or Sol r1; the lock-order part could
-   take one narrow Astra pass), and the trial entry.
+   (from Codex; never stage it). U7e1 anchors are 33/33 on the worktree at `c0d2d99842`, re-pointed for RC-763.
+   - **Lead re-check:** the gate, plus the X8 user-delete pins `TestRC650X8P84_*`, `P84r`, `P85` on the **qdrant**
+     runner (`docker/go-lab-qdrant-it.sh`; they skip on the MySQL runner, and they exercise `DeleteTx`'s
+     post-commit drops).
+   - **Diff review range `f7fd9ea5a7..HEAD`**, not the gate's `BASE..HEAD`, so RC-763 is reviewed too. Named
+     question: does either MySQL lock pin lose strength by polling `performance_schema` through `dao.DB`'s own pool
+     on the shared per-run database? Terra or Sol r1; the lock-order part could take one narrow Astra pass.
+   - Then the trial entry.
 2. U7b brief: carry F1 (above) and the inheriting fakes (`x5Publisher`, `failingPublisher`, `rc653Publisher`,
    `exitScheduler`).
 3. U7 deploy checklist (when all of U7 is merged):

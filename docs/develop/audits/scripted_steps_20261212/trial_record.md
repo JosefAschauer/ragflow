@@ -365,7 +365,7 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
 
 - **Cost:** Sonnet implementer. tx_stats: 63 messages, 65 tool calls, 22.4 min; 7.16M cache read, 166.7k cache write,
   68.6k output, 128 input.
-- **Output:** 17 cells, 21 mutants (21/21 killed), production diff +330/-49 over 5 files, 12 files in all. One
+- **Output:** 17 cells, 21 mutants (21/21 killed), production diff +333/-45 over 5 Go files plus the database change log, 12 files in all. One
   commit `6964d5ac25`, amended by the lead to `f7fd9ea5a7` (the O4 fixture).
 - **STOPs: 1**, the O4 fixture. With the counter, the seeded backlog was out of order. The implementer re-mapped it.
   The re-map weakened the fixture check from `>= 0` to `> 0`, and reported that. 1 mutant patch was regenerated (it

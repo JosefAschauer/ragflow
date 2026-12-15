@@ -26,9 +26,9 @@ internal/service/user_delete_lockorder_test.go:66:locks\.AssertSequence\(t, "doc
 internal/service/user_delete_refusal_test.go:56:^func refusalData\(
 internal/service/user_delete_refusal_test.go:80:^func deleteRowsInTx\(
 internal/service/user_delete_test.go:133:&entity\.KnowledgeCompileDataset\{\}
-internal/service/user_delete_mysql_integration_test.go:84:^func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL\(
-internal/service/user_delete_mysql_integration_test.go:213:^func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL\(
+internal/service/user_delete_mysql_integration_test.go:67:^func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL\(
+internal/service/user_delete_mysql_integration_test.go:195:^func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL\(
 docs/develop/go_lab_rebase_prompt.md:919:^## L18
 internal/service/user_delete_test.go:121:^func userDeletionTables\(\) \[\]any
 internal/admin/user_delete_test.go:63:&entity\.KnowledgeCompileDataset\{\}
-internal/service/user_delete_mysql_integration_test.go:75:db\.AutoMigrate\(userDeletionTables\(\)\.\.\.\)
+internal/service/user_delete_mysql_integration_test.go:58:db\.AutoMigrate\(userDeletionTables\(\)\.\.\.\)
