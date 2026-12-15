@@ -63,6 +63,7 @@ The baseline also runs `SeedCanvasTemplates`. It seeds only workflow templates a
 `Migrate` runs `dao.MigrateForkSteps` on every `--migrate`, under the migrate lock and after the numbered steps, so a step added there also reaches a versioned database. Each step decides from the schema whether it still has work, and `ForkStepsReady` refuses a server start while one is pending. The step added for the knowledge-compile attempt cap:
 
 - `migrateClaimAttempts` adds `knowledge_compile_docs.claim_attempts` (`int NOT NULL DEFAULT 0`) when the column is missing. Every existing row starts at 0, so there is no backfill. `requireClaimAttempts` is its readiness check.
+- `migrateQueueCounter` adds `knowledge_compile_docs.last_queue_position` (`bigint NOT NULL DEFAULT 0`), the highest backlog position allocated for the dataset, and on every run raises each counter to the dataset's largest backlog position (never below 0, never lowering a counter). Backlog appends number their entries from this counter instead of the backlog maximum, so a position is never reused. `requireQueueCounter` is its readiness check: it refuses a missing column, a negative counter and a counter below the backlog maximum. Run `--migrate` when deploying a build with this step.
 
 ## Version overview
 
@@ -84,6 +85,7 @@ The baseline also runs `SeedCanvasTemplates`. It seeds only workflow templates a
 | `v1.0.0.2` | Normalize legacy Extractor / TitleChunker / TokenChunker params in `knowledgebase`, `document`, `user_canvas`, and `user_canvas_version` | `ingestionLegacyConfigTargetVersion` |
 | `v1.0.0.6` | Restore live drafts for agent sessions and remove automatic draft snapshots and earlier checkpoint DSL storage | `agentSessionVersionTargetVersion` |
 | Unversioned (lab step) | Add `knowledge_compile_docs.claim_attempts` | Column presence, checked by `ForkStepsReady`; no version gate and no target-version constant |
+| Unversioned (lab step) | Add `knowledge_compile_docs.last_queue_position` and raise it to the backlog maximum | Column presence and counter at or above the backlog maximum, checked by `ForkStepsReady`; no version gate and no target-version constant |
 | Unversioned | Preserve the precision of existing MySQL `datetime` columns during `AutoMigrate` | Stored column type checked on each run; no version marker |
 | `000001`          | Delete the historical `mysql_migration.database.version` setting                                             | Highest applied `database_version.id` is below `1` |
 

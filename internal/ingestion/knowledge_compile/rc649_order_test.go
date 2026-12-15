@@ -324,6 +324,20 @@ func seedQueue(t *testing.T, db *gorm.DB, model any, rows map[int64]string) {
 			t.Fatalf("seed %T at %d: %v", model, pos, err)
 		}
 	}
+	// A seeded backlog keeps the dataset's position counter at or above its
+	// largest position, as the migration does for a real one. Every user seeds
+	// the scheduling row first (seedExpiredLease); inflight rows do not move
+	// the counter.
+	if _, backlog := model.(*entity.KnowledgeCompileInflight); !backlog {
+		var top int64
+		for pos := range rows {
+			top = max(top, pos)
+		}
+		if err := db.Model(&entity.KnowledgeCompileDataset{}).Where("dataset_id = ? AND last_queue_position < ?", orderKB, top).
+			Update("last_queue_position", top).Error; err != nil {
+			t.Fatalf("seed the position counter: %v", err)
+		}
+	}
 }
 
 func seedExpiredLease(t *testing.T, db *gorm.DB) {

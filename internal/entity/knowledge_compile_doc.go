@@ -60,6 +60,12 @@ type KnowledgeCompileDataset struct {
 	// ClaimAttempts counts the consecutive claims that did not end in a
 	// successful Ack. claimRow increments it; at the cap the row goes failed.
 	ClaimAttempts int `gorm:"column:claim_attempts;not null;default:0" json:"claim_attempts"`
+	// LastQueuePosition is the highest backlog position ever allocated for the
+	// dataset. Every backlog append numbers its entries from it under the row
+	// lock and stores it back, so a position is never reused or shared between
+	// two transactions (RC-649 U7a). The migration raises it to the backlog
+	// maximum; a claim removes backlog rows without lowering it.
+	LastQueuePosition int64 `gorm:"column:last_queue_position;not null;default:0" json:"last_queue_position"`
 	// LastCompletedAt records the last time the backlog drained to empty.
 	LastCompletedAt *time.Time `gorm:"column:last_completed_at;default:null" json:"last_completed_at"`
 	CreatedAt       time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`

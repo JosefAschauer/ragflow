@@ -52,7 +52,7 @@ func TestRC649O4FoldPositionsBelowZeroOnMySQL(t *testing.T) {
 	s.claimBatchSize = 3
 	seedExpiredLease(t, db)
 	seedQueue(t, db, &entity.KnowledgeCompileInflight{}, map[int64]string{5: del1, 9: "d2/doc_completed", 10: del1})
-	seedQueue(t, db, &entity.KnowledgeCompileBacklog{}, map[int64]string{3: "b1/doc_completed", 4: "b2/doc_completed"})
+	seedQueue(t, db, &entity.KnowledgeCompileBacklog{}, map[int64]string{1: "b1/doc_completed", 2: "b2/doc_completed"})
 	want := []string{del1, "d2/doc_completed", del1, "b1/doc_completed", "b2/doc_completed"}
 	publish := func(doc string) {
 		t.Helper()
@@ -154,8 +154,7 @@ func TestRC649O9PublishDuringTheClaimWindowOnMySQL(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	if err := appendQueueEntries(holder, (entity.KnowledgeCompileBacklog{}).TableName(), orderKB,
-		[]entity.KnowledgeCompileEntry{{DocID: "d1", EventType: string(EventTypeCompleted), Variants: []string{"wiki"}}}); err != nil {
+	if err := appendLocked(holder, &row, []BacklogEntry{{DocID: "d1", EventType: string(EventTypeCompleted), Variants: []string{"wiki"}}}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := holder.Commit().Error; err != nil {

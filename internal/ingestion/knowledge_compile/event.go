@@ -30,7 +30,10 @@ package knowledge_compile
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+
+	"gorm.io/gorm"
 )
 
 // Subjects and event types for the knowledge-compile stream. Both sit under the
@@ -171,4 +174,71 @@ func RetryFailed(ctx context.Context, datasetID string) (bool, error) {
 		return false, fmt.Errorf("knowledge_compile: publisher %T does not support retry", defaultPublisher)
 	}
 	return r.RetryFailed(ctx, datasetID)
+}
+
+// EnqueueOptions tunes one EnqueueTx call.
+type EnqueueOptions struct {
+	// OnlyIfScheduled makes a dataset without a scheduling row a no-op instead
+	// of an error: the caller wants the events only where the dataset is
+	// already scheduled.
+	OnlyIfScheduled bool
+	// NoRearm keeps a failed dataset failed even when an entry's event type
+	// would re-arm it.
+	NoRearm bool
+}
+
+// txEnqueuer is the transactional enqueue role, satisfied by *mysqlScheduler
+// and FakeScheduler. Like failedRetrier it is asserted on the installed
+// publisher so the Publisher interface stays unchanged.
+type txEnqueuer interface {
+	EnqueueTx(tx *gorm.DB, tenantID, datasetID string, entries []BacklogEntry, opts EnqueueOptions) (func(), error)
+	EnsureScheduled(ctx context.Context, tenantID, datasetID string) error
+}
+
+// errDatasetNotScheduled is the error of an EnqueueTx without OnlyIfScheduled
+// for a dataset that has no scheduling row.
+var errDatasetNotScheduled = errors.New("knowledge_compile: dataset has no scheduling row")
+
+func noAfter() {}
+
+// EnqueueTx appends entries to the dataset's backlog inside the caller's
+// transaction tx, so the enqueue commits or rolls back with the caller's own
+// writes. The dataset row must already exist (see EnsureScheduled); the call
+// locks it, numbers the entries from its position counter and applies the
+// state switch of Publish, except that NoRearm keeps a failed row failed.
+//
+// The returned after func is never nil. The caller runs it once after tx has
+// committed: it logs the enqueued entries and wakes idle workers. Nothing is
+// sent before it runs, and a rolled back tx must not run it.
+//
+// With no publisher installed the call is a no-op. A publisher that cannot
+// enqueue transactionally is an error: dropping the events silently would
+// leave the caller's change committed without its compile work.
+func EnqueueTx(tx *gorm.DB, tenantID, datasetID string, entries []BacklogEntry, opts EnqueueOptions) (after func(), err error) {
+	if defaultPublisher == nil {
+		return noAfter, nil
+	}
+	e, ok := defaultPublisher.(txEnqueuer)
+	if !ok {
+		return noAfter, fmt.Errorf("knowledge_compile: publisher %T does not support transactional enqueue", defaultPublisher)
+	}
+	after, err = e.EnqueueTx(tx, tenantID, datasetID, entries, opts)
+	if after == nil {
+		after = noAfter
+	}
+	return after, err
+}
+
+// EnsureScheduled creates the dataset's scheduling row when it is missing and
+// leaves an existing row unchanged. It is a no-op with no publisher
+// installed, and an error for a publisher that cannot enqueue transactionally.
+func EnsureScheduled(ctx context.Context, tenantID, datasetID string) error {
+	if defaultPublisher == nil {
+		return nil
+	}
+	e, ok := defaultPublisher.(txEnqueuer)
+	if !ok {
+		return fmt.Errorf("knowledge_compile: publisher %T does not support transactional enqueue", defaultPublisher)
+	}
+	return e.EnsureScheduled(ctx, tenantID, datasetID)
 }

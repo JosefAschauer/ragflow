@@ -232,14 +232,17 @@ type mysqlScheduler struct {
 // an explicit size (the previous batchSize argument).
 const defaultClaimBatch = 32
 
-// appendQueueEntries requires the caller to hold the dataset scheduling row
-// lock. Positions preserve append order without deduplicating document events.
-func appendQueueEntries(tx *gorm.DB, table, datasetID string, entries []entity.KnowledgeCompileEntry) error {
+// appendInflightEntries appends entries to the dataset's inflight queue at
+// MAX(queue_position) + 1 onwards. The caller holds the dataset scheduling row
+// lock, which the claim takes first, and the fold has emptied inflight before
+// it, so the read is stable. The backlog is not allocated this way: it uses the
+// row's position counter (appendLocked).
+func appendInflightEntries(tx *gorm.DB, datasetID string, entries []entity.KnowledgeCompileEntry) error {
 	if len(entries) == 0 {
 		return nil
 	}
 	var lastPosition int64
-	if err := tx.Table(table).Where("dataset_id = ?", datasetID).
+	if err := tx.Table((entity.KnowledgeCompileInflight{}).TableName()).Where("dataset_id = ?", datasetID).
 		Select("COALESCE(MAX(queue_position), 0)").Scan(&lastPosition).Error; err != nil {
 		return err
 	}
@@ -247,17 +250,61 @@ func appendQueueEntries(tx *gorm.DB, table, datasetID string, entries []entity.K
 		entries[i].DatasetID = datasetID
 		entries[i].QueuePosition = lastPosition + int64(i) + 1
 	}
-	return tx.Table(table).CreateInBatches(&entries, defaultClaimBatch).Error
+	return tx.Table((entity.KnowledgeCompileInflight{}).TableName()).CreateInBatches(&entries, defaultClaimBatch).Error
+}
+
+// applyEnqueueState is the state switch of every backlog append, shared by the
+// MySQL and the in-memory scheduler. A running row stays running. A failed row
+// is re-armed (pending, attempt budget restarted) only when rearm is set and
+// some entry's event type re-arms; otherwise it stays failed. Any other row
+// becomes pending.
+func applyEnqueueState(state *string, attempts *int, entries []BacklogEntry, rearm bool) {
+	switch {
+	case *state == DatasetStateFailed:
+		if rearm && slices.ContainsFunc(entries, func(e BacklogEntry) bool { return rearmsFailed(e.EventType) }) {
+			*state = DatasetStatePending
+			*attempts = 0
+		}
+	case *state != DatasetStateRunning:
+		*state = DatasetStatePending
+	}
+}
+
+// appendLocked is the one backlog allocator. The caller holds the dataset row
+// (read FOR UPDATE in tx). The entries take the positions row.LastQueuePosition
+// + 1 ... + n in order, the counter moves to the last of them, and the row is
+// saved with the state switch. It never reads the backlog's MAX: the counter
+// only ever grows, so a claim that deletes backlog rows, or a transaction
+// whose read view predates a concurrent append, cannot make a position repeat.
+// The migration and the test fixtures keep the counter at or above every
+// backlog position.
+func appendLocked(tx *gorm.DB, row *entity.KnowledgeCompileDataset, entries []BacklogEntry, rearm bool) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	rows := make([]entity.KnowledgeCompileEntry, len(entries))
+	for i, e := range entries {
+		rows[i] = entity.KnowledgeCompileEntry{
+			DatasetID: row.DatasetID, DocID: e.DocID, EventType: e.EventType, Variants: e.Variants, TaskTypes: e.TaskTypes,
+			QueuePosition: row.LastQueuePosition + int64(i) + 1,
+		}
+	}
+	if err := tx.Table((entity.KnowledgeCompileBacklog{}).TableName()).CreateInBatches(&rows, defaultClaimBatch).Error; err != nil {
+		return err
+	}
+	row.LastQueuePosition += int64(len(entries))
+	applyEnqueueState(&row.State, &row.ClaimAttempts, entries, rearm)
+	return tx.Save(row).Error
 }
 
 // foldInflightToHead moves the dataset's inflight entries to the head of the
 // backlog, in their order, ahead of every backlog entry: with P the largest
 // inflight position and m the smallest backlog position (1 for an empty
 // backlog), position p becomes p - P + m - 1. Positions may become zero or
-// negative; appendQueueEntries still allocates MAX + 1. Claim, cancel and
-// restore all fold, so unacked entries are always retried first. The caller
-// holds the dataset row lock, which every queue writer takes, so the bounds
-// read here are stable.
+// negative; appendLocked allocates from the row's counter, which stays at or
+// above every backlog position. Claim, cancel and restore all fold, so unacked
+// entries are always retried first. The caller holds the dataset row lock,
+// which every queue writer takes, so the bounds read here are stable.
 func foldInflightToHead(tx *gorm.DB, datasetID string) (int64, error) {
 	backlogTable := (entity.KnowledgeCompileBacklog{}).TableName()
 	inflightTable := (entity.KnowledgeCompileInflight{}).TableName()
@@ -337,25 +384,7 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 		if row.TenantID == "" {
 			row.TenantID = tenantID
 		}
-		if err := appendQueueEntries(tx, (entity.KnowledgeCompileBacklog{}).TableName(), datasetID,
-			[]entity.KnowledgeCompileEntry{{DocID: entry.DocID, EventType: entry.EventType, Variants: entry.Variants, TaskTypes: entry.TaskTypes}}); err != nil {
-			return err
-		}
-		// Surface a pending state unless a worker is already running (a live lease
-		// means the consumer is mid-merge on this KB; a pending transition would
-		// wrongly hide that). completed -> pending when new work arrives. A failed
-		// row is left failed unless the event re-arms it, which also restarts the
-		// attempt budget.
-		switch {
-		case row.State == DatasetStateFailed:
-			if rearmsFailed(entry.EventType) {
-				row.State = DatasetStatePending
-				row.ClaimAttempts = 0
-			}
-		case row.State != DatasetStateRunning:
-			row.State = DatasetStatePending
-		}
-		return tx.Save(&row).Error
+		return appendLocked(tx, &row, []BacklogEntry{entry}, true)
 	})
 	if err != nil {
 		return fmt.Errorf("knowledge_compile: publish backlog %s: %w", datasetID, err)
@@ -369,6 +398,62 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 	// not a failed publish. notify logs it, and workers find the backlog by
 	// polling (Consumer.Run).
 	_ = s.notify(ctx, datasetID)
+	return nil
+}
+
+// EnqueueTx appends entries to the dataset's backlog inside the caller's
+// transaction tx (the transactional form of Publish). It never touches s.db:
+// the row read, the backlog insert and the counter save all run on tx, so they
+// commit or roll back with the caller's own writes. A missing scheduling row is
+// a no-op with opts.OnlyIfScheduled and an error otherwise; the row is never
+// created here (EnsureScheduled creates it). The returned after logs the
+// enqueued entries and wakes idle workers; the caller runs it once tx has
+// committed, and nothing is sent before it.
+func (s *mysqlScheduler) EnqueueTx(tx *gorm.DB, tenantID, datasetID string, entries []BacklogEntry, opts EnqueueOptions) (func(), error) {
+	if len(entries) == 0 {
+		return noAfter, nil
+	}
+	var row entity.KnowledgeCompileDataset
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("dataset_id = ?", datasetID).First(&row).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return noAfter, fmt.Errorf("knowledge_compile: enqueue %s: %w", datasetID, err)
+		}
+		if opts.OnlyIfScheduled {
+			return noAfter, nil
+		}
+		return noAfter, fmt.Errorf("knowledge_compile: enqueue %s: %w", datasetID, errDatasetNotScheduled)
+	}
+	if row.TenantID == "" {
+		row.TenantID = tenantID
+	}
+	if err := appendLocked(tx, &row, entries, !opts.NoRearm); err != nil {
+		return noAfter, fmt.Errorf("knowledge_compile: enqueue %s: %w", datasetID, err)
+	}
+	ctx := tx.Statement.Context
+	return func() {
+		for _, entry := range entries {
+			common.Info("knowledge_compile: published backlog entry",
+				zap.String("dataset_id", datasetID),
+				zap.String("tenant_id", tenantID),
+				zap.String("doc_id", entry.DocID),
+				zap.String("event_type", entry.EventType))
+		}
+		_ = s.notify(ctx, datasetID)
+	}, nil
+}
+
+// EnsureScheduled creates the dataset's scheduling row when it is missing, in
+// one autocommit statement. An existing row is left exactly as it is: no state,
+// counter, tenant or claim field is written.
+func (s *mysqlScheduler) EnsureScheduled(ctx context.Context, tenantID, datasetID string) error {
+	if s.db == nil {
+		return nil
+	}
+	row := entity.KnowledgeCompileDataset{DatasetID: datasetID, TenantID: tenantID}
+	if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "dataset_id"}}, DoNothing: true}).
+		Create(&row).Error; err != nil {
+		return fmt.Errorf("knowledge_compile: ensure scheduled %s: %w", datasetID, err)
+	}
 	return nil
 }
 
@@ -475,7 +560,7 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 		positions[i] = entry.QueuePosition
 		batch[i] = BacklogEntry{DocID: entry.DocID, EventType: entry.EventType, Variants: entry.Variants, TaskTypes: entry.TaskTypes}
 	}
-	if err := appendQueueEntries(tx, (entity.KnowledgeCompileInflight{}).TableName(), datasetID, backlog); err != nil {
+	if err := appendInflightEntries(tx, datasetID, backlog); err != nil {
 		return ClaimResult{}, false, err
 	}
 	if err := tx.Where("dataset_id = ? AND queue_position IN ?", datasetID, positions).
@@ -992,24 +1077,55 @@ func (f *FakeScheduler) publishEntry(tenantID, datasetID string, entry BacklogEn
 		r = &fakeRow{tenant: tenantID}
 		f.rows[datasetID] = r
 	}
+	appendFakeEntries(r, tenantID, []BacklogEntry{entry}, true)
+	f.pushNotify(datasetID)
+	return nil
+}
+
+// appendFakeEntries appends entries to r's backlog with the MySQL state switch.
+// The caller holds the scheduler's mutex.
+func appendFakeEntries(r *fakeRow, tenantID string, entries []BacklogEntry, rearm bool) {
 	if r.tenant == "" {
 		r.tenant = tenantID
 	}
-	r.backlog = append(r.backlog, entry)
-	// Mirror the MySQL scheduler: surface pending unless a worker is running;
-	// a failed row is re-armed only by a re-arming event.
-	switch {
-	case r.state == DatasetStateFailed:
-		if rearmsFailed(entry.EventType) {
-			r.state = DatasetStatePending
-			r.attempts = 0
-		}
-	case r.state != DatasetStateRunning:
-		r.state = DatasetStatePending
-	}
+	r.backlog = append(r.backlog, entries...)
+	applyEnqueueState(&r.state, &r.attempts, entries, rearm)
+}
+
+func (f *FakeScheduler) pushNotify(datasetID string) {
 	select {
 	case f.notifyCh <- datasetID:
 	default:
+	}
+}
+
+// EnqueueTx mirrors mysqlScheduler.EnqueueTx without a transaction: tx is
+// ignored, the entries are recorded at once, and the notify is pushed by the
+// returned after.
+func (f *FakeScheduler) EnqueueTx(_ *gorm.DB, tenantID, datasetID string, entries []BacklogEntry, opts EnqueueOptions) (func(), error) {
+	if len(entries) == 0 {
+		return noAfter, nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[datasetID]
+	if !ok {
+		if opts.OnlyIfScheduled {
+			return noAfter, nil
+		}
+		return noAfter, fmt.Errorf("knowledge_compile: enqueue %s: %w", datasetID, errDatasetNotScheduled)
+	}
+	appendFakeEntries(r, tenantID, entries, !opts.NoRearm)
+	return func() { f.pushNotify(datasetID) }, nil
+}
+
+// EnsureScheduled creates the dataset row when it is missing and leaves an
+// existing row unchanged.
+func (f *FakeScheduler) EnsureScheduled(_ context.Context, tenantID, datasetID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.rows[datasetID]; !ok {
+		f.rows[datasetID] = &fakeRow{tenant: tenantID}
 	}
 	return nil
 }
