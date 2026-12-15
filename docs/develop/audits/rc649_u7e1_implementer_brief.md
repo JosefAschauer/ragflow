@@ -179,7 +179,7 @@ reads only on `knowledge_compile_docs`.
 | E2 | owner seed, statement recorder | exactly **one** DELETE on `knowledge_compile_docs`; its SQL contains `dataset_id IN` and not `tenant_id`; its string Vars equal `["aaa-old-kb", "own-kb"]` in that order | NEW |
 | E3 | owner seed, statement recorder | exactly one query on `knowledge_compile_docs`; it carries no locking clause, and its SQL contains `tenant_id` | NEW |
 | E4 | owner seed | after the commit the kc rows `own-kb` and `aaa-old-kb` are gone; `team-kb` and `blank-kb` remain. Backlog and inflight: no row of `own-kb` or `aaa-old-kb` remains; `team-kb`'s backlog and inflight rows remain (LA) | NEW |
-| E5 | member: `ownedTenantID` "", `data.datasetIDs = ["mine-kb"]` (a dataset the member created in `team`), kc rows `mine-kb` (tenant `team`), `team-kb` (tenant `team`) and `blank-kb` (tenant `''`); one backlog and one inflight row each for `mine-kb` and `team-kb` (Terra r1 F3); a `user` row for the member; statement recorder | no query on `knowledge_compile_docs`; one kc DELETE with Vars `["mine-kb"]`, after the `user` write; `team-kb` and `blank-kb` remain; `mine-kb`'s queue rows are gone, `team-kb`'s remain | NEW |
+| E5 | member: `ownedTenantID` "", `data.datasetIDs = ["mine-kb", "amine-kb"]` (two datasets the member created in `team`, **out of sorted order**; diff review F1), kc rows `mine-kb`, `amine-kb` (tenant `team`), `team-kb` (tenant `team`) and `blank-kb` (tenant `''`); one backlog and one inflight row each for `mine-kb`, `amine-kb` and `team-kb` (Terra r1 F3); a `user` row for the member; statement recorder | no query on `knowledge_compile_docs`; the writes after the last write on `user` are **exactly** one DELETE on each of `knowledge_compile_docs`, `knowledge_compile_docs_backlog` and `knowledge_compile_docs_inflight`, in that order (as E1); the kc DELETE's string Vars equal `["amine-kb", "mine-kb"]`; `team-kb` and `blank-kb` remain; the queue rows of `mine-kb` and `amine-kb` are gone, `team-kb`'s remain | NEW |
 
 The re-mapped `TestDeleteUserRowsFollowTheLockOrder` and `TestDeleteUserLocksRowsInIdOrder` are cited tests (gate
 `CITED`): they must PASS by name.
@@ -231,6 +231,8 @@ Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3
 | `su-u7e1-queue-before-kc` | the two queue deletes placed between the `users` delete and the kc delete | E1 |
 | `su-u7e1-queue-owner-only` | the queue deletes run only with an owner | E5 |
 | `su-u7e1-inflight-datasetids-only` | the inflight delete uses `data.datasetIDs` instead of the union | E4 |
+| `su-u7e1-member-queue-before-kc` | without an owner, the two queue deletes run before the kc delete (owner path unchanged) | E5 |
+| `su-u7e1-member-unsorted` | without an owner, the union is not sorted (owner path unchanged) | E5 |
 
 ## Scope
 
@@ -268,6 +270,9 @@ Done (lead, session 15e). Base `c0d2d99842` = U7a `f7fd9ea5a7` (Astra r1 ACCEPT,
 `au` on the pre-U7a base.
 
 ## Review record
+
+Diff review Terra r1 (`audits/rc649_u7e1_diff_review_terra_r1.md`), REWORK (test-only): F1 (Medium, PLAUSIBLE), E5 pinned neither the member path's exact tail nor its sort; the gap was the brief's. Folded: E5 above and two mutants (`su-u7e1-member-queue-before-kc`, `su-u7e1-member-unsorted`). N1: the RC-763 pins poll `performance_schema` in their own loop (`user_delete_mysql_integration_test.go:146-158`), not through `mysqltest.AwaitLockWait`; Q1 found no loss of strength, Q2 no new lock cycle (static).
+
 
 Terra r1 (`audits/rc649_u7e1_brief_review_terra_r1.md`), REWORK (small). Codex gpt-6.1-terra high, through the
 `codex-code-reviewer` agent. The lead checked F1 against both fixture lists before folding:

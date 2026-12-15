@@ -383,3 +383,23 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
     the check back to `>= 0`; `it ki` is ok. No implementer fix round.
 - **Reading:** a fourth stage with a linked design. There were 0 production fix cycles and 0 findings above Low. The
   one test-strength gap was flagged by the implementer and closed by a named review question.
+
+## RC-649 U7e1 implementer (scripted; 15f; Terra r1 diff review, one test-only fix round, lead re-gate)
+
+- **Cost:** Sonnet implementer. tx_stats: 22 messages, 26 tool calls, 8.3 min; 1.42M cache read, 87.8k cache write,
+  22.4k output, 44 input. (The implementer self-reported "about 25 min"; the transcript says 8.3.) Fix round: 5 tool
+  calls, about 3.6 min.
+- **Output:** 6 cells, 13 mutants (13/13 killed), production diff +29/-9 in `user_delete.go` plus the rank entry; 7
+  files. One commit `a319e65117`, amended in the fix round to `9fbe41cb2f` (E5, 2 new mutants, 15/15 killed).
+- **STOPs: 0.** Fix cycles: 0 in the build, 1 in the review fold (one mutant pair regenerated against the amended HEAD).
+- **Brief challenges: 2** (E5 had no `user_tenant` row; L1u cannot see the placement, E1 carries it). No hard-fact
+  mismatch. The implementer had no Serena tool: the lead ran `find_referencing_symbols` at the re-check (same lists).
+- **Reviewer findings:** Terra r1 `rc649_u7e1_diff_review_terra_r1.md` (115k subagent tokens, 28 tool uses, about
+  5 min): **REWORK (test-only)**, F1 Medium PLAUSIBLE. E5 pinned neither the member path's exact tail nor its sort; the
+  gap was the brief's cell, not the implementation. N1 corrected a lead hard fact (the RC-763 pins poll in their own
+  loop, not through `AwaitLockWait`). Q1 (RC-763 strength) and Q2 (lock cycles) clean.
+- **Lead re-gate** (`build-wp17/u7e1-lead/`): `go`, `unit` (6 keys), `it si` ok on `a319e65117`; X8 `P84`, `P84r`,
+  `P85` PASS on the qdrant runner (the runner's exit 1 came from `internal/deepdoc/native` model tests the integration
+  tag pulls in); `unit su` ok again on `9fbe41cb2f`.
+- **Reading:** the cheapest stage so far. The one finding was a brief-side cell gap that a mutant shape
+  (`queue-owner-only`) already hinted at: cells that pin an order on one path should pin it on every path.

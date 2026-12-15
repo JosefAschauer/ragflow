@@ -68,7 +68,9 @@ declare -A MUT_CELLS=(
   [su-u7e1-keeps-queue-rows]="E4"
   [su-u7e1-queue-before-kc]="E1"
   [su-u7e1-queue-owner-only]="E5"
-  [su-u7e1-inflight-datasetids-only]="E4")
+  [su-u7e1-inflight-datasetids-only]="E4"
+  [su-u7e1-member-queue-before-kc]="E5"
+  [su-u7e1-member-unsorted]="E5")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
 pkg_block() { awk -v n="$2" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
