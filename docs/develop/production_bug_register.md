@@ -13518,7 +13518,35 @@ not counted in the tally.
       P6c cell injects exactly that panic (it runs on a non-fork fixture for this reason). Fix shape: the recover
       discards only while the task is not COMPLETED, or the hand-off moves into the completion's commit path.
     - Prod: **D** (the Go ingestor; the fork's Python worker has no such slot).
-    - Next free register number: **RC-765**.
+  - **RC-765 (prod, SECURITY, pre-existing; relayed by the prod session from RC-643 U-R, session 81, read at
+    `rc643/build` `ba32c5e586`, 2026-12-15): the K4 dataflow producers pass the request body's `user_id` as
+    `queue_dataflow`'s `tenant_id`.** `canvas_app.run`'s DataFlow branch (`canvas_app.py:200-201`, the call `:226`) and
+    the no-session K4 branch of the agent completion (`agent_api.py:1660-1661`, `:1730-1738`) derive
+    `user_id = str(req.get("user_id") or tenant_id)` and pass it as argument 1 (`tenant_id`).
+    `_fill_dataflow_message` stores it as the task's tenant, and `dataflow_service.run_dataflow` builds
+    `Pipeline(dsl, tenant_id=ctx.tenant_id)` (`task_context.py:303`, `dataflow_service.py:113-121`). A caller with access
+    to the canvas therefore chooses the tenant whose models (keys, billing) the debug pipeline resolves. A benign SDK
+    end-user id breaks the debug run. `agent_api` bootstraps a replica for any body `user_id` (`:1669-1683`), so no gate
+    stops it. The correct shape is the K3 rerun producers (`canvas_app.py:391` `tenant_id=current_user.id`;
+    `agent_api.py:1349`).
+    - Prod: **B** (security fix, its own unit). The plan goes to `Mythos_session`, which is not live now; the prod
+      session is asking the operator.
+    - Lab: **D**. The vendored `canvas_app.py` and `agent_api.py` (manifest `:839`, `:849`) are not reached: no
+      sidecar entry outside the vendor tree imports either app (grep of `vision_sidecar/*.py`). Go owns the dataflow
+      debug run, which takes the authenticated user: `task.NewDebugTaskContext(user.ID, …)`
+      (`internal/handler/agent_pipeline_preview_lab.go:112`).
+  - **RC-766 (prod, pre-existing; relayed the same day, found by the Sol B1+B2 review of RC-643, Codex High, lead
+    downgraded): `CommonService.get_by_id` swallows every exception** (`except Exception: pass`,
+    `common_service.py:319-325`). A DB error inside a sibling rule helper (`UserCanvasService`, `KnowledgebaseService`,
+    `DocumentService.accessible`) therefore reads as "no row". The result is fail closed but unlogged. RC-643's plan
+    accepts it for the siblings; the resolver's own reads use `get_or_none`.
+    - Prod: **C**.
+    - Lab: **C**, reach SUSPECTED, not traced to the end. The canonical answer mode calls
+      `dialog_service.DialogService.get_by_id` (`vision_sidecar/canonical_answer.py:604`). That is the inherited
+      `CommonService.get_by_id` unless the canonical bootstrap overrides it. The bootstrap overrides `TenantService` and
+      `TenantModelService` (`canonical_bootstrap.py:410-415`, `:627`), not `DialogService`, and that was not checked
+      further. The abstain modes deny `get_by_id` (`canonical_abstain.py:273-286`).
+    - Next free register number: **RC-767**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
