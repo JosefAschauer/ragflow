@@ -29,7 +29,10 @@ Fix it if the fix stays inside SCOPE. Otherwise stop and report it. An empty sec
 ## Hard facts (verified by the lead on `9fbe41cb2f`; U7b touches none of the files below)
 
 - **Worktree.** `/home/jo/rf/ragflow_go-u7`, branch `rc649/u7`.
-  - Base: **the U7b commit** (the lead sets `BASE` in the gate once U7b is reviewed).
+  - Base: **`39d1fa0c27`**, U7b reviewed (Astra r1 ACCEPT) with its F2 test fold on top.
+  - RC-767 (Astra r1 F1): a cause transaction that waits on the kc row holds its own earlier rows for that long.
+    U7c's cause transactions have the same shape (kc last), so it is a known residual here and not a finding. It
+    binds the U7 deploy checklist, not this unit.
   - The worktree is CodeGraph-indexed and not bind-mounted.
   - It has untracked `.codegraph/` and `.serena/`: stage by name, never `git add -A`.
   - U7c ends at **one commit** on `rc649/u7`.

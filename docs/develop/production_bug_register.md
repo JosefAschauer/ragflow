@@ -13546,7 +13546,33 @@ not counted in the tally.
       `CommonService.get_by_id` unless the canonical bootstrap overrides it. The bootstrap overrides `TenantService` and
       `TenantModelService` (`canonical_bootstrap.py:410-415`, `:627`), not `DialogService`, and that was not checked
       further. The abstain modes deny `get_by_id` (`canonical_abstain.py:273-286`).
-    - Next free register number: **RC-767**.
+  - **RC-767 (lab ingestor, our cost from RC-649 U7b `3231e9398e`; found by the Astra r1 diff review, F1, 2026-12-15):
+    a hooked completion holds the task row (X) and, in the gate form, the knowledgebase row (S) while its kc enqueue
+    waits on the kc row.** A consumer `withWriteLock` closure holds that kc row FOR UPDATE across engine writes
+    (`WriteMerged`, `DeleteMergedWikiPages`, `ProjectWikiGraph`, the contribution commit; `consumer.go:1358-1404`,
+    `scheduler.go:473-488`). Meanwhile:
+    - the dataset's kb X writers wait: `ApplyDocCounts` of every other document of the dataset
+      (`document_crud.go:161-195`; its caller only warns, `doc_state.go:107-109`) and `BumpVisionGeneration`;
+    - the stop route waits on the task row.
+
+    Base held the kb S for milliseconds and published after the commit.
+    - Not a deadlock. Design A4 traced every kc holder: no closure takes a lock on a ranked table, and their reads of
+      `knowledgebase`/`document` are plain consistent reads on a second connection. The lead re-read the
+      `WriteMerged`/contribution paths at `3231e9398e` (`writer.go:155`, `reader.go:88`).
+    - Silent count loss through a 1205 in `ApplyDocCounts`: **not expected, not probed.** A kb X waiter queues behind
+      S holders whose own kc waits started earlier and end earlier (InnoDB queues a later S behind a waiting X).
+    - The realistic cost:
+      - completion latency up to the consumer's hold;
+      - for a hold past the 50 s lock wait on all three tries: `runTask` returns false and the task is redelivered,
+        so the whole document re-runs. Base lost the event with only a warning instead.
+    - Option (ii), a bounded or NOWAIT kc read, was not folded. It adds a completion failure (and so a redelivery) on
+      every routine consumer write, and it sits in the shared `EnqueueTx` seam that U7c/U7d use.
+    - Lab: **C**, reach SUSPECTED (read from code, durations not probed). Trigger, binding on the U7 merge and deploy
+      checklist: measure the consumer's `withWriteLock` hold durations on a real lab dataset. If any approaches the
+      lock wait, narrow the consumer's hold rather than the completion. The U7c/U7d cause transactions have the same
+      shape (kc last, behind their own rows) and carry this entry.
+    - Prod: **D** (the Go ingestor; the fork publishes after its own commit).
+    - Next free register number: **RC-768**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

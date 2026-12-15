@@ -19,7 +19,7 @@
 # Env: WT, BASE, EV, MUT, CHECK_NAMES (0 = skip U7c cells; the base dry run).
 set -uo pipefail
 WT=${WT:-/home/jo/rf/ragflow_go-u7}
-BASE=${BASE:-U7B_COMMIT}
+BASE=${BASE:-39d1fa0c27}
 EV=${EV:-/home/jo/rf/ragflow-go-lab/build-wp17/u7c-evidence}
 MUT=${MUT:-$EV/mutants}
 RUN=/home/jo/rf/ragflow_go/docs/develop/audits/wp17_merge_plan_v110_20261207/inputs/u3/wp17run.sh

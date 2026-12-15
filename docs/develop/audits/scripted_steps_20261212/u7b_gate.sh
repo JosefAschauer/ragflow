@@ -65,6 +65,7 @@ declare -A MUT_CELLS=(
   [su-u7b-gate-hook-dropped]="P1 L1g"
   [su-u7b-gate-hook-after-commit]="P2"
   [su-u7b-gate-error-swallowed]="P2"
+  [su-u7b-gate-hook-before-cas]="P1"
   [su-u7b-m2-hook-dropped]="P3 L1g"
   [su-u7b-m2-hook-outside-tx]="P3"
   [su-u7b-hook-on-terminal]="P4"
