@@ -74,6 +74,7 @@ declare -A MUT_CELLS=(
   [du-u7d-no-besteffort-full-rowtx]="D4a"
   [du-u7d-no-besteffort-keep-rowtx]="D4a"
   [du-u7d-besteffort-pre-sweep]="D4e"
+  [du-u7d-besteffort-store-set]="D4e"
   [du-u7d-besteffort-request-ctx]="D8"
   [du-u7d-besteffort-unbounded]="D8"
   [du-u7d-besteffort-error-returned]="D4d"
