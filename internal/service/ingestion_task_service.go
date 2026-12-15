@@ -726,22 +726,68 @@ func (s *IngestionTaskService) stopUnstartedTask(ctx context.Context, taskID, st
 	return stopped, nil
 }
 
+// CompletionHook runs inside the completion's transaction, after the task's
+// COMPLETED update succeeded and as its last statement, on tx only. Its error
+// rolls the whole completion back. The after it returns runs once the
+// completion committed; the service never runs it.
+type CompletionHook func(tx *gorm.DB) (after func(), err error)
+
+func noCompletionAfter() {}
+
 // MarkCompleted returns the persisted status: COMPLETED after its own
-// transition, or the terminal status the task already held.
-func (s *IngestionTaskService) MarkCompleted(ctx context.Context, taskID string) (string, error) {
+// transition, or the terminal status the task already held. A non-nil
+// onCompleted runs in the same transaction as the status update, only when the
+// update won (RC-649 U7b); the returned after, never nil, belongs to that hook
+// and is for the caller to run after the commit.
+func (s *IngestionTaskService) MarkCompleted(ctx context.Context, taskID string, onCompleted CompletionHook) (string, func(), error) {
 	task, err := s.GetTask(ctx, taskID)
 	if err != nil {
-		return "", err
+		return "", noCompletionAfter, err
 	}
 	if task.Status == common.COMPLETED || task.Status == common.STOPPED || task.Status == common.FAILED {
-		return task.Status, nil // already terminal, idempotent — mirrors MarkStopped
+		return task.Status, noCompletionAfter, nil // already terminal, idempotent — mirrors MarkStopped
 	}
-	updated, err := s.transition(ctx, taskID, common.COMPLETED)
+	if err = validateTransition(task.Status, common.COMPLETED); err != nil {
+		var transitionErr *InvalidTaskTransitionError
+		if errors.As(err, &transitionErr) {
+			return "", noCompletionAfter, &InvalidTaskTransitionError{TaskID: taskID, From: transitionErr.From, To: transitionErr.To}
+		}
+		return "", noCompletionAfter, err
+	}
+	after, updated, err := s.transitionTx(ctx, taskID, task.Status, common.COMPLETED, onCompleted)
 	if err != nil {
-		return "", err
+		return "", noCompletionAfter, err
 	}
-	s.emitLifecycleEvent(ctx, updated, common.COMPLETED, "")
-	return common.COMPLETED, nil
+	if !updated {
+		return "", noCompletionAfter, s.newTaskStatusConflictError(ctx, taskID, task.Status, common.COMPLETED)
+	}
+	task.Status = common.COMPLETED
+	s.emitLifecycleEvent(ctx, task, common.COMPLETED, "")
+	return common.COMPLETED, after, nil
+}
+
+// transitionTx is the status CAS of transition in one transaction with the
+// completion hook: the hook runs only when the CAS won, so a lost CAS enqueues
+// nothing. The closure touches tx only. The returned after is never nil and is
+// the hook's only when the transaction committed.
+func (s *IngestionTaskService) transitionTx(ctx context.Context, taskID, from, to string, hook CompletionHook) (after func(), updated bool, err error) {
+	var hookAfter func()
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		updated, err = s.ingestionTaskDAO.UpdateStatusIfCurrent(ctx, tx, taskID, []string{from}, to)
+		if err != nil || !updated || hook == nil {
+			return err
+		}
+		hookAfter, err = hook(tx)
+		return err
+	})
+	if err != nil {
+		return noCompletionAfter, false, err
+	}
+	if hookAfter == nil {
+		hookAfter = noCompletionAfter
+	}
+	return hookAfter, updated, nil
 }
 
 // ErrVisionGenerationChanged is the DONE gate's refusal: the dataset's vision
@@ -761,12 +807,17 @@ var ErrVisionGenerationChanged = errors.New("the dataset's vision generation cha
 // FAILED), with no write and no generation read; "" with every error. Any
 // other status is an InvalidTaskTransitionError; a missing task row is
 // common.ErrTaskNotFound. A lock wait timeout or deadlock is returned as the
-// database reported it, for the caller's retry.
-func (s *IngestionTaskService) MarkCompletedIfGeneration(ctx context.Context, taskID string, stamp int32) (string, error) {
+// database reported it, for the caller's retry. A non-nil onCompleted runs in
+// the same transaction as the update, last (after the kb FOR SHARE and the
+// CAS), only when the update won; its error rolls the completion back
+// (RC-649 U7b). The returned after, never nil, is the hook's, for the caller
+// to run after the commit.
+func (s *IngestionTaskService) MarkCompletedIfGeneration(ctx context.Context, taskID string, stamp int32, onCompleted CompletionHook) (string, func(), error) {
 	if dao.DB == nil {
-		return "", errors.New("ingestion task: nil database")
+		return "", noCompletionAfter, errors.New("ingestion task: nil database")
 	}
 	var completed *entity.IngestionTask
+	var hookAfter func()
 	conflict, persisted := "", ""
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		locked, err := s.ingestionTaskDAO.GetByIDForUpdate(ctx, tx, taskID)
@@ -805,21 +856,29 @@ func (s *IngestionTaskService) MarkCompletedIfGeneration(ctx context.Context, ta
 			conflict = locked.Status
 			return nil
 		}
+		if onCompleted != nil {
+			if hookAfter, err = onCompleted(tx); err != nil {
+				return err
+			}
+		}
 		locked.Status = common.COMPLETED
 		completed = locked
 		persisted = common.COMPLETED
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", noCompletionAfter, err
 	}
 	if conflict != "" {
-		return "", &TaskStatusConflictError{TaskID: taskID, ExpectedFrom: common.RUNNING, AttemptedTo: common.COMPLETED, ActualCurrent: conflict}
+		return "", noCompletionAfter, &TaskStatusConflictError{TaskID: taskID, ExpectedFrom: common.RUNNING, AttemptedTo: common.COMPLETED, ActualCurrent: conflict}
 	}
 	if completed != nil {
 		s.emitLifecycleEvent(ctx, completed, common.COMPLETED, "")
 	}
-	return persisted, nil
+	if hookAfter == nil {
+		hookAfter = noCompletionAfter
+	}
+	return persisted, hookAfter, nil
 }
 
 // MarkFailed transitions a task to FAILED and emits a lifecycle event carrying

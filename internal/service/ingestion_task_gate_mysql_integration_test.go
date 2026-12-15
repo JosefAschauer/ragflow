@@ -76,7 +76,7 @@ func runGate(t *testing.T, ctx context.Context, taskID string, stamp int32) <-ch
 	finished := make(chan struct{})
 	go func() {
 		defer close(finished)
-		status, err := NewIngestionTaskService().MarkCompletedIfGeneration(ctx, taskID, stamp)
+		status, _, err := NewIngestionTaskService().MarkCompletedIfGeneration(ctx, taskID, stamp, nil)
 		done <- gateResult{status: status, err: err}
 	}()
 	t.Cleanup(func() {

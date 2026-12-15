@@ -1111,7 +1111,23 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 		return ok
 	}
 
-	settled, err := e.completeTask(ctx, task.ID, e.takePendingVisionStamp(task.ID))
+	stamp := e.takePendingVisionStamp(task.ID)
+	event, hasEvent := e.peekPendingCompileEvent(task.ID)
+	hasEvent = hasEvent && len(event.variants) > 0
+	var hook servicepkg.CompletionHook
+	if hasEvent {
+		// The dataset's scheduling row is created before the completion's
+		// transaction: EnqueueTx never creates it, and creating it inside the
+		// transaction would self-block on its own row (U7a F1).
+		if err := knowledge_compile.EnsureScheduled(ctx, event.tenantID, task.DatasetID); err != nil {
+			common.Warn(fmt.Sprintf("COMPLETE-ENQUEUE-FAILED: task %s dataset %s: ensure: %v", task.ID, task.DatasetID, err))
+			e.clearPendingEnrichment(task.ID)
+			e.clearPendingCompileEvent(task.ID)
+			return false
+		}
+		hook = completionEnqueueHook(task, event)
+	}
+	settled, completionAfter, err := e.completeTask(ctx, task.ID, stamp, hook)
 	if err != nil {
 		if errors.Is(err, servicepkg.ErrVisionGenerationChanged) {
 			return e.failVisionGenerationChanged(ctx, task, err)
@@ -1132,10 +1148,19 @@ func (e *Ingestor) runTask(ctx context.Context, task *entity.IngestionTask) bool
 	e.recordTerminalPipelineLog(ctx, task, string(settled), "Task completed.")
 	e.markProgressTerminal(ctx, task, string(settled))
 	if settled == entity.TaskStatusDone {
-		// The earlier generation's rows this run did not rewrite go before the
-		// event, whose consumer reads the document's rows.
-		e.deleteForkCompileStale(ctx, task.ID)
-		e.publishPendingCompileEvent(ctx, task)
+		// The completion's doc_completed committed with COMPLETED. The earlier
+		// generation's rows this run did not rewrite go now; after a
+		// successful non-empty delete the non-re-arming D, C pair re-scopes
+		// the document to the rows left (design B2 (b')). The worker notify
+		// waits for both.
+		deleted := e.deleteForkCompileStale(ctx, task.ID)
+		pairAfter := func() {}
+		if deleted && hasEvent {
+			pairAfter = e.enqueueStaleRepair(ctx, task, event)
+		}
+		completionAfter()
+		pairAfter()
+		e.clearPendingCompileEvent(task.ID)
 	} else {
 		e.clearPendingCompileEvent(task.ID)
 		e.discardForkCompileDetached(ctx, task.ID)
@@ -1222,14 +1247,39 @@ func (e *Ingestor) markTerminalProgress(task *entity.IngestionTask) {
 // vision generation a fork run wrote its output in (nil for any other task):
 // the DONE gate's mismatch is tried once and returned, matched by errors.Is
 // on every try (P-RC267 U9).
-func (e *Ingestor) completeTask(ctx context.Context, taskID string, stamp *int32) (entity.TaskStatus, error) {
+func (e *Ingestor) completeTask(ctx context.Context, taskID string, stamp *int32, hook servicepkg.CompletionHook) (entity.TaskStatus, func(), error) {
 	var settled entity.TaskStatus
+	after := noCompletionAfter
 	_, err := backoff.Retry(ctx, func() (struct{}, error) {
 		var retryErr error
-		settled, retryErr = e.completeOrSettle(ctx, taskID, stamp)
+		settled, after, retryErr = e.completeOrSettle(ctx, taskID, stamp, hook)
 		return struct{}{}, retryErr
 	}, backoff.WithMaxTries(3))
-	return settled, err
+	if err != nil {
+		return settled, noCompletionAfter, err
+	}
+	return settled, after, nil
+}
+
+func noCompletionAfter() {}
+
+// completionEnqueueHook is the completion's hook: the document's doc_completed
+// enters the dataset's backlog in the transaction that moves the task to
+// COMPLETED (RC-649 U7b). The scheduling row exists (EnsureScheduled ran
+// before the transaction).
+func completionEnqueueHook(task *entity.IngestionTask, event pendingDocumentCompileEvent) servicepkg.CompletionHook {
+	return func(tx *gorm.DB) (func(), error) {
+		after, err := knowledge_compile.EnqueueTx(tx, event.tenantID, task.DatasetID, []knowledge_compile.BacklogEntry{{
+			DocID:     task.DocumentID,
+			EventType: string(knowledge_compile.EventTypeCompleted),
+			Variants:  event.variants,
+			TaskTypes: event.taskTypes,
+		}}, knowledge_compile.EnqueueOptions{})
+		if err != nil {
+			return noCompletionAfter, fmt.Errorf("COMPLETE-ENQUEUE-FAILED: %w", err)
+		}
+		return after, nil
+	}
 }
 
 // completeOrSettle marks the task COMPLETED, or - if the transition is
@@ -1243,32 +1293,38 @@ func (e *Ingestor) completeTask(ctx context.Context, taskID string, stamp *int32
 // settleToTerminal may act on the replacement's row. The gate's success
 // carries the status it persisted or found terminal, mapped as
 // settleToTerminal maps it.
-func (e *Ingestor) completeOrSettle(ctx context.Context, taskID string, stamp *int32) (entity.TaskStatus, error) {
+func (e *Ingestor) completeOrSettle(ctx context.Context, taskID string, stamp *int32, hook servicepkg.CompletionHook) (entity.TaskStatus, func(), error) {
+	settle := func() (entity.TaskStatus, func(), error) {
+		status, err := e.settleToTerminal(ctx, taskID)
+		return status, noCompletionAfter, err
+	}
 	if stamp != nil {
-		persisted, err := e.ingestionTaskSvc.MarkCompletedIfGeneration(ctx, taskID, *stamp)
+		persisted, after, err := e.ingestionTaskSvc.MarkCompletedIfGeneration(ctx, taskID, *stamp, hook)
 		if err == nil {
-			return terminalRunStatus(taskID, persisted)
+			status, err := terminalRunStatus(taskID, persisted)
+			return status, after, err
 		}
 		if errors.Is(err, servicepkg.ErrVisionGenerationChanged) {
-			return "", backoff.Permanent(err)
+			return "", noCompletionAfter, backoff.Permanent(err)
 		}
 		var ite *servicepkg.InvalidTaskTransitionError
 		if errors.As(err, &ite) && (ite.From == common.CREATED || ite.From == common.SCHEDULED) {
-			return "", backoff.Permanent(err)
+			return "", noCompletionAfter, backoff.Permanent(err)
 		}
 		if isTerminalTransitionError(err) {
-			return e.settleToTerminal(ctx, taskID)
+			return settle()
 		}
-		return "", err
+		return "", noCompletionAfter, err
 	}
-	persisted, err := e.ingestionTaskSvc.MarkCompleted(ctx, taskID)
+	persisted, after, err := e.ingestionTaskSvc.MarkCompleted(ctx, taskID, hook)
 	if err != nil {
 		if isTerminalTransitionError(err) {
-			return e.settleToTerminal(ctx, taskID)
+			return settle()
 		}
-		return "", err
+		return "", noCompletionAfter, err
 	}
-	return terminalRunStatus(taskID, persisted)
+	status, err := terminalRunStatus(taskID, persisted)
+	return status, after, err
 }
 
 // isTerminalTransitionError reports whether err is a state-machine transition
@@ -1690,20 +1746,14 @@ func (e *Ingestor) clearPendingCompileEvent(taskID string) {
 	e.compileEventsMu.Unlock()
 }
 
-func (e *Ingestor) publishPendingCompileEvent(ctx context.Context, task *entity.IngestionTask) {
-	if task == nil {
-		return
-	}
+// peekPendingCompileEvent returns the task's staged compile event without
+// removing it: the completion's hook may run on more than one try, and the
+// event leaves the map only when runTask has finished with it.
+func (e *Ingestor) peekPendingCompileEvent(taskID string) (pendingDocumentCompileEvent, bool) {
 	e.compileEventsMu.Lock()
-	event, ok := e.pendingCompileEvents[task.ID]
-	delete(e.pendingCompileEvents, task.ID)
-	e.compileEventsMu.Unlock()
-	if !ok || len(event.variants) == 0 {
-		return
-	}
-	if err := knowledge_compile.PublishCompleted(ctx, event.tenantID, task.DatasetID, task.DocumentID, event.variants, event.taskTypes); err != nil {
-		common.Logger.Warn(fmt.Sprintf("knowledge_compile: publish doc_completed for %s failed: %v", task.DocumentID, err))
-	}
+	defer e.compileEventsMu.Unlock()
+	event, ok := e.pendingCompileEvents[taskID]
+	return event, ok
 }
 
 func (e *Ingestor) recordTerminalPipelineLog(ctx context.Context, ingestionTask *entity.IngestionTask, status, message string, causes ...error) {

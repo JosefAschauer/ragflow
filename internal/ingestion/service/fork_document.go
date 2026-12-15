@@ -24,6 +24,7 @@ import (
 	forkworker "ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/ingestion/knowledge_compile"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	taskpkg "ragflow/internal/ingestion/task"
 	"ragflow/internal/server"
@@ -424,16 +425,21 @@ func (e *Ingestor) keepForkCompileRows(taskID string) {
 
 // deleteForkCompileStale deletes the rows of the document's earlier generation
 // that the finished compile did not rewrite (StaleIDs), after the task settled
-// DONE and before its event is published. It runs under the discard's fence; a
-// failure leaves the stale rows searchable.
-func (e *Ingestor) deleteForkCompileStale(ctx context.Context, taskID string) {
+// DONE. The completion's event committed with COMPLETED first; on a successful
+// non-empty delete the caller enqueues the D, C pair that re-scopes the document
+// to the rows left (enqueueStaleRepair, design B2 (b')), and the worker notify
+// waits for both. It runs under the discard's fence; a failure leaves the stale
+// rows searchable. It returns true only when StaleIDs was non-empty and the
+// delete succeeded: no slot, nothing to delete, a skipped delete and a failed
+// delete all return false.
+func (e *Ingestor) deleteForkCompileStale(ctx context.Context, taskID string) bool {
 	slot := e.forkCompileSlotOf(taskID)
 	if slot == nil || len(slot.rec.StaleIDs) == 0 {
-		return
+		return false
 	}
 	if err := slot.leaseCtx.Err(); err != nil {
 		common.Warn(fmt.Sprintf("STALE-DELETE-SKIPPED: task %s: the run lease context is done (%v)", taskID, err))
-		return
+		return false
 	}
 	rec := slot.rec
 	slot.rec.StaleIDs = nil
@@ -441,7 +447,41 @@ func (e *Ingestor) deleteForkCompileStale(ctx context.Context, taskID string) {
 	defer cancel()
 	if err := forkCompileDeleter(dctx, rec.TenantID, rec.KbID, rec.StaleIDs); err != nil {
 		common.Warn(fmt.Sprintf("STALE-DELETE-FAILED: task %s dataset %s: %v", taskID, rec.KbID, err))
+		return false
 	}
+	return true
+}
+
+// staleRepairTimeout bounds the stale repair pair's transaction. It is above the
+// lab's 50 s lock wait, so MySQL answers first; the stale delete it repairs is
+// itself detached from the task's context.
+const staleRepairTimeout = 60 * time.Second
+
+// enqueueStaleRepair enqueues the document's D, C pair after a successful stale
+// delete: the delete removed rows the committed doc_completed's consumer would
+// otherwise still read, so D strips the document's contribution and C
+// rebuilds it from the rows left (design B2 (b')). It is OnlyIfScheduled (the
+// completion's EnsureScheduled created the row) and NoRearm (a failed dataset
+// stays failed). The transaction holds nothing else. A failure is logged and
+// never fails the run; the returned after, never nil, wakes the workers once
+// the pair committed.
+func (e *Ingestor) enqueueStaleRepair(ctx context.Context, task *entity.IngestionTask, event pendingDocumentCompileEvent) func() {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), staleRepairTimeout)
+	defer cancel()
+	after := func() {}
+	err := dao.DB.WithContext(rctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		after, err = knowledge_compile.EnqueueTx(tx, event.tenantID, task.DatasetID, []knowledge_compile.BacklogEntry{
+			{DocID: task.DocumentID, EventType: string(knowledge_compile.EventTypeDeleted)},
+			{DocID: task.DocumentID, EventType: string(knowledge_compile.EventTypeCompleted), Variants: event.variants, TaskTypes: event.taskTypes},
+		}, knowledge_compile.EnqueueOptions{OnlyIfScheduled: true, NoRearm: true})
+		return err
+	})
+	if err != nil {
+		common.Warn(fmt.Sprintf("STALE-REPAIR-FAILED: task %s dataset %s: %v", task.ID, task.DatasetID, err))
+		return func() {}
+	}
+	return after
 }
 
 // forkSweepInterval paces the purge sweep for fork-profile documents (rebase

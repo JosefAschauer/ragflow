@@ -319,7 +319,7 @@ func TestPipelineE2E_PipelineExecutor(t *testing.T) {
 
 			// Verify final task status can be marked completed
 			ingestSvc := service.NewIngestionTaskService()
-			persisted, err := ingestSvc.MarkCompleted(ctx, taskID)
+			persisted, _, err := ingestSvc.MarkCompleted(ctx, taskID, nil)
 			if err != nil {
 				t.Fatalf("MarkCompleted failed: %v", err)
 			}

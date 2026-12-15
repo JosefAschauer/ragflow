@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
+	"gorm.io/gorm"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -18,10 +19,11 @@ import (
 	"ragflow/internal/ingestion/testutil"
 )
 
-// RC-650 X10 P10.5: a doc_completed publish that fails after DONE is logged
-// and lost; nothing retries it.
+// RC-650 X10 P10.5, remapped by RC-649 U7b: the completion's doc_completed is
+// enqueued in the completion transaction, so a failing enqueue fails the
+// completion instead of being logged and lost.
 
-// failingPublisher refuses every doc event and counts the attempts.
+// failingPublisher refuses every transactional enqueue and counts the attempts.
 type failingPublisher struct {
 	*knowledge_compile.FakeScheduler
 	mu       sync.Mutex
@@ -31,12 +33,14 @@ type failingPublisher struct {
 
 var errPublishRefused = errors.New("backlog append refused")
 
-func (p *failingPublisher) Publish(_ context.Context, _, _, docID, eventType string, _, _ []string) error {
+func (p *failingPublisher) EnqueueTx(_ *gorm.DB, _, _ string, entries []knowledge_compile.BacklogEntry, _ knowledge_compile.EnqueueOptions) (func(), error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.attempts++
-	p.events = append(p.events, eventType+"/"+docID)
-	return errPublishRefused
+	for _, entry := range entries {
+		p.events = append(p.events, entry.EventType+"/"+entry.DocID)
+	}
+	return func() {}, errPublishRefused
 }
 
 func (p *failingPublisher) attemptCount() int {
@@ -45,10 +49,11 @@ func (p *failingPublisher) attemptCount() int {
 	return p.attempts
 }
 
-// TestRC650X10P105_PublishFailureIsLoggedNotRetried drives a completed run
-// whose compile publish fails: the task stays COMPLETED, the publish is tried
-// once, the staged event is gone and the failure is logged as a warning.
-func TestRC650X10P105_PublishFailureIsLoggedNotRetried(t *testing.T) {
+// TestRC650X10P105_EnqueueFailureFailsTheCompletion drives a finished run whose
+// completion's enqueue fails: the enqueue is part of the completion
+// transaction, so the task stays RUNNING, every backoff try attempts the
+// enqueue, the staged event is cleared and the failure is logged (RC-649 U7b).
+func TestRC650X10P105_EnqueueFailureFailsTheCompletion(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	cleanup := testutil.ReplaceDBForTest(t, db)
 	defer cleanup()
@@ -74,34 +79,28 @@ func TestRC650X10P105_PublishFailureIsLoggedNotRetried(t *testing.T) {
 	}
 	task := &entity.IngestionTask{ID: taskID, DocumentID: docID, DatasetID: "kb-1", Status: common.RUNNING}
 
-	if !ingestor.runTask(t.Context(), task) {
-		t.Fatal("runTask = false, want true: a failed publish does not undo DONE")
+	if ingestor.runTask(t.Context(), task) {
+		t.Fatal("runTask = true, want false: a failed enqueue fails the completion")
 	}
 
 	stored, err := dao.NewIngestionTaskDAO().GetByID(t.Context(), db, taskID)
 	if err != nil {
 		t.Fatalf("load task: %v", err)
 	}
-	if stored.Status != common.COMPLETED {
-		t.Fatalf("task status = %s, want COMPLETED", stored.Status)
+	if stored.Status != common.RUNNING {
+		t.Fatalf("task status = %s, want RUNNING: the completion rolled back", stored.Status)
 	}
-	if got := pub.attemptCount(); got != 1 {
-		t.Fatalf("publish attempts = %d, want exactly 1", got)
+	if got := pub.attemptCount(); got != 3 {
+		t.Fatalf("enqueue attempts = %d, want 3 (one per backoff try)", got)
 	}
 	if want := string(knowledge_compile.EventTypeCompleted) + "/" + docID; pub.events[0] != want {
-		t.Fatalf("published %q, want %q", pub.events[0], want)
+		t.Fatalf("enqueued %q, want %q", pub.events[0], want)
 	}
 	if compileSlotHolds(ingestor, taskID) {
-		t.Fatal("staged compile event still held after the failed publish, want it gone")
+		t.Fatal("staged compile event still held after the failed completion, want it cleared")
 	}
-	warned := logs.FilterLevelExact(zapcore.WarnLevel).FilterMessageSnippet("publish doc_completed for " + docID).All()
-	if len(warned) != 1 || !strings.Contains(warned[0].Message, errPublishRefused.Error()) {
-		t.Fatalf("warnings = %+v, want one naming %s and the publish error", logs.All(), docID)
-	}
-
-	// Nothing is left for a later pass to retry.
-	ingestor.publishPendingCompileEvent(t.Context(), task)
-	if got := pub.attemptCount(); got != 1 {
-		t.Fatalf("publish attempts after a second pass = %d, want still 1", got)
+	failed := logs.FilterMessageSnippet("COMPLETE-ENQUEUE-FAILED").All()
+	if len(failed) == 0 || !strings.Contains(failed[0].Message, errPublishRefused.Error()) {
+		t.Fatalf("logs = %+v, want a COMPLETE-ENQUEUE-FAILED line naming the enqueue error", logs.All())
 	}
 }

@@ -48,7 +48,7 @@ func TestCompleteTaskRetriesThenReturnsNotFound(t *testing.T) {
 		_ = db.Callback().Update().Remove(name)
 	})
 
-	_, err := newUnitIngestor("test", 1).completeTask(t.Context(), taskID, nil)
+	_, _, err := newUnitIngestor("test", 1).completeTask(t.Context(), taskID, nil, nil)
 	if !errors.Is(err, common.ErrTaskNotFound) {
 		t.Fatalf("completeTask = %v; want common.ErrTaskNotFound", err)
 	}

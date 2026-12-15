@@ -585,7 +585,7 @@ func TestStampedCompletionOfAMissingTaskRetries(t *testing.T) {
 	f := newDoneGateFixture(t)
 	locking, _ := onTaskReads(t, f.db, nil)
 	stamp := int32(gateDatasetGeneration)
-	if _, err := f.ingestor.completeTask(t.Context(), "task-gone", &stamp); !errors.Is(err, common.ErrTaskNotFound) || locking() != 3 {
+	if _, _, err := f.ingestor.completeTask(t.Context(), "task-gone", &stamp, nil); !errors.Is(err, common.ErrTaskNotFound) || locking() != 3 {
 		t.Fatalf("completeTask = %v after %d gate calls; want ErrTaskNotFound after three", err, locking())
 	}
 }

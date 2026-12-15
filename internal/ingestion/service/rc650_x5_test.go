@@ -48,24 +48,38 @@ func x5Record(ctx context.Context, tenantID, kbID string, ids []string) x5Delete
 	return x5Delete{tenant: tenantID, kb: kbID, ids: append([]string(nil), ids...), live: ctx.Err() == nil, deadline: deadline}
 }
 
-// x5Publisher records what the DONE publish carries and how many deletes had
-// been issued when it happened.
-type x5Publisher struct {
-	*knowledge_compile.FakeScheduler
-	mu               sync.Mutex
-	variants         [][]string
-	taskTypes        [][]string
-	deletesAtPublish []int
-	count            func() int
+// x5Entry is one backlog entry the run enqueued, with how many deletes had been
+// issued when it was enqueued.
+type x5Entry struct {
+	eventType        string
+	variants         []string
+	taskTypes        []string
+	deletesAtEnqueue int
 }
 
-func (p *x5Publisher) Publish(ctx context.Context, tenantID, datasetID, docID, eventType string, variants, taskTypes []string) error {
+// x5Publisher records what the run enqueues (the completion's doc_completed
+// and the stale repair pair) and how many deletes had been issued at each
+// enqueue.
+type x5Publisher struct {
+	*knowledge_compile.FakeScheduler
+	mu        sync.Mutex
+	entries   []x5Entry
+	variants  [][]string
+	taskTypes [][]string
+	count     func() int
+}
+
+func (p *x5Publisher) EnqueueTx(tx *gorm.DB, tenantID, datasetID string, entries []knowledge_compile.BacklogEntry, opts knowledge_compile.EnqueueOptions) (func(), error) {
 	p.mu.Lock()
-	p.variants = append(p.variants, variants)
-	p.taskTypes = append(p.taskTypes, taskTypes)
-	p.deletesAtPublish = append(p.deletesAtPublish, p.count())
+	for _, entry := range entries {
+		p.entries = append(p.entries, x5Entry{eventType: entry.EventType, variants: entry.Variants, taskTypes: entry.TaskTypes, deletesAtEnqueue: p.count()})
+		if entry.EventType == string(knowledge_compile.EventTypeCompleted) {
+			p.variants = append(p.variants, entry.Variants)
+			p.taskTypes = append(p.taskTypes, entry.TaskTypes)
+		}
+	}
 	p.mu.Unlock()
-	return p.FakeScheduler.Publish(ctx, tenantID, datasetID, docID, eventType, variants, taskTypes)
+	return p.FakeScheduler.EnqueueTx(tx, tenantID, datasetID, entries, opts)
 }
 
 type x5Run struct {
@@ -344,14 +358,20 @@ func TestRC650X5P59_DiscardAndStaleDelete(t *testing.T) {
 		}
 	})
 
-	t.Run("D11 DONE deletes exactly StaleIDs, before the event is published", func(t *testing.T) {
+	t.Run("D11 DONE deletes exactly StaleIDs; the event commits before it and the pair follows it", func(t *testing.T) {
 		r := x5NewRun(t)
 		if status := r.deliver(); status != common.COMPLETED {
 			t.Fatalf("task %s; want COMPLETED", status)
 		}
 		x5OneDelete(t, r, x5Stale)
-		if len(r.pub.deletesAtPublish) != 1 || r.pub.deletesAtPublish[0] != 1 {
-			t.Fatalf("deletes issued at publish time %v; want the stale delete before the publish", r.pub.deletesAtPublish)
+		completed, deleted := string(knowledge_compile.EventTypeCompleted), string(knowledge_compile.EventTypeDeleted)
+		var got []string
+		var at []int
+		for _, entry := range r.pub.entries {
+			got, at = append(got, entry.eventType), append(at, entry.deletesAtEnqueue)
+		}
+		if !reflect.DeepEqual(got, []string{completed, deleted, completed}) || !reflect.DeepEqual(at, []int{0, 1, 1}) {
+			t.Fatalf("enqueued %v with deletes issued %v; want [doc_completed doc_deleted doc_completed] at [0 1 1]", got, at)
 		}
 	})
 
@@ -677,8 +697,12 @@ func TestRC650X5P511_ClearSiteInventory(t *testing.T) {
 		t.Errorf("handleAndExecute: claimTask at %d, slot open at %d, execute at %d; want the slot opened after the claim and before the run", claim, open, execute)
 	}
 	run := x5FuncBody(t, service, "func (e *Ingestor) runTask(")
-	stale, publish := strings.Index(run, "e.deleteForkCompileStale("), strings.Index(run, "e.publishPendingCompileEvent(")
-	if stale < 0 || publish < stale {
-		t.Errorf("runTask: stale delete at %d, publish at %d; want the stale delete first", stale, publish)
+	stale, repair := strings.Index(run, "e.deleteForkCompileStale("), strings.Index(run, "e.enqueueStaleRepair(")
+	clearDone := strings.Index(run[max(repair, 0):], "e.clearPendingCompileEvent(task.ID)")
+	if stale < 0 || repair < stale || clearDone < 0 {
+		t.Errorf("runTask: stale delete at %d, repair pair at %d, clear after the pair at %d; want the delete, then the pair, then the clear", stale, repair, clearDone)
+	}
+	if strings.Contains(service, "publishPendingCompileEvent") {
+		t.Error("ingestion_service.go still names publishPendingCompileEvent; the completion's event is enqueued in the completion transaction")
 	}
 }

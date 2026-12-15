@@ -975,7 +975,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   the marker); the fork document PATCH's `WriteParserConfig` (document config, then the enrichment
   marker); dataset create (new knowledgebase row, then the new profile row); the DONE gate
   (`MarkCompletedIfGeneration`: the ingestion task `FOR UPDATE`, then the knowledgebase row
-  `FOR SHARE`; P-RC267 U9); the vision settings record (`RecordVisionSettingsAt`: the profile row
+  `FOR SHARE`; with a staged compile event, then the `knowledge_compile_docs` row `FOR UPDATE` and its backlog rows
+  (RC-649 U7b); P-RC267 U9); the unstamped completion (`MarkCompleted` → `transitionTx`: the task's status CAS, then
+  the `knowledge_compile_docs` row; RC-649 U7b); the vision settings record (`RecordVisionSettingsAt`: the profile row
   only, `FOR UPDATE`, then its update; P-RC267 U9); `UpdateConfig`
   callers lock the knowledgebase row first when they lock it at all (F-e's update); the backfill
   takes the profile row first and then inserts document configs, without the knowledgebase lock (a
@@ -1004,7 +1006,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   by transaction; autocommit statements, GORM's implicit single-write transactions and plain reads
   are not recorded) in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
   `TestDeleteDatasetFollowsTheLockOrder` (with a document, its config and a range-ledger row),
-  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRebuildConnectorFollowsTheLockOrder`,
+  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRC649U7bL1g*`, `TestRebuildConnectorFollowsTheLockOrder`,
   `TestForkApplyParserConfigLocksAllDocumentsBeforeTasks`,
   `TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows` (first touches),
   `TestDeleteUserLocksRowsInIdOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, the refusal by
@@ -5615,7 +5617,10 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   clear site (user cancel, timeout, plain failure, non-DONE settle, vision-generation refusal, recovered panic, the
   compile's own failure) and deletes nothing when the slot's lease context is done (lost lease or root cancel). At DONE,
   `keepForkCompileRows` hands `NewIDs` to the DONE generation (a later panic deletes nothing) and
-  `deleteForkCompileStale` deletes `StaleIDs` under the same fence before the compile event is published.
+  `deleteForkCompileStale` deletes `StaleIDs` under the same fence after the completion's
+  `doc_completed` committed with COMPLETED (RC-649 U7b); a successful non-empty stale delete is followed by the
+  non-re-arming `doc_deleted, doc_completed` pair (`enqueueStaleRepair`, `OnlyIfScheduled`), and the worker notify
+  waits for both.
   `task.DeleteForkCompileIDs` pages the delete (1000 per page, `kb_id` on every page, stops on error).
 - Shared helpers: `loadCompiledState` and `staleCompiledIDs` (`pipeline_executor.go`) serve both the pipeline
   reconcile and the fork compile. `internal/engine/testdata/compile_sites.tsv`: nine new rows (`runForkDocument`,
