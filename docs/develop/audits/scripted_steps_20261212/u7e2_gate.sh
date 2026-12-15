@@ -181,7 +181,8 @@ mutants)
     failing=$(grep -o -- "^--- FAIL: ${PFX}[A-Za-z0-9]*_" "$log.blk" 2>/dev/null | sed "s/--- FAIL: ${PFX}//; s/_\$//" | sort -u | tr '\n' ' ')
     unkilled=(); for c in ${MUT_CELLS[$id]}; do [[ " $failing " == *" $c "* ]] || unkilled+=("$c"); done
     if [ -z "$failing" ] && ! grep -q -- "^--- PASS: ${PFX}" "$log.blk" 2>/dev/null; then v="INVALID (no pin ran: build error?)"; bad=1
-    elif [ ${#unkilled[@]} -eq 0 ]; then v="KILLED (failing: $failing)"
+    elif [ ${#unkilled[@]} -eq 0 ] && ! grep -q "recorder: mysql error 1213" "$log.blk"; then v="PARTIAL (failing: $failing, but no recorded 1213: not the cycle)"; bad=1
+    elif [ ${#unkilled[@]} -eq 0 ]; then v="KILLED (failing: $failing; 1213 recorded)"
     elif [ -n "$failing" ]; then v="PARTIAL (failing: $failing; not failing: ${unkilled[*]})"; bad=1
     else v="SURVIVED"; bad=1; fi
     echo -e "$id\t$v" | tee -a "$tsv"

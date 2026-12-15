@@ -104,8 +104,16 @@ transaction (`Statement.ConnPool` implements `gorm.TxCommitter`):
   (P7bc) in a goroutine and requires `mysqltest.AwaitLockWait` to see it wait. Then it releases P-B.
 
 A deadlock recorder, registered on the same db for every statement (no marker filter; `After` on create, update,
-delete, query, row and raw), records each statement error for which `dao.IsLockConflict` is true. `DeleteTx`'s silent
-retry cannot hide a deadlock from it.
+delete, query, row and raw), records the MySQL error number (`errors.As` to `*mysqldriver.MySQLError`) of each statement
+error for which `dao.IsLockConflict` is true, so a 1213 (deadlock) and a 1205 (lock wait timeout) are told apart
+(Terra r1 F3). `DeleteTx`'s silent retry cannot hide a deadlock from it. Every recorded entry is `t.Logf`-ed as
+`recorder: mysql error <number>: <SQL>` (the gate's mutant verdict greps `recorder: mysql error 1213`).
+
+The wait check (Terra r1 F2). `AwaitLockWait` accepts any wait in the database. After it returns true, the cell also
+queries `performance_schema.data_lock_waits` joined to `data_locks` (D10m's query shape,
+`rc649_u7d_delete_mysql_integration_test.go:68-80`) and requires: the waiting lock is on `knowledgebase` (P7bd mode `X`,
+P7bc mode `S`), and the waiting transaction holds a granted record `X` lock on `document` (P7bd) or `ingestion_task`
+(P7bc). On a miss it calls `mysqltest.DumpLockState` before failing.
 
 Every wait is bounded: pauses 60 s, results 60 s, and a `t.Cleanup` that waits for every goroutine (D10m's shape). A
 missed pause (the marker never reached P-A or P-B) fails the cell by name.
@@ -114,14 +122,19 @@ missed pause (the marker never reached P-A or P-B) fails the cell by name.
 
 | Cell | Input | Expected | Label |
 |---|---|---|---|
-| P7bd | the interleaving with M6 (`deleteDocumentFull("doc-late")`) | (i) both pauses were hit; (ii) M6 was seen waiting while `DeleteTx` was paused at P-B; (iii) `DeleteTx` returns nil; (iv) M6 returns within 60 s of the release, and its error, if any, is not a lock conflict (`!dao.IsLockConflict`) — pin the exact value HEAD gives (nil, or its error class by `errors.Is`) and report it; (v) the deadlock recorder is empty; (vi) after both: no knowledgebase row `kb-1`, no kc row `kb-1` or `aaa-old-kb`, kc row `team-kb` remains | NEW (RED with the mutant) |
-| P7bc | the interleaving with M1 (`MarkCompletedIfGeneration("task-late", stamp, hook)`) | (i)-(iii) and (v) as P7bd; (iv) M1 returns within 60 s of the release with `errors.Is(err, service.ErrVisionGenerationChanged)` (the kb row is gone when its share lock is granted); (vi) `task-late` is still RUNNING; no backlog row for `kb-1`; the kc rows as P7bd | NEW (RED with the mutant) |
+| P7bd | the interleaving with M6 (`deleteDocumentFull("doc-late")`) | (i) both pauses were hit; (ii) M6 was seen waiting, by the wait check, on the knowledgebase row (X) while holding the `document` row X, with `DeleteTx` paused at P-B; (iii) `DeleteTx` returns nil; (iv) M6 returns within 60 s of the release with a non-nil error that is not a lock conflict (`!dao.IsLockConflict`) and whose text contains `knowledgebase kb-1 not found` (lead-checked, Terra r1 F1: the counter UPDATE matches 0 rows once `DeleteTx` committed, `document_crud.go:834-836`, and M6's row transaction rolls back); (v) the recorder holds no 1213 and no 1205; (vi) after both: no knowledgebase row `kb-1`, no kc row `kb-1` or `aaa-old-kb`, kc row `team-kb` remains; the `document` row `doc-late` **remains** (M6 rolled back; see "Residual"); no backlog row for `kb-1` | NEW (RED with the mutant) |
+| P7bc | the interleaving with M1 (`MarkCompletedIfGeneration("task-late", stamp, hook)`) | (i), (iii) and (v) as P7bd; (ii) M1 was seen waiting, by the wait check, on the knowledgebase row (S) while holding the `ingestion_task` row X; (iv) M1 returns within 60 s of the release with `errors.Is(err, service.ErrVisionGenerationChanged)` (the kb row is gone when its share lock is granted); (vi) `task-late` is still RUNNING; no backlog row for `kb-1`; the kc rows as P7bd | NEW (RED with the mutant) |
 
 Why the mutant goes red (design A4; the reason the pin exists): with the dataset's kc delete before the knowledgebase
 delete, `DeleteTx` holds the kc row at P-B but not yet the knowledgebase row. M6 takes the document, then the
 knowledgebase row X, then waits for the kc row; M1 takes the task, then the knowledgebase row S, then waits for the kc
 row. Released, `DeleteTx` deletes the knowledgebase row and waits for M6 or M1: a cycle, and InnoDB raises 1213 on one
 side. The recorder sees it either way.
+
+**Residual (Terra r1 F1, lead).** On HEAD a document committed after the user delete's snapshot, in a dataset the
+delete removes, outlives it: the delete never saw it, and a racing document delete rolls back on the missing
+knowledgebase row. P7b pins that row's survival as today's behaviour; it is not a lock-order question and U7 does not
+change it. Recorded for the register.
 
 ## Fixed command list
 
@@ -132,7 +145,7 @@ side. The recorder sees it either way.
 |---|---|---|
 | 1 | `bash $S/wt_setup.sh $WT $B $S/u7e2_anchors.txt`; then Serena `find_referencing_symbols` on `DeleteTx` and `deleteDocumentFull` (report the list) | no `DONE` line |
 | 2 | Write the pin file (both cells). `$G go`, then `$G it` | any STOP: fix, rerun 2 (three cycles at most) |
-| 3 | Write the mutant `di-u7e2-kc-delete-early` (table below) and observe it by hand once: apply it, run `$G it` (expect `STOP step=it-di` with both cells FAILING by name and a lock-conflict line in the log), then `git -C $WT checkout -- .` | either cell passes with the mutant: the interleaving does not reach the cycle; stop and report the log (the P-B wait and the recorder output) |
+| 3 | Write the mutant `di-u7e2-kc-delete-early` (table below) and observe it by hand once: apply it, run `$G it` (expect `STOP step=it-di` with both cells FAILING by name and a recorder line with error number 1213 in each cell's output), then `git -C $WT checkout -- .` | either cell passes with the mutant: the interleaving does not reach the cycle; stop and report the log (the P-B wait and the recorder output) |
 | 4 | Commit, staged by name: "test(document): RC-649 U7e2 P7b user delete racing a document delete and a completion on MySQL". The body names the two cells, the two pauses and the recorder. Trailers below | the worktree is not clean after the commit |
 | 5 | `git -C $WT diff` of the mutant `> $EV/mutants/di-u7e2-kc-delete-early.patch` (re-apply, save, checkout); `$G mutants` | SURVIVED or PARTIAL: strengthen the pin, amend, rerun 2-5 |
 | 6 | Report | none |
@@ -147,7 +160,7 @@ Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3
 **Stop rule.**
 - At most three fix-and-rerun cycles on one step. Then stop and report in the fixed shape: UNIT, VERDICT, REASON,
   EVIDENCE (log lines), SCOPE.
-- A 1213 on HEAD (the recorder fires without the mutant) is **a lock-order defect, not a flake**: stop at once, no
+- A 1213 or 1205 on HEAD (the recorder fires without the mutant) is **a lock-order defect, not a flake**: stop at once, no
   retry, and report the log with `DumpLockState` output.
 - Never edit the gate script. Never merge or push.
 - Never touch the main checkout, the production containers, the lab app containers or `localhost:6333`.
@@ -189,3 +202,14 @@ Lead, session 15l: the anchors match `b96c53e068` (all 29 lines). `CHECK_NAMES=0
   block, and a runner exit of 1 is a test result, not an environment failure (`runner_ok`). The gate's own stdout line
   was lost by the background-task capture; the log is the evidence.
 A red cited test at step 2 that is not a `TestRC649U7e2` test is a STOP to report, not a fix.
+
+## Review record
+
+Terra r1 (`audits/rc649_u7e2_brief_review_terra_r1.md`), REWORK (brief text only); Codex gpt-6.1-terra high through the
+`codex-code-reviewer` agent. Q1 (no wait cycle on HEAD, a cycle with the mutant) and Q2 (P-A rows invisible, no block)
+verified clean. The lead checked F1 against `document_crud.go:815-836` before folding:
+- F1: M6's HEAD result is the plain `knowledgebase kb-1 not found` error, and doc-late survives. Pinned, and recorded
+  as a residual.
+- F2: the wait check names the knowledgebase wait and the held document / ingestion_task X lock.
+- F3: the recorder keeps the MySQL number; cells forbid 1213 and 1205; the gate scores a mutant KILLED only with a
+  recorded 1213 (`u7e2_gate.sh`, lead edit).

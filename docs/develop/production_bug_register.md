@@ -13662,7 +13662,21 @@ not counted in the tally.
     - Prod: **C** (test isolation).
     - Lab: **C** (light). Both files are vendored under `vision_sidecar/vendor/test/unit_test/api/apps/restful_apis/`.
       Not read: whether any lab sidecar suite collects them. No runtime reach in the lab either.
-    - Next free register number: **RC-773**.
+  - **RC-773 (lab Go, pre-existing; found by the U7e2 brief review, Terra r1 F1, lead-read 2026-12-15 at
+    `b96c53e068`): a document committed after admin user delete's snapshot, in a dataset the delete removes, outlives
+    the delete as an orphan row.**
+    - Where: `loadUserDeletionData` (`user_delete.go:337-372`) fixes `documentIDs` before the row transaction, and
+      `deleteDatabaseRows` deletes documents by that list only (`:1154`). A later document of a removed dataset is not
+      deleted. A racing document delete then rolls back on the gone knowledgebase row
+      (`document_crud.go:834-836`, "knowledgebase … not found"), so the row stays.
+    - Effect: an orphan `document` row, and with an upload its `file2document` and `file` rows, whose dataset is gone.
+      Nothing lists it through a dataset. No cross-tenant read follows.
+    - Reach: an upload or document create committed inside the user delete's window. Admin-only route, rare.
+    - Pinned as today's behaviour by U7e2 P7bd (vi) (RC-649 U7e2 brief, "Residual"). U7 does not change it.
+    - Prod: not read (relay to the prod session for class).
+    - Lab: **C**. Trigger: the next unit that touches `loadUserDeletionData` or the dataset-delete late-insert guard
+      (`dataset_delete_late_insert_mysql_integration_test.go` is that guard's precedent).
+    - Next free register number: **RC-774**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
