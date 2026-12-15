@@ -76,7 +76,7 @@ declare -A MUT_CELLS=(
   [ku-u7a-ensure-overwrites]="A8"
   [ku-u7a-role-miss-as-nopub]="P10"
   [ki-u7a-plain-max]="P7c" [ki-u7a-locking-max]="P7d"
-  [au-u7a-gated-on-absence]="P9b" [au-u7a-no-clamp]="P9c" [au-u7a-column-only-check]="P9d"
+  [au-u7a-gated-on-absence]="P9b" [au-u7a-no-clamp]="P9c" [au-u7a-negative-needs-backlog]="P9c" [au-u7a-column-only-check]="P9d"
   [au-u7a-not-in-errors-is]="P9d" [au-u7a-lowers-counter]="P9e"
   [ai-u7a-no-column-add]="P9m")
 

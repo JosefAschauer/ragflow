@@ -135,7 +135,9 @@ otherwise stop and report it. An empty section is a valid answer.
      - State switch, the same as today's for every entry:
        - a failed row is re-armed (pending, `claim_attempts` 0) only when `rearm` is set **and** some entry's type
          re-arms;
-       - otherwise a row that is not running becomes pending.
+       - a failed row that is not re-armed **stays failed** (with `NoRearm`, or with no re-arming type);
+       - any other row that is not running becomes pending. This is today's `switch` (`scheduler.go:344-357`)
+         unchanged: the failed case comes first (Terra r1 F1).
      - It sets `row.TenantID` when empty, sets `row.LastQueuePosition += n`, and calls `tx.Save(row)`.
      - **It never reads `MAX(queue_position)` of the backlog, plain or locking, and never takes the larger of counter
        and MAX.** The counter is the only source; the migration and the fixtures keep it at or above every backlog
@@ -176,8 +178,11 @@ otherwise stop and report it. An empty section is a valid answer.
    - `requireQueueCounter`:
      - kc table absent → nil;
      - column absent → `errQueueCounterMissing`;
+     - any row with `last_queue_position < 0` → `errQueueCounterBehind`. This holds whether or not the backlog
+       table exists (design `:210`; Terra r1 F5);
      - backlog table present and any row with `last_queue_position < max(COALESCE(MAX(backlog.queue_position), 0), 0)`
-       → `errQueueCounterBehind`. This covers a negative counter.
+       → `errQueueCounterBehind`.
+     - The backfill also raises a negative counter to 0 when the backlog table is absent.
    - **Both statements are single, dialect-neutral SQL**: a correlated subquery with `CASE WHEN … > 0 THEN … ELSE 0
      END`. Do not use `GREATEST`, which does not exist in SQLite, or an `UPDATE … JOIN`. The same text runs in the
      sqlite cells (P9a-e) and the MySQL cell (P9m); otherwise the sqlite pins test a sibling of what the lab runs. The
@@ -204,16 +209,16 @@ installed with `SetScheduler` and restored in `t.Cleanup`, unless the row says o
 | P10 | ku | a publish-only fake installed (a local type with `Publish` only). (i) `EnqueueTx` inside a `db.Transaction` whose closure first inserts a cause row (any small table the test migrates), then returns `EnqueueTx`'s error. (ii) `EnsureScheduled` | (i) an error naming the fake's type; the cause row is absent after the transaction (rolled back); (ii) an error | NEW |
 | A2 | ku | `OnlyIfScheduled`, no kc row | no kc row created, no backlog row, `after` non-nil, nil error | NEW |
 | A3 | ku | no `OnlyIfScheduled`, no kc row | error (`errors.Is` the sentinel), no kc row created, no backlog row | NEW |
-| A4 | ku | (i) a row seeded with counter 5, empty backlog: `EnqueueTx` with 3 entries (d1, d2, d3) → commit; then `Publish` d4. (ii) `Publish`, `EnqueueTx`, `Publish` on a fresh row | (i) positions 6, 7, 8 in entry order, counter 8; d4 at 9, counter 9. (ii) positions strictly increasing and contiguous from 1, in call order | NEW |
+| A4 | ku | (i) a row seeded with counter 5, empty backlog: `EnqueueTx` with 3 entries (d1, d2, d3) → commit; then `Publish` d4. (ii) `Publish`, `EnqueueTx`, `Publish` on a fresh row | (i) positions 6, 7, 8 in entry order, counter 8; d4 at 9, counter 9. (ii) positions strictly increasing and contiguous from 1, in call order. (iii) the stored rows of (i) keep each entry's `EventType`, `Variants` and `TaskTypes` (non-empty, different per entry), compared field by field, not through `pairs()` (Terra r1 F4) | NEW |
 | A5 | ku | failed row (`state` failed, `claim_attempts` 3): (i) `doc_deleted` with `NoRearm`; (ii) `doc_deleted` without; (iii) `doc_completed` without | (i) stays failed, attempts 3; (ii) pending, attempts 0; (iii) stays failed, attempts 3 | NEW |
 | A6 | ku | a recording `engine.MessageQueue` fake on the scheduler (only `PublishKnowledgeCompile` needs to record; the other methods may panic). (i) `EnqueueTx` in a tx, commit, then `after()`. (ii) `EnqueueTx` in a tx that rolls back | (i) no notify recorded before `after()`, exactly one after it; (ii) no backlog row and the counter unchanged (re-read from the DB) | NEW |
-| A7 | ku | `FakeScheduler`: `EnqueueTx` with `OnlyIfScheduled` before and after `EnsureScheduled`, then without it on a missing dataset | before: `PublishedCount` 0; after: the entries recorded in order and `after()` pushes one notify (`SubscribeNotify` channel or `notifyCh`); missing without the option: error | NEW |
+| A7 | ku | `FakeScheduler`: `EnqueueTx` with `OnlyIfScheduled` before and after `EnsureScheduled`, then without it on a missing dataset | before: `PublishedCount` 0; after: the entries recorded in order and `after()` pushes one notify (`SubscribeNotify` channel or `notifyCh`); missing without the option: error. Plus a failed fake row (state set in the test): `doc_deleted` with `NoRearm` stays failed; without it, pending (Terra r1 R2) | NEW |
 | A8 | ku | `EnsureScheduled` on sqlite: (i) a missing row; (ii) an existing row with state failed, counter 7, attempts 2, tenant t1, called with tenant t2; (iii) twice in a row | (i) row with the tenant, counter 0, state `idle`; (ii) row unchanged in every column; (iii) no error | NEW |
 | P7c | ki | MySQL (`openOrderMySQL`-shaped throwaway database; real `newScheduler` installed). Seed: `Publish` d0 (position 1). Tx T: begin and a plain read of the backlog (opens T's read view). On `db`: `Publish` d1, committed. In T: `EnqueueTx` d2, commit, `after()`. Then claims with `claimBatchSize = 1`, acking each | distinct positions 1, 2, 3; the three claims return d0, d1, d2 in that order; nothing lost | NEW |
 | P7d | ki | MySQL; rows for datasets A and B created through **`EnsureScheduled`** (called twice for A: idempotent on MySQL). Tx A: `EnqueueTx` A, kept open. Tx B (another connection, `SET SESSION innodb_lock_wait_timeout = 3` on it): `EnqueueTx` B, commit. Then A commits | B commits while A is open (no 1205, no 1213); both backlog rows present at position 1 of their dataset. Then the same with B first and A second | NEW |
 | P9a | au | sqlite: kc table created **without** the column (raw DDL or AutoMigrate then drop), backlog rows for ds1 (max 4) and ds2 (max 9) | `MigrateForkSteps`-level step (call `migrateQueueCounter` or `MigrateForkSteps` on a sqlite db that has the other steps' tables, whichever the precedent allows; name it): column added, counters 4 and 9 | NEW |
 | P9b | au | sqlite: column present at 0 over the same backlog (the AutoMigrate-first or interrupted-backfill shape), step run twice | counters 4 and 9 after each run | NEW |
-| P9c | au | sqlite: ds3 with only negative backlog positions and counter 0; ds4 with counter -2 and no backlog | both counters 0 | NEW |
+| P9c | au | sqlite: ds3 with only negative backlog positions and counter 0; ds4 with counter -2 and no backlog; **ds6 with counter -5 over a backlog max of -1** (Terra r1 F3: without ds6 the no-clamp mutant survives); ds7 with counter -3 and the backlog table dropped, through `requireQueueCounter` before the step | ds3, ds4, ds6 counters 0 after the step; ds7: the check refuses before the step, and after it the counter is 0 | NEW |
 | P9d | au | sqlite: (i) column absent; (ii) column present, ds1 counter 0 under a backlog max of 4; each through **`ForkStepsReady`**. If the other checks cannot pass on sqlite, call the list's checks through one exported seam or test `requireQueueCounter` plus the `errors.Is` clause separately: name the choice | `(false, nil)` in both; after the step, the counter check passes | NEW |
 | P9e | au | sqlite: ds5 counter 12 over a backlog max of 7 | stays 12 | NEW |
 | P9m | ai | MySQL, `openLayoutMySQL` + fresh migrate (as T23): seed backlog rows for two datasets, drop the column, `ForkStepsReady` false; `MigrateForkSteps` twice; DDL line converged to `` `last_queue_position` bigint NOT NULL DEFAULT '0' ``; counters = MAX per dataset; `ForkStepsReady` true. Then set one counter below its MAX: `ForkStepsReady` false | as written | NEW |
@@ -267,13 +272,14 @@ Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3
 | `ku-u7a-counter-not-stored` | `appendLocked` assigns positions but does not store the new counter |
 | `ku-u7a-position-offbyone` | positions start at `last` instead of `last + 1` |
 | `ku-u7a-norearm-ignored` / `ku-u7a-rearm-any-type` | `rearm` ignored (always true) / a failed row re-armed by any type when `rearm` is set |
-| `ku-u7a-notify-before-commit` / `ku-u7a-rollback-keeps-counter` | `s.notify` called inside `EnqueueTx` / the counter written on `s.db` instead of `tx` |
+| `ku-u7a-notify-before-commit` / `ku-u7a-rollback-keeps-counter` | `s.notify` called inside `EnqueueTx` / the counter written on `s.db` instead of `tx` (on the pooled sqlite `:memory:` handle that write fails with "no such table", so A6 kills it through the error rather than through the rollback assertion; on MySQL it would wait on its own row lock; recorded, Terra r1 R1) |
 | `ku-u7a-fake-no-record` | `FakeScheduler.EnqueueTx` records nothing |
 | `ku-u7a-ensure-overwrites` | `EnsureScheduled` as an upsert that updates the tenant and state |
 | `ki-u7a-plain-max` | `appendLocked` allocates from a plain `MAX(queue_position)` (today's allocator) |
 | `ki-u7a-locking-max` | `appendLocked` allocates from `MAX(queue_position) … FOR UPDATE` |
 | `au-u7a-gated-on-absence` | the backfill runs only when the column was just added |
 | `au-u7a-no-clamp` | the clamp at 0 removed (counter set to the negative MAX) |
+| `au-u7a-negative-needs-backlog` | the `< 0` refusal and the raise to 0 run only when the backlog table exists |
 | `au-u7a-column-only-check` | the start check tests the column only |
 | `au-u7a-not-in-errors-is` | `errQueueCounterBehind` missing from the `errors.Is` clause |
 | `au-u7a-lowers-counter` | the backfill sets the counter to the clamped MAX unconditionally (no `WHERE … <`) |
@@ -283,7 +289,10 @@ Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3
 
 The gate's `ALLOW` list (`u7a_gate.sh`): `kc/event.go`, `kc/scheduler.go`, `kc/rc649_u7a_*_test.go`, the two order
 test files (re-maps only), the entity file, `dao/fork_steps.go`, `dao/knowledge_compile_queue_counter_migration.go`
-and `dao/rc649_u7a_*_test.go`. Every other file stays unchanged; a needed change elsewhere is a design change: stop
+and `dao/rc649_u7a_*_test.go`. One more file must change (`AGENTS.md:103`; Terra r1 F2): add the counter step to
+`docs/administrator/upgrade_and_migration/database_change_log.md`, in the fork-steps paragraph (next to
+`migrateClaimAttempts`, `:65`) and as a "Version overview" row (as `:86`). The gate's scope check skips `docs/`. Every
+other file stays unchanged; a needed change elsewhere is a design change: stop
 and report it. The regression keys (`mu`, `su`, `tu`, `dsu`, `du`) run whole packages that install a real or fake
 scheduler or call the start check. A red test there is a STOP, not a fix.
 
@@ -315,4 +324,15 @@ Lead dry run, 2026-12-15, `CHECK_NAMES=0`. Logs are under `$EV/`.
 
 ## Review record
 
-(Terra r1 pending.)
+Terra r1 (`audits/rc649_u7a_brief_review_terra_r1.md`), SHIP WITH CHANGES. Codex gpt-6.1-terra high, through the
+`codex-code-reviewer` agent. The lead verified every finding against the code before folding it:
+- F1: the state-switch wording.
+- F2: the change-log edit (`AGENTS.md:103`, precedent `database_change_log.md:65,86`).
+- F3: the ds6 cell.
+- F4: the payload round trip in A4.
+- F5: the negative-counter refusal independent of the backlog table, with the ds7 cell.
+- R1: recorded at the mutant.
+- R2: the fake re-arm case in A7.
+
+Q5's placement choices were confirmed. The reviewer's CodeGraph could not open the worktree index from the Codex
+sandbox, so it used the main index, whose `internal/` is identical apart from the test-only RC-762 fix.
