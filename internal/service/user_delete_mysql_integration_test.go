@@ -5,7 +5,6 @@ package service
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -13,12 +12,11 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type pauseUserDelete struct{}
@@ -43,34 +41,19 @@ var lockOrderRanked = map[string]bool{"document": true, "ingestion_task": true, 
 // one side with 1213. The dataset has no fork profile, so the delete takes no
 // run lease and needs no engine; a fork dataset's run request takes no lease
 // either, so the database order is the same. SQLite cannot show this (it
-// locks the whole database). It runs on the MySQL server of
-// FORKQUERY_TEST_MYSQL_DSN (a server DSN ending in "/", never the lab's
-// database) in its own database.
-// userDeleteMySQL opens the MySQL server of FORKQUERY_TEST_MYSQL_DSN (a
-// server DSN ending in "/", never the lab's database), creates schema with
-// the user delete's tables, and points dao.DB at it for the test. It skips
-// without the DSN.
-func userDeleteMySQL(t *testing.T, schema string) (*gorm.DB, *gorm.DB) {
+// locks the whole database). It runs on the MySQL database of
+// userDeleteMySQL and needs SELECT on performance_schema's lock views.
+// userDeleteMySQL opens the test's MySQL database through mysqltest.Open (the
+// database FORKQUERY_TEST_MYSQL_DB names, or its own database by name),
+// creates the user delete's tables, and points dao.DB at it for the test. It
+// returns the database's name with it. It skips without
+// FORKQUERY_TEST_MYSQL_DSN.
+func userDeleteMySQL(t *testing.T, database string) (string, *gorm.DB) {
 	t.Helper()
-	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
-	}
-	if os.Getenv("FORKQUERY_TEST_MYSQL_DB") != "" {
-		t.Skip("needs CREATE DATABASE on the server and SELECT on performance_schema; FORKQUERY_TEST_MYSQL_DB grants one database only")
-	}
-	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
-	server, err := gorm.Open(mysql.Open(dsn), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("CREATE DATABASE " + schema).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE " + schema) })
-	db, err := gorm.Open(mysql.Open(dsn+schema+"?charset=utf8mb4&parseTime=True"), config)
-	if err != nil {
-		t.Fatal(err)
+	db := mysqltest.Open(t, database, "")
+	var schema string
+	if err := db.Raw("SELECT DATABASE()").Scan(&schema).Error; err != nil || schema == "" {
+		t.Fatalf("current database %q: %v", schema, err)
 	}
 	if err := db.AutoMigrate(userDeletionTables()...); err != nil {
 		t.Fatal(err)
@@ -78,12 +61,11 @@ func userDeleteMySQL(t *testing.T, schema string) (*gorm.DB, *gorm.DB) {
 	previousDB := dao.DB
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = previousDB })
-	return server, db
+	return schema, db
 }
 
 func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
-	const schema = "user_delete_lock_it"
-	server, db := userDeleteMySQL(t, schema)
+	schema, db := userDeleteMySQL(t, "user_delete_lock_it")
 
 	const kbID, docID, taskID = "0123456789abcdef0123456789abcdef", "d0000000000000000000000000000001", "t0000000000000000000000000000001"
 	if err := db.Create(&entity.User{ID: "u0000000000000000000000000000001", Email: "race@example.com", Nickname: "race",
@@ -164,7 +146,7 @@ func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	waiting := false
 	for i := 0; i < 200 && !waiting; i++ {
 		var n int64
-		if err := server.Raw(`SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+		if err := db.Raw(`SELECT COUNT(*) FROM performance_schema.data_lock_waits w
 			JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
 			WHERE l.OBJECT_SCHEMA = ?`, schema).Scan(&n).Error; err != nil {
 			t.Fatal(err)
@@ -176,7 +158,7 @@ func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	}
 	if !waiting {
 		var rows []map[string]any
-		server.Raw("SELECT trx_state, trx_query FROM information_schema.innodb_trx").Scan(&rows)
+		db.Raw("SELECT trx_state, trx_query FROM information_schema.innodb_trx").Scan(&rows)
 		t.Logf("innodb_trx: %v", rows)
 	}
 	close(release)
