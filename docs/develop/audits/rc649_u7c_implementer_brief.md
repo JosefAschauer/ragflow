@@ -373,6 +373,15 @@ To do by the lead once U7b is committed. Set `BASE`, run `CHECK_NAMES=0` on `go`
 and record the result here. Expected: the cited `TestRC653S10f_BothRestoresFailLeaveNoRevertEvent` is missing (the
 re-map's new name); everything else is ok.
 
+**Result (lead, 2026-12-15, `build-wp17/u7c-dryrun/dryrun.out`, base `39d1fa0c27`):**
+- `wt_setup.sh`: clean; fast-forwarded to `39d1fa0c27`; codegraph synced; anchors 57/57.
+- `go`: ok (touched none).
+- `unit du`: package ok, fail 0; **the only miss is the expected `TestRC653S10f_BothRestoresFailLeaveNoRevertEvent`**.
+- `unit kcu`: ok, 3 cited PASS.
+- `it di`: ok, 19 SKIP, none of them a cell or a cited test.
+
+As expected.
+
 ## Review record
 
 Terra r1 (`audits/rc649_u7c_brief_review_terra_r1.md`), REWORK. Codex gpt-6.1-terra high, through the

@@ -403,3 +403,35 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   tag pulls in); `unit su` ok again on `9fbe41cb2f`.
 - **Reading:** the cheapest stage so far. The one finding was a brief-side cell gap that a mutant shape
   (`queue-owner-only`) already hinted at: cells that pin an order on one path should pin it on every path.
+
+## RC-649 U7b implementer (scripted; 15g build; 15h Astra r1 diff review, lead fold, lead re-gate)
+
+- **Cost:** Sonnet implementer, tx_stats: 86 messages, 89 tool calls, 33.4 min. 13.8M cache read, 238k cache write,
+  88.2k output, 176 input. This is the largest stage so far: 16 files, +1298 −114.
+- **Output:** 18 cells, 24 mutants (24/24 killed), one commit `3231e9398e`. 0 STOPs.
+- **Brief challenges:** 6. All accepted at the lead re-check:
+  - L1g uses first touches;
+  - N2 seeds the kc row (the brief's row already said so);
+  - P11(a) observed through the end-of-run log line plus one ack;
+  - the trailer;
+  - `settleToTerminal` keeps its signature;
+  - Warn level.
+
+  No hard-fact mismatch. Serena was absent for the implementer. The lead ran `find_referencing_symbols` on the four
+  changed symbols: every caller is in the diff, and the other matches are comments.
+- **Reviewer findings:** Astra r1 `rc649_u7b_diff_review_astra_r1.md` (136.6k subagent tokens, 44 tool uses, about
+  9 min): **ACCEPT**.
+  - F1 Medium PLAUSIBLE, registered as RC-767 (lab C). It is a third-party lock wait behind the consumer's kc hold,
+    not a deadlock. No production change.
+  - F2 Low CONFIRMED: L1g's first-touch order cannot see a gate hook placed before the CAS. The lead folded it in
+    `39d1fa0c27` (P1 reads the task on tx) with the new mutant `su-u7b-gate-hook-before-cas`.
+  - F2 also corrected a lead claim: the challenge-1 note had cited `hook-without-cas`, which mutates only the
+    `MarkCompleted` form.
+- **Lead re-gate** (`build-wp17/u7b-lead/`):
+  - on `3231e9398e`: `go`, `unit` su/isu/kcu and `it si` ok;
+  - on `39d1fa0c27`: `go` and `unit su` ok, mutants **25/25 killed** with controls ok.
+- **Reading:** this is the first stage whose review found a cost rather than a defect. The design's lock-order rank
+  (kc last) prevents cycles but says nothing about how long a cause holds its earlier rows while it waits. A future
+  design's lock section should name the third-party waiters of every hold, not only the cycles. The one test gap
+  came from an order assertion (first touches) that is too coarse for a placement question. The brief's mutant list
+  had a per-form gap: the placement mutant existed for one form only.
