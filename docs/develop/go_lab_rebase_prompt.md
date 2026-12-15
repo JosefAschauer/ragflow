@@ -951,7 +951,8 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   every transaction that locks rows of these tables locks them in the order `document` rows,
   `ingestion_task` rows, `knowledgebase` row, `fork_dataset_profile` row, `fork_object_inventory`,
   `fork_document_config`, `task` rows (document-scoped rows, enrichment markers and the
-  visual-graph rows alike); a writer may skip any of them. Within a table, bulk writers lock rows
+  visual-graph rows alike), then the `knowledge_compile_docs` row (RC-649 U7e1; the kc row is the
+  last lock of every transaction that takes it with other rows); a writer may skip any of them. Within a table, bulk writers lock rows
   in primary-key order (sorted id lists, chunks of 1000, `ORDER BY id`). Writers:
   `InsertDocument` (new document row, knowledgebase `doc_num`, profile `FOR UPDATE`, new
   document config); `deleteDocRecordWithCounters` (with `dropMappings`, the document's `file2document` rows are
@@ -964,7 +965,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   ingestion tasks locked `FOR UPDATE` in id order and deleted, owned knowledgebase rows deleted and
   joined ones' counters updated in id order, profiles, inventory, document configs, then the task
   rows: the range-ledger check `FOR SHARE`, memory and document task rows, visual-graph rows and the
-  surviving datasets' due markers); connector rebuild (`ConnectorDAO.RebuildConnector`: the old
+  surviving datasets' due markers; after the user row, the `knowledge_compile_docs` rows of the deleted datasets and of the owner's earlier datasets, by primary key); connector rebuild (`ConnectorDAO.RebuildConnector`: the old
   documents' rows, knowledgebase counters, their configs, then their task rows; fix round 9);
   fork apply-parser-config (`applyForkDatasetParserConfig`: every document row in pages, then the
   documents' ingestion tasks by id in id order, the knowledgebase row, the profile row, the
@@ -1003,7 +1004,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   by transaction; autocommit statements, GORM's implicit single-write transactions and plain reads
   are not recorded) in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
   `TestDeleteDatasetFollowsTheLockOrder` (with a document, its config and a range-ledger row),
-  `TestDeleteUserRowsFollowTheLockOrder`, `TestRebuildConnectorFollowsTheLockOrder`,
+  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRebuildConnectorFollowsTheLockOrder`,
   `TestForkApplyParserConfigLocksAllDocumentsBeforeTasks`,
   `TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows` (first touches),
   `TestDeleteUserLocksRowsInIdOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, the refusal by

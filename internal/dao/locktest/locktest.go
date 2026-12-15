@@ -19,15 +19,18 @@ import (
 // rank is L18's lock order: document rows, their ingestion tasks, the
 // knowledgebase row, the fork profile row, fork_object_inventory,
 // fork_document_config, then task rows (document-scoped and visual-graph rows
-// alike). Within a table, bulk writers lock rows in primary-key order.
+// alike), and the knowledge-compile scheduling row last (RC-649 U7e1: no
+// holder of the kc row waits for a row lock of a ranked table). Within a
+// table, bulk writers lock rows in primary-key order.
 var rank = map[string]int{
-	"document":              0,
-	"ingestion_task":        1,
-	"knowledgebase":         2,
-	"fork_dataset_profile":  3,
-	"fork_object_inventory": 4,
-	"fork_document_config":  5,
-	"task":                  6,
+	"document":               0,
+	"ingestion_task":         1,
+	"knowledgebase":          2,
+	"fork_dataset_profile":   3,
+	"fork_object_inventory":  4,
+	"fork_document_config":   5,
+	"task":                   6,
+	"knowledge_compile_docs": 7,
 }
 
 // order is the ranked tables in rank order, for the failure messages.

@@ -698,10 +698,12 @@ func (data *userDeletionData) guardForkDocuments(ctx context.Context, db *gorm.D
 // recreated and filled an upstream dataset's collection after the first drop;
 // once the rows are gone ChunkStore.AdmitCreate refuses any recreate. With the
 // profile rows gone every dataset routes to the upstream store here, which
-// names only chunks_ collections, so a fork dataset's tenant collection is
-// never touched (its missing chunks_ collection drops as success). The user is
-// already deleted, so a failure is logged, not returned: the collection stays
-// as an orphan no route selects.
+// names only chunks_ collections: the dataset's own collection, its compile
+// store, which the pre-stage already dropped (on the router through the
+// compile view) and a write in flight may have recreated. A fork dataset's
+// tenant collection is never touched. The user is already deleted, so a
+// failure is logged, not returned: the collection stays as an orphan no route
+// selects.
 func (data *userDeletionData) dropDatasetStoresAfterDelete(ctx context.Context, docEngine engine.DocEngine) {
 	dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()
@@ -997,7 +999,7 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	owner := data.ownedTenantID
 	var chatIDs, canvasIDs, conversationIDs, apiConversationIDs []string
 	var connectorIDs, providerIDs, instanceIDs, modelIDs []string
-	var ingestionTaskIDs, pipelineLogIDs, memoryTaskIDs, commitIDs []string
+	var ingestionTaskIDs, pipelineLogIDs, memoryTaskIDs, commitIDs, ownerCompileIDs []string
 	var err error
 	if owner != "" {
 		if chatIDs, err = selectIDs(&entity.Chat{}, "tenant_id = ?", owner); err != nil {
@@ -1007,6 +1009,9 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			return err
 		}
 		if providerIDs, err = selectIDs(&entity.TenantModelProvider{}, "tenant_id = ?", owner); err != nil {
+			return err
+		}
+		if err = tx.WithContext(ctx).Model(&entity.KnowledgeCompileDataset{}).Where("tenant_id = ?", owner).Pluck("dataset_id", &ownerCompileIDs).Error; err != nil {
 			return err
 		}
 	}
@@ -1223,9 +1228,6 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("connectors", &entity.Connector{}, "id", connectorIDs); err != nil {
 		return err
 	}
-	if err := removeIDs("knowledge compile records", &entity.KnowledgeCompileDataset{}, "dataset_id", data.datasetIDs); err != nil {
-		return err
-	}
 	if err := removeIDs("wiki document records", &entity.WikiDocumentDirty{}, "document_id", data.documentIDs); err != nil {
 		return err
 	}
@@ -1347,7 +1349,6 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 			{"compilation templates", &entity.CompilationTemplate{}},
 			{"compilation template groups", &entity.CompilationTemplateGroup{}},
 			{"pipeline logs", &entity.PipelineOperationLog{}},
-			{"knowledge compile records", &entity.KnowledgeCompileDataset{}},
 			{"wiki document records", &entity.WikiDocumentDirty{}},
 			{"API tokens", &entity.APIToken{}},
 		} {
@@ -1394,7 +1395,27 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		return err
 	}
 	result.UserCount = int(count)
-	return nil
+	// The knowledge-compile rows go last: the kc row is the last lock of every
+	// transaction that takes it with other rows (RC-649 U7e1, design A4). The
+	// owner's rows are deleted by primary key, because tenant_id leads no index
+	// and a delete by tenant would next-key lock every kc row of every tenant. A
+	// kc row committed after the read belongs to a dataset this delete has
+	// already removed: an orphan that nothing reads. The queue rows follow in
+	// the scheduler's own order (kc, backlog, inflight); a kc row of these
+	// datasets recreated by a late publish then starts over an empty queue.
+	compileIDs := slices.Concat(data.datasetIDs, ownerCompileIDs)
+	slices.Sort(compileIDs)
+	compileIDs = slices.Compact(compileIDs)
+	if len(compileIDs) == 0 {
+		return nil
+	}
+	if err := removeIDs("knowledge compile records", &entity.KnowledgeCompileDataset{}, "dataset_id", compileIDs); err != nil {
+		return err
+	}
+	if err := removeIDs("knowledge compile queue entries", &entity.KnowledgeCompileBacklog{}, "dataset_id", compileIDs); err != nil {
+		return err
+	}
+	return removeIDs("knowledge compile in-flight entries", &entity.KnowledgeCompileInflight{}, "dataset_id", compileIDs)
 }
 
 // fileObjectPair is one object of a folder bucket.

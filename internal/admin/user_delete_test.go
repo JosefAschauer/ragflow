@@ -60,7 +60,7 @@ func TestDeleteUserCleanupWarningsPrecedeDone(t *testing.T) {
 		&entity.SkillSearchConfig{},
 		&entity.CompilationTemplate{}, &entity.CompilationTemplateGroup{},
 		&entity.Connector{}, &entity.Connector2Kb{}, &entity.SyncLogs{},
-		&entity.KnowledgeCompileDataset{}, &entity.WikiDocumentDirty{}, &entity.PipelineOperationLog{},
+		&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}, &entity.WikiDocumentDirty{}, &entity.PipelineOperationLog{},
 		&entity.IngestionTask{}, &entity.IngestionTaskLog{}, &entity.FileCommit{}, &entity.FileCommitItem{},
 		&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{},
 		&entity.TenantLangfuse{}, &entity.APIToken{}, &entity.InvitationCode{},

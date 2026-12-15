@@ -17,7 +17,8 @@ import (
 // deleted, the joined dataset's counters updated), the fork rows (profile,
 // inventory, document configs), and the task rows last: the range-ledger
 // check of the member's FAILED task (FOR SHARE), the document tasks, the
-// visual-graph rows and the marker.
+// visual-graph rows and the marker, and the knowledge-compile rows after the
+// user row (RC-649 U7e1).
 func TestDeleteUserRowsFollowTheLockOrder(t *testing.T) {
 	db := setupUserDeletionDB(t)
 	for _, q := range [][]interface{}{
@@ -29,6 +30,7 @@ func TestDeleteUserRowsFollowTheLockOrder(t *testing.T) {
 		{"INSERT INTO document (id, kb_id, parser_id, parser_config, type, created_by, suffix) VALUES (?, ?, ?, ?, ?, ?, ?)", "joined-doc", "team-kb", "general", "{}", "pdf", "user-1", "pdf"},
 		{"INSERT INTO fork_document_config (doc_id, kb_id, parser_config) VALUES (?, ?, ?)", "own-doc", "own-kb", "{}"},
 		{"INSERT INTO fork_document_config (doc_id, kb_id, parser_config) VALUES (?, ?, ?)", "joined-doc", "team-kb", "{}"},
+		{"INSERT INTO knowledge_compile_docs (dataset_id, tenant_id, error_msg, progress_msg) VALUES (?, ?, ?, ?)", "own-kb", "user-1", "", ""},
 		{"INSERT INTO fork_object_inventory (doc_id, kb_id, bucket, object_key, task_id) VALUES (?, ?, ?, ?, ?)", "own-doc", "own-kb", "own-kb", "k", "t"},
 		// user-1's COMPLETED parse of another member's document in team-kb: its
 		// removal marks team-kb's visual graph due (VG design R3-2).
@@ -63,7 +65,7 @@ func TestDeleteUserRowsFollowTheLockOrder(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	locks.AssertSequence(t, "document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task")
+	locks.AssertSequence(t, "document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task", "knowledge_compile_docs")
 	if sharedTaskReads != 1 {
 		t.Fatalf("range-ledger reads FOR SHARE = %d; want 1", sharedTaskReads)
 	}
