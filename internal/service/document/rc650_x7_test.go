@@ -454,7 +454,7 @@ func TestRC650X7P74p_CompileSweepFailureKeepsTheVariants(t *testing.T) {
 }
 
 // P7.4s: the final sweep S2 covers both stores, router first: a compiled row a
-// dirty compile wrote at bump 2 goes, and doc_deleted follows the sweeps.
+// dirty compile wrote at bump 2 goes, and doc_deleted (the row delete's enqueue) follows the sweeps.
 func TestRC650X7P74s_FinalSweepCoversTheCompileStore(t *testing.T) {
 	env := newX7Env(t, true, true)
 	env.compiled()
@@ -468,8 +468,8 @@ func TestRC650X7P74s_FinalSweepCoversTheCompileStore(t *testing.T) {
 	if err := env.f.svc.deleteDocumentFull(t.Context(), "doc-1"); err != nil {
 		t.Fatalf("deleteDocumentFull: %v", err)
 	}
-	want := []string{"bump doc-1", "R.delete:doc", "C.delete:doc", "bump doc-1", "R.delete:doc", "C.delete:doc", "publish doc_deleted"}
-	if got := x7With(env.logged(), "bump", "R.delete", "C.delete", "publish"); !slices.Equal(got, want) {
+	want := []string{"bump doc-1", "R.delete:doc", "C.delete:doc", "bump doc-1", "R.delete:doc", "C.delete:doc", "enqueue doc_deleted"}
+	if got := x7With(env.logged(), "bump", "R.delete", "C.delete", "enqueue"); !slices.Equal(got, want) {
 		t.Errorf("delete order\n got %q\nwant %q", got, want)
 	}
 	if left := env.C.rowIDs(); len(left) != 0 {

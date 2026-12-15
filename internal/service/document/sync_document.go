@@ -212,7 +212,7 @@ func (s *DocumentService) insertSyncDocument(ctx context.Context, input service.
 // no row names the staged object, so its removal is re-armed; a failed
 // rollback keeps the object the row still names.
 func (s *DocumentService) rollbackSyncInsert(ctx context.Context, doc *entity.Document, kbID string, staged *syncStagedObject, err error) error {
-	if _, cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID, false); cleanupErr != nil {
+	if _, cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID, false, nil); cleanupErr != nil {
 		return fmt.Errorf("%w; rollback cleanup failed: %w", err, cleanupErr)
 	}
 	staged.armed = true

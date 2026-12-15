@@ -195,7 +195,7 @@ func TestInsertAndDeleteDocumentFollowTheL18LockOrder(t *testing.T) {
 	locks.AssertSequence(t, "document", "knowledgebase", "fork_dataset_profile", "fork_document_config")
 
 	locks.Reset()
-	if _, err := svc.deleteDocRecordWithCounters(t.Context(), doc, kb.ID, false); err != nil {
+	if _, err := svc.deleteDocRecordWithCounters(t.Context(), doc, kb.ID, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	locks.AssertSequence(t, "document", "knowledgebase", "fork_document_config")

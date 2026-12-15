@@ -2883,7 +2883,7 @@ func TestDeleteDocRecordWithCounters_Success(t *testing.T) {
 	doc, _ := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1")
 	svc := testDocumentService(t)
 
-	_, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", false)
+	_, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", false, nil)
 	if err != nil {
 		t.Fatalf("deleteDocRecordWithCounters: %v", err)
 	}
@@ -2919,12 +2919,12 @@ func TestDeleteDocRecordWithCounters_DocAlreadyDeleted(t *testing.T) {
 	svc := testDocumentService(t)
 
 	// First delete: row removed, counters decremented
-	if _, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", false); err != nil {
+	if _, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", false, nil); err != nil {
 		t.Fatalf("first delete: %v", err)
 	}
 
 	// Second delete: RowsAffected==0 → counters NOT decremented again
-	if _, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", false); err != nil {
+	if _, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", false, nil); err != nil {
 		t.Fatalf("second delete should not error: %v", err)
 	}
 
@@ -2953,7 +2953,7 @@ func TestDeleteDocRecordWithCounters_KBUpdateFailureRollsBackDocumentDelete(t *t
 	doc, _ := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1")
 	svc := testDocumentService(t)
 
-	if _, err := svc.deleteDocRecordWithCounters(ctx, doc, "missing-kb", true); err == nil {
+	if _, err := svc.deleteDocRecordWithCounters(ctx, doc, "missing-kb", true, nil); err == nil {
 		t.Fatal("expected missing KB counter update to return an error")
 	}
 
@@ -2996,7 +2996,7 @@ func TestDeleteDropsMappingsAndFilesTogether(t *testing.T) {
 	doc, _ := dao.NewDocumentDAO().GetByID(ctx, db, "doc-1")
 	svc := testDocumentService(t)
 
-	fileIDs, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", true)
+	fileIDs, err := svc.deleteDocRecordWithCounters(ctx, doc, "kb-1", true, nil)
 	if err != nil {
 		t.Fatalf("deleteDocRecordWithCounters: %v", err)
 	}

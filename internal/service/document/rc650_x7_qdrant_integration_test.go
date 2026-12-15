@@ -542,7 +542,10 @@ func TestRC650X7P72d_NoCompileStoreIsCreated(t *testing.T) {
 	if err := x.svc.deleteDocumentFull(ctx, "doc-1"); err != nil {
 		t.Fatalf("deleteDocumentFull: %v", err)
 	}
-	x.events()
+	// The fake publisher ignores OnlyIfScheduled and records the document row
+	// delete's doc_deleted with no variants (nothing was compiled); the real
+	// scheduler's no-op for an unscheduled dataset is pinned by U7d D7.
+	x.events("doc-1/doc_deleted/")
 	if x.compileExists() {
 		t.Error("the compile collection exists, want it absent")
 	}

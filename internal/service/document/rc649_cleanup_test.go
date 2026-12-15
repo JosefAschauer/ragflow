@@ -508,8 +508,10 @@ func TestRC649R9LegacyRowsDeletedWithoutEvent(t *testing.T) {
 	}
 }
 
-// R7 (GUARD): document delete keeps its unfiltered {doc_id} delete, ahead of
-// the retraction; since the U1 review r1 fold it runs twice, around bump 2.
+// R7 (GUARD): document delete keeps its unfiltered {doc_id} delete; since the
+// U1 review r1 fold it runs twice, around bump 2. The doc_deleted no longer
+// comes from deleteDocEngineData on success: it commits with the row delete
+// (RC-649 U7d).
 func TestRC649R7DocumentDeleteKeepsItsDocIDDelete(t *testing.T) {
 	env := rc649Setup(t)
 	engine := &rc649DocDeleteEngine{rc649Store: env.store, log: env.log}
@@ -517,9 +519,9 @@ func TestRC649R7DocumentDeleteKeepsItsDocIDDelete(t *testing.T) {
 	if err := env.svc.deleteDocEngineData(t.Context(), "doc-1", "tenant-1", "kb-1", []string{"wiki"}, nil); err != nil {
 		t.Fatalf("deleteDocEngineData: %v", err)
 	}
-	want := []string{"bump doc-1", "delete map[doc_id:doc-1]", "bump doc-1", "delete map[doc_id:doc-1]", "publish doc_deleted"}
-	if !slices.Equal(*env.log, want) {
-		t.Errorf("calls %q, want %q", *env.log, want)
+	want := []string{"bump doc-1", "delete map[doc_id:doc-1]", "bump doc-1", "delete map[doc_id:doc-1]"}
+	if !slices.Equal(*env.log, want) || len(env.pub.events) != 0 {
+		t.Errorf("calls %q, events %v; want %q and no event", *env.log, env.pub.events, want)
 	}
 }
 
@@ -588,9 +590,9 @@ func rc649DocRowKept(t *testing.T) bool {
 }
 
 // F1a (U1 review r1 fold, document delete): the recorded order B1 < S < B2 <
-// S2 < D < metadata. A dirty compile's accepted write that lands at bump 2
-// (between the sweeps) is removed by the final sweep, before D is published;
-// the document row goes after.
+// S2 < metadata < D. A dirty compile's accepted write that lands at bump 2
+// (between the sweeps) is removed by the final sweep, before D; D commits with
+// the document row delete (RC-649 U7d).
 func TestRC649F1aDocumentDeleteOrder(t *testing.T) {
 	env, _ := rc649DocDeleteSetup(t)
 	env.bump.hook = func(call int) error {
@@ -606,7 +608,7 @@ func TestRC649F1aDocumentDeleteOrder(t *testing.T) {
 		"variants",
 		"bump doc-1", "delete map[doc_id:doc-1]",
 		"bump doc-1", "delete map[doc_id:doc-1]",
-		"publish doc_deleted", "metadata",
+		"metadata", "enqueue doc_deleted",
 	}
 	if !slices.Equal(*env.log, want) {
 		t.Errorf("delete order\n got %q\nwant %q", *env.log, want)
@@ -630,7 +632,8 @@ func TestRC649F1aDocumentDeleteOrder(t *testing.T) {
 // step, the error returns, the metadata delete does not run and the document
 // row stays. (iv) The first sweep fails (both attempts): no bump 2, no final
 // sweep, no publish; the error returns and the row stays. (v) D fails on the
-// success path: Warn only, the metadata delete runs and the row goes.
+// success path: the row delete rolls back with it (DELETE-ENQUEUE-FAILED), the
+// best effort fails too and the row stays (RC-649 U7d).
 func TestRC649F1bDocumentDeleteFailureStates(t *testing.T) {
 	failure := errors.New("injected failure")
 	t.Run("iv sweep", func(t *testing.T) {
@@ -644,20 +647,22 @@ func TestRC649F1bDocumentDeleteFailureStates(t *testing.T) {
 			t.Errorf("calls %q, document row kept %v; want %q and the row kept", *env.log, rc649DocRowKept(t), want)
 		}
 	})
-	t.Run("v publish", func(t *testing.T) {
+	t.Run("v enqueue", func(t *testing.T) {
 		env, _ := rc649DocDeleteSetup(t)
 		env.pub.err = failure
-		if err := env.svc.deleteDocumentFull(t.Context(), "doc-1"); err != nil {
-			t.Fatalf("deleteDocumentFull = %v, want nil (a failed doc_deleted is a Warn)", err)
+		err := env.svc.deleteDocumentFull(t.Context(), "doc-1")
+		if err == nil || !strings.Contains(err.Error(), "DELETE-ENQUEUE-FAILED") {
+			t.Fatalf("deleteDocumentFull = %v, want DELETE-ENQUEUE-FAILED (the doc_deleted rolls the row delete back)", err)
 		}
+		// The transaction's enqueue and the best effort on its own transaction.
 		want := []string{
 			"variants",
 			"bump doc-1", "delete map[doc_id:doc-1]",
 			"bump doc-1", "delete map[doc_id:doc-1]",
-			"publish doc_deleted", "metadata",
+			"metadata", "enqueue doc_deleted", "enqueue doc_deleted",
 		}
-		if !slices.Equal(*env.log, want) || rc649DocRowKept(t) {
-			t.Errorf("calls %q, document row kept %v; want %q and the row deleted", *env.log, rc649DocRowKept(t), want)
+		if !slices.Equal(*env.log, want) || !rc649DocRowKept(t) {
+			t.Errorf("calls %q, document row kept %v; want %q and the row kept", *env.log, rc649DocRowKept(t), want)
 		}
 	})
 	t.Run("i bump 1", func(t *testing.T) {
@@ -700,11 +705,11 @@ func TestRC649F1bDocumentDeleteFailureStates(t *testing.T) {
 				t.Fatalf("deleteDocumentFull = %v, want %v", err, failure)
 			}
 			log := *env.log
-			if n := slices.Index(log, "publish doc_deleted"); n < 0 || slices.Contains(log[n+1:], "publish doc_deleted") ||
+			if n := slices.Index(log, "enqueue doc_deleted"); n < 0 || slices.Contains(log[n+1:], "enqueue doc_deleted") ||
 				slices.Contains(log, "metadata") || len(env.pub.events) != 1 {
 				t.Errorf("calls %q, events %v; want doc_deleted attempted once and no metadata delete", log, env.pub.events)
 			}
-			if log[len(log)-1] != "publish doc_deleted" {
+			if log[len(log)-1] != "enqueue doc_deleted" {
 				t.Errorf("last call %q, want the doc_deleted after the failed fence step", log[len(log)-1])
 			}
 			if !rc649DocRowKept(t) {
@@ -733,8 +738,8 @@ func TestRC649F1dFenceRunsDetachedAfterTheSweep(t *testing.T) {
 	if err := env.svc.deleteDocEngineData(ctx, "doc-1", "tenant-1", "kb-1", []string{"tree"}, nil); err != nil {
 		t.Fatalf("deleteDocEngineData = %v, want nil (the fence detached from the request)", err)
 	}
-	want := []string{"bump doc-1", "delete map[doc_id:doc-1]", "bump doc-1", "delete map[doc_id:doc-1]", "publish doc_deleted"}
-	if !slices.Equal(*env.log, want) || len(env.pub.events) != 1 {
-		t.Errorf("calls %q, events %v; want %q and one event", *env.log, env.pub.events, want)
+	want := []string{"bump doc-1", "delete map[doc_id:doc-1]", "bump doc-1", "delete map[doc_id:doc-1]"}
+	if !slices.Equal(*env.log, want) || len(env.pub.events) != 0 {
+		t.Errorf("calls %q, events %v; want %q and no event (D commits with the row delete)", *env.log, env.pub.events, want)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"ragflow/internal/forkmode"
 	"ragflow/internal/forkprofile"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/service"
@@ -20,6 +21,7 @@ import (
 	"ragflow/internal/service/datasetversion"
 	"ragflow/internal/storage"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -406,8 +408,13 @@ func (s *DocumentService) deleteDocumentFull(ctx context.Context, docID string) 
 	if err := s.deleteDocEngineData(ctx, docID, kb.TenantID, doc.KbID, variants, taskTypes); err != nil {
 		return err
 	}
-	fileIDs, err := s.deleteDocRecordWithCounters(ctx, doc, kb.ID, true)
+	// The doc_deleted commits with the row delete. An error here keeps the row
+	// and every compiled row is gone already, so the retraction is enqueued on
+	// its own transaction before the error returns.
+	ev := deletedEvent{tenantID: kb.TenantID, variants: variants, taskTypes: taskTypes}
+	fileIDs, err := s.deleteDocRecordWithCounters(ctx, doc, kb.ID, true, &ev)
 	if err != nil {
+		s.enqueueDeletedBestEffort(ctx, kb.ID, docID, ev)
 		return err
 	}
 
@@ -434,8 +441,9 @@ func (s *DocumentService) deleteDocumentFull(ctx context.Context, docID string) 
 // responsible for cleaning up the file2document mappings separately.
 //
 // Chunk + metadata cleanup is delegated to deleteDocEngineData so the keep-
-// file path matches deleteDocumentFull. The doc_deleted event is published
-// from inside deleteDocEngineData; no separate PublishDeleted is needed here.
+// file path matches deleteDocumentFull. The doc_deleted event commits with the
+// row delete (deleteDocRecordWithCounters); no separate PublishDeleted is
+// needed here.
 func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID string) error {
 	doc, kb, err := s.resolveDocAndKB(ctx, docID)
 	if err != nil {
@@ -483,7 +491,9 @@ func (s *DocumentService) RemoveDocumentKeepFile(ctx context.Context, docID stri
 	}
 	// The mappings stay: the caller is expected to remove them separately, and
 	// this path keeps the file row and blob alive.
-	if _, err := s.deleteDocRecordWithCounters(ctx, doc, kb.ID, false); err != nil {
+	ev := deletedEvent{tenantID: kb.TenantID, variants: variants, taskTypes: taskTypes}
+	if _, err := s.deleteDocRecordWithCounters(ctx, doc, kb.ID, false, &ev); err != nil {
+		s.enqueueDeletedBestEffort(ctx, kb.ID, docID, ev)
 		return err
 	}
 	if err := recordDeleteVersion(ctx, kb.ID, version,
@@ -609,24 +619,79 @@ func (s *DocumentService) resolveDocAndKB(ctx context.Context, docID string) (*e
 	return doc, kb, nil
 }
 
+// deletedEvent is the doc_deleted a document-row delete enqueues: the tenant
+// of the dataset and the variant snapshot taken before the sweeps. Empty
+// variants are allowed: the consumer retracts an unscoped event the same way
+// (RC-670, RC-671).
+type deletedEvent struct {
+	tenantID  string
+	variants  []string
+	taskTypes []string
+}
+
+// deleteRetractTimeout bounds the best-effort doc_deleted enqueue; a variable
+// so tests can shorten it.
+var deleteRetractTimeout = 10 * time.Second
+
+// entries is the backlog entry of the doc_deleted of docID.
+func (ev deletedEvent) entries(docID string) []knowledge_compile.BacklogEntry {
+	return []knowledge_compile.BacklogEntry{{
+		DocID: docID, EventType: string(knowledge_compile.EventTypeDeleted), Variants: ev.variants, TaskTypes: ev.taskTypes,
+	}}
+}
+
+// enqueueDeletedBestEffort enqueues the document's doc_deleted on its own
+// transaction, for an exit that keeps the document row after the first sweep
+// removed the document's rows: the compiled products stay in the dataset-level
+// output until the retraction runs, and a retry's variant snapshot would find
+// nothing. It runs detached from the request under deleteRetractTimeout and
+// returns nothing: the caller returns its own original error. A failure is
+// logged (DELETE-RETRACT-PENDING). The event is only enqueued for a dataset
+// that is already scheduled.
+func (s *DocumentService) enqueueDeletedBestEffort(ctx context.Context, datasetID, docID string, ev deletedEvent) {
+	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deleteRetractTimeout)
+	defer cancel()
+	var after func()
+	err := dao.DB.WithContext(ectx).Transaction(func(tx *gorm.DB) error {
+		enqueued, err := knowledge_compile.EnqueueTx(tx, ev.tenantID, datasetID, ev.entries(docID),
+			knowledge_compile.EnqueueOptions{OnlyIfScheduled: true})
+		if err != nil {
+			return err
+		}
+		after = enqueued
+		return nil
+	})
+	if err != nil {
+		common.Warn("document delete: DELETE-RETRACT-PENDING",
+			zap.String("document_id", docID), zap.Error(err))
+		return
+	}
+	after()
+}
+
 // deleteDocEngineData removes chunks and metadata from the document engine.
 // No-op when the engine is nil. Callers pass the resolved compile variants and
 // task types so the file-delete hot path does not search for them twice.
 //
 // The document's rows are fenced against a dirty Wiki compile the way the
 // re-parse cleanup fences them (RC-649): bump 1 (B1), the {doc_id} sweep (S),
-// bump 2 (B2), the final sweep (S2), then the doc_deleted (D) and the metadata
-// delete. A compile that claimed before B1 has its product write refused, or
-// its write lands before B1 commits and S removes it; one that claimed between
-// the bumps is refused after B2, or its write lands before and S2 removes it.
-// D comes after S2, so every accepted write's doc_completed is either ahead of
-// D in the backlog (D's retraction strips what it merged) or finds no row.
-// B1 failing changes nothing in the engine. After S the rows are gone, so B2,
-// S2 and D run detached from the request under their own bounds. D is
-// published on every path where S succeeded, provided the callers' variant
-// snapshot (resolved from the compiled rows before this call) is non-empty:
-// a retry after S would resolve none. An empty snapshot publishes no D
-// (RC-670). A failed B2 or S2 is returned after D and keeps the document row.
+// bump 2 (B2), the final sweep (S2), then the metadata delete. A compile that
+// claimed before B1 has its product write refused, or its write lands before
+// B1 commits and S removes it; one that claimed between the bumps is refused
+// after B2, or its write lands before and S2 removes it. B1 failing changes
+// nothing in the engine. After S the rows are gone, so B2 and S2 run detached
+// from the request under their own bounds.
+//
+// The doc_deleted (D) is not published here on success: it commits with the
+// document row delete (deleteDocRecordWithCounters), after S2, so every
+// accepted write's doc_completed is either ahead of D in the backlog (D's
+// retraction strips what it merged) or finds no row. The two exits after S that
+// keep the document row (a failed B2 or S2, and the metadata delete) enqueue D
+// best effort on its own transaction (enqueueDeletedBestEffort) before they
+// return: the rows are gone and the retry's variant snapshot would find none.
+// An exit before S (no engine, the store set, B1, the first sweep) enqueues
+// nothing: the row and the compiled rows stay, and the retry's snapshot still
+// finds them.
 func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenantID, kbID string, variants, taskTypes []string) error {
 	if s.docEngine == nil {
 		return nil
@@ -655,20 +720,14 @@ func (s *DocumentService) deleteDocEngineData(ctx context.Context, docID, tenant
 	// this delete can put the document back, and the chunks it restores are read
 	// from that history. The removed-document cleanup drops both when the owner
 	// deletes the removal row.
-	if len(variants) > 0 {
-		// Notify the dataset-level consumer (§11) that this document's rows are
-		// gone; it retracts the document from the dataset-level products and
-		// never deletes by doc_id. Warn only: a failed publish leaves the rows
-		// removed and the delete proceeds.
-		if err := publishDocumentCleanup(ctx, tenantID, kbID, docID, variants, taskTypes); err != nil {
-			common.Warn(fmt.Sprintf("deleteDocEngineData: publish doc_deleted for %s failed: %v", docID, err))
-		}
-	}
+	ev := deletedEvent{tenantID: tenantID, variants: variants, taskTypes: taskTypes}
 	if fenceErr != nil {
+		s.enqueueDeletedBestEffort(ctx, kbID, docID, ev)
 		return fenceErr
 	}
 	if s.metadataSvc != nil {
 		if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {
+			s.enqueueDeletedBestEffort(ctx, kbID, docID, ev)
 			return err
 		}
 	}
@@ -721,10 +780,21 @@ func (s *DocumentService) sweepDocumentChunks(ctx context.Context, de engine.Doc
 // deleting them after the document row has already committed turned a mapping
 // failure into "the delete reports an error although the document is gone",
 // and the retry cannot do anything about it because the row is gone.
-func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *entity.Document, kbID string, dropMappings bool) ([]string, error) {
+//
+// With a non-nil deleted event the transaction ends with the document's
+// doc_deleted (RC-649 U7d): EnqueueTx with OnlyIfScheduled, so a dataset
+// without a scheduling row gets no event and no row. The event is appended only
+// when this call removed the row (RowsAffected > 0), so a retry or a concurrent
+// delete appends nothing. The knowledge_compile_docs row is locked last, after
+// the document, knowledgebase and fork config rows (L18); a failed enqueue
+// rolls the whole delete back (DELETE-ENQUEUE-FAILED). The wake-up runs after
+// the commit.
+func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *entity.Document, kbID string, dropMappings bool, deleted *deletedEvent) ([]string, error) {
 	var fileIDs []string
+	var after func()
 	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		fileIDs = nil
+		after = nil
 		if dropMappings {
 			mappings, mapErr := s.file2DocumentDAO.GetByDocumentID(ctx, tx, doc.ID)
 			if mapErr != nil {
@@ -747,7 +817,8 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 			return fmt.Errorf("failed to delete document %s: %w", doc.ID, result.Error)
 		}
 
-		if result.RowsAffected > 0 {
+		removed := result.RowsAffected > 0
+		if removed {
 			// Rebase invariant L18's lock order: document row, knowledgebase
 			// row, then the document's fork config row.
 			result = tx.Model(&entity.Knowledgebase{}).
@@ -764,16 +835,26 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 				return fmt.Errorf("knowledgebase %s not found", kbID)
 			}
 		}
-		if !forkmode.Enabled() {
-			return nil
+		if forkmode.Enabled() {
+			if err := dao.NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, []string{doc.ID}); err != nil {
+				return fmt.Errorf("failed to delete fork config of document %s: %w", doc.ID, err)
+			}
 		}
-		if err := dao.NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, []string{doc.ID}); err != nil {
-			return fmt.Errorf("failed to delete fork config of document %s: %w", doc.ID, err)
+		if deleted != nil && removed {
+			enqueued, err := knowledge_compile.EnqueueTx(tx, deleted.tenantID, kbID, deleted.entries(doc.ID),
+				knowledge_compile.EnqueueOptions{OnlyIfScheduled: true})
+			if err != nil {
+				return fmt.Errorf("DELETE-ENQUEUE-FAILED: %w", err)
+			}
+			after = enqueued
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if after != nil {
+		after()
 	}
 	return fileIDs, nil
 }
@@ -781,7 +862,7 @@ func (s *DocumentService) deleteDocRecordWithCounters(ctx context.Context, doc *
 func (s *DocumentService) rollbackAddFileFromKBError(ctx context.Context, doc *entity.Document, kbID string, err error) error {
 	// The rollback runs before the mapping is created, so there is nothing to
 	// drop beyond the document row and its counters.
-	if _, cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID, false); cleanupErr != nil {
+	if _, cleanupErr := s.deleteDocRecordWithCounters(ctx, doc, kbID, false, nil); cleanupErr != nil {
 		return fmt.Errorf("%w; rollback cleanup failed: %w", err, cleanupErr)
 	}
 	return err

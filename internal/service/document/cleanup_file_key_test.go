@@ -46,7 +46,7 @@ func (f *linkFixture) cleanup() {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	fileIDs, err := svc.deleteDocRecordWithCounters(f.t.Context(), doc, "kb-b", true)
+	fileIDs, err := svc.deleteDocRecordWithCounters(f.t.Context(), doc, "kb-b", true, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}

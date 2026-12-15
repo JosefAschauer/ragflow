@@ -959,7 +959,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   restore transaction: the document row, then the `knowledge_compile_docs` row (RC-649 U7c);
   `deleteDocRecordWithCounters` (with `dropMappings`, the document's `file2document` rows are
   read and deleted first, the order `RebuildConnector`, dataset delete and user delete take, WP17 U3 DA; then the
-  document row, knowledgebase counters, then the document's config; `document_crud.go:678-726`); `ensureRunIdentity` (document `FOR UPDATE`, then its ingestion task);
+  document row, knowledgebase counters, then the document's config, then, with an event, the
+  `knowledge_compile_docs` row last, appended only when this call removed the document row
+  (`removed`, `document_crud.go:843`; RC-649 U7d); `document_crud.go:792`); `ensureRunIdentity` (document `FOR UPDATE`, then its ingestion task);
   dataset delete (`deleteDataset`: document rows, the dataset's `ingestion_task` rows `FOR UPDATE` in id order with
   their logs (`internal/service/dataset/crud.go:762-781`), the knowledgebase row, `DeleteByDataset`:
   profile, inventory, document configs, then the index and document task rows and the
@@ -1008,7 +1010,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   by transaction; autocommit statements, GORM's implicit single-write transactions and plain reads
   are not recorded) in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
   `TestDeleteDatasetFollowsTheLockOrder` (with a document, its config and a range-ledger row),
-  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRC649U7bL1g*`, `TestRC649U7cL1t*`, `TestRebuildConnectorFollowsTheLockOrder`,
+  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRC649U7bL1g*`, `TestRC649U7cL1t*`, `TestRC649U7dL1d*`, `TestRebuildConnectorFollowsTheLockOrder`,
   `TestForkApplyParserConfigLocksAllDocumentsBeforeTasks`,
   `TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows` (first touches),
   `TestDeleteUserLocksRowsInIdOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, the refusal by
@@ -5520,11 +5522,13 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
   - re-parse, `clearParseResults` (`service/document/document_parse.go:441`): bump 1, `doc_deleted` first, compiled
     pass with verify, the `available_int` 0 delete, chunk images, source delete with verify, bump 2, final compiled
     pass;
-  - document delete, `deleteDocEngineData` (`service/document/document_crud.go:628`): bump 1, the `{doc_id}` sweep,
-    bump 2, the final sweep, then `doc_deleted` and the metadata delete. After the first sweep, bump 2, the final
-    sweep and the publish run detached from the request, and the `doc_deleted` is published on every path where the
-    first sweep succeeded, provided the callers' variant snapshot (taken before bump 1) is non-empty; an empty
-    snapshot publishes none (register RC-670).
+  - document delete, `deleteDocEngineData` (`service/document/document_crud.go:695`): bump 1, the `{doc_id}` sweep,
+    bump 2, the final sweep, then the metadata delete; the `doc_deleted` commits with the document row delete
+    (`deleteDocRecordWithCounters`, `EnqueueTx`, `OnlyIfScheduled`, empty snapshot allowed; RC-649 U7d, RC-670
+    closed). After the first sweep, bump 2 and the final sweep run detached from the request. An exit after the first
+    sweep that keeps the row (fence, metadata delete, row-delete transaction) enqueues the `doc_deleted` best effort
+    on its own transaction (`deleteRetractTimeout`; `DELETE-RETRACT-PENDING` on failure). An exit before it enqueues
+    nothing. With no document engine no sweep runs and the row-delete transaction still appends the `doc_deleted`.
 - Why: base's consumer swept `{doc_id}` on every `doc_deleted`; a replayed one removed fresh rows (RC-649 P0). With
   the sweep gone, the publisher's fence is the only thing that removes a late dirty write (U1 review r1 F1).
 - A rebase must keep both halves. A new or enterprise `doc_deleted` publisher (none exists in this tree; X14) must
@@ -5534,7 +5538,7 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
 - Pins: `service/document` `TestRC649R8dCleanupOrder`, `TestRC649R1bSourceOnlyDocumentLosesItsChunks`,
   `TestRC649R3CompiledDeleteFailureAfterPublishThenRetry`, `TestRC649R7DocumentDeleteKeepsItsDocIDDelete`,
   `TestRC649F1aDocumentDeleteOrder`, `TestRC649F1bDocumentDeleteFailureStates`,
-  `TestRC649F1dFenceRunsDetachedAfterTheSweep`; integration (`integration` tag, MySQL and qdrant-go):
+  `TestRC649F1dFenceRunsDetachedAfterTheSweep`, `TestRC649U7dD*`, `TestRC649U7dL1d*`; integration (`integration` tag, MySQL and qdrant-go):
   `TestRC649R1CleanupOnTheUpstreamChunkStore`, `TestRC649R8bCleanupWaitsForTheHeldProductWrite`,
   `TestRC649F1cDocumentDeleteFenceOnTheRealConsumer`, `TestRC649R2CleanupOnTheBoundedEngine`;
   `ingestion/knowledge_compile` `TestRC649R6RetractionDeletesNoDocumentRows` and the P0 pins

@@ -123,7 +123,7 @@ func TestDeleteDocRecordDropsTheMappingsFirst(t *testing.T) {
 				}
 			}
 			statements := recordTxStatements(t, db)
-			if _, err := testDocumentService(t).deleteDocRecordWithCounters(t.Context(), doc, "kb-1", c.dropMappings); err != nil {
+			if _, err := testDocumentService(t).deleteDocRecordWithCounters(t.Context(), doc, "kb-1", c.dropMappings, nil); err != nil {
 				t.Fatal(err)
 			}
 			writes := statements()
