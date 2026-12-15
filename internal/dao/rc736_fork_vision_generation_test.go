@@ -35,14 +35,14 @@ func generationDB(t *testing.T) *gorm.DB {
 func seedGenerationDataset(t *testing.T, db *gorm.DB, id string, generation int32) {
 	t.Helper()
 	if err := db.Create(&entity.Knowledgebase{ID: id, TenantID: "t1", Name: id, EmbdID: "e", VisionGeneration: generation,
-		Status: ptr(string(entity.StatusValid))}).Error; err != nil {
+		Status: stringPtr(string(entity.StatusValid))}).Error; err != nil {
 		t.Fatal(err)
 	}
 }
 
 func seedGenerationDoc(t *testing.T, db *gorm.DB, id, kbID, status string) {
 	t.Helper()
-	if err := db.Create(&entity.Document{ID: id, KbID: kbID, ParserConfig: entity.JSONMap{}, Status: ptr(status)}).Error; err != nil {
+	if err := db.Create(&entity.Document{ID: id, KbID: kbID, ParserConfig: entity.JSONMap{}, Status: stringPtr(status)}).Error; err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,8 +53,6 @@ func seedGenerationTask(t *testing.T, db *gorm.DB, id, docID, taskType string, g
 		t.Fatal(err)
 	}
 }
-
-func ptr(s string) *string { return &s }
 
 // I10: the moved dataset generation read: a dataset without its knowledgebase
 // row is an error, not generation 0.
