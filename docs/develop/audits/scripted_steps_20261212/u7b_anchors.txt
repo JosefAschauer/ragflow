@@ -1,0 +1,56 @@
+# RC-649 U7b (design audits/rc649_u7_design_20261214.md B2/B5/B7; brief audits/rc649_u7b_implementer_brief.md): lines the brief cites, path:line:ERE
+internal/ingestion/knowledge_compile/event.go:180:^type EnqueueOptions struct
+internal/ingestion/knowledge_compile/event.go:217:^func EnqueueTx\(tx \*gorm.DB
+internal/ingestion/knowledge_compile/event.go:235:^func EnsureScheduled\(ctx context.Context
+internal/ingestion/knowledge_compile/scheduler.go:281:^func appendLocked\(tx \*gorm.DB
+internal/ingestion/knowledge_compile/scheduler.go:412:^func \(s \*mysqlScheduler\) EnqueueTx\(
+internal/ingestion/knowledge_compile/scheduler.go:448:^func \(s \*mysqlScheduler\) EnsureScheduled\(
+internal/ingestion/knowledge_compile/scheduler.go:965:^func \(s \*mysqlScheduler\) notify\(
+internal/ingestion/knowledge_compile/scheduler.go:1105:^func \(f \*FakeScheduler\) EnqueueTx\(
+internal/ingestion/service/ingestion_service.go:140:ingestionTaskSvc \*servicepkg.IngestionTaskService
+internal/ingestion/service/ingestion_service.go:218:^type pendingDocumentCompileEvent struct
+internal/ingestion/service/ingestion_service.go:1049:^func \(e \*Ingestor\) runTask\(
+internal/ingestion/service/ingestion_service.go:1114:settled, err := e.completeTask\(ctx, task.ID, e.takePendingVisionStamp\(task.ID\)\)
+internal/ingestion/service/ingestion_service.go:1121:e.clearPendingCompileEvent\(task.ID\)
+internal/ingestion/service/ingestion_service.go:1137:e.deleteForkCompileStale\(ctx, task.ID\)
+internal/ingestion/service/ingestion_service.go:1138:e.publishPendingCompileEvent\(ctx, task\)
+internal/ingestion/service/ingestion_service.go:1225:^func \(e \*Ingestor\) completeTask\(
+internal/ingestion/service/ingestion_service.go:1231:backoff.WithMaxTries\(3\)
+internal/ingestion/service/ingestion_service.go:1246:^func \(e \*Ingestor\) completeOrSettle\(
+internal/ingestion/service/ingestion_service.go:1248:MarkCompletedIfGeneration\(ctx, taskID, \*stamp\)
+internal/ingestion/service/ingestion_service.go:1264:MarkCompleted\(ctx, taskID\)
+internal/ingestion/service/ingestion_service.go:1289:^func \(e \*Ingestor\) settleToTerminal\(
+internal/ingestion/service/ingestion_service.go:1670:^func \(e \*Ingestor\) stagePendingCompileEvent\(
+internal/ingestion/service/ingestion_service.go:1687:^func \(e \*Ingestor\) clearPendingCompileEvent\(
+internal/ingestion/service/ingestion_service.go:1693:^func \(e \*Ingestor\) publishPendingCompileEvent\(
+internal/ingestion/service/fork_document.go:351:^var forkCompileDeleter = func
+internal/ingestion/service/fork_document.go:357:^const forkCompileDiscardTimeout = 5 \* time.Second
+internal/ingestion/service/fork_document.go:429:^func \(e \*Ingestor\) deleteForkCompileStale\(
+internal/ingestion/service/fork_document.go:435:STALE-DELETE-SKIPPED
+internal/ingestion/service/fork_document.go:443:STALE-DELETE-FAILED
+internal/service/ingestion_task_service.go:201:^func \(s \*IngestionTaskService\) emitLifecycleEvent\(
+internal/service/ingestion_task_service.go:731:^func \(s \*IngestionTaskService\) MarkCompleted\(ctx context.Context, taskID string\)
+internal/service/ingestion_task_service.go:765:^func \(s \*IngestionTaskService\) MarkCompletedIfGeneration\(
+internal/service/ingestion_task_service.go:771:err := dao.DB.WithContext\(ctx\).Transaction
+internal/service/ingestion_task_service.go:798:UpdateStatusIfCurrent\(ctx, tx, taskID, \[\]string\{common.RUNNING\}, common.COMPLETED\)
+internal/service/ingestion_task_service.go:1033:^func \(s \*IngestionTaskService\) newTaskStatusConflictError\(
+internal/service/ingestion_task_service.go:1067:^func \(s \*IngestionTaskService\) transition\(
+internal/ingestion/service/rc650_x5_test.go:53:^type x5Publisher struct
+internal/ingestion/service/rc650_x5_test.go:62:^func \(p \*x5Publisher\) Publish\(
+internal/ingestion/service/rc650_x5_test.go:347:t.Run\("D11 DONE deletes exactly StaleIDs
+internal/ingestion/service/rc650_x5_test.go:647:^func TestRC650X5P511_ClearSiteInventory\(
+internal/ingestion/service/rc650_x5_test.go:680:e.publishPendingCompileEvent\(
+internal/ingestion/service/rc650_x10_test.go:25:^type failingPublisher struct
+internal/ingestion/service/rc650_x10_test.go:51:^func TestRC650X10P105_PublishFailureIsLoggedNotRetried\(
+internal/ingestion/service/rc650_x10_test.go:103:ingestor.publishPendingCompileEvent\(
+internal/ingestion/service/run_task_test.go:303:^func TestRunTask_SuccessfulCompletion\(
+internal/ingestion/service/run_task_test.go:332:compile.PublishedCount\(\) != 1
+internal/ingestion/service/fork_done_gate_test.go:296:^func TestStampedRunCompletesAndPublishes\(
+internal/ingestion/service/fork_done_gate_test.go:725:^func TestStoppingRunSettlesStoppedAndIsSwept\(
+internal/ingestion/service/complete_task_not_found_test.go:51:completeTask\(t.Context\(\), taskID, nil\)
+internal/service/ingestion_task_gate_test.go:243:^func TestGateLockOrder\(
+internal/service/ingestion_task_gate_mysql_integration_test.go:35:mysqltest.Open\(t, "u9_gate_it", ""\)
+internal/ingestion/testutil/helpers.go:68:SetMaxOpenConns\(1\)
+internal/service/test_helpers_test.go:69:SetMaxOpenConns\(1\)
+internal/ingestion/knowledge_compile/consumer.go:858:if st.sawDeleted \{
+internal/ingestion/task/pipeline_e2e_test.go:322:MarkCompleted\(ctx, taskID\)

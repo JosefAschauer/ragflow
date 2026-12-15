@@ -13507,7 +13507,18 @@ not counted in the tally.
       file or to `addColumn`'s migrate-lock path. It has the same skip guard (`:22-24`) and creates
       `forksettings_add_column_it` on a server handle. Its fix needs its own read of how that handle is used.
     - Prod: **D** (Go test files; not in the fork).
-    - Next free register number: **RC-764**.
+  - **RC-764 (lab ingestor, pre-existing; found by the Terra r1 review of the RC-649 U7b brief, F2, 2026-12-15): a
+    recovered panic after the completion commit deletes a COMPLETED fork attempt's rows.** `settleMessage`'s recover
+    (`internal/ingestion/service/ingestion_service.go:1331-1364`) runs `discardForkCompileDetached` for every panicked
+    task. `runTask` hands the attempt's `NewIDs` to the DONE generation (`keepForkCompileRows`) only after
+    `completeTask` returned. A panic between the completion's commit and that hand-off therefore deletes the compiled
+    rows of a task that stays COMPLETED (`markFailed` then refuses the transition). Lead-checked at `9fbe41cb2f`.
+    - Lab: **C**. No panic source is known in that window: the lifecycle emit is a goroutine and the rest is
+      status mapping. Trigger: any new code between the completion commit and `keepForkCompileRows`, and U7b, whose
+      P6c cell injects exactly that panic (it runs on a non-fork fixture for this reason). Fix shape: the recover
+      discards only while the task is not COMPLETED, or the hand-off moves into the completion's commit path.
+    - Prod: **D** (the Go ingestor; the fork's Python worker has no such slot).
+    - Next free register number: **RC-765**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
