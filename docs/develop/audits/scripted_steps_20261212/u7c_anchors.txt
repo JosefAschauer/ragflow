@@ -1,0 +1,58 @@
+# RC-649 U7c (design audits/rc649_u7_design_20261214.md B3/B5/B7; brief audits/rc649_u7c_implementer_brief.md): lines the brief cites, path:line:ERE
+internal/ingestion/knowledge_compile/event.go:52:EventTypeEnabled +EventType = "doc_enabled"
+internal/ingestion/knowledge_compile/event.go:53:EventTypeDisabled +EventType = "doc_disabled"
+internal/ingestion/knowledge_compile/event.go:140:^func PublishEnabled\(ctx context.Context
+internal/ingestion/knowledge_compile/event.go:150:^func PublishDisabled\(ctx context.Context
+internal/ingestion/knowledge_compile/event.go:217:^func EnqueueTx\(tx \*gorm.DB
+internal/ingestion/knowledge_compile/scheduler.go:110:^type BacklogEntry struct
+internal/ingestion/knowledge_compile/scheduler.go:412:^func \(s \*mysqlScheduler\) EnqueueTx\(
+internal/ingestion/knowledge_compile/scheduler.go:1105:^func \(f \*FakeScheduler\) EnqueueTx\(
+internal/ingestion/knowledge_compile/service.go:125:^func InitializePublisher\(db \*gorm.DB
+internal/ingestion/knowledge_compile/rc653_u5_test.go:47:^func newRC653Harness\(t \*testing.T
+internal/ingestion/knowledge_compile/rc653_u5_test.go:117:^func rc653Event\(docID string
+internal/ingestion/knowledge_compile/rc653_u5_qdrant_integration_test.go:105:^func TestRC653S8_StatusEventsReconcileOnQdrant
+internal/dao/document.go:87:^func \(dao \*DocumentDAO\) UpdateByID\(ctx context.Context, db \*gorm.DB
+internal/dao/locktest/locktest.go:26:"document": +0,
+internal/dao/locktest/locktest.go:33:"knowledge_compile_docs": 7,
+internal/dao/mysqltest/mysqltest.go:27:^func Open\(t testing.TB
+internal/dao/mysqltest/mysqltest.go:97:^func AwaitLockWait\(
+internal/service/document/document_dataset_update.go:41:^func \(s \*DocumentService\) BatchUpdateDocumentStatus\(
+internal/service/document/document_dataset_update.go:125:s.documentDAO.UpdateByID\(ctx, dao.DB, docID, map\[string\]interface\{\}\{"status": status\}\)
+internal/service/document/document_dataset_update.go:134:s.revertStatusToggle\(ctx, kb.TenantID, doc.KbID, docID, status, previousStatus, false, false\)
+internal/service/document/document_dataset_update.go:144:s.revertStatusToggle\(ctx, kb.TenantID, doc.KbID, docID, status, previousStatus, true, false\)
+internal/service/document/document_dataset_update.go:165:s.revertStatusToggle\(ctx, kb.TenantID, doc.KbID, docID, status, previousStatus, true, true\)
+internal/service/document/document_dataset_update.go:177:s.publishKnowledgeCompileStatusChange\(ctx, kb.TenantID, doc.KbID, docID, statusInt\)
+internal/service/document/document_dataset_update.go:191:RecordDocumentStatusChangesEE\(ctx, dao.DB, datasetID, changed\)
+internal/service/document/document_dataset_update.go:205:statusRevertTimeout += 30 \* time.Second
+internal/service/document/document_dataset_update.go:206:statusRevertPublishTimeout = 15 \* time.Second
+internal/service/document/document_dataset_update.go:228:^func \(s \*DocumentService\) revertStatusToggle\(
+internal/service/document/document_dataset_update.go:239:s.publishRevertedStatus\(ctx, tenantID, datasetID, documentID, statusInt\(newStatus\)\)
+internal/service/document/document_dataset_update.go:264:s.publishRevertedStatus\(ctx, tenantID, datasetID, documentID, previous\)
+internal/service/document/document_dataset_update.go:283:^func \(s \*DocumentService\) publishRevertedStatus\(
+internal/service/document/document_dataset_update.go:559:s.updateDocumentStatusOnly\(ctx, doc, kb, \*req.Enabled\)
+internal/service/document/document_parse.go:1165:^func \(s \*DocumentService\) updateDocumentStatusOnly\(
+internal/service/document/document_parse.go:1175:s.documentDAO.UpdateByID\(ctx, dao.DB, doc.ID
+internal/service/document/document_parse.go:1196:s.publishKnowledgeCompileStatusChange\(ctx, kb.TenantID, doc.KbID, doc.ID, status\)
+internal/service/document/knowledge_compile_status.go:37:^func \(s \*DocumentService\) publishKnowledgeCompileStatusChange\(
+internal/service/document/knowledge_compile_status.go:54:^func \(s \*DocumentService\) publishKnowledgeCompileStatusEvent\(
+internal/service/document/knowledge_compile_status.go:67:^func \(s \*DocumentService\) documentKnowledgeCompileTypes\(
+internal/service/document/fork_document_update.go:210:s.updateDocumentStatusOnly\(leased, current, kb, int\(enabled\)\)
+internal/service/document/stub.go:162:^func RecordDocumentStatusChangesEE\(
+internal/service/document/document_test.go:561:^func setupServiceTestDB\(t \*testing.T\)
+internal/service/document/document_vision_status_test.go:28:^type visionRecorder struct
+internal/service/document/document_vision_status_test.go:42:^func newVisionStatusEngine\(
+internal/service/document/document_vision_status_test.go:75:^func seedVisionStatusDoc\(t \*testing.T
+internal/service/document/document_vision_status_test.go:430:^type failingTextEngine struct
+internal/service/document/rc649_notify_test.go:41:gorm.Open\(sqlite.Open\(":memory:"\)
+internal/service/document/rc649_notify_test.go:74:eng := &rerunDeleteDocEngine\{\}
+internal/service/document/rc653_u5_status_test.go:39:^type rc653Publisher struct
+internal/service/document/rc653_u5_status_test.go:87:^func rc653Seed\(t \*testing.T
+internal/service/document/rc653_u5_status_test.go:155:^func TestRC653S10_RevertPublishesCorrectiveEvent
+internal/service/document/rc653_u5_status_test.go:281:^func TestRC653S10f_StatusRestoreFails
+internal/service/document/rc653_u5_status_test.go:302:^func TestRC653S10g_PublishFailsToo
+internal/service/document/rc653_u5_timeout_test.go:30:^func TestRC653S10e_RestoreContextExpired
+internal/service/document/rc649_cleanup_test.go:190:^type rc649Publisher struct
+internal/service/document/rc650_x7_test.go:266:knowledge_compile.SetScheduler\(env.pub\)
+internal/service/document/rc650_x7_test.go:659:^func TestRC650X7P78f_RevertRestoresBothStores
+internal/service/document/rc650_x7_test.go:720:^func TestRC650X7P710p_OneStorePerPassOnASingleEngine
+internal/service/document/rc650_x7_test.go:768:^func TestRC650X7P711t_ToggleReportsAFailedStoreSet
