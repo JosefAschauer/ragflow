@@ -435,3 +435,35 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   design's lock section should name the third-party waiters of every hold, not only the cycles. The one test gap
   came from an order assertion (first touches) that is too coarse for a placement question. The brief's mutant list
   had a per-form gap: the placement mutant existed for one form only.
+
+## RC-649 U7c implementer (scripted; 15i build, Sol r1 diff review, implementer fold, lead re-gate)
+
+- **Cost:** a Sonnet implementer over two rounds, the build and the fold. tx_stats: 102 messages, 106 tool calls,
+  49.8 min end to end (about 33.5 min build plus 9.6 min fold, with the review in between). 16.9M cache read, 452k
+  cache write, 96.0k output, 210 input. 11 files, +1084 −268, then a test-only fold of +46 −31.
+- **Output:** 14 cells, 17 mutants at the build (17/17 killed), commit `a4b71ec221`. 0 gate STOPs at steps 1-3;
+  one invalid mutant at step 5 (a build error inside the mutant), regenerated.
+- **Brief challenges:** 6, all accepted at the lead re-check:
+  - S10f passed at step 2 (T4d covers it);
+  - the T3m fixture lacked its tenant owner;
+  - T4m's 1213 check was vacuous (a field, not a method), now `errors.As`;
+  - the batch-one-tx mutant hung on a lock; T2(b) got `noDBRead` so it fails on the assertion;
+  - the trailer;
+  - RC-767: no bounded kc wait.
+  No hard-fact mismatch. Lead Serena on the seven step-1 symbols: every caller is in the diff, no method values.
+- **Reviewer findings:** Sol r1 `rc649_u7c_diff_review_sol_r1.md` (121.9k subagent tokens, 33 tool uses, 5.6 min):
+  **ACCEPT WITH FIXES**, production code clean. Three Low pin-strength gaps:
+  - F1: T4m could not tell store restores on an expired ctx;
+  - F2: T7 pinned the notify order at 2 of 8 `after()` sites;
+  - F3: T5 could not see a retraction.
+
+  The implementer folded them (`d918ad8d5a`, test-only). There are 4 new mutants, each shown SURVIVED on the old
+  pins and KILLED on the new ones. The batch nil-engine notify order remains unpinnable, because no store writes
+  happen there.
+- **Lead re-gate:**
+  - on `a4b71ec221` (`build-wp17/u7c-lead/`): `go`, `unit` du/kcu and `it di` ok;
+  - on `d918ad8d5a` (`build-wp17/u7c-lead2/`): the same steps plus controls ok, mutants **21/21 killed**.
+- **Reading:** U7b's lesson repeated: cells that pin an order or a ctx on one path missed the sibling paths. The
+  brief's T7 cell named two sites, the code had eight. For U7d's brief, each order or placement cell enumerates every
+  site of its form (count them in the code), with one mutant per form. U7c's fold cost about 10 min of
+  implementer time against a review of about 6 min.

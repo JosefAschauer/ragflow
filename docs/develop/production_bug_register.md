@@ -11733,6 +11733,9 @@ not counted in the tally.
       - Lab: whether Go adopts `task.flow_id` (a `MigrateForkSteps` step and `--migrate`) is **open, lab's call**.
         Not decided 2026-12-14; decide when the lab ports RC-643 class L or the dataflow cancel route (RC-673
         trigger).
+    - Prod deploy (relay 2026-12-15): **LIVE** on prod main `90d3b77d7e` (cutover 13:26Z). The `task.flow_id`
+      column was added on prod MySQL. Full gate EXIT=0 (151 steps). The U-A3 smoke is still pending. The lab
+      class and the open `flow_id` decision are unchanged.
   - **RC-644 (lab Go, pre-existing; found by the U8 design review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8design_sol_r1.md`; gate lead-read): on the lab's Qdrant engine
     every dataset-structure compile (knowledge graph, mind map, and timeline once U8 restores it) fails at the

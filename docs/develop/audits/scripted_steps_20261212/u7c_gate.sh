@@ -71,7 +71,11 @@ declare -A MUT_CELLS=(
   [du-u7c-stores-skipped-on-event-failure]="T4c2"
   [du-u7c-event-on-both-failed]="T4d"
   [di-u7c-toggle-read-without-lock]="T3m"
-  [di-u7c-shared-restore-ctx]="T4m")
+  [di-u7c-shared-restore-ctx]="T4m"
+  [di-u7c-stores-on-expired-ctx]="T4m"
+  [du-u7c-single-notify-before-stores]="T7"
+  [du-u7c-batch-vision-revert-notify-before-stores]="T7"
+  [kcu-u7c-enabled-no-products-strips]="T5")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
 pkg_block() { awk -v n="$2" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
