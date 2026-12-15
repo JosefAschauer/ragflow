@@ -13575,7 +13575,27 @@ not counted in the tally.
       lock wait, narrow the consumer's hold rather than the completion. The U7c/U7d cause transactions have the same
       shape (kc last, behind their own rows) and carry this entry.
     - Prod: **D** (the Go ingestor; the fork publishes after its own commit).
-    - Next free register number: **RC-768**.
+  - **RC-768 (prod, pre-existing; relayed by the prod session 2026-12-15, found in the RC-643 U-A3 live smoke): the
+    shipped dataflow template `agent/templates/chunk_summary.json` fails `ParserParam.check()`.** The Parser's default
+    `setups.audio` has no `vlm`, so `rag/flow/parser/parser.py:309-312` raises "Audio VLM does not support empty
+    value." The K4 debug run on that canvas (`POST /api/v1/agents/chat/completions`) answers code 100. The templates
+    `title_chunker` and `advanced_ingestion_pipeline` are likely the same (not probed). Side effect: `agent_api.py:1722`
+    saves the workflow `API4Conversation` row before `Pipeline()` raises at `:1723`, so each failed run leaves an
+    orphan session. Evidence (prod session): an in-container probe (the template fails, `setups={"text&code"}` passes)
+    and a live run at 13:38:53Z with a server traceback.
+    - Prod: **C** (prod's proposal).
+    - Lab: reach **not checked** this session. Open: does the Go dataflow preview validate the same Parser params, and
+      does the lab ship the same templates?
+  - **RC-769 (prod, pre-existing; relayed the same day, same smoke): a dataset-level RAPTOR run started from the web
+    hangs at progress 0 with no error.** `POST /api/v1/datasets/<id>/index?type=raptor` queues through
+    `queue_raptor_o_graphrag_tasks` (`document_service.py:3584-3594`, queue suffix `raptor`). Prod runs only
+    `TASK_EXECUTOR_TYPES=common,graphrag` (`docker-compose.yml:57`); the other typed streams are opt-in (audit
+    2026-08-04). `te.0.raptor` had no consumer group and held only the smoke's two messages.
+    `STRUCTURE_MERGE_TASK_TYPES` are rerouted to `common`, raptor is not. Not checked: whether mindmap, wiki, skill and
+    the others hang the same way.
+    - Prod: **B** (prod's proposal: a user-visible hang with no error).
+    - Lab: reach **not checked** this session. Open: the Go ingestor's queue topology for KB-level raptor.
+    - Next free register number: **RC-770**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
