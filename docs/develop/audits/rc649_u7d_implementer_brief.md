@@ -340,6 +340,18 @@ To do by the lead before the implementer. Run `CHECK_NAMES=0` on `go`, `unit du`
 `d918ad8d5a` and record the result here. Expected: every cited test PASS by name, none skipped (the `di` qdrant env
 opens P72d, P73, P74, F1c and R1).
 
+**Result (lead, 2026-12-15, `build-wp17/u7d-dryrun/dryrun.out`, base `d918ad8d5a`):**
+- `wt_setup.sh`: clean; already at `d918ad8d5a`; codegraph synced; anchors 26/26.
+- `go`: ok (touched none).
+- `unit du`: package ok, 13/13 cited PASS.
+- `unit kcu`: package ok, 1/1 cited PASS.
+- `it di` (mysql + lab qdrant-go): package ok, 5/5 cited PASS. Only 3 SKIPs remain, the fork validator goldens
+  (`TestIntegrationForkDocumentPatchGoldensWithTheRealValidator`, `TestIntegrationForkPatchWithTheRealValidator`,
+  `TestIntegrationForkPatchRefusesAChunkMethodOutsideTheForkSet`); none is a cell or a cited test. U7c's run without
+  the qdrant env had 19.
+
+As expected.
+
 ## Review record
 
 (to fill)

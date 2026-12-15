@@ -13595,7 +13595,27 @@ not counted in the tally.
     the others hang the same way.
     - Prod: **B** (prod's proposal: a user-visible hang with no error).
     - Lab: reach **not checked** this session. Open: the Go ingestor's queue topology for KB-level raptor.
-    - Next free register number: **RC-770**.
+  - **RC-770 (prod, pre-existing, security; relayed by the prod session 2026-12-15, session 84, found in the RC-765
+    enumeration review; read, not exercised): the K4 dataflow debug run reads its input file from a bucket the request
+    body picks.** With `doc_id == CANVAS_DEBUG_DOC_ID`, `Pipeline` sets `_doc_id=None` (`rag/flow/pipeline.py:33-34`),
+    so the parser calls `FileService.get_blob(file["created_by"], file["id"])` (`rag/flow/parser/parser.py:1459`). That
+    reads the bucket `f"{created_by}-downloads"` (`api/db/services/file_service.py:1241-1243`). `file` is the body's
+    `files[0]` at both K4 producers (`canvas_app.py:196,226`; `agent_api.py:1658,1736`), and `_fill_dataflow_message`
+    stores it unvalidated (`task_service.py:1333`). Nothing checks that `created_by` is the caller or the caller's
+    tenant. **Not exercised:** whether a foreign `created_by`/`id` pair really reads another tenant's upload. Reach:
+    any authenticated caller with DataFlow canvas access (RC-765's reach). Out of RC-765's fix scope; RC-765's plan
+    names it as a known residual. Record (prod tree):
+    `docs/develop/audits/aftermath_cleanup_20261204/enum_k4_body_user_id_as_tenant.md` r2.
+    - Prod: **B** (prod's proposal).
+    - Lab: reach **open**. Go owns the lab's debug run (`internal/handler/agent_pipeline_preview_lab.go`); not traced
+      this session.
+  - **RC-771 (prod, pre-existing, security question, SUSPECTED; relayed the same day, same review): memory retrieval
+    filters `memory_ids` by no tenant.** `MemoryService.get_by_ids(memory_ids)` (`agent/tools/retrieval.py:258`) and
+    `query_message` (`memory_message_service.py:274-275`) have no tenant predicate on `memory_ids`. **Not read:**
+    whether saving a canvas DSL validates `memory_ids` against the tenant. If it does, this is not a defect.
+    - Prod: **class pending** the DSL-save read (B if the save does not validate).
+    - Lab: reach **open**, not checked.
+    - Next free register number: **RC-772**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
