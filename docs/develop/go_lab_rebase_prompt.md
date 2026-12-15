@@ -955,7 +955,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   last lock of every transaction that takes it with other rows); a writer may skip any of them. Within a table, bulk writers lock rows
   in primary-key order (sorted id lists, chunks of 1000, `ORDER BY id`). Writers:
   `InsertDocument` (new document row, knowledgebase `doc_num`, profile `FOR UPDATE`, new
-  document config); `deleteDocRecordWithCounters` (with `dropMappings`, the document's `file2document` rows are
+  document config); the status toggle (`writeStatusTx`, one transaction per document) and its revert's
+  restore transaction: the document row, then the `knowledge_compile_docs` row (RC-649 U7c);
+  `deleteDocRecordWithCounters` (with `dropMappings`, the document's `file2document` rows are
   read and deleted first, the order `RebuildConnector`, dataset delete and user delete take, WP17 U3 DA; then the
   document row, knowledgebase counters, then the document's config; `document_crud.go:678-726`); `ensureRunIdentity` (document `FOR UPDATE`, then its ingestion task);
   dataset delete (`deleteDataset`: document rows, the dataset's `ingestion_task` rows `FOR UPDATE` in id order with
@@ -1006,7 +1008,7 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   by transaction; autocommit statements, GORM's implicit single-write transactions and plain reads
   are not recorded) in `TestInsertAndDeleteDocumentFollowTheL18LockOrder`,
   `TestDeleteDatasetFollowsTheLockOrder` (with a document, its config and a range-ledger row),
-  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRC649U7bL1g*`, `TestRebuildConnectorFollowsTheLockOrder`,
+  `TestDeleteUserRowsFollowTheLockOrder`, `TestRC649U7e1*`, `TestRC649U7bL1g*`, `TestRC649U7cL1t*`, `TestRebuildConnectorFollowsTheLockOrder`,
   `TestForkApplyParserConfigLocksAllDocumentsBeforeTasks`,
   `TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows` (first touches),
   `TestDeleteUserLocksRowsInIdOrder`, `TestForkSettingsBackfillLocksTheProfileFirst`, the refusal by
@@ -1885,10 +1887,15 @@ dataset's visual graph (L39).
   every error and its equal-status early return then answers the retry; the lab reports the error
   (batch path: per-document "Vision availability update failed", partial-failure code; single path:
   returned) and reverts the SQL status and the text and vision availability written so far
-  (`revertStatusToggle`), so the retry re-applies every store. No compile-status event is published
-  for a failed toggle, as on the text-failure branch. Every revert branch (batch text failure, nil
+  (`revertStatusToggle`), so the retry re-applies every store. The toggle's status event commits with the
+  status (RC-649 U7c, `EnqueueTx`, `OnlyIfScheduled`). A reverted toggle's restore commits the previous
+  status's event in the same tx; when that tx fails, an autocommit fallback restores the status and a
+  best-effort event follows the store restores (`REVERT-EVENT-FAILED`). Every restore step has its own
+  `statusRevertTimeout` bound. The enterprise status restore writes `document.status` and must enqueue its
+  status events with `EnqueueTx` in that transaction; `PublishEnabled`/`PublishDisabled` are gone
+  (RC-649 U7c). Every revert branch (batch text failure, nil
   engine, vision failure; single text and vision failure) uses that one function. It runs on
-  `context.WithoutCancel` bounded to 30s, so a cancelled request still restores, and a failed
+  `context.WithoutCancel`, each step bounded, so a cancelled request still restores, and a failed
   restore is part of the returned or per-document error. The SQL restore is
   `UPDATE ... WHERE id = ? AND status = <value this request wrote>`: when a concurrent toggle
   changed the status, that value stands and the text and vision availability are not restored. The

@@ -135,25 +135,6 @@ func PublishDeleted(ctx context.Context, tenantID, datasetID, docID string, vari
 	return defaultPublisher.Publish(ctx, tenantID, datasetID, docID, string(EventTypeDeleted), variants, taskTypes)
 }
 
-// PublishEnabled records that a document with compiled products became
-// available again and must be merged into dataset-level products.
-func PublishEnabled(ctx context.Context, tenantID, datasetID, docID string, variants, taskTypes []string) error {
-	if defaultPublisher == nil {
-		return nil
-	}
-	return defaultPublisher.Publish(ctx, tenantID, datasetID, docID, string(EventTypeEnabled), variants, taskTypes)
-}
-
-// PublishDisabled records that a document with compiled products became
-// unavailable. The consumer retracts only its dataset-level contributions;
-// document-level compiled rows remain available for a later re-enable.
-func PublishDisabled(ctx context.Context, tenantID, datasetID, docID string, variants, taskTypes []string) error {
-	if defaultPublisher == nil {
-		return nil
-	}
-	return defaultPublisher.Publish(ctx, tenantID, datasetID, docID, string(EventTypeDisabled), variants, taskTypes)
-}
-
 // failedRetrier is the retry role, satisfied by *mysqlScheduler and
 // FakeScheduler. It is asserted on the installed publisher so the Publisher and
 // Claimer interfaces stay unchanged.

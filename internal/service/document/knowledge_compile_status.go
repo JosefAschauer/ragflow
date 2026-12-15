@@ -21,48 +21,11 @@ import (
 	"sort"
 	"strings"
 
-	"ragflow/internal/common"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
 	kccommon "ragflow/internal/ingestion/component/knowledge_compiler/common"
 	"ragflow/internal/ingestion/knowledge_compile"
-
-	"go.uber.org/zap"
 )
-
-// publishKnowledgeCompileStatusChange notifies the dataset-level consumer when
-// a document's retrieval availability changes. Documents without compiled
-// products do not wake the consumer because they cannot contribute to any
-// dataset-level knowledge artifact.
-func (s *DocumentService) publishKnowledgeCompileStatusChange(ctx context.Context, tenantID, datasetID, documentID string, status int) {
-	variants, taskTypes, err := s.documentKnowledgeCompileTypes(ctx, tenantID, datasetID, documentID)
-	if err != nil {
-		common.Warn("document mutation: failed to resolve knowledge compile variants",
-			zap.String("document_id", documentID), zap.Error(err))
-		return
-	}
-	if len(variants) == 0 {
-		return
-	}
-	s.publishKnowledgeCompileStatusEvent(ctx, tenantID, datasetID, documentID, status, variants, taskTypes)
-}
-
-// publishKnowledgeCompileStatusEvent appends one status event for the
-// document: doc_disabled for status 0, doc_enabled otherwise. It does not
-// consult the document engine and accepts empty variants (the consumer then
-// loads every product the document holds). A publish failure is logged.
-func (s *DocumentService) publishKnowledgeCompileStatusEvent(ctx context.Context, tenantID, datasetID, documentID string, status int, variants, taskTypes []string) {
-	var publishErr error
-	if status == 0 {
-		publishErr = knowledge_compile.PublishDisabled(ctx, tenantID, datasetID, documentID, variants, taskTypes)
-	} else {
-		publishErr = knowledge_compile.PublishEnabled(ctx, tenantID, datasetID, documentID, variants, taskTypes)
-	}
-	if publishErr != nil {
-		common.Warn("document mutation: failed to publish knowledge compile status change",
-			zap.String("document_id", documentID), zap.Int("status", status), zap.Error(publishErr))
-	}
-}
 
 func (s *DocumentService) documentKnowledgeCompileTypes(ctx context.Context, tenantID, datasetID, documentID string) ([]string, []string, error) {
 	compile := s.compileStore()

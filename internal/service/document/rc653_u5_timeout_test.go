@@ -25,8 +25,8 @@ func (e *rc653BlockingRestoreEngine) UpdateChunks(ctx context.Context, _ map[str
 	return ctx.Err()
 }
 
-// S10e: the restore context expires while the store restore blocks; the
-// corrective event is still enqueued, on a context of its own.
+// S10e: the store restore's context expires while it blocks; the corrective
+// event is already in the backlog, committed with the status restore.
 func TestRC653S10e_RestoreContextExpired(t *testing.T) {
 	previous := statusRevertTimeout
 	statusRevertTimeout = 300 * time.Millisecond
@@ -35,7 +35,7 @@ func TestRC653S10e_RestoreContextExpired(t *testing.T) {
 		for _, path := range rc653Paths {
 			t.Run(path+"_"+d.start+"to"+d.target, func(t *testing.T) {
 				rc653Seed(t, d)
-				p := installRC653Publisher(t, false)
+				installRC653Scheduler(t)
 				engine := &rc653BlockingRestoreEngine{visionStatusEngine: newVisionStatusEngine(t, &visionRecorder{})}
 				svc := testDocumentService(t)
 				svc.docEngine = engine
@@ -43,7 +43,7 @@ func TestRC653S10e_RestoreContextExpired(t *testing.T) {
 				if !engine.restoreExpired.Load() {
 					t.Fatal("fixture: the restore context did not expire")
 				}
-				rc653WantOne(t, p, d.restored)
+				u7cWantBacklog(t, d.wasNew, d.restored)
 			})
 		}
 	}

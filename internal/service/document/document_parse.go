@@ -1172,27 +1172,27 @@ func (s *DocumentService) updateDocumentStatusOnly(ctx context.Context, doc *ent
 	if doc.Status != nil {
 		previousStatus = *doc.Status
 	}
-	if err := s.documentDAO.UpdateByID(ctx, dao.DB, doc.ID, map[string]interface{}{"status": statusStr}); err != nil {
+	after, err := s.writeStatusTx(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr)
+	if err != nil {
 		return fmt.Errorf("database error (Document update): %w", err)
 	}
 
 	if s.docEngine != nil {
 		if err := s.updateDocumentChunkAvailability(ctx, kb.TenantID, doc.KbID, doc.ID, status); err != nil {
 			// Earlier 1,000-id batches may already carry the new availability.
-			return errors.Join(err, s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr, previousStatus, true, false))
+			revertErr := s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr, previousStatus, true, false)
+			after()
+			return errors.Join(err, revertErr)
 		}
 		// The single-document path updates the vision points unconditionally
 		// (document_api_service.py:208); a failure restores what was written so
 		// a retry is not answered by the equal-status early return.
 		if err := forkrun.SetVisionDocAvailability(ctx, s.docEngine, kb.TenantID, doc.KbID, doc.ID, status); err != nil {
-			return errors.Join(fmt.Errorf("vision availability update failed: %w", err),
-				s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr, previousStatus, true, true))
+			revertErr := s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, doc.ID, statusStr, previousStatus, true, true)
+			after()
+			return errors.Join(fmt.Errorf("vision availability update failed: %w", err), revertErr)
 		}
 	}
-	// A status transition changes document availability, not its parsed
-	// content. The status event handles dataset-level retraction/re-enable;
-	// scheduling a delayed Wiki recompilation here creates duplicate events
-	// and a visible 20-second oscillation.
-	s.publishKnowledgeCompileStatusChange(ctx, kb.TenantID, doc.KbID, doc.ID, status)
+	after()
 	return nil
 }

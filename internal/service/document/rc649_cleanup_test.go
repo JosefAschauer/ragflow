@@ -18,6 +18,8 @@ import (
 	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
+
+	"gorm.io/gorm"
 )
 
 // U1 (RC-649 a0, rc649_fix_design_20261211.md §2.1): the re-parse cleanup
@@ -203,6 +205,25 @@ func (p *rc649Publisher) Publish(_ context.Context, _, _, docID, eventType strin
 	p.events = append(p.events, docID+"/"+eventType+"/"+strings.Join(variants, ","))
 	return nil
 }
+
+// EnqueueTx gives the double the transactional role of a status toggle (RC-649
+// U7c): it ignores the transaction, logs "enqueue <event type>" per entry and
+// records the entries like Publish. The returned func is a no-op.
+func (p *rc649Publisher) EnqueueTx(_ *gorm.DB, _, _ string, entries []knowledge_compile.BacklogEntry, _ knowledge_compile.EnqueueOptions) (func(), error) {
+	rc649Mu.Lock()
+	defer rc649Mu.Unlock()
+	for _, entry := range entries {
+		*p.log = append(*p.log, "enqueue "+entry.EventType)
+		if p.err != nil {
+			return func() {}, p.err
+		}
+		p.events = append(p.events, entry.DocID+"/"+entry.EventType+"/"+strings.Join(entry.Variants, ","))
+	}
+	return func() {}, nil
+}
+
+// EnsureScheduled is the scheduling-row half of the transactional role.
+func (p *rc649Publisher) EnsureScheduled(context.Context, string, string) error { return nil }
 
 // rc649Bump replaces the cleanup's bump: it records the call, its deadline,
 // and runs hook (the n-th call, from 1) when set.

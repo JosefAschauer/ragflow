@@ -23,6 +23,7 @@ import (
 	"ragflow/internal/forkprofile"
 	componentpkg "ragflow/internal/ingestion/component"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/ingestion/knowledge_compile"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/pyvalue"
@@ -122,7 +123,8 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, dataset
 		if doc.Status != nil {
 			previousStatus = *doc.Status
 		}
-		if err = s.documentDAO.UpdateByID(ctx, dao.DB, docID, map[string]interface{}{"status": status}); err != nil {
+		after, err := s.writeStatusTx(ctx, kb.TenantID, doc.KbID, docID, status)
+		if err != nil {
 			result[docID] = map[string]string{"error": "Database error (Document update): " + err.Error()}
 			hasError = true
 			continue
@@ -134,6 +136,7 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, dataset
 				if revertErr := s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, docID, status, previousStatus, false, false); revertErr != nil {
 					msg += "; " + revertErr.Error()
 				}
+				after()
 				result[docID] = map[string]string{"error": msg}
 				hasError = true
 				continue
@@ -142,6 +145,7 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, dataset
 			if err != nil {
 				// Earlier 1,000-id batches may already carry the new availability.
 				revertErr := s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, docID, status, previousStatus, true, false)
+				after()
 				msg := err.Error()
 				if strings.Contains(msg, "3022") {
 					msg = "Document store table missing."
@@ -165,16 +169,13 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, dataset
 				if revertErr := s.revertStatusToggle(ctx, kb.TenantID, doc.KbID, docID, status, previousStatus, true, true); revertErr != nil {
 					msg += "; " + revertErr.Error()
 				}
+				after()
 				result[docID] = map[string]string{"error": msg}
 				hasError = true
 				continue
 			}
 		}
-		// A status transition changes document availability, not its parsed
-		// content. The status event handles dataset-level retraction/re-enable;
-		// scheduling a delayed Wiki recompilation here creates duplicate events
-		// and a visible 20-second oscillation.
-		s.publishKnowledgeCompileStatusChange(ctx, kb.TenantID, doc.KbID, docID, statusInt)
+		after()
 		result[docID] = map[string]string{"status": status}
 		changed = append(changed, DocumentStatusChange{
 			DocumentID: docID,
@@ -198,13 +199,60 @@ func (s *DocumentService) BatchUpdateDocumentStatus(ctx context.Context, dataset
 	return result, common.CodeSuccess, nil
 }
 
-// statusRevertTimeout bounds the restore of a failed status toggle;
-// statusRevertPublishTimeout bounds the corrective event that follows it. Both
-// are variables so a test can shorten them.
+// Every step of a status revert has its own bound, so one expired step cannot
+// starve the next: statusRevertTimeout bounds the restore transaction, the
+// autocommit fallback and the store restores each, and statusRevertEventTimeout
+// bounds the fallback's best-effort event. They are variables so a test can
+// shorten them.
 var (
-	statusRevertTimeout        = 30 * time.Second
-	statusRevertPublishTimeout = 15 * time.Second
+	statusRevertTimeout      = 30 * time.Second
+	statusRevertEventTimeout = 10 * time.Second
 )
+
+// statusEventType is the status event of a document status: doc_disabled for
+// status 0, doc_enabled otherwise.
+func statusEventType(status int) knowledge_compile.EventType {
+	if status == 0 {
+		return knowledge_compile.EventTypeDisabled
+	}
+	return knowledge_compile.EventTypeEnabled
+}
+
+// writeStatusTx writes the document's status and enqueues its status event in
+// one short transaction (RC-649 U7c): the document row, then the dataset's
+// scheduling row (L18). The event has no variants and no task types, so the
+// consumer loads every product the document holds and reads the status itself.
+// A dataset with no scheduling row gets no event and no row (OnlyIfScheduled:
+// the toggle never creates it). A failed enqueue rolls the status back too
+// (STATUS-ENQUEUE-FAILED). A batch calls it once per document, never one
+// transaction over the batch: a transaction that misses the scheduling row
+// holds the gap until it ends.
+//
+// The returned after wakes the compile workers and is never nil; the caller
+// runs it once, last, after the store writes (or the revert) that follow the
+// commit. After an error it does nothing. A status transition changes document
+// availability, not its parsed content, so no delayed Wiki recompilation is
+// scheduled: it would duplicate the event and make the Wiki oscillate for 20
+// seconds.
+func (s *DocumentService) writeStatusTx(ctx context.Context, tenantID, datasetID, documentID, status string) (after func(), err error) {
+	after = func() {}
+	entries := []knowledge_compile.BacklogEntry{{DocID: documentID, EventType: string(statusEventType(statusInt(status)))}}
+	err = dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.documentDAO.UpdateByID(ctx, tx, documentID, map[string]interface{}{"status": status}); err != nil {
+			return err
+		}
+		enqueued, err := knowledge_compile.EnqueueTx(tx, tenantID, datasetID, entries, knowledge_compile.EnqueueOptions{OnlyIfScheduled: true})
+		if err != nil {
+			return fmt.Errorf("STATUS-ENQUEUE-FAILED: %w", err)
+		}
+		after = enqueued
+		return nil
+	})
+	if err != nil {
+		return func() {}, err
+	}
+	return after, nil
+}
 
 // revertStatusToggle undoes a status toggle that failed after the SQL status was
 // written to newStatus: the SQL status returns to previousStatus and, when
@@ -212,56 +260,117 @@ var (
 // availability, that store returns to the previous availability. The retry then
 // re-applies every store instead of meeting the equal-status early return.
 //
-// The restore runs on a context detached from ctx's cancellation (a cancelled
-// request still restores) and bounded by statusRevertTimeout. The SQL restore
-// applies only while the status is still newStatus; when another request has
-// changed it since, that request's value stands, the stores are left alone and
-// no event is published (that request publishes its own).
+// Every step runs on a context detached from ctx's cancellation (a cancelled
+// request still restores) with its own bound:
+//  1. One transaction restores the status, only while it is still newStatus,
+//     and enqueues the previous status's event with it (OnlyIfScheduled; the
+//     document row, then the scheduling row).
+//  2. When that transaction fails, the restore alone runs again, autocommit and
+//     without the scheduling row, so a held or missing scheduling row cannot
+//     keep the status wrong.
+//  3. When both fail, the document stays at newStatus: the error says so and no
+//     event and no store restore follows.
+//  4. When the restore changed no row, another request holds the status: it
+//     stands, the stores are left alone and no event is enqueued (that request
+//     enqueues its own).
+//  5. The stores return to the previous availability (with a document engine).
+//  6. Only after the fallback restored a row, its event is enqueued best effort
+//     in a transaction of its own after the store restores; a failure is
+//     logged (REVERT-EVENT-FAILED) and changes nothing else.
+//  7. The workers are woken last, after the store restores.
 //
-// The status an event queued before the toggle failed may already have been
-// processed at the transient status, so every exit that leaves the row at a
-// known status publishes one corrective status event for it, with no variants
-// (the consumer then loads every product of the document), whether or not a
-// store restore failed. The event gets its own bounded context, not the
-// restore's, which may have expired. The returned error lists every restore
-// that failed.
+// The event of the status a toggle's own event announced may already have been
+// processed at the transient status, so the corrective event follows the
+// restore. The returned error lists the store restores that failed.
 func (s *DocumentService) revertStatusToggle(ctx context.Context, tenantID, datasetID, documentID, newStatus string, previousStatus interface{}, textWritten, visionWritten bool) error {
-	restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusRevertTimeout)
-	defer cancel()
-
-	res := dao.DB.WithContext(restoreCtx).Model(&entity.Document{}).
-		Where("id = ? AND status = ?", documentID, newStatus).
-		Updates(map[string]interface{}{"status": previousStatus})
-	if res.Error != nil {
-		common.Warn("document status toggle: failed to restore the status",
-			zap.String("document_id", documentID), zap.Error(res.Error))
-		// The row still holds the new status.
-		s.publishRevertedStatus(ctx, tenantID, datasetID, documentID, statusInt(newStatus))
-		return fmt.Errorf("status restore failed (the document stays at status %s): %w", newStatus, res.Error)
-	}
-	if res.RowsAffected == 0 {
-		return nil
-	}
-	if s.docEngine == nil {
-		return nil
-	}
 	previous := statusInt(previousStatus)
+	entries := []knowledge_compile.BacklogEntry{{DocID: documentID, EventType: string(statusEventType(previous))}}
+	opts := knowledge_compile.EnqueueOptions{OnlyIfScheduled: true}
+	restore := func(db *gorm.DB) *gorm.DB {
+		return db.Model(&entity.Document{}).
+			Where("id = ? AND status = ?", documentID, newStatus).
+			Updates(map[string]interface{}{"status": previousStatus})
+	}
+
+	var rows int64
+	after := func() {}
+	rctx, cancelRestore := context.WithTimeout(context.WithoutCancel(ctx), statusRevertTimeout)
+	txErr := dao.DB.WithContext(rctx).Transaction(func(tx *gorm.DB) error {
+		res := restore(tx)
+		if res.Error != nil {
+			return res.Error
+		}
+		rows = res.RowsAffected
+		if rows == 0 {
+			return nil
+		}
+		enqueued, err := knowledge_compile.EnqueueTx(tx, tenantID, datasetID, entries, opts)
+		if err != nil {
+			return err
+		}
+		after = enqueued
+		return nil
+	})
+	cancelRestore()
+
+	fallbackRestored := false
+	if txErr != nil {
+		rows, after = 0, func() {}
+		common.Warn("document status toggle: the restore transaction failed, restoring without the event",
+			zap.String("document_id", documentID), zap.Error(txErr))
+		fctx, cancelFallback := context.WithTimeout(context.WithoutCancel(ctx), statusRevertTimeout)
+		res := restore(dao.DB.WithContext(fctx))
+		cancelFallback()
+		if res.Error != nil {
+			common.Warn("document status toggle: failed to restore the status",
+				zap.String("document_id", documentID), zap.Error(res.Error))
+			return fmt.Errorf("status restore failed (the document stays at status %s): %w", newStatus, errors.Join(txErr, res.Error))
+		}
+		rows = res.RowsAffected
+		fallbackRestored = rows > 0
+	}
+	if rows == 0 {
+		return nil
+	}
+
 	var failures []error
-	if textWritten {
-		if err := s.updateDocumentChunkAvailability(restoreCtx, tenantID, datasetID, documentID, previous); err != nil {
-			common.Warn("document status toggle: failed to restore the text availability",
+	if s.docEngine != nil {
+		sctx, cancelStores := context.WithTimeout(context.WithoutCancel(ctx), statusRevertTimeout)
+		if textWritten {
+			if err := s.updateDocumentChunkAvailability(sctx, tenantID, datasetID, documentID, previous); err != nil {
+				common.Warn("document status toggle: failed to restore the text availability",
+					zap.String("document_id", documentID), zap.Error(err))
+				failures = append(failures, fmt.Errorf("text availability restore failed: %w", err))
+			}
+		}
+		if visionWritten {
+			if err := forkrun.SetVisionDocAvailability(sctx, s.docEngine, tenantID, datasetID, documentID, previous); err != nil {
+				common.Warn("document status toggle: failed to restore the vision availability",
+					zap.String("document_id", documentID), zap.Error(err))
+				failures = append(failures, fmt.Errorf("vision availability restore failed: %w", err))
+			}
+		}
+		cancelStores()
+	}
+
+	if fallbackRestored {
+		ectx, cancelEvent := context.WithTimeout(context.WithoutCancel(ctx), statusRevertEventTimeout)
+		err := dao.DB.WithContext(ectx).Transaction(func(tx *gorm.DB) error {
+			enqueued, err := knowledge_compile.EnqueueTx(tx, tenantID, datasetID, entries, opts)
+			if err != nil {
+				return err
+			}
+			after = enqueued
+			return nil
+		})
+		cancelEvent()
+		if err != nil {
+			after = func() {}
+			common.Warn("document status toggle: REVERT-EVENT-FAILED",
 				zap.String("document_id", documentID), zap.Error(err))
-			failures = append(failures, fmt.Errorf("text availability restore failed: %w", err))
 		}
 	}
-	if visionWritten {
-		if err := forkrun.SetVisionDocAvailability(restoreCtx, s.docEngine, tenantID, datasetID, documentID, previous); err != nil {
-			common.Warn("document status toggle: failed to restore the vision availability",
-				zap.String("document_id", documentID), zap.Error(err))
-			failures = append(failures, fmt.Errorf("vision availability restore failed: %w", err))
-		}
-	}
-	s.publishRevertedStatus(ctx, tenantID, datasetID, documentID, previous)
+	after()
 	return errors.Join(failures...)
 }
 
@@ -274,19 +383,6 @@ func statusInt(status interface{}) int {
 		}
 	}
 	return 1
-}
-
-// publishRevertedStatus publishes the corrective status event of a reverted
-// toggle on a context of its own, built from the request's original context.
-// Without a document engine nothing was compiled into this build, so nothing
-// is published.
-func (s *DocumentService) publishRevertedStatus(ctx context.Context, tenantID, datasetID, documentID string, status int) {
-	if s.docEngine == nil {
-		return
-	}
-	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusRevertPublishTimeout)
-	defer cancel()
-	s.publishKnowledgeCompileStatusEvent(publishCtx, tenantID, datasetID, documentID, status, nil, nil)
 }
 
 func (s *DocumentService) UpdateDatasetDocument(ctx context.Context, datasetID, documentID string, req *UpdateDatasetDocumentRequest, present map[string]bool) (*UpdateDatasetDocumentResponse, common.ErrorCode, error) {
