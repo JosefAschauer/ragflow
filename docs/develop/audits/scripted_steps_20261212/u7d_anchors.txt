@@ -1,0 +1,27 @@
+# RC-649 U7d (design audits/rc649_u7_design_20261214.md B4/B5/B7; brief audits/rc649_u7d_implementer_brief.md): lines the brief cites, path:line:ERE
+internal/ingestion/knowledge_compile/event.go:51:EventTypeDeleted +EventType = "doc_deleted"
+internal/ingestion/knowledge_compile/event.go:198:^func EnqueueTx\(tx \*gorm.DB
+internal/ingestion/knowledge_compile/scheduler.go:110:^type BacklogEntry struct
+internal/service/document/rc649_cleanup_test.go:212:^func \(p \*rc649Publisher\) EnqueueTx\(
+internal/service/document/rc649_cleanup_test.go:575:^func rc649DocDeleteSetup\(
+internal/service/document/document_crud.go:363:^func \(s \*DocumentService\) deleteDocumentFull\(
+internal/service/document/document_crud.go:406:s.deleteDocEngineData\(ctx, docID, kb.TenantID, doc.KbID, variants, taskTypes\)
+internal/service/document/document_crud.go:409:s.deleteDocRecordWithCounters\(ctx, doc, kb.ID, true\)
+internal/service/document/document_crud.go:439:^func \(s \*DocumentService\) RemoveDocumentKeepFile\(
+internal/service/document/document_crud.go:481:s.deleteDocEngineData\(ctx, docID, kb.TenantID, doc.KbID, variants, taskTypes\)
+internal/service/document/document_crud.go:486:s.deleteDocRecordWithCounters\(ctx, doc, kb.ID, false\)
+internal/service/document/document_crud.go:630:^func \(s \*DocumentService\) deleteDocEngineData\(
+internal/service/document/document_crud.go:647:fenceCtx := context.WithoutCancel\(ctx\)
+internal/service/document/document_crud.go:658:if len\(variants\) > 0 \{
+internal/service/document/document_crud.go:663:publishDocumentCleanup\(ctx, tenantID, kbID, docID, variants, taskTypes\)
+internal/service/document/document_crud.go:671:s.DeleteDocumentAllMetadata\(ctx, docID\)
+internal/service/document/document_crud.go:724:^func \(s \*DocumentService\) deleteDocRecordWithCounters\(
+internal/service/document/document_crud.go:745:result := tx.Where\("id = \?", doc.ID\).Delete\(&entity.Document\{\}\)
+internal/service/document/document_crud.go:767:if !forkmode.Enabled\(\) \{
+internal/service/document/document_crud.go:784:s.deleteDocRecordWithCounters\(ctx, doc, kbID, false\)
+internal/service/document/sync_document.go:215:s.deleteDocRecordWithCounters\(ctx, doc, kbID, false\)
+internal/service/document/document_parse.go:578:publishDocumentCleanup\(ctx
+internal/service/document/document_parse.go:616:^func publishDocumentCleanup\(
+internal/forkmode/forkmode.go:57:^func Set\(enabled bool\)
+internal/dao/locktest/locktest.go:33:"knowledge_compile_docs": 7,
+internal/service/document/rc649_delete_fence_integration_test.go:44:^func TestRC649F1cDocumentDeleteFenceOnTheRealConsumer
