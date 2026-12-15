@@ -13649,7 +13649,20 @@ not counted in the tally.
       - Residual, not read: `CheckCanvasDependencies` returns nil when there is no runtime state or no `canvas_id`
         (`canvas_ctx.go:33-43`, "left to their normal resource checks"). Which retrieval callers run without a canvas
         id, and what checks them then, was not traced. Go DSL-save validation of `memory_ids` was not read either.
-    - Next free register number: **RC-772**.
+  - **RC-772 (prod, pre-existing, test harness only; relayed by the prod session 2026-12-15, session 85, RC-765 U1):
+    two prod unit files fail when each runs alone, and pass only in a combined run where `api.db` and `common` are
+    already real modules.**
+    - `test/unit_test/api/apps/restful_apis/test_get_agent_session.py`: 5 failed with `ModuleNotFoundError: 'api.db'
+      is not a package`, raised at `agent_api.py:49` before any RC-765 line.
+    - `test_attachment_download_missing_blob.py` (same directory): 5 failed with `TypeError: 'function' object is not
+      iterable`.
+    - Evidence (prod session): both re-run alone on the unchanged prod main tree `6895ec7e6c` in `ragflow_test`, "5
+      failed" each. The prod gate runs them in one combined call, which hides the order dependence.
+    - No runtime reach. The prod fix is a harness `sys.modules` fix, later and outside RC-765.
+    - Prod: **C** (test isolation).
+    - Lab: **C** (light). Both files are vendored under `vision_sidecar/vendor/test/unit_test/api/apps/restful_apis/`.
+      Not read: whether any lab sidecar suite collects them. No runtime reach in the lab either.
+    - Next free register number: **RC-773**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
