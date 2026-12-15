@@ -13482,7 +13482,16 @@ not counted in the tally.
     Prod: **B** (prod session 80; session 79 had proposed D: a red test is still ours). Rides with RC-643 U-R, because
     RC-643 B2 edits `memory_api_service` (E5), the module the stub stands in for. Lab: **D**, the file is not in the lab tree (checked
     2026-12-14).
-    - Next free register number: **RC-762**.
+  - **RC-762 (lab Go test, our regression from RC-736 U2 `33fb18a7c9`; found by the U7a base dry run 2026-12-15):
+    the dao integration tier did not build.** `rc736_fork_vision_generation_test.go` added an untagged
+    `ptr(string) *string`, and `vastbase_meta_integration_test.go:36` (tag `integration`) declares a generic `ptr`.
+    `bash build.sh --test-integration ./internal/dao/` failed with `ptr redeclared`, so no dao MySQL pin ran,
+    including RC-649 T23. The unit tier was unaffected.
+    - Lab: **FIXED** on `rc649/u7` (`ce24ad0e3f`, test-only): the RC-736 seeds use the untagged `stringPtr`
+      (`kb_test.go:71`). Verified with the U7a gate on base: `unit au` and `it ai` whole-package ok, T23 PASS. DONE
+      when `rc649/u7` merges.
+    - Prod: **D** (Go test file; not in the fork).
+    - Next free register number: **RC-763**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
