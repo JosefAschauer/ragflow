@@ -13584,8 +13584,15 @@ not counted in the tally.
     orphan session. Evidence (prod session): an in-container probe (the template fails, `setups={"text&code"}` passes)
     and a live run at 13:38:53Z with a server traceback.
     - Prod: **C** (prod's proposal).
-    - Lab: reach **not checked** this session. Open: does the Go dataflow preview validate the same Parser params, and
-      does the lab ship the same templates?
+    - Lab: **D** (light reach, 15k explorer read, lead spot-check). The lab ships none of the three templates; its
+      dataflow templates are `internal/ingestion/pipeline/template/ingestion_pipeline_*.json`, and only `_audio.json`
+      carries `"audio": {}` (`:56`, falsy, so the Python branch would be skipped anyway). The debug run is Go
+      (`agent.go:1166-1172` → `labRunPipelinePreview`, `agent_pipeline_preview_lab.go:81` → `runCanvasPipelineDebug` →
+      Go DSL compile `pipeline_executor.go:1558`). No canonical mode imports `rag.flow`, so the vendored `parser.py:309`
+      is not reached. The preview writes no session row before the run (session only in the ChannelContext branch,
+      `agent.go:1138-1150`): no orphan-session twin. Not read: the `NewPipelineFromDSL` body. Side note: the comments
+      at `component/parser.go:70,259-262` say Python has no audio-VLM check, but the vendored `parser.py:309-312` has
+      one (stale comment, not a defect).
   - **RC-769 (prod, pre-existing; relayed the same day, same smoke): a dataset-level RAPTOR run started from the web
     hangs at progress 0 with no error.** `POST /api/v1/datasets/<id>/index?type=raptor` queues through
     `queue_raptor_o_graphrag_tasks` (`document_service.py:3584-3594`, queue suffix `raptor`). Prod runs only
@@ -13594,7 +13601,13 @@ not counted in the tally.
     `STRUCTURE_MERGE_TASK_TYPES` are rerouted to `common`, raptor is not. Not checked: whether mindmap, wiki, skill and
     the others hang the same way.
     - Prod: **B** (prod's proposal: a user-visible hang with no error).
-    - Lab: reach **not checked** this session. Open: the Go ingestor's queue topology for KB-level raptor.
+    - Lab: **D** (light reach, 15k explorer read). The lab has no `/index?type=raptor` route: `router.go:394-396`
+      retired RunIndex/TraceIndex/DeleteIndex for `compilation/status` and `compilation/retry`. RAPTOR is the
+      knowledge-compile kind Tree (`compilation_status.go:188`), queued in the MySQL kc backlog
+      (`scheduler.go:296`) with a core-NATS wake-up (`nats/knowledgecompile.go:76`). The ingestor's `compileLoop` runs
+      the consumer (`ingestion_service.go:574-589`). No typed RAPTOR stream exists, so the prod shape has no twin. Not
+      read: `consumer.go` Run, and the ingestor tier gating (`ingestor/server.go:109-141`), i.e. whether every
+      deployed tier consumes the compile lane.
   - **RC-770 (prod, pre-existing, security; relayed by the prod session 2026-12-15, session 84, found in the RC-765
     enumeration review; read, not exercised): the K4 dataflow debug run reads its input file from a bucket the request
     body picks.** With `doc_id == CANVAS_DEBUG_DOC_ID`, `Pipeline` sets `_doc_id=None` (`rag/flow/pipeline.py:33-34`),
@@ -13607,8 +13620,10 @@ not counted in the tally.
     names it as a known residual. Record (prod tree):
     `docs/develop/audits/aftermath_cleanup_20261204/enum_k4_body_user_id_as_tenant.md` r2.
     - Prod: **B** (prod's proposal).
-    - Lab: reach **open**. Go owns the lab's debug run (`internal/handler/agent_pipeline_preview_lab.go`); not traced
-      this session.
+    - Lab: **D** (light reach, lead-read). The Go debug run takes only `name` and `id` from `files[0]` and ignores
+      `created_by` (`agent_pipeline_preview_lab.go:169-182`). `FileService.DownloadAgentFile` builds the bucket from
+      the authenticated user, `<ctx user id>-downloads` (`file/file_content.go:86-95`), and refuses without one. A
+      body-chosen bucket is not possible. Not read: object-key validation in the MinIO `Get`.
   - **RC-771 (prod, pre-existing, security; relayed the same day, same review; read, not exercised): an agent run reads
     from and writes into any memory whose id the DSL names, with no tenant check.**
     - Read: `MemoryService.get_by_ids(memory_ids)` (`agent/tools/retrieval.py:258`) and `query_message`
@@ -13623,7 +13638,17 @@ not counted in the tally.
       `_memory_accessible`, `:272-280`).
     - Precondition: the caller knows a foreign memory id (a uuid).
     - Prod: **B**. No prod fix is planned yet; it is queued behind RC-765, RC-768 and RC-769.
-    - Lab: reach **open**, not checked.
+    - Lab: **D** for the prod shape (light reach, lead-read guards). Go reads and writes memories by DSL `memory_ids`,
+      but behind a per-memory dependency check, canvas → memory for caller and owner:
+      - Retrieval: `retrievalbridge/memory.go:100` → `tool/canvas_ctx.go:32-60` `CheckCanvasDependencies`, pinned by
+        `component/retrieval_permission_test.go:95-113`.
+      - Save: `memory_saver_adapter.go:50-61` refuses without runtime state or `canvas_id`, then checks per memory at
+        `:77-88`.
+      - The vendored `agent/tools/retrieval.py` and `agent/component/message.py` have no call path from any canonical
+        mode (`Retrieval` has 0 callers; canonical modes import no `agent.*`).
+      - Residual, not read: `CheckCanvasDependencies` returns nil when there is no runtime state or no `canvas_id`
+        (`canvas_ctx.go:33-43`, "left to their normal resource checks"). Which retrieval callers run without a canvas
+        id, and what checks them then, was not traced. Go DSL-save validation of `memory_ids` was not read either.
     - Next free register number: **RC-772**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
