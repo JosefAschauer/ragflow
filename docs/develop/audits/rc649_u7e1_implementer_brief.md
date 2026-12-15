@@ -53,7 +53,8 @@ otherwise stop and report it. An empty section is a valid answer.
   `ingestion_task_gate_test.go`), `internal/service/document` (`fork_snapshot_test.go`, `fork_reset_test.go`,
   `fork_apply_parser_config_test.go`), `internal/service/dataset` (`crud_delete_lockorder_test.go`,
   `fork_routes_lockorder_test.go`), `internal/dao` (`connector_lockorder_test.go`, `fork_settings_test.go`,
-  `fork_profile_record_at_test.go`).
+  `fork_profile_record_at_test.go`), and `locktest`'s own tests (`internal/dao/locktest/locktest_test.go`; gate key
+  `ltu`, Terra r1 F4).
 - **Rank-only probe** (lead, 2026-12-15, a throwaway worktree at `ce24ad0e3f` plus the one-line rank entry; the four
   `locktest` packages whole, unit tier). Exactly one red test, `TestDeleteUserRowsFollowTheLockOrder`: `transactions
   locked tables in order [[document ingestion_task knowledge_compile_docs knowledgebase … task
@@ -82,6 +83,18 @@ otherwise stop and report it. An empty section is a valid answer.
     `claimRow` `:414-500`, `Ack` `:533-560`) locks the kc row `FOR UPDATE` first and then the queue rows, so kc →
     backlog → inflight at the end of `DeleteTx` matches. Both queue tables lead with `dataset_id` (composite index
     `queue`, `entity/knowledge_compile_doc.go:76-78`).
+  - **Fixtures (Terra r1 F1).** No user-delete fixture creates the queue tables. `userDeletionTables`
+    (`internal/service/user_delete_test.go:121-138`) is used by 13 test files and AutoMigrated by the MySQL test
+    (`user_delete_mysql_integration_test.go:75`). The admin fixture has its own list
+    (`internal/admin/user_delete_test.go:55-69`). Add `&entity.KnowledgeCompileBacklog{}` and
+    `&entity.KnowledgeCompileInflight{}` next to `&entity.KnowledgeCompileDataset{}` in both lists. That is the only
+    edit allowed in those two files.
+  - **Older orphans (Terra r1 F5).** Queue rows orphaned by earlier user deletes are in neither `datasetIDs` nor the
+    owner's kc read; the queue tables have no tenant column. U7e1 does not reach them. The lead checks the lab DB at
+    the U7 deploy, before `--migrate`: queue rows whose `dataset_id` has no kc row and no knowledgebase row are
+    counted and, after a backup, deleted.
+  - **Lock cycles (Terra r1 F7, static only).** No new cycle found; no test covers a publish on a neighbouring dataset
+    racing the queue deletes. Recorded as a residual.
 - **MySQL tier.** `internal/service/user_delete_mysql_integration_test.go` (tag `integration`):
   `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL` (`:84`) and
   `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (`:213`) run the real `DeleteTx` on a throwaway MySQL database.
@@ -112,12 +125,13 @@ otherwise stop and report it. An empty section is a valid answer.
    5. **LA**: right after the kc delete, the same union deleted from `knowledge_compile_docs_backlog` and then from
       `knowledge_compile_docs_inflight` (`removeIDs` with `&entity.KnowledgeCompileBacklog{}` /
       `&entity.KnowledgeCompileInflight{}`, column `dataset_id`, labels "knowledge compile queue entries" and
-      "knowledge compile in-flight entries"). In the comment, one sentence: a kc row recreated by a late publish then
-      starts over an empty queue.
+      "knowledge compile in-flight entries"). In the comment, one sentence: a kc row of these datasets recreated by a late
+      publish then starts over an empty queue.
 3. **The X8 comment** (`user_delete.go:695-704`). Replace the sentence "With the profile rows gone … drops as
    success)." with: "With the profile rows gone every dataset routes to the upstream store here, which names only
-   chunks_ collections: the dataset's own collection, its compile store, which the pre-stage dropped on the view and
-   a write in flight may have recreated. A fork dataset's tenant collection is never touched." Keep the rest.
+   chunks_ collections: the dataset's own collection, its compile store, which the pre-stage already dropped (on the
+   router through the compile view) and a write in flight may have recreated. A fork dataset's tenant collection is
+   never touched." Keep the rest.
 4. **Re-map** `TestDeleteUserRowsFollowTheLockOrder` (`user_delete_lockorder_test.go`):
    - seed one kc row for `own-kb` (tenant `user-1`);
    - append `"knowledge_compile_docs"` to the `AssertSequence` call;
@@ -143,7 +157,7 @@ Every cell runs `deleteDatabaseRows` inside one `db.Transaction` on `setupUserDe
   - `team-kb` (tenant `team`);
   - `blank-kb` (tenant `''`);
 - backlog rows: one each for `own-kb` (position 3), `aaa-old-kb` (position 2) and `team-kb` (position 1); inflight
-  rows: one each for `own-kb` and `team-kb`;
+  rows: one each for `own-kb`, `aaa-old-kb` and `team-kb` (Terra r1 F3);
 - a `user` row for `user-1`, and one `user_tenant` row.
 
 The statement recorder: `After("gorm:create")`, `After("gorm:update")`, `After("gorm:delete")` and `After("gorm:query")`
@@ -154,11 +168,11 @@ reads only on `knowledge_compile_docs`.
 | Cell | Input | Expected | Label |
 |---|---|---|---|
 | L1u | owner seed plus `TestDeleteUserRowsFollowTheLockOrder`'s document/kb/fork/task rows (copy the fixture), `locktest.Record` | `AssertSequence(t, "document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task", "knowledge_compile_docs")` | FLIPS (on base kc is not ranked, so it is not recorded; and on base the `:1226` delete precedes `knowledgebase`) |
-| E1 | owner seed, statement recorder | (i) at least one write on `user` precedes the first write on `knowledge_compile_docs`; (ii) after the first write on `knowledge_compile_docs`, **only writes on `knowledge_compile_docs`, `knowledge_compile_docs_backlog` and `knowledge_compile_docs_inflight` follow**, in that table order | NEW |
+| E1 | owner seed, statement recorder | (i) at least one write on `user` precedes the first write on `knowledge_compile_docs`; (ii) the writes after the last write on `user` are **exactly** one DELETE on each of `knowledge_compile_docs`, `knowledge_compile_docs_backlog` and `knowledge_compile_docs_inflight`, in that order (Terra r1 F2) | NEW |
 | E2 | owner seed, statement recorder | exactly **one** DELETE on `knowledge_compile_docs`; its SQL contains `dataset_id IN` and not `tenant_id`; its string Vars equal `["aaa-old-kb", "own-kb"]` in that order | NEW |
 | E3 | owner seed, statement recorder | exactly one query on `knowledge_compile_docs`; it carries no locking clause, and its SQL contains `tenant_id` | NEW |
 | E4 | owner seed | after the commit the kc rows `own-kb` and `aaa-old-kb` are gone; `team-kb` and `blank-kb` remain. Backlog and inflight: no row of `own-kb` or `aaa-old-kb` remains; `team-kb`'s backlog and inflight rows remain (LA) | NEW |
-| E5 | member: `ownedTenantID` "", `data.datasetIDs = ["mine-kb"]` (a dataset the member created in `team`), kc rows `mine-kb` (tenant `team`), `team-kb` (tenant `team`) and `blank-kb` (tenant `''`); a `user` row for the member; statement recorder | no query on `knowledge_compile_docs`; one kc DELETE with Vars `["mine-kb"]`, after the `user` write; `team-kb` and `blank-kb` remain | NEW |
+| E5 | member: `ownedTenantID` "", `data.datasetIDs = ["mine-kb"]` (a dataset the member created in `team`), kc rows `mine-kb` (tenant `team`), `team-kb` (tenant `team`) and `blank-kb` (tenant `''`); one backlog and one inflight row each for `mine-kb` and `team-kb` (Terra r1 F3); a `user` row for the member; statement recorder | no query on `knowledge_compile_docs`; one kc DELETE with Vars `["mine-kb"]`, after the `user` write; `team-kb` and `blank-kb` remain; `mine-kb`'s queue rows are gone, `team-kb`'s remain | NEW |
 
 The re-mapped `TestDeleteUserRowsFollowTheLockOrder` and `TestDeleteUserLocksRowsInIdOrder` are cited tests (gate
 `CITED`): they must PASS by name.
@@ -207,15 +221,19 @@ Claude-Session: https://claude.ai/code/session_018hJjBY6qbskfo5SUtJFEh3
 | `su-u7e1-unguarded-owner-read` | the owner read runs also without an owner (`tenant_id = ''`) | E5 |
 | `su-u7e1-no-rank` | the `rank` entry removed | L1u |
 | `su-u7e1-keeps-queue-rows` | the two queue deletes (LA) removed | E4 |
-| `su-u7e1-queue-before-kc` | the two queue deletes placed before the kc delete | E1 |
+| `su-u7e1-queue-before-kc` | the two queue deletes placed between the `users` delete and the kc delete | E1 |
+| `su-u7e1-queue-owner-only` | the queue deletes run only with an owner | E5 |
+| `su-u7e1-inflight-datasetids-only` | the inflight delete uses `data.datasetIDs` instead of the union | E4 |
 
 ## Scope
 
 The gate's `ALLOW` list (`u7e1_gate.sh`): `internal/service/user_delete.go`, `internal/dao/locktest/locktest.go`,
-`internal/service/user_delete_lockorder_test.go` (re-map only) and `internal/service/rc649_u7e1_*_test.go`.
+`internal/service/user_delete_lockorder_test.go` (re-map only), `internal/service/rc649_u7e1_*_test.go`, and the two
+fixture lists `internal/service/user_delete_test.go` and `internal/admin/user_delete_test.go` (the two queue entities
+only; Terra r1 F1).
 One docs file changes as well: `docs/develop/go_lab_rebase_prompt.md` (§L18 only); the gate's scope check skips
 `docs/`. Every other file stays unchanged; a needed change elsewhere is a design change: stop and report it. The
-regression keys (`dsu`, `du`, `au`, `adu`) run whole packages that use `locktest` or call the user delete. A red
+regression keys (`dsu`, `du`, `au`, `ltu`, `adu`) run whole packages that use `locktest` or call the user delete. A red
 test there is a STOP, not a fix.
 
 ## Report
@@ -238,4 +256,15 @@ and `it si` before the launch, recording each key here. The rank-only probe (har
 
 ## Review record
 
-Pending: Terra r1 on this brief.
+Terra r1 (`audits/rc649_u7e1_brief_review_terra_r1.md`), REWORK (small). Codex gpt-6.1-terra high, through the
+`codex-code-reviewer` agent. The lead checked F1 against both fixture lists before folding:
+- F1: the queue entities added to the two fixtures, which are now in ALLOW.
+- F2: E1 pins the exact tail.
+- F3: queue seeds in E4 and E5, with two new mutants.
+- F4: the `ltu` key.
+- F5: the comment narrowed; older orphans become a deploy check.
+- F6: the X8 sentence qualified.
+- F7: recorded as a residual.
+
+LA stays in U7e1 (lead decision): it is the same tail of the same transaction, and U7a's start check makes the orphans
+a hazard.

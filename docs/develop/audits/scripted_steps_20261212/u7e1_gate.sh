@@ -8,7 +8,7 @@
 #   u7e1_gate.sh go             scope (file allowlist), integration build tag, gofmt
 #   u7e1_gate.sh unit [key]     WHOLE package, unit tier. Cell key: su internal/service. Regression keys (no cells;
 #                               every test must pass): dsu internal/service/dataset, du internal/service/document,
-#                               au internal/dao, adu internal/admin
+#                               au internal/dao, ltu internal/dao/locktest, adu internal/admin
 #   u7e1_gate.sh it [key]       WHOLE package, tag integration, mysql runner. Key: si internal/service
 #   u7e1_gate.sh mutants        every $MUT/<key>-u7e1-<name>.patch: apply, run the listed cells in its key's tier,
 #                               restore; KILLED only when every listed cell fails by name
@@ -37,19 +37,20 @@ ALLOW=(
   internal/service/user_delete.go internal/dao/locktest/locktest.go
   internal/service/user_delete_lockorder_test.go
   'internal/service/rc649_u7e1_*_test.go'
+  internal/service/user_delete_test.go internal/admin/user_delete_test.go
 )
 declare -A PKGDIR=(
-  [su]=internal/service [dsu]=internal/service/dataset [du]=internal/service/document [au]=internal/dao
+  [su]=internal/service [dsu]=internal/service/dataset [du]=internal/service/document [au]=internal/dao [ltu]=internal/dao/locktest
   [adu]=internal/admin [si]=internal/service)
 # Cells per key (brief, "Cells").
 declare -A CELLS=(
   [su]="L1u E1 E2 E3 E4 E5"
   [si]=""
-  [dsu]="" [du]="" [au]="" [adu]="")
+  [dsu]="" [du]="" [au]="" [ltu]="" [adu]="")
 declare -A CITED=(
   [su]="TestDeleteUserRowsFollowTheLockOrder TestDeleteUserLocksRowsInIdOrder"
   [si]="TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL"
-  [dsu]="" [du]="" [au]="" [adu]="")
+  [dsu]="" [du]="" [au]="" [ltu]="" [adu]="")
 # Pre-existing failures tolerated by exact name and message (register entry). Any other FAIL, or the same test
 # failing with another message, still stops the gate. Base dry run: see the brief, "Dry run".
 declare -A KNOWN_FAIL=()
@@ -65,7 +66,9 @@ declare -A MUT_CELLS=(
   [su-u7e1-unguarded-owner-read]="E5"
   [su-u7e1-no-rank]="L1u"
   [su-u7e1-keeps-queue-rows]="E4"
-  [su-u7e1-queue-before-kc]="E1")
+  [su-u7e1-queue-before-kc]="E1"
+  [su-u7e1-queue-owner-only]="E5"
+  [su-u7e1-inflight-datasetids-only]="E4")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
 pkg_block() { awk -v n="$2" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
@@ -132,9 +135,9 @@ go)
   ;;
 unit)
   go_mounts
-  keys=(su dsu du au adu); [ -n "${2:-}" ] && keys=("$2")
+  keys=(su dsu du au ltu adu); [ -n "${2:-}" ] && keys=("$2")
   for k in "${keys[@]}"; do
-    case "$k" in su|dsu|du|au|adu) ;; *) stop unit "unknown unit key $k" ;; esac
+    case "$k" in su|dsu|du|au|ltu|adu) ;; *) stop unit "unknown unit key $k" ;; esac
     unit_run "$EV/unit_$k.log" "$k"
     why=$(pins_check "$EV/unit_$k.log" "$k") || stop "unit-$k" "$why; log $EV/unit_$k.log"
     echo "ok   step=unit-$k whole package ok, cells PASS: ${CELLS[$k]:-none}$([ "$CHECK_NAMES" = 1 ] || echo ' (not checked)'), cited PASS: $(echo ${CITED[$k]} | wc -w) (log $EV/unit_$k.log)"
@@ -189,5 +192,5 @@ mutants)
   [ $bad -eq 0 ] || stop mutants "a mutant survived, is partial or invalid; table $tsv"
   echo "ok   step=mutants ${#sel[@]}/${#sel[@]} killed by every listed cell"
   ;;
-*) echo "usage: u7e1_gate.sh go|unit [su|dsu|du|au|adu]|it [si]|mutants" >&2; exit 2 ;;
+*) echo "usage: u7e1_gate.sh go|unit [su|dsu|du|au|ltu|adu]|it [si]|mutants" >&2; exit 2 ;;
 esac
