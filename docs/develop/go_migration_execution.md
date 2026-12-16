@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-16 (16e): RC-775 filter list reviewed (lab C reviewed); RC-776 registered; OQ-U7-1 acknowledged
+
+- **RC-775** (`audits/rc775_wiki_kind_filters_20261216.md`, review `…_review_terra_r1.md`, register `fcaa3457cd`).
+  - A sonnet enumerator listed the filters; the lead verified the one site with an effect.
+  - The effect: an `exists compile_kwd` probe (`datasetsHaveCompiledKnowledge`) counts the residue. On the lab router
+    that happens only for upstream-kind datasets (fork-profile datasets refuse `exists`, pinned by X9P93c). The probe
+    then injects compiled-knowledge tools after a dataset's last Wiki document is deleted. No count, return, update or
+    delete is affected.
+  - Terra r1: Codex REWORK. The agent finished Q2 (baseline: `StripMergedSources` removes the merged rows) and Q3
+    (completeness) in-model, for SUPPORTS WITH CAVEATS. The caveats are folded into the register.
+  - Lab C, reviewed. Still open: the RC-644 marker scan and the variant snapshots. No test covers the upstream-kind leg.
+  - Lesson: the lead's first correction had the router surfaces reversed. Reading the existing pin (X9P93c) caught it
+    before the re-class.
+- **RC-776** (prod relay, session 89): a successful DataFlow debug run never finalizes its task row. Prod C, lab D:
+  the Go debug route builds an in-memory context and writes no task row (`fd87c81200`). The tally is now 454 and D
+  is 101.
+- **Operator:** acknowledged the OQ-U7-1 premise correction (decision 2, `86c76533b8`). Decisions 1 (the deploy-plan
+  review cap) and 3 (an RC-767 measurement on `music`) stay open.
+
 ## 2026-12-16 (16d): RC-383 reach re-check; operator moves it B → C
 
 - Before the stub-oracle design, RC-383's B premise was re-checked against prod's runtime state (read-only,
