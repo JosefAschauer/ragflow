@@ -34,11 +34,15 @@ stale-repair pair is pin-only.
 
 | Check | Result | Key evidence |
 |---|---|---|
-| **A-T** (W, d3) | **PASS** (13/13 claims) | **Disable:** request [14.159, 14.322], `doc_disabled` publish at 14.314, and right after the return status=0 with the entry in inflight. **Enable:** request [16.473, 16.613], publish at 16.606, status=1, entry in inflight. Each batch was claimed once and acked once. Merged rows citing d3: 10/10 before, **0/10** after the disable's ack, 10/10 after the enable's ack. W ends `completed 0 0 0`. |
-| **A-D** (W, d6 `16f12e7c…`) | **PASS** (10/10) | 9 points with doc_id=d6 before. Delete request [58.043, 58.157]; publish at 58.149. Right after the return the document row is gone and `doc_deleted` is in inflight; it was claimed once and acked once. After the ack: 0 points, and 0 merged rows cite d6 (only or at all; 10 merged rows). |
-| **A-F** (fork `887ed732…`, doc `ad5027e3…`) | **PASS** (10/10), completion side only | The clear's `doc_deleted` was published inside the re-parse request (03.459 in [03.247, 03.666]). `doc_deleted` and `doc_completed` were each claimed and acked. 526 one-SELECT samples at 200 ms: no sample shows `doc_completed` queued before the `ingestion_task` row (`d2beefd6…`) is COMPLETED, and the first COMPLETED sample (07:49:46.507) already shows `doc_completed` in inflight. 8 compile rows before and after. **The stale-repair `D, C` pair was not exercised** (unreachable by an API re-parse, R2-F1); its evidence is the U7b pins P2, P6, P8a-e. |
-| Smoke (`rc736_smoke.sh`) | **PASS** | Retrieval music, Psychology and TCM: 200, 30 chunks each. Chunk list 200; images on the doc and legacy routes 200 JPEG; graph 200. Exit 1 is a script artifact: the admin log has no warn lines, so its final `grep` returns 1. |
-| Log scan | **PASS** | 0 U7 failure markers, 0 `byte drift`/`traceback`/`panic`, 0 restarts, 0 error-level lines. Warns are accounted for (below). |
+| **A-T** (W, d3) | **PASS** (13/13 claims; observed at return, the in-transaction property rests on the U7 pins, and the plan's backlog `created_at` read was replaced by the post-commit publish log time, `scheduler.go:392/:435`) | **Disable:** request [14.159, 14.322], `doc_disabled` publish at 14.314, and right after the return status=0 with the entry in inflight. **Enable:** request [16.473, 16.613], publish at 16.606, status=1, entry in inflight. Each batch was claimed once and acked once. Merged rows citing d3: 10/10 before, **0/10** after the disable's ack, 10/10 after the enable's ack. W ends `completed 0 0 0`. |
+| **A-D** (W, d6 `16f12e7c…`) | **PASS** (9/9) | 9 points with doc_id=d6 before. Delete request [58.043, 58.157]; publish at 58.149. Right after the return the document row is gone and `doc_deleted` is in inflight; it was claimed once and acked once. After the ack: 0 points, and 0 merged rows cite d6 (only or at all; 10 merged rows). **Caveat (review r1 F1, lead-verified in `v6/ad/snap_after.json`): two MAP rows still cite only d6**: `wiki_map_cache:16f12e…` (wiki_map_extract) and `wiki_map_active:16f12e…` (wiki_map_active), both `available_int` 0. The plan's checks (exact doc_id and merged rows) do not see them. This is a candidate register entry (RC-775) for V8. |
+| **A-F** (fork `887ed732…`, doc `ad5027e3…`) | **PASS** (8/8), completion side only | The clear's `doc_deleted` was published inside the re-parse request (03.459 in [03.247, 03.666]). `doc_deleted` and `doc_completed` were each claimed and acked. 526 one-SELECT samples at 200 ms: no sample shows `doc_completed` queued before the `ingestion_task` row (`d2beefd6…`) is COMPLETED, and the first COMPLETED sample (07:49:46.507) already shows `doc_completed` in inflight. This is **no ordering violation at 200 ms resolution**. Only one sample caught the entry queued, and sampling cannot tell an in-transaction publish from one a few ms after the commit. The in-transaction property itself rests on the U7 pins. 8 points with doc_id=doc before and after. That count includes any parse chunks of the document (no snapshot split it; X6 counted 8 wiki rows on this route). **The stale-repair `D, C` pair was not exercised** (unreachable by an API re-parse, R2-F1); its evidence is the U7b pins P2, P6, P8a-e. |
+| Smoke (`rc736_smoke.sh`) | **PASS** | Retrieval music, Psychology and TCM: 200, 30 chunks each. Chunk list 200; images on the doc and legacy routes 200 JPEG; graph 200. Exit 1 is a script artifact. The script runs `set -uo pipefail` (line 4), and the admin log has no warn or error lines, so the last `grep` of its loop returns 1. |
+| Log scan | **PASS** | `scan` since 07:32:00Z (`v6/scanfull/result.txt`; api 86, ingestor 277, admin 322 lines read), which covers the whole window and every V6 run, including the aborted A-D setup: 0 U7 failure markers and 0 `byte drift`/`traceback`/`panic`. Also 0 restarts and 0 error-level lines. Warns are accounted for (below). |
+
+A-T and A-D show, at each request's return, both the status (or row) change and the queued entry, with the publish
+time inside the request window. That shows both effects are visible together at the return. It does not show that
+they committed in one transaction.
 
 - **Warn: "skip document cleanup event … no routing metadata"** (api 07:42:21.852). d6's first parse cleared a
   document that had no compiled rows yet, so no `doc_deleted` was published. This is the expected case recorded by A5.
@@ -46,8 +50,13 @@ stale-repair pair is pin-only.
 - The remaining warns are startup warns: embedding token consumption, tokenizers unavailable, and "Admin server is
   available".
 - **Harness defect, fixed:** the first A-D run aborted although the ack had been logged (07:42:24.185).
-  - Cause: under `pipefail`, `kclines | grep -q` fails, because `grep -q` closes the pipe and the parser takes SIGPIPE.
-  - The fix captures the lines before matching, in both `v6_ad.sh` and `v6_af.sh`.
+  - Cause, reproduced: `kclines` returned 1 under `pipefail` whenever the api log had no `knowledge_compile` line in
+    the window. d6's first parse published nothing from the api (0 lines in 07:42:21-25), so the api `grep` returned
+    1 and failed the whole pipeline.
+  - Fix:
+    - `kclines` guards each filtering `grep`; an empty window now exits 0 and a non-empty one returns its lines (both
+      checked by hand after the runs; no recorded run used the guarded version).
+    - `ack_c` captures the lines before matching, in `v6_ad.sh` and `v6_af.sh`.
   - The second run reused the parsed d6 (`D6=… TS=…`). The setup's stub run `u7ad074221` closed with 7/7 hits and 0
     misses (`v6/ad/stub_end_setup_run.json`). The first run's output is in `v6/ad/result_abort1.txt`.
 
@@ -57,6 +66,17 @@ stale-repair pair is pin-only.
   was hi 1.111 s (lo 0.103 s), on W, with `rows_modified` 0, from 07:42:24.008 to 24.111. That lies inside d6's
   `doc_completed` claim→ack window (23.249→24.185), so it is a `withWriteLock` candidate.
 - **Attribution:** every attributed hold is under 1.2 s, and A-F's `doc_completed` batch has no sample, so its hold
-  was under one tick.
+  was under one tick (inconclusive for attribution, plan V7).
 - **Verdict:** no hi ≥ 25 s, so the trigger does not fire. This is a **lower bound from stub fixtures** (1-5
   documents). The trigger stays armed: a real-dataset measurement (`music`, real models) needs the operator's OK.
+
+## Review r1 (Terra, `v6_review_r1.md`): SUPPORTS WITH CAVEATS
+
+- Lead-verified and folded into the text above: F1 (the MAP rows), F2 (the points wording), F3 (the scan evidence
+  file), F4 (the A-T wording), F7 (the kclines check) and F9 (the V7 wording).
+- Not folded; they are script hardening, and the recorded runs did not depend on them: F5 (claim-line fallback over
+  the whole run), F6 (the A-F claim label), F8 (`snap.py take` result unchecked), F10 (response code and task status
+  only logged).
+- Also from F3: `scan` treats a failed `docker logs` as 0 markers. The line counts above show the reads succeeded.
+- V7 final: the sampler was still running at the commit. `v7_holds.py` must be re-run on the final
+  `v7/holds_v6.tsv`. The verdict cannot change: the V6 batches ended at 07:49:49, and after them the queues were idle.

@@ -19,8 +19,9 @@ stub_end() { STUB end "$1" > "$P/stub_end.json" 2>&1; log "stub end: $(head -c 4
   local m; m=$(jq -r '"\(.misses) \(.fail|length)"' "$P/stub_end.json" 2>/dev/null)
   [ "$m" = "0 0" ] && claim ok stub "misses/fail=$m" || claim no stub "misses/fail=$m"; }
 # kclines <kb> <since>: claim/ack/publish lines of a dataset as "time kind [doc6:event ...]"
-kclines() { { ilog "$2"; timeout 30 docker logs --since "$2" ragflow-go-app-api-1 2>&1 | grep -a "knowledge_compile"; } | grep -a "$1" \
-  | grep -aE "published backlog entry|claimed dataset batch|acked dataset batch|ack failed|dataset failed|reclaimed|claim folded" | python3 -I -c '
+# (each source may have no line: under pipefail a grep without a match would fail the whole function)
+kclines() { { ilog "$2" || true; timeout 30 docker logs --since "$2" ragflow-go-app-api-1 2>&1 | grep -a "knowledge_compile" || true; } | { grep -a "$1" || true; } \
+  | { grep -aE "published backlog entry|claimed dataset batch|acked dataset batch|ack failed|dataset failed|reclaimed|claim folded" || true; } | python3 -I -c '
 import sys,json,re
 out=[]
 for l in sys.stdin:
