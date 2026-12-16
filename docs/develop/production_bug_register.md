@@ -375,6 +375,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   production's MinerU down for 7 months, so production fails the fallback too. The operator chose C over building
   T-OCR. Trigger: a MinerU endpoint exists for production or is planned for the go-live deployment. The tally below
   includes the move.
+- **New (16d):** RC-776 (prod C, lab D): a successful DataFlow debug run never finalizes its prod task row. The Go
+  debug route creates no task row. The tally below includes it.
 
 | State | Count |
 |---|---|
@@ -382,10 +384,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 2 |
 | B | 9 |
 | C | 167 |
-| D | 100 |
+| D | 101 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **453** |
+| **all records** | **454** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -13831,7 +13833,28 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Python serves prod compiles.
 
       Not read: whether prod's Python document delete sweeps those rows by `doc_id`.
-    - Next free register number: **RC-776**.
+  - **RC-776 (prod, pre-existing; relayed by the prod session 2026-12-16, session 89, seen in the RC-765 smoke 2b):
+    a K4 DataFlow debug run that succeeds never finalizes its task row.**
+    - Where: the debug path `rag/svr/task_executor_refactor/task_handler.py:295` → `dataflow_service.py:123` returns
+      after `pipeline.run` without writing progress 1.
+      - In `rag/flow/pipeline.py` the callback updates the row only when `_doc_id` is set, and `_doc_id` is None for
+        `dataflow_x` (`:41-42`, `:85`).
+      - The terminal state lives only in the Redis debug log's END entry (`:171`), which expires after 30 min.
+    - Evidence (prod session, 2026-12-16 09:18Z): 4 successful debug runs. Every END trace is at progress 1, and every
+      task row is still at progress 0.
+    - Effect: these rows look in flight forever. Both a `doc_id='dataflow_x' AND 0<=progress<1` count (prod's cutover
+      preflight) and any task-progress listing see them. No data-loss reach.
+    - Prod: **C** (suggested by the prod session).
+    - Lab: **D** (lead-verified 2026-12-16). The Go debug route creates no task row:
+      - `/api/v1/agents/chat/completions` → `labRunPipelinePreview` (`handler/agent.go:1172`) →
+        `runCanvasPipelineDebug` (`handler/agent_pipeline_preview_lab.go:105-127`);
+      - `task.NewDebugTaskContext` builds an in-memory context with `KB.ID == ""` and an unsaved document id
+        (`ingestion/task/preview_lab.go:63-81`);
+      - `isPreviewRun` makes the executor skip the persist stage (`pipeline_executor.go:365`);
+      - `sink.Flush(ctx, runErr)` writes the Redis END marker on success and on failure.
+      - Not traced: every component inside `Execute`. The Go readers of `0<=progress<1` (`dao/task.go:77`, `:92`,
+        `forkrun/enrichment.go`, `labdata/export.go`) see no debug rows.
+    - Next free register number: **RC-777**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
