@@ -379,17 +379,33 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   debug route creates no task row. The tally below includes it.
 - **RC-775 (16d):** the filter list is done and reviewed. Its lab class stays C, now reviewed rather than
   provisional. It has one behavioural effect, the A1 compiled-tool probe (see the entry). The tally is unchanged.
+- **Prod relays (16g, 2026-12-16):**
+  - Prod fixed RC-773, RC-776 and RC-768. None is live yet. Each entry carries its prod status, and the lab classes
+    do not change.
+  - New, all light reach:
+    - RC-779 (prod C, lab C);
+    - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
+    - RC-781 (prod B, lab D).
+
+    The tally below includes them.
+  - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
+    reach read:
+    - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
+    - all 263 of their artifact-enrichment tasks ended at 1.0.
+
+    The optional cosmetic nit (the final message names a VLM version for a config-ungrouped document) is dropped and
+    not numbered.
 
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
 | A | 2 |
 | B | 9 |
-| C | 167 |
-| D | 101 |
+| C | 168 |
+| D | 108 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **454** |
+| **all records** | **462** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -13675,6 +13691,39 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `agent.go:1138-1150`): no orphan-session twin. Not read: the `NewPipelineFromDSL` body. Side note: the comments
       at `component/parser.go:70,259-262` say Python has no audio-VLM check, but the vendored `parser.py:309-312` has
       one (stale comment, not a defect).
+    - **Mechanism corrected (prod enumeration r1 `1d67e0ccb5`, 2026-12-16;** prod record
+      `audits/aftermath_cleanup_20261204/rc768_enumeration.md`**):**
+      - All three catalog templates (`chunk_summary`, `title_chunker`, `advanced_ingestion_pipeline`) store Go-shaped
+        flat Parser params: `outputs` plus 10 format keys, with no `setups` key.
+      - `ParserParam.setups` therefore keeps its class default, in which neither audio nor video has a `vlm`. A bare
+        `ParserParam().check()` fails; with audio removed, it fails on video next.
+      - Upstream has no Python fix: its templates moved to Go and stayed flat.
+      - Reach (prod C stands):
+        - Python-web use passes, because the web saves before it runs and rebuilds the nested setups.
+        - These fail: an API create → run or bind; the ingestion of a pipeline bound before its first save (every
+          document); and every `Canvas(` reader (16 sites).
+        - The REST K4 orphan session stores the flat DSL, so a follow-up with that `session_id` fails again.
+      - Prod data is clean, apart from 1 orphan version row of the deleted session-83 smoke canvas. No backfill.
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `f33e7c40f6` + `e1779fb5f2`, invariant 336; live after
+      a `ragflow_server` restart, operator).
+      - U1 nests the Parser params under `setups`, with the values unchanged.
+      - U2 reorders the debug branch to `Pipeline(` → `file = files[0]` → save → `queue_dataflow(file)`. A refused run
+        or `files=[]` no longer leaves an orphan session.
+      - Pins: `test/unit_test/agent/test_rc768_catalog_template_parser_shape.py` (P1/P1b/P4) and
+        `test/unit_test/api/apps/test_rc768_debug_run_no_orphan.py` (P2/P2b/P2c/P3). Mutants M1-M6 are killed.
+      - Terra code review: SHIP (`audits/aftermath_cleanup_20261204/rc768_code_review_terra_r1.md`). Plan:
+        `rc768_plan.md` in the same directory.
+      - The same relay found RC-783 and RC-784.
+    - Lab D re-checked (2026-12-16, lead-read):
+      - No lab path loads these templates into the Python validator. The lab tracks none of the three under any
+        templates directory. The Go seeder's search path (`findAgentTemplatesDir`, `dao/canvas_template_seed.go:194-212`)
+        is `conf/canvas_templates`, `internal/agent/templates`, then `agent/templates` relative paths, and no canonical
+        mode imports `rag.flow` (above).
+      - Hazard (prod note, not a defect): the seeder copies template files verbatim, and the Go pipeline params
+        (`internal/ingestion/pipeline`) never read `setups`. So never port the nested fork templates verbatim into a
+        Go-served templates tree.
+      - Note (prod, not numbered): the fork templates hardcode `tenant_llm_id: 63`. It is inert in Python, which has
+        no reader. Upstream nulled it in `000dea2311`. The lab ships none of these templates.
   - **RC-769 (prod, pre-existing; relayed the same day, same smoke): a dataset-level RAPTOR run started from the web
     hangs at progress 0 with no error.** `POST /api/v1/datasets/<id>/index?type=raptor` queues through
     `queue_raptor_o_graphrag_tasks` (`document_service.py:3584-3594`, queue suffix `raptor`). Prod runs only
@@ -13766,7 +13815,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Reach: admin-only (`admin/server/routes.py:109` → `services.py:100`), and only for an inactive user (`:161`).
         No census use.
       - Fix candidate: after `:212`, delete documents, tasks and file mappings again by `kb_id IN kb_ids`.
-      - Not read: whether prod upload refuses a dataset whose kb row is gone.
+      - Answered (prod relay 2026-12-16): prod upload refuses a gone dataset. All four prod Document writers
+        (`DocumentService.insert`, `FileService.link_dataset_file`, `insert_document_with_file`, `link_local_file`)
+        count `doc_num + 1` on the dataset in their transaction and roll back when its row is gone (RC-172).
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `bf6bc3a13e`, invariant 334; live after a
+      `ragflow_test` restart, operator).
+      - `delete_user_data` reads the owned datasets' documents again after `KnowledgebaseService.delete_by_ids(kb_ids)`,
+        with the new one-statement `DocumentService.get_doc_ids_of_kbs_in_one_read`. It removes the late documents,
+        their tasks and file rows, then the buckets. The first pass is unchanged.
+      - The writer refusal above makes the second read complete. The gate block pins the writer set.
+      - Pins L1-L5. Terra r1: SHIP WITH FIXES, all applied.
+      - The review found four pre-existing prod defects, registered as RC-777 to RC-780.
     - Lab: **C**. Trigger: the next unit that touches `loadUserDeletionData` or the dataset-delete late-insert guard
       (`dataset_delete_late_insert_mysql_integration_test.go` is that guard's precedent).
   - **RC-774 (prod, pre-existing; relayed by the prod session 2026-12-16, found in the RC-765 live smoke): every K4
@@ -13885,7 +13944,103 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - `sink.Flush(ctx, runErr)` writes the Redis END marker on success and on failure.
       - Not traced: every component inside `Execute`. The Go readers of `0<=progress<1` (`dao/task.go:77`, `:92`,
         `forkrun/enrichment.go`, `labdata/export.go`) see no debug rows.
-    - Next free register number: **RC-777**.
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `341dc892b9`, invariant 335; live after the executors
+      restart).
+      - Both K4 debug branches now write prog=1.0 through the executor progress callback, only when
+        `not pipeline.error`:
+        - refactor `dataflow_service.py:123`;
+        - the legacy twin `task_executor.py:2530`.
+      - The callback is `set_progress`: the cancel flag wins, and `respect_stopped` keeps -1 rows.
+      - Pins: D1-D3, legacy, and row-level W1/W2/stop. Runtime mutants ×7 and gate mutants X1-X9 are killed.
+      - Terra r1: SHIP (nits only). The full gate has not run yet.
+      - Prod read: `dataflow_x` rows are -1 ×9 and 0 ×4. The four 0 rows are the smoke-2b rows of 12-16 09:18Z; the
+        operator decides on a repair.
+      - The same relay found RC-781 and RC-782.
+  - **RC-777 (prod, pre-existing; relayed by the prod session 2026-12-16, found by the RC-773 review): admin user
+    delete leaves chunks that an in-flight parse writes after step 1's chunk delete.**
+    - Where: `delete_user_data` deletes chunks once, by `docStoreConn.delete({"kb_id": kb_ids})`. A parse of one of the
+      user's documents that is still running writes its chunks afterwards, and nothing deletes them.
+    - Reach: admin user delete of an inactive user while one of their documents is parsing.
+    - Prod: **C** (prod's suggestion).
+    - Lab: **D** (light, lead-read). The Go delete refuses a running parse:
+      - `refuseBlockedTasks` refuses RUNNING or STOPPING ingestion tasks before the pre-stage
+        (`user_delete.go:879-901`);
+      - `lockDeletedTasks` refuses them again under the row lock inside the transaction (`:914`);
+      - `dropDatasetStoresAfterDelete` drops each deleted dataset's own store after the commit (`:707-716`), and
+        `dropDatasetVisionAfterDelete` drops its vision collections (`:724`).
+      - A document inserted after the deletion read is not leased. That window is RC-773's, and the code records it as
+        a residual (`:718-723`).
+      - Not traced: a fork dataset's shared tenant collection.
+  - **RC-778 (prod, pre-existing; same relay): an upload's storage object leaks when its row insert fails on a
+    dataset deleted in between.**
+    - Where: `upload_document` calls `STORAGE_IMPL.put` (`file_service.py` ~1149) before `insert_document_with_file`,
+      and the put recreates the bucket. A failed insert has no compensation, so the object and the recreated bucket
+      stay.
+    - Reach: any upload that races a dataset delete or a user delete. Normal user route, rare.
+    - Prod: **C** (prod's suggestion).
+    - Lab: **D** (light, lead-read). Go owns the upload route and compensates: every insert failure removes the blob
+      (`document/document_upload.go:117`, `:128`, `:558`, `:566`; the copy path at `:200-206`).
+  - **RC-779 (prod, pre-existing; same relay): a dataset created in the tenant during a user delete survives it.**
+    - Where: `kb_ids = KnowledgebaseService.get_kb_ids(usr.id)` is read once, at the start of `delete_user_data`.
+    - Reach: admin user delete racing a team member's dataset create.
+    - Prod: **C** (prod's suggestion).
+    - Lab: **C** (light, lead-read). Same shape: `loadUserDeletionData` reads the datasets once, before the row
+      transaction (`user_delete.go:350-361`). The transaction deletes them by that list (`removeIDs`, `:1245`).
+      - Admin-only route, no census use.
+      - Trigger: the same as RC-773's.
+  - **RC-780 (prod, pre-existing; same relay): an exception after the dataset row delete makes a retry skip the
+    cleanup.**
+    - Where: in `delete_user_data`, a failure after the dataset row delete leaves the user in place. A retry reads
+      `kb_ids = []` and skips step 1.1 entirely, so late documents, buckets, agents and dialogs are never cleaned up.
+    - Reach: a storage or DB error in the middle of a delete on the admin route.
+    - Prod: **C** (prod's suggestion).
+    - Lab: **D** (light, lead-read). Go deletes every row in one transaction (`DeleteTx`, `user_delete.go:189-196`).
+      - A failed transaction commits nothing, so a retry finds the user and every dataset intact.
+      - The pre-stage before it is idempotent, per the code's own comment (`:176-179`, `:186-187`).
+      - Drops after the commit are logged, not retried (`:707-735`): that residual is an orphan collection, not a
+        skipped cleanup.
+  - **RC-781 (prod, pre-existing; relayed by the prod session 2026-12-16, found by the RC-776 fix): a hard failure
+    of any K4 debug run cancels every in-flight debug run of every tenant.**
+    - Where: a hard failure goes through `set_progress(task_id, prog=-1)`. That happens in two places:
+      - `handle_task`'s except branch (`task_executor.py:~3611`);
+      - the embed-bind failure (`task_handler.py:~452`), through `progress_cb`.
+
+      `set_progress` (`:282-290`) treats task_type `dataflow` as document ingestion and calls
+      `cancel_all_task_of(task.doc_id)` with doc_id `dataflow_x`. `cancel_all_task_of` (`task_service.py:1218`) sets
+      `<id>-cancel` on EVERY Task row with that doc_id. Every other in-flight debug run then raises
+      `TaskCanceledException` in `Pipeline.callback`.
+    - Not affected: component errors. `Pipeline.run` writes -1 directly.
+    - Effect: cross-tenant interference, with no data loss.
+    - Prod: **B** (prod's suggestion).
+    - Lab: **D** (light). The Go debug route creates no task row and no cancel key: it runs synchronously in memory
+      (RC-776's lab evidence; `agent_pipeline_preview_lab.go:105-127`).
+  - **RC-782 (prod, pre-existing; same relay, minor): a NULL canvas DSL leaves a debug task row at progress 0.**
+    - Where: refactor `_load_dsl` returns the NULL dsl (`UserCanvas.dsl` is `null=True`). `run_dataflow` then returns
+      before any terminal write.
+    - Prod: **C** (prod's suggestion).
+    - Lab: **D** (light). There is no Go debug task row (RC-776).
+  - **RC-783 (prod, pre-existing; relayed by the prod session 2026-12-16, found by the RC-768 fix): the REST debug
+    run validates the caller's canvas replica but runs `cvs.dsl`.**
+    - Where: R1 validates the replica, while the queued debug task loads `cvs.dsl` (`dataflow_service._load_dsl`).
+    - The two differ in two cases:
+      - a non-owner `user_id` replica bootstrapped earlier;
+      - a replica older than the canvas's last save. The 3 h replica TTL bounds that case.
+    - Reach: REST `/agents/<id>/completions` on a DataFlow canvas with such a replica. The run executes a DSL that was
+      neither validated nor stored in the session.
+    - Prod: **C** (lab-set, prod asked). The run executes the owner's last saved DSL. That DSL passed its own save,
+      and the run checks it again when it builds the pipeline. No data loss and no cross-tenant read.
+    - Lab: **D** (light). The Go debug route makes one load of the canvas by id and runs it synchronously
+      (`newExecutor(taskCtx, canvasID, 0)`, `agent_pipeline_preview_lab.go:114`). There is no replica and no queue.
+      - Not read: `newExecutor`'s DSL source.
+  - **RC-784 (prod, pre-existing; same relay): a Redis queue-write failure in `queue_dataflow`'s debug branch leaves
+    a progress-0 task row.**
+    - Where: `api/db/services/task_service.py:1298-1311`. The branch returns not-ok AFTER inserting the task row, and
+      after the route has saved the session.
+    - Effect: a stale progress-0 `dataflow_x` row, which the cutover preflight counts as in flight.
+    - Reach: a K4 debug run while Redis refuses the queue write.
+    - Prod: **C** (lab-set, prod asked). The effect is a stale count, with no data loss.
+    - Lab: **D** (light). There is no Go debug task row or queue (RC-776).
+    - Next free register number: **RC-785**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
