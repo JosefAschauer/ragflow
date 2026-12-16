@@ -40,7 +40,9 @@ Availability default differs by engine, so an EXCLUDED verdict only cites an exp
 `available_int` only when the filter names it (`elasticsearch/chunk.go:1909`); Infinity adds `available_int=1` on MATCH
 queries unless `IncludeUnavailable` (`infinity/chunk.go:1531`); SereneDB when scored (`serenedb/search.go:189-194`);
 Qdrant `Search` adds nothing (`qdrant/docengine.go:386-388`) and accepts only `doc_id`/`id`/`available_int` conditions
-(`parseChunkCondition`, `docengine.go:217-243`; unknown keys, incl. `exists` and `compile_kwd`, are refused).
+(`parseChunkCondition`, `docengine.go:217-243`; unknown keys, incl. `exists` and `compile_kwd`, are refused). This is
+the bounded DocEngine only; the lab router's ChunkStore surface (upstream-kind datasets) translates `exists` and
+adds no availability default (see "Lead verification").
 
 ## Method and hit counts (audit trail)
 
@@ -69,7 +71,7 @@ none builds a key by concatenation. Callback or method-value construction of a c
 
 | # | file:line | function | op | other narrowing keys | residue can match | effect | verdict |
 |---|---|---|---|---|---|---|---|
-| A1 | `agentic_rag/compiled_knowledge.go:77-81` | `datasetsHaveCompiledKnowledge` (<- `toolsForRun` `:101` <- `Run` `agent.go:760`, `engine.Get()`) | search, Limit 1, existence probe | `exists: compile_kwd`, `KbIDs`, `IncludeUnavailable`. No `doc_id`, role, `available_int` | YES on ES, OpenSearch, Infinity, OpenGauss (field present; this is `engine.Get()`, and the MAP rows are written through `engine.CompileStore(eng)` which is the same engine except on the Qdrant router, `compile_store.go:19-27`; engines other than Qdrant: INFERRED). NO on Qdrant: the router refuses `exists`/non-doc conditions, the probe errors and returns false (`:90-99`; pinned by `rc650_x9_qdrant_integration_test.go`, INFERRED from `parseChunkCondition`, `searchFilter` itself not read). | A dataset whose only compiled rows are residue reports "has compiled knowledge"; compiled-knowledge tools are added to the agent (`:101-107`). Nothing is returned, counted or changed. | **MWE** (minor, behavioural; non-Qdrant engines only) |
+| A1 | `agentic_rag/compiled_knowledge.go:77-81` | `datasetsHaveCompiledKnowledge` (<- `toolsForRun` `:101` <- `Run` `agent.go:760`, `engine.Get()`) | search, Limit 1, existence probe | `exists: compile_kwd`, `KbIDs`, `IncludeUnavailable`. No `doc_id`, role, `available_int` | YES on ES, OpenSearch, Infinity, OpenGauss (field present; this is `engine.Get()`, and the MAP rows are written through `engine.CompileStore(eng)` which is the same engine except on the Qdrant router, `compile_store.go:19-27`; engines other than Qdrant: INFERRED). On the Qdrant router (lead-verified, see "Lead verification"): NO on fork-profile datasets (bounded surface refuses `exists`, probe false, pinned by X9P93c); YES on upstream-kind datasets (ChunkStore surface translates `exists`, no availability default). | A dataset whose only compiled rows are residue reports "has compiled knowledge"; compiled-knowledge tools are added to the agent (`:101-107`). Nothing is returned, counted or changed. | **MWE** (minor, behavioural; non-Qdrant engines and lab upstream-kind datasets) |
 | A2 | `agentic_rag/compiled_serve.go:139-150`, used `:165-173` | `buildCompiledFilter` / `fetchCompiledProducts` | search | `exists: compile_kwd`, `source_chunk_ids IN recalled ids`, optional `compile_kwd IN env kinds` (`common/environments.go:597`), optional `entity_type_kwd`; `IncludeUnavailable` | Only if a recalled chunk id equals the residue's `source_chunk_ids` (chunk ids are `xxhash(text+docID)`, `pipeline_executor.go:760-770` comment; a deleted doc's chunks are not recalled), and if kinds include `wiki` the rewrite also matches. | Even then `parseCompiledRow` (`:201-222`) drops it: the extract payload is `wikiExtract{entities,concepts,claims,relations,topics,mode}` (`wiki/wiki.go:119-126`), with no `name`/`description` key; the active payload is `{chunks,plan}` (`wiki.go:128-131`). | MH (read) |
 | A3 | `service/dataset/search.go:553-566`, applied `:429` | `knowledgeCompilationFilter` (dataset search API, `knowledge_compilation_scope`, `include_compiled_chunks`) | ranked search | scope `all`: no filter; `document`: `or[must_not exists compile_kwd, scope_kwd=doc]`; `dataset`: `or[..., scope_kwd=dataset]`. `RetrievalService.Search` then sets `available_int=1` when the filter has none (`nlp/retrieval.go:865-868`) and adds `kb_id`/`doc_id` (`GetFilters` `:1198-1215`). | No: explicit `available_int=1` on every engine | none | EX (`available_int=1`, `retrieval.go:866-868`) |
 | A4 | `service/datasetartifact/structure_graph.go:984-1004`, `:1038-1045`, `:1064-1070` (route `GET .../artifacts/structure?kind=`, `handler/dataset_artifact.go:525`) | `GetDatasetStructure` | count, aggregate, keyword subgraph | `knowledge_graph_kwd`, `scope_kwd=dataset`, `compile_kwd=Canonical(kind)`, `compilation_template_ids`. User `kind` passes `resolveDatasetStructureKind` (`:723-739`): graph, mind_map, session_*, timeline only (`structure_kinds_lab.go:5`); `wiki` -> 400 | No | none | EX (`knowledge_graph_kwd`, `scope_kwd=dataset`, kind whitelist) |
@@ -136,33 +138,44 @@ marked: they reach the residue but by design (drop dataset) or inertly.
 | `datasetartifact/service.go:564,953`; `writer.go:272,1460`; `datasetnav.go:1019,1464,1663,1809,1962`; `chunk.go:1448,1500,1754`; `chat_session.go:1016`; `memory.go:1057,1212`; `document_dataset_update.go:1279`; `wiki_refresh.go:61` | `id` (+`kb_id`/`doc_id`) updates | No | EX (`id`) |
 | `writer.go:1990,2001,2020,2046,2058,2085`; `knowledge_compiler_wiring.go:667`; `wiki_contribution.go:253`; `writer.go:1148` | A8, A9, B2, B4, B5, B9 | see above | EX / MH |
 
-## Lead verification (2026-12-16): A1 also reaches the lab's Qdrant router
+## Lead verification (2026-12-16): A1 on the lab's Qdrant router, by dataset profile
 
-The A1 verdict "NO on Qdrant" is wrong for the lab's default surface. The enumerator read `parseChunkCondition` in
-`qdrant/docengine.go`, which belongs to the bounded (upstream-profile) DocEngine. It did not read the router.
+The A1 row's "NO on Qdrant" holds for fork-profile datasets (the lab default) and is wrong for upstream-kind
+datasets. The enumerator inferred the verdict from `parseChunkCondition`; the router decides the surface first.
 
-- `forkQdrantRouter.Search` (`engine/fork_qdrant_router.go:262-277`) sends a dataset-index search to `r.store.Search`
-  (the ChunkStore) unless the scope is `surfaceBounded`. A plain create gives the fork profile, so the ChunkStore is the
-  lab's default surface.
-- `ChunkStore.Search` (`qdrant/chunkstore_search.go:254`) builds each target's scope with `datasetFilter(req.Filter, ds)`
-  (`:231`). `translateCondition` translates `exists` into `must_not is_empty` (`chunkstore_filter.go:97-102`).
-- No Qdrant search path reads `IncludeUnavailable`, and neither `planSearch` nor `datasetFilter` adds an
-  `available_int` default. A grep of `internal/engine/qdrant` finds `IncludeUnavailable` only in a comment
-  (`docengine.go:389`).
-- The MAP rows are written through `engine.CompileStore`, which addresses the dataset's own ChunkStore collection
-  whatever its profile (`compile_store.go:17-27`).
+- `forkQdrantRouter.Search` (`engine/fork_qdrant_router.go:262-277`) asks `surfaceOfScope` (`:226-243`):
+  - every dataset fork-profiled (`dao.ForkAll`) → `surfaceBounded` → the bounded DocEngine, whose `searchFilter` /
+    `parseChunkCondition` refuse `exists`. The probe errors and answers false. Pinned live by
+    `agentic_rag/rc650_x9_qdrant_integration_test.go` X9P93c (`:100-101`: router probe false on a fork dataset; control
+    `:107-108`: the same planted row is found through `engine.CompileStore`).
+  - no dataset profiled (`dao.ForkNone`, a `?dataset_kind=upstream` create) → `surfaceUpstream` → `r.store.Search`
+    (the ChunkStore).
+- `ChunkStore.Search` (`qdrant/chunkstore_search.go:254`) scopes each target with `datasetFilter(req.Filter, ds)`
+  (`:231`), and `translateCondition` turns `exists` into `must_not is_empty` (`chunkstore_filter.go:97-102`). No Qdrant
+  search path reads `IncludeUnavailable`, and neither `planSearch` nor `datasetFilter` adds an `available_int`
+  default (`IncludeUnavailable` occurs in `internal/engine/qdrant` only in a comment, `docengine.go:389`).
+- So on an upstream-kind lab dataset (and, INFERRED, on ES, OpenSearch, Infinity and OpenGauss) the residue makes the
+  probe true. On a fork-profile lab dataset the probe is false whatever is stored (by RC-650 X9 design).
 
-So on a fork-profile lab dataset whose only `compile_kwd` rows are RC-775 residue, `datasetsHaveCompiledKnowledge`
-answers true, and `toolsForRun` injects the compiled-knowledge tools. Only an upstream-profile dataset sends the probe
-to the bounded DocEngine, which refuses it (false). The effect is still behavioural only: the agent is offered tools
-over a corpus with no live compiled product, and nothing is returned, counted or changed.
+Baseline (read, not run): the probe can only change because of RC-775 when residue is a dataset's *only*
+`compile_kwd` rows, that is after its last Wiki document is deleted.
+- The A-D after-snapshot (`ragflow-go-lab/build-wp17/u7deploy-evidence/v6/ad/snap_after.json`, 72 rows, 67 with
+  `compile_kwd=wiki`) still holds 5 live documents. It confirms the shape: d6 (`16f12e7c…`) lost its
+  `wiki_contribution:` row and kept its `wiki_map_active:` and `wiki_map_cache:` rows. It cannot answer the
+  last-document case.
+- Open: whether the dataset-level merged rows (`doc_id = kb_id`, `wiki_page`/`wiki_entity`/`wiki_relation`/
+  `wiki_section`) survive the last document's delete. If they do, the probe is true without RC-775 and A1 adds nothing.
+
+`service/dataset/compilation_status.go` (the "compilation status" route, `handler/dataset.go:1157`): MySQL only.
+`countCompilationStatusEntries` (`:142-157`) calls `dao.CountKnowledgeCompileEntries` /
+`dao.ListKnowledgeCompileEntries`, and the file has no engine read. It is not a chunk-store count. Cleared.
 
 ## Sites with effect
 
 1. **A1** (`agentic_rag/compiled_knowledge.go:77-81`): `exists: compile_kwd` + `IncludeUnavailable`, no role/doc/availability. On ES, OpenSearch,
    Infinity and OpenGauss a dataset whose only compiled rows are residue is reported as compiled, and the compiled-knowledge tools are injected.
-   Behavioural only. This is the only site where the residue changes a result. The lab's Qdrant router is also reached
-   on fork-profile datasets (see "Lead verification" above); only upstream-profile datasets refuse the probe.
+   Behavioural only. This is the only site where the residue changes a result. On the lab's Qdrant router it reaches
+   upstream-kind datasets only; fork-profile datasets refuse the probe (see "Lead verification" above).
 
 No dataset-scoped Wiki count, list, aggregate or delete matches the residue. Every filter-delete is keyed by `id`,
 `doc_id`, `type_kwd`, `scope_kwd`, `knowledge_graph_kwd` or `available_int=1`; the two dataset-wide conditions
@@ -185,7 +198,8 @@ By table row (grouped rows count once; D rows group several call sites):
 
 - No site is UNSURE on the match question. The assumptions below are what the verdicts rest on.
 - A1 engine split rests on: engines other than Qdrant sharing the store between `engine.Get()` and `CompileStore` (INFERRED from `compile_store.go:19-27`),
-  and on Qdrant refusing `exists` (INFERRED from `parseChunkCondition`; `searchFilter` not read).
+  and, on the Qdrant router, on the dataset's profile: refused on fork-profile (pinned by X9P93c), matched on
+  upstream-kind (lead-read, not run). Also open: whether the merged rows survive a dataset's last document delete.
 - A8: `structureMarkers` yields `wiki` only if a `kg_build_meta` row has `compile_kwd=wiki`; the marker writers were not each read (grep found none).
 - OceanBase, Vastbase and SereneDB filter builders do not call `CompilationFilter` (sweep 2); no site above depends on their kind rewrite except A1 (plain `exists`).
 - Callback/method-value construction of conditions was not searched with Serena; every condition found is a map literal in the files above.
