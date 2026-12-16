@@ -1,0 +1,43 @@
+== at
+before: merged rows citing d3 10/10
+toggle 0: [2026-12-16 07:42:14.159, 2026-12-16 07:42:14.322] resp={"code":0,"message":"success","data":{"f36c5bccf1af4122b24208094e6f06ff":{"status":"0"}}} after-return status/backlog/inflight=0 0 1
+toggle 1: [2026-12-16 07:42:16.473, 2026-12-16 07:42:16.613] resp={"code":0,"message":"success","data":{"f36c5bccf1af4122b24208094e6f06ff":{"status":"1"}}} after-return status/backlog/inflight=1 0 1
+CLAIM status-doc_disabled-committed-at-return: PASS status=0
+CLAIM publish-doc_disabled-inside-request: PASS 2026-12-16 07:42:14.314 in [2026-12-16 07:42:14.159,2026-12-16 07:42:14.322]
+CLAIM doc_disabled-queued-or-claimed-at-return: PASS queued=1 claim_lines=1
+CLAIM doc_disabled-claimed-and-acked: PASS claims=1 acks=1
+CLAIM status-doc_enabled-committed-at-return: PASS status=1
+CLAIM publish-doc_enabled-inside-request: PASS 2026-12-16 07:42:16.606 in [2026-12-16 07:42:16.473,2026-12-16 07:42:16.613]
+CLAIM doc_enabled-queued-or-claimed-at-return: PASS queued=1 claim_lines=1
+CLAIM doc_enabled-claimed-and-acked: PASS claims=1 acks=1
+CLAIM retraction: PASS 0/10
+CLAIM re-merge: PASS before 10/10 after 10/10
+CLAIM w-final: PASS completed 0 0 0
+CLAIM stub: PASS misses/fail=0 0
+CLAIM log-scan: PASS 
+VERDICT a-t: PASS (2026-12-16T07:42:19.117Z)
+== ad
+before delete: points doc_id=d6 9, merged rows citing d6 10/10
+delete: [2026-12-16 07:47:58.043, 2026-12-16 07:47:58.157] resp={"code":0,"message":"success","data":{"deleted":1}} after-return docrow/backlog/inflight=0 0 1
+CLAIM docrow-gone-at-return: PASS rows=0
+CLAIM doc_deleted-queued-or-claimed-at-return: PASS queued=1 claims=1
+CLAIM publish-inside-request: PASS 2026-12-16 07:47:58.149 in [2026-12-16 07:47:58.043,2026-12-16 07:47:58.157]
+CLAIM doc_deleted-claimed-and-acked: PASS claims=1 acks=1
+CLAIM points-gone: PASS doc_id=d6 points 0
+CLAIM no-merged-row-cites-d6-only: PASS only=0 any=0 merged=10
+CLAIM w-final: PASS completed 0 0 0
+CLAIM stub: PASS misses/fail=0 0
+CLAIM log-scan: PASS 
+VERDICT a-d: PASS (2026-12-16T07:48:00.642Z)
+== af
+before: compile rows of the document 8
+re-parse: [2026-12-16 07:48:03.247, 2026-12-16 07:48:03.666] resp={"code":0,"message":"success"}
+CLAIM clear-publishes-doc_deleted-inside-request: PASS 2026-12-16 07:48:03.459 in [2026-12-16 07:48:03.247,2026-12-16 07:48:03.666]
+CLAIM doc_deleted-claimed-and-acked: PASS claims=1 acks=1
+CLAIM doc_completed-claimed-and-acked: PASS claims=1 acks=1
+CLAIM completion-in-transaction: PASS PASS first COMPLETED sample 2026-12-16 07:49:46.507 shows doc_completed queued (-|doc_completed); 526 samples, 1 COMPLETED+queued
+CLAIM compile-rows-after: PASS 8 (before 8)
+CLAIM dataset-final: PASS completed 0 0 0
+CLAIM stub: PASS misses/fail=0 0
+CLAIM log-scan: PASS 
+VERDICT a-f: PASS (2026-12-16T07:49:49.561Z)
