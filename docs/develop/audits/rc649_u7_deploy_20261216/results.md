@@ -78,5 +78,6 @@ they committed in one transaction.
   the whole run), F6 (the A-F claim label), F8 (`snap.py take` result unchecked), F10 (response code and task status
   only logged).
 - Also from F3: `scan` treats a failed `docker logs` as 0 markers. The line counts above show the reads succeeded.
-- V7 final: the sampler was still running at the commit. `v7_holds.py` must be re-run on the final
-  `v7/holds_v6.tsv`. The verdict cannot change: the V6 batches ended at 07:49:49, and after them the queues were idle.
+- V7 final (re-run after the sampler ended, `v7/holds_v6_final.txt`): ticks 11622, span 1178.6 s (last tick
+  08:01:49), max tick gap 0.125 s, 20 transactions, max hold hi 1.111 s (trx 8768714, unchanged). No hold after the
+  V6 batches; the verdict stands: no hi ≥ 25 s, lower bound.
