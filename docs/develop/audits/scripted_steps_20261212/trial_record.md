@@ -360,3 +360,110 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   the re-run. F4 is equivalent in `!ee`.
 - **Reading:** a named question on a known observability gap (the brief-time amendment) produced the only Medium;
   the implementer had no production fix cycle.
+
+## RC-649 U7a implementer (scripted; 15d; Astra r1 and lead re-gate on the amended commit, 15e)
+
+- **Cost:** Sonnet implementer. tx_stats: 63 messages, 65 tool calls, 22.4 min; 7.16M cache read, 166.7k cache write,
+  68.6k output, 128 input.
+- **Output:** 17 cells, 21 mutants (21/21 killed), production diff +333/-45 over 5 Go files plus the database change log, 12 files in all. One
+  commit `6964d5ac25`, amended by the lead to `f7fd9ea5a7` (the O4 fixture).
+- **STOPs: 1**, the O4 fixture. With the counter, the seeded backlog was out of order. The implementer re-mapped it.
+  The re-map weakened the fixture check from `>= 0` to `> 0`, and reported that. 1 mutant patch was regenerated (it
+  did not compile). One overlapping gate run was discarded.
+- **Brief challenges: 4.**
+  - A2, P10 and P9e were not RED on stubs.
+  - The `appendLocked` tenant.
+  - Empty `entries`.
+  - `exitScheduler` also embeds `FakeScheduler`.
+- **Reviewer findings:** Astra r1 `rc649_u7a_diff_review_astra_r1.md` (82.7k subagent tokens, 18 tool uses, about
+  3 min): **ACCEPT**, 2 Low.
+  - F1: the gap lock on a missing row. A constraint for the U7b-U7d briefs.
+  - F2: the O4 fold no longer ends below zero, so the test's name overstated its check. It came from the
+    implementer's re-map, which the implementer itself had reported. The lead folded it: the seed went to {1,2} and
+    the check back to `>= 0`; `it ki` is ok. No implementer fix round.
+- **Reading:** a fourth stage with a linked design. There were 0 production fix cycles and 0 findings above Low. The
+  one test-strength gap was flagged by the implementer and closed by a named review question.
+
+## RC-649 U7e1 implementer (scripted; 15f; Terra r1 diff review, one test-only fix round, lead re-gate)
+
+- **Cost:** Sonnet implementer. tx_stats: 22 messages, 26 tool calls, 8.3 min; 1.42M cache read, 87.8k cache write,
+  22.4k output, 44 input. (The implementer self-reported "about 25 min"; the transcript says 8.3.) Fix round: 5 tool
+  calls, about 3.6 min.
+- **Output:** 6 cells, 13 mutants (13/13 killed), production diff +29/-9 in `user_delete.go` plus the rank entry; 7
+  files. One commit `a319e65117`, amended in the fix round to `9fbe41cb2f` (E5, 2 new mutants, 15/15 killed).
+- **STOPs: 0.** Fix cycles: 0 in the build, 1 in the review fold (one mutant pair regenerated against the amended HEAD).
+- **Brief challenges: 2** (E5 had no `user_tenant` row; L1u cannot see the placement, E1 carries it). No hard-fact
+  mismatch. The implementer had no Serena tool: the lead ran `find_referencing_symbols` at the re-check (same lists).
+- **Reviewer findings:** Terra r1 `rc649_u7e1_diff_review_terra_r1.md` (115k subagent tokens, 28 tool uses, about
+  5 min): **REWORK (test-only)**, F1 Medium PLAUSIBLE. E5 pinned neither the member path's exact tail nor its sort; the
+  gap was the brief's cell, not the implementation. N1 corrected a lead hard fact (the RC-763 pins poll in their own
+  loop, not through `AwaitLockWait`). Q1 (RC-763 strength) and Q2 (lock cycles) clean.
+- **Lead re-gate** (`build-wp17/u7e1-lead/`): `go`, `unit` (6 keys), `it si` ok on `a319e65117`; X8 `P84`, `P84r`,
+  `P85` PASS on the qdrant runner (the runner's exit 1 came from `internal/deepdoc/native` model tests the integration
+  tag pulls in); `unit su` ok again on `9fbe41cb2f`.
+- **Reading:** the cheapest stage so far. The one finding was a brief-side cell gap that a mutant shape
+  (`queue-owner-only`) already hinted at: cells that pin an order on one path should pin it on every path.
+
+## RC-649 U7b implementer (scripted; 15g build; 15h Astra r1 diff review, lead fold, lead re-gate)
+
+- **Cost:** Sonnet implementer, tx_stats: 86 messages, 89 tool calls, 33.4 min. 13.8M cache read, 238k cache write,
+  88.2k output, 176 input. This is the largest stage so far: 16 files, +1298 −114.
+- **Output:** 18 cells, 24 mutants (24/24 killed), one commit `3231e9398e`. 0 STOPs.
+- **Brief challenges:** 6. All accepted at the lead re-check:
+  - L1g uses first touches;
+  - N2 seeds the kc row (the brief's row already said so);
+  - P11(a) observed through the end-of-run log line plus one ack;
+  - the trailer;
+  - `settleToTerminal` keeps its signature;
+  - Warn level.
+
+  No hard-fact mismatch. Serena was absent for the implementer. The lead ran `find_referencing_symbols` on the four
+  changed symbols: every caller is in the diff, and the other matches are comments.
+- **Reviewer findings:** Astra r1 `rc649_u7b_diff_review_astra_r1.md` (136.6k subagent tokens, 44 tool uses, about
+  9 min): **ACCEPT**.
+  - F1 Medium PLAUSIBLE, registered as RC-767 (lab C). It is a third-party lock wait behind the consumer's kc hold,
+    not a deadlock. No production change.
+  - F2 Low CONFIRMED: L1g's first-touch order cannot see a gate hook placed before the CAS. The lead folded it in
+    `39d1fa0c27` (P1 reads the task on tx) with the new mutant `su-u7b-gate-hook-before-cas`.
+  - F2 also corrected a lead claim: the challenge-1 note had cited `hook-without-cas`, which mutates only the
+    `MarkCompleted` form.
+- **Lead re-gate** (`build-wp17/u7b-lead/`):
+  - on `3231e9398e`: `go`, `unit` su/isu/kcu and `it si` ok;
+  - on `39d1fa0c27`: `go` and `unit su` ok, mutants **25/25 killed** with controls ok.
+- **Reading:** this is the first stage whose review found a cost rather than a defect. The design's lock-order rank
+  (kc last) prevents cycles but says nothing about how long a cause holds its earlier rows while it waits. A future
+  design's lock section should name the third-party waiters of every hold, not only the cycles. The one test gap
+  came from an order assertion (first touches) that is too coarse for a placement question. The brief's mutant list
+  had a per-form gap: the placement mutant existed for one form only.
+
+## RC-649 U7c implementer (scripted; 15i build, Sol r1 diff review, implementer fold, lead re-gate)
+
+- **Cost:** a Sonnet implementer over two rounds, the build and the fold. tx_stats: 102 messages, 106 tool calls,
+  49.8 min end to end (about 33.5 min build plus 9.6 min fold, with the review in between). 16.9M cache read, 452k
+  cache write, 96.0k output, 210 input. 11 files, +1084 −268, then a test-only fold of +46 −31.
+- **Output:** 14 cells, 17 mutants at the build (17/17 killed), commit `a4b71ec221`. 0 gate STOPs at steps 1-3;
+  one invalid mutant at step 5 (a build error inside the mutant), regenerated.
+- **Brief challenges:** 6, all accepted at the lead re-check:
+  - S10f passed at step 2 (T4d covers it);
+  - the T3m fixture lacked its tenant owner;
+  - T4m's 1213 check was vacuous (a field, not a method), now `errors.As`;
+  - the batch-one-tx mutant hung on a lock; T2(b) got `noDBRead` so it fails on the assertion;
+  - the trailer;
+  - RC-767: no bounded kc wait.
+  No hard-fact mismatch. Lead Serena on the seven step-1 symbols: every caller is in the diff, no method values.
+- **Reviewer findings:** Sol r1 `rc649_u7c_diff_review_sol_r1.md` (121.9k subagent tokens, 33 tool uses, 5.6 min):
+  **ACCEPT WITH FIXES**, production code clean. Three Low pin-strength gaps:
+  - F1: T4m could not tell store restores on an expired ctx;
+  - F2: T7 pinned the notify order at 2 of 8 `after()` sites;
+  - F3: T5 could not see a retraction.
+
+  The implementer folded them (`d918ad8d5a`, test-only). There are 4 new mutants, each shown SURVIVED on the old
+  pins and KILLED on the new ones. The batch nil-engine notify order remains unpinnable, because no store writes
+  happen there.
+- **Lead re-gate:**
+  - on `a4b71ec221` (`build-wp17/u7c-lead/`): `go`, `unit` du/kcu and `it di` ok;
+  - on `d918ad8d5a` (`build-wp17/u7c-lead2/`): the same steps plus controls ok, mutants **21/21 killed**.
+- **Reading:** U7b's lesson repeated: cells that pin an order or a ctx on one path missed the sibling paths. The
+  brief's T7 cell named two sites, the code had eight. For U7d's brief, each order or placement cell enumerates every
+  site of its form (count them in the code), with one mutant per form. U7c's fold cost about 10 min of
+  implementer time against a review of about 6 min.

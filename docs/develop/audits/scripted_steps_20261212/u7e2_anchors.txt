@@ -1,0 +1,29 @@
+# RC-649 U7e2 (design audits/rc649_u7_design_20261214.md B5/B7 P7b; brief audits/rc649_u7e2_implementer_brief.md): lines the brief cites, path:line:ERE
+internal/service/user_delete.go:71:^type UserDeletionService struct
+internal/service/user_delete.go:171:^func \(s UserDeletionService\) DeleteTx\(ctx context.Context, db \*gorm.DB, user \*entity.User\)
+internal/service/user_delete.go:189:dao.RetryLockConflicts\(ctx, "user delete"
+internal/service/user_delete.go:208:docEngine := s.engine
+internal/service/user_delete.go:337:^func loadUserDeletionData\(
+internal/service/user_delete.go:340:db.Where\("user_id = \? AND role = \?", userID, "owner"\)
+internal/service/user_delete.go:961:^func \(data \*userDeletionData\) deleteDatabaseRows\(
+internal/service/user_delete.go:1014:Where\("tenant_id = \?", owner\).Pluck\("dataset_id", &ownerCompileIDs\)
+internal/service/user_delete.go:1231:removeIDs\("wiki document records", &entity.WikiDocumentDirty\{\}, "document_id"
+internal/service/user_delete.go:1245:removeIDs\("datasets", &entity.Knowledgebase\{\}, "id", data.datasetIDs\)
+internal/service/user_delete.go:1393:remove\("users", &entity.User\{\}, "id = \?", userID\)
+internal/service/user_delete.go:1406:compileIDs := slices.Concat\(data.datasetIDs, ownerCompileIDs\)
+internal/service/user_delete.go:1412:removeIDs\("knowledge compile records", &entity.KnowledgeCompileDataset\{\}
+internal/service/user_delete_test.go:121:^func userDeletionTables\(\) \[\]any
+internal/service/ingestion_task_service.go:815:^func \(s \*IngestionTaskService\) MarkCompletedIfGeneration\(
+internal/service/ingestion_task_service.go:823:GetByIDForUpdate\(ctx, tx, taskID\)
+internal/service/ingestion_task_service.go:838:VisionGenerationForShare\(ctx, tx, locked.DatasetID\)
+internal/service/ingestion_task_service.go:796:^var ErrVisionGenerationChanged
+internal/ingestion/service/ingestion_service.go:1270:^func completionEnqueueHook\(
+internal/service/document/document_crud.go:365:^func \(s \*DocumentService\) deleteDocumentFull\(
+internal/service/document/rc649_u7d_delete_mysql_integration_test.go:22:^func TestRC649U7dD10m_
+internal/service/document/document_test.go:635:^func pushServiceDB\(
+internal/service/document/document_test.go:725:^func insertTestKB\(
+internal/service/document/document_test.go:746:^func ensureTestTenantOwner\(
+internal/service/document/document_test.go:820:^func insertTestDoc\(
+internal/service/user_delete_mysql_integration_test.go:92:pause := func\(tx \*gorm.DB\)
+internal/dao/mysqltest/mysqltest.go:97:^func AwaitLockWait\(
+internal/dao/lock_conflict.go:35:^func IsLockConflict\(

@@ -11733,6 +11733,9 @@ not counted in the tally.
       - Lab: whether Go adopts `task.flow_id` (a `MigrateForkSteps` step and `--migrate`) is **open, lab's call**.
         Not decided 2026-12-14; decide when the lab ports RC-643 class L or the dataflow cancel route (RC-673
         trigger).
+    - Prod deploy (relay 2026-12-15): **LIVE** on prod main `90d3b77d7e` (cutover 13:26Z). The `task.flow_id`
+      column was added on prod MySQL. Full gate EXIT=0 (151 steps). The U-A3 smoke is still pending. The lab
+      class and the open `flow_id` decision are unchanged.
   - **RC-644 (lab Go, pre-existing; found by the U8 design review sol r1 F1, 2026-12-10,
     `audits/wp17_merge_plan_v110_20261207/review_u8design_sol_r1.md`; gate lead-read): on the lab's Qdrant engine
     every dataset-structure compile (knowledge graph, mind map, and timeline once U8 restores it) fails at the
@@ -13482,7 +13485,198 @@ not counted in the tally.
     Prod: **B** (prod session 80; session 79 had proposed D: a red test is still ours). Rides with RC-643 U-R, because
     RC-643 B2 edits `memory_api_service` (E5), the module the stub stands in for. Lab: **D**, the file is not in the lab tree (checked
     2026-12-14).
-    - Next free register number: **RC-762**.
+  - **RC-762 (lab Go test, our regression from RC-736 U2 `33fb18a7c9`; found by the U7a base dry run 2026-12-15):
+    the dao integration tier did not build.** `rc736_fork_vision_generation_test.go` added an untagged
+    `ptr(string) *string`, and `vastbase_meta_integration_test.go:36` (tag `integration`) declares a generic `ptr`.
+    `bash build.sh --test-integration ./internal/dao/` failed with `ptr redeclared`, so no dao MySQL pin ran,
+    including RC-649 T23. The unit tier was unaffected.
+    - Lab: **FIXED** on `rc649/u7` (`ce24ad0e3f`, test-only): the RC-736 seeds use the untagged `stringPtr`
+      (`kb_test.go:71`). Verified with the U7a gate on base: `unit au` and `it ai` whole-package ok, T23 PASS. DONE
+      when `rc649/u7` merges.
+    - Prod: **D** (Go test file; not in the fork).
+  - **RC-763 (lab Go tests, pre-existing at least since the v1.1.0 merge tree, recorded and carried by U3-end B4 2026-12-09;
+    found by the U7e1 dry run 2026-12-15): three MySQL lock pins never ran.** Each created its own database by name
+    and skipped when `FORKQUERY_TEST_MYSQL_DB` was set. The lab runner (`docker/go-lab-mysql-it.sh`) always sets it
+    and grants one database. Affected: `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL`,
+    `TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL` (`internal/service/user_delete_mysql_integration_test.go`)
+    and `TestAddColumnAcceptsAColumnAddedAfterItsCheckOnMySQL` (`internal/dao/add_column_mysql_integration_test.go`).
+    Effect: tests only. The user-delete lock order (L18) and the add-column race had no real-MySQL run on the merged
+    tree.
+    - Lab, user delete: **FIXED** on `rc649/u7` (`c0d2d99842`, test-only). `userDeleteMySQL` opens through
+      `mysqltest.Open` and filters the `performance_schema` wait on the opened database's name; the runner's user
+      already has SELECT on those views. Both tests PASS on the lab MySQL tier
+      (`build-wp17/u7e1-dryrun/rc763_si.log`). DONE when `rc649/u7` merges.
+    - Lab, add column: **C**, same skip in `add_column_mysql_integration_test.go`. Trigger: the next change to that
+      file or to `addColumn`'s migrate-lock path. It has the same skip guard (`:22-24`) and creates
+      `forksettings_add_column_it` on a server handle. Its fix needs its own read of how that handle is used.
+    - Prod: **D** (Go test files; not in the fork).
+  - **RC-764 (lab ingestor, pre-existing; found by the Terra r1 review of the RC-649 U7b brief, F2, 2026-12-15): a
+    recovered panic after the completion commit deletes a COMPLETED fork attempt's rows.** `settleMessage`'s recover
+    (`internal/ingestion/service/ingestion_service.go:1331-1364`) runs `discardForkCompileDetached` for every panicked
+    task. `runTask` hands the attempt's `NewIDs` to the DONE generation (`keepForkCompileRows`) only after
+    `completeTask` returned. A panic between the completion's commit and that hand-off therefore deletes the compiled
+    rows of a task that stays COMPLETED (`markFailed` then refuses the transition). Lead-checked at `9fbe41cb2f`.
+    - Lab: **C**. No panic source is known in that window: the lifecycle emit is a goroutine and the rest is
+      status mapping. Trigger: any new code between the completion commit and `keepForkCompileRows`, and U7b, whose
+      P6c cell injects exactly that panic (it runs on a non-fork fixture for this reason). Fix shape: the recover
+      discards only while the task is not COMPLETED, or the hand-off moves into the completion's commit path.
+    - Prod: **D** (the Go ingestor; the fork's Python worker has no such slot).
+  - **RC-765 (prod, SECURITY, pre-existing; relayed by the prod session from RC-643 U-R, session 81, read at
+    `rc643/build` `ba32c5e586`, 2026-12-15): the K4 dataflow producers pass the request body's `user_id` as
+    `queue_dataflow`'s `tenant_id`.** `canvas_app.run`'s DataFlow branch (`canvas_app.py:200-201`, the call `:226`) and
+    the no-session K4 branch of the agent completion (`agent_api.py:1660-1661`, `:1730-1738`) derive
+    `user_id = str(req.get("user_id") or tenant_id)` and pass it as argument 1 (`tenant_id`).
+    `_fill_dataflow_message` stores it as the task's tenant, and `dataflow_service.run_dataflow` builds
+    `Pipeline(dsl, tenant_id=ctx.tenant_id)` (`task_context.py:303`, `dataflow_service.py:113-121`). A caller with access
+    to the canvas therefore chooses the tenant whose models (keys, billing) the debug pipeline resolves. A benign SDK
+    end-user id breaks the debug run. `agent_api` bootstraps a replica for any body `user_id` (`:1669-1683`), so no gate
+    stops it. The correct shape is the K3 rerun producers (`canvas_app.py:391` `tenant_id=current_user.id`;
+    `agent_api.py:1349`).
+    - Prod: **B** (security fix, its own unit). The plan goes to `Mythos_session`, which is not live now; the prod
+      session is asking the operator.
+    - Lab: **D**. The vendored `canvas_app.py` and `agent_api.py` (manifest `:839`, `:849`) are not reached: no
+      sidecar entry outside the vendor tree imports either app (grep of `vision_sidecar/*.py`). Go owns the dataflow
+      debug run, which takes the authenticated user: `task.NewDebugTaskContext(user.ID, …)`
+      (`internal/handler/agent_pipeline_preview_lab.go:112`).
+  - **RC-766 (prod, pre-existing; relayed the same day, found by the Sol B1+B2 review of RC-643, Codex High, lead
+    downgraded): `CommonService.get_by_id` swallows every exception** (`except Exception: pass`,
+    `common_service.py:319-325`). A DB error inside a sibling rule helper (`UserCanvasService`, `KnowledgebaseService`,
+    `DocumentService.accessible`) therefore reads as "no row". The result is fail closed but unlogged. RC-643's plan
+    accepts it for the siblings; the resolver's own reads use `get_or_none`.
+    - Prod: **C**.
+    - Lab: **C**, reach SUSPECTED, not traced to the end. The canonical answer mode calls
+      `dialog_service.DialogService.get_by_id` (`vision_sidecar/canonical_answer.py:604`). That is the inherited
+      `CommonService.get_by_id` unless the canonical bootstrap overrides it. The bootstrap overrides `TenantService` and
+      `TenantModelService` (`canonical_bootstrap.py:410-415`, `:627`), not `DialogService`, and that was not checked
+      further. The abstain modes deny `get_by_id` (`canonical_abstain.py:273-286`).
+  - **RC-767 (lab ingestor, our cost from RC-649 U7b `3231e9398e`; found by the Astra r1 diff review, F1, 2026-12-15):
+    a hooked completion holds the task row (X) and, in the gate form, the knowledgebase row (S) while its kc enqueue
+    waits on the kc row.** A consumer `withWriteLock` closure holds that kc row FOR UPDATE across engine writes
+    (`WriteMerged`, `DeleteMergedWikiPages`, `ProjectWikiGraph`, the contribution commit; `consumer.go:1358-1404`,
+    `scheduler.go:473-488`). Meanwhile:
+    - the dataset's kb X writers wait: `ApplyDocCounts` of every other document of the dataset
+      (`document_crud.go:161-195`; its caller only warns, `doc_state.go:107-109`) and `BumpVisionGeneration`;
+    - the stop route waits on the task row.
+
+    Base held the kb S for milliseconds and published after the commit.
+    - Not a deadlock. Design A4 traced every kc holder: no closure takes a lock on a ranked table, and their reads of
+      `knowledgebase`/`document` are plain consistent reads on a second connection. The lead re-read the
+      `WriteMerged`/contribution paths at `3231e9398e` (`writer.go:155`, `reader.go:88`).
+    - Silent count loss through a 1205 in `ApplyDocCounts`: **not expected, not probed.** A kb X waiter queues behind
+      S holders whose own kc waits started earlier and end earlier (InnoDB queues a later S behind a waiting X).
+    - The realistic cost:
+      - completion latency up to the consumer's hold;
+      - for a hold past the 50 s lock wait on all three tries: `runTask` returns false and the task is redelivered,
+        so the whole document re-runs. Base lost the event with only a warning instead.
+    - Option (ii), a bounded or NOWAIT kc read, was not folded. It adds a completion failure (and so a redelivery) on
+      every routine consumer write, and it sits in the shared `EnqueueTx` seam that U7c/U7d use.
+    - Lab: **C**, reach SUSPECTED (read from code, durations not probed). Trigger, binding on the U7 merge and deploy
+      checklist: measure the consumer's `withWriteLock` hold durations on a real lab dataset. If any approaches the
+      lock wait, narrow the consumer's hold rather than the completion. The U7c/U7d cause transactions have the same
+      shape (kc last, behind their own rows) and carry this entry.
+    - Prod: **D** (the Go ingestor; the fork publishes after its own commit).
+  - **RC-768 (prod, pre-existing; relayed by the prod session 2026-12-15, found in the RC-643 U-A3 live smoke): the
+    shipped dataflow template `agent/templates/chunk_summary.json` fails `ParserParam.check()`.** The Parser's default
+    `setups.audio` has no `vlm`, so `rag/flow/parser/parser.py:309-312` raises "Audio VLM does not support empty
+    value." The K4 debug run on that canvas (`POST /api/v1/agents/chat/completions`) answers code 100. The templates
+    `title_chunker` and `advanced_ingestion_pipeline` are likely the same (not probed). Side effect: `agent_api.py:1722`
+    saves the workflow `API4Conversation` row before `Pipeline()` raises at `:1723`, so each failed run leaves an
+    orphan session. Evidence (prod session): an in-container probe (the template fails, `setups={"text&code"}` passes)
+    and a live run at 13:38:53Z with a server traceback.
+    - Prod: **C** (prod's proposal).
+    - Lab: **D** (light reach, 15k explorer read, lead spot-check). The lab ships none of the three templates; its
+      dataflow templates are `internal/ingestion/pipeline/template/ingestion_pipeline_*.json`, and only `_audio.json`
+      carries `"audio": {}` (`:56`, falsy, so the Python branch would be skipped anyway). The debug run is Go
+      (`agent.go:1166-1172` → `labRunPipelinePreview`, `agent_pipeline_preview_lab.go:81` → `runCanvasPipelineDebug` →
+      Go DSL compile `pipeline_executor.go:1558`). No canonical mode imports `rag.flow`, so the vendored `parser.py:309`
+      is not reached. The preview writes no session row before the run (session only in the ChannelContext branch,
+      `agent.go:1138-1150`): no orphan-session twin. Not read: the `NewPipelineFromDSL` body. Side note: the comments
+      at `component/parser.go:70,259-262` say Python has no audio-VLM check, but the vendored `parser.py:309-312` has
+      one (stale comment, not a defect).
+  - **RC-769 (prod, pre-existing; relayed the same day, same smoke): a dataset-level RAPTOR run started from the web
+    hangs at progress 0 with no error.** `POST /api/v1/datasets/<id>/index?type=raptor` queues through
+    `queue_raptor_o_graphrag_tasks` (`document_service.py:3584-3594`, queue suffix `raptor`). Prod runs only
+    `TASK_EXECUTOR_TYPES=common,graphrag` (`docker-compose.yml:57`); the other typed streams are opt-in (audit
+    2026-08-04). `te.0.raptor` had no consumer group and held only the smoke's two messages.
+    `STRUCTURE_MERGE_TASK_TYPES` are rerouted to `common`, raptor is not. Not checked: whether mindmap, wiki, skill and
+    the others hang the same way.
+    - Prod: **B** (prod's proposal: a user-visible hang with no error).
+    - Lab: **D** (light reach, 15k explorer read). The lab has no `/index?type=raptor` route: `router.go:394-396`
+      retired RunIndex/TraceIndex/DeleteIndex for `compilation/status` and `compilation/retry`. RAPTOR is the
+      knowledge-compile kind Tree (`compilation_status.go:188`), queued in the MySQL kc backlog
+      (`scheduler.go:296`) with a core-NATS wake-up (`nats/knowledgecompile.go:76`). The ingestor's `compileLoop` runs
+      the consumer (`ingestion_service.go:574-589`). No typed RAPTOR stream exists, so the prod shape has no twin. Not
+      read: `consumer.go` Run, and the ingestor tier gating (`ingestor/server.go:109-141`), i.e. whether every
+      deployed tier consumes the compile lane.
+  - **RC-770 (prod, pre-existing, security; relayed by the prod session 2026-12-15, session 84, found in the RC-765
+    enumeration review; read, not exercised): the K4 dataflow debug run reads its input file from a bucket the request
+    body picks.** With `doc_id == CANVAS_DEBUG_DOC_ID`, `Pipeline` sets `_doc_id=None` (`rag/flow/pipeline.py:33-34`),
+    so the parser calls `FileService.get_blob(file["created_by"], file["id"])` (`rag/flow/parser/parser.py:1459`). That
+    reads the bucket `f"{created_by}-downloads"` (`api/db/services/file_service.py:1241-1243`). `file` is the body's
+    `files[0]` at both K4 producers (`canvas_app.py:196,226`; `agent_api.py:1658,1736`), and `_fill_dataflow_message`
+    stores it unvalidated (`task_service.py:1333`). Nothing checks that `created_by` is the caller or the caller's
+    tenant. **Not exercised:** whether a foreign `created_by`/`id` pair really reads another tenant's upload. Reach:
+    any authenticated caller with DataFlow canvas access (RC-765's reach). Out of RC-765's fix scope; RC-765's plan
+    names it as a known residual. Record (prod tree):
+    `docs/develop/audits/aftermath_cleanup_20261204/enum_k4_body_user_id_as_tenant.md` r2.
+    - Prod: **B** (prod's proposal).
+    - Lab: **D** (light reach, lead-read). The Go debug run takes only `name` and `id` from `files[0]` and ignores
+      `created_by` (`agent_pipeline_preview_lab.go:169-182`). `FileService.DownloadAgentFile` builds the bucket from
+      the authenticated user, `<ctx user id>-downloads` (`file/file_content.go:86-95`), and refuses without one. A
+      body-chosen bucket is not possible. Not read: object-key validation in the MinIO `Get`.
+  - **RC-771 (prod, pre-existing, security; relayed the same day, same review; read, not exercised): an agent run reads
+    from and writes into any memory whose id the DSL names, with no tenant check.**
+    - Read: `MemoryService.get_by_ids(memory_ids)` (`agent/tools/retrieval.py:258`) and `query_message`
+      (`memory_message_service.py:274-275`) have no tenant predicate on `memory_ids`.
+    - Write: `agent/component/message.py:615-627` calls `queue_save_to_memory_task(self._param.memory_ids, …)`
+      (`memory_message_service.py:380-424`). It looks each id up with `get_by_memory_id` only, then calls
+      `embed_and_save(memory, …)`; the embedding cost probably falls on the memory's tenant (not read).
+    - DSL save does not validate `memory_ids`. The prod session read this on 12-15 at `976b235add` (source prod
+      `90d3b77d7e`): no memory check in `canvas_app.py`, `agent_api.py`, `canvas_service.py` or
+      `canvas_replica_service.py`.
+    - Contrast: the REST memory API is guarded (`memory_api_service.py:77-81` `_filter_accessible_memories` →
+      `_memory_accessible`, `:272-280`).
+    - Precondition: the caller knows a foreign memory id (a uuid).
+    - Prod: **B**. No prod fix is planned yet; it is queued behind RC-765, RC-768 and RC-769.
+    - Lab: **D** for the prod shape (light reach, lead-read guards). Go reads and writes memories by DSL `memory_ids`,
+      but behind a per-memory dependency check, canvas → memory for caller and owner:
+      - Retrieval: `retrievalbridge/memory.go:100` → `tool/canvas_ctx.go:32-60` `CheckCanvasDependencies`, pinned by
+        `component/retrieval_permission_test.go:95-113`.
+      - Save: `memory_saver_adapter.go:50-61` refuses without runtime state or `canvas_id`, then checks per memory at
+        `:77-88`.
+      - The vendored `agent/tools/retrieval.py` and `agent/component/message.py` have no call path from any canonical
+        mode (`Retrieval` has 0 callers; canonical modes import no `agent.*`).
+      - Residual, not read: `CheckCanvasDependencies` returns nil when there is no runtime state or no `canvas_id`
+        (`canvas_ctx.go:33-43`, "left to their normal resource checks"). Which retrieval callers run without a canvas
+        id, and what checks them then, was not traced. Go DSL-save validation of `memory_ids` was not read either.
+  - **RC-772 (prod, pre-existing, test harness only; relayed by the prod session 2026-12-15, session 85, RC-765 U1):
+    two prod unit files fail when each runs alone, and pass only in a combined run where `api.db` and `common` are
+    already real modules.**
+    - `test/unit_test/api/apps/restful_apis/test_get_agent_session.py`: 5 failed with `ModuleNotFoundError: 'api.db'
+      is not a package`, raised at `agent_api.py:49` before any RC-765 line.
+    - `test_attachment_download_missing_blob.py` (same directory): 5 failed with `TypeError: 'function' object is not
+      iterable`.
+    - Evidence (prod session): both re-run alone on the unchanged prod main tree `6895ec7e6c` in `ragflow_test`, "5
+      failed" each. The prod gate runs them in one combined call, which hides the order dependence.
+    - No runtime reach. The prod fix is a harness `sys.modules` fix, later and outside RC-765.
+    - Prod: **C** (test isolation).
+    - Lab: **C** (light). Both files are vendored under `vision_sidecar/vendor/test/unit_test/api/apps/restful_apis/`.
+      Not read: whether any lab sidecar suite collects them. No runtime reach in the lab either.
+  - **RC-773 (lab Go, pre-existing; found by the U7e2 brief review, Terra r1 F1, lead-read 2026-12-15 at
+    `b96c53e068`): a document committed after admin user delete's snapshot, in a dataset the delete removes, outlives
+    the delete as an orphan row.**
+    - Where: `loadUserDeletionData` (`user_delete.go:337-372`) fixes `documentIDs` before the row transaction, and
+      `deleteDatabaseRows` deletes documents by that list only (`:1154`). A later document of a removed dataset is not
+      deleted. A racing document delete then rolls back on the gone knowledgebase row
+      (`document_crud.go:834-836`, "knowledgebase … not found"), so the row stays.
+    - Effect: an orphan `document` row, and with an upload its `file2document` and `file` rows, whose dataset is gone.
+      Nothing lists it through a dataset. No cross-tenant read follows.
+    - Reach: an upload or document create committed inside the user delete's window. Admin-only route, rare.
+    - Pinned as today's behaviour by U7e2 P7bd (vi) (RC-649 U7e2 brief, "Residual"). U7 does not change it.
+    - Prod: not read (relay to the prod session for class).
+    - Lab: **C**. Trigger: the next unit that touches `loadUserDeletionData` or the dataset-delete late-insert guard
+      (`dataset_delete_late_insert_mysql_integration_test.go` is that guard's precedent).
+    - Next free register number: **RC-774**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

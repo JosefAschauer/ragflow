@@ -1,0 +1,37 @@
+# RC-649 U7a (design audits/rc649_u7_design_20261214.md B1; brief audits/rc649_u7a_implementer_brief.md): lines the brief cites, path:line:ERE
+internal/ingestion/knowledge_compile/event.go:98:^func SetScheduler\(s Publisher\)
+internal/ingestion/knowledge_compile/event.go:157:^type failedRetrier interface
+internal/ingestion/knowledge_compile/event.go:165:^func RetryFailed\(
+internal/ingestion/knowledge_compile/scheduler.go:73:^func rearmsFailed\(eventType string\) bool
+internal/ingestion/knowledge_compile/scheduler.go:214:^func newScheduler\(db \*gorm\.DB, mq engine\.MessageQueue
+internal/ingestion/knowledge_compile/scheduler.go:237:^func appendQueueEntries\(tx \*gorm\.DB, table, datasetID string
+internal/ingestion/knowledge_compile/scheduler.go:243:Select\("COALESCE\(MAX\(queue_position\), 0\)"\)
+internal/ingestion/knowledge_compile/scheduler.go:261:^func foldInflightToHead\(
+internal/ingestion/knowledge_compile/scheduler.go:313:^func \(s \*mysqlScheduler\) publishEntry\(
+internal/ingestion/knowledge_compile/scheduler.go:340:appendQueueEntries\(tx, \(entity\.KnowledgeCompileBacklog\{\}\)\.TableName\(\)
+internal/ingestion/knowledge_compile/scheduler.go:414:^func \(s \*mysqlScheduler\) claimRow\(
+internal/ingestion/knowledge_compile/scheduler.go:478:appendQueueEntries\(tx, \(entity\.KnowledgeCompileInflight\{\}\)\.TableName\(\)
+internal/ingestion/knowledge_compile/scheduler.go:481:queue_position IN \?
+internal/ingestion/knowledge_compile/scheduler.go:880:^func \(s \*mysqlScheduler\) notify\(
+internal/ingestion/knowledge_compile/scheduler.go:951:^type FakeScheduler struct
+internal/ingestion/knowledge_compile/scheduler.go:987:^func \(f \*FakeScheduler\) publishEntry\(
+internal/ingestion/knowledge_compile/scheduler_sql_test.go:15:^func newSQLTestScheduler\(
+internal/ingestion/knowledge_compile/rc649_order_test.go:310:^func seedQueue\(
+internal/ingestion/knowledge_compile/rc649_order_test.go:329:^func seedExpiredLease\(
+internal/ingestion/knowledge_compile/rc649_order_test.go:346:^func seedOrdered\(
+internal/ingestion/knowledge_compile/rc649_order_test.go:367:^func TestRC649O3FoldKeepsOrderAgainstLowerBacklog\(
+internal/ingestion/knowledge_compile/rc649_order_mysql_integration_test.go:28:^func openOrderMySQL\(
+internal/ingestion/knowledge_compile/rc649_order_mysql_integration_test.go:49:^func TestRC649O4FoldPositionsBelowZeroOnMySQL\(
+internal/ingestion/knowledge_compile/rc649_order_mysql_integration_test.go:157:appendQueueEntries\(holder, \(entity\.KnowledgeCompileBacklog\{\}\)\.TableName\(\), orderKB
+internal/dao/fork_steps.go:19:^func MigrateForkSteps\(
+internal/dao/fork_steps.go:26:migrateClaimAttempts\(ctx, db\)
+internal/dao/fork_steps.go:42:^func ForkStepsReady\(
+internal/dao/fork_steps.go:43:requireClaimAttempts\} \{
+internal/dao/fork_steps.go:46:errors\.Is\(err, errClaimAttemptsMissing\)
+internal/dao/knowledge_compile_claim_attempts_migration.go:22:^func requireClaimAttempts\(
+internal/dao/knowledge_compile_claim_attempts_migration.go:35:^func migrateClaimAttempts\(
+internal/dao/knowledge_compile_claim_attempts_mysql_integration_test.go:15:^func TestRC649T23ClaimAttemptsMigrationOnMySQL\(
+internal/dao/model_type_layout_mysql_integration_test.go:59:^func openLayoutMySQL\(
+internal/entity/knowledge_compile_doc.go:62:ClaimAttempts int `gorm:"column:claim_attempts;not null;default:0"
+internal/migration/runner.go:68:ready, err := forkStepsReady\(ctx, db\)
+cmd/ragflow_server.go:616:knowledge_compile\.InitializePublisher\(dao\.DB

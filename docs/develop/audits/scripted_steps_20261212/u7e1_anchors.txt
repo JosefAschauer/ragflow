@@ -1,0 +1,34 @@
+# RC-649 U7e1 (design audits/rc649_u7_design_20261214.md A4/B5/L1; brief audits/rc649_u7e1_implementer_brief.md): lines the brief cites, path:line:ERE
+internal/service/user_delete.go:959:^func \(data \*userDeletionData\) deleteDatabaseRows\(
+internal/service/user_delete.go:960:selectIDs := func\(
+internal/service/user_delete.go:962:Pluck\("id", &ids\)
+internal/service/user_delete.go:965:remove := func\(label string
+internal/service/user_delete.go:975:removeIDs := func\(label string
+internal/service/user_delete.go:1002:if owner != "" \{
+internal/service/user_delete.go:1226:removeIDs\("knowledge compile records", &entity\.KnowledgeCompileDataset\{\}, "dataset_id", data\.datasetIDs\)
+internal/service/user_delete.go:1243:removeIDs\("datasets", &entity\.Knowledgebase\{\}
+internal/service/user_delete.go:1308:removeIDs\("memory task records", &entity\.Task\{\}
+internal/service/user_delete.go:1327:^	\}$
+internal/service/user_delete.go:1350:\{"knowledge compile records", &entity\.KnowledgeCompileDataset\{\}\},
+internal/service/user_delete.go:1354:remove\(item\.label, item\.model, "tenant_id = \?", owner\)
+internal/service/user_delete.go:1392:count, err = remove\("users", &entity\.User\{\}, "id = \?", userID\)
+internal/service/user_delete.go:1397:^	return nil$
+internal/service/user_delete.go:350:datasetQuery := db\.Model\(&entity\.Knowledgebase\{\}\)
+internal/service/user_delete.go:695:^// dropDatasetStoresAfterDelete drops every deleted dataset's store once more
+internal/service/user_delete.go:703:already deleted, so a failure is logged, not returned
+internal/service/user_delete.go:702:never touched \(its missing chunks_ collection drops as success\)
+internal/entity/knowledge_compile_doc.go:41:DatasetID +string +`gorm:"primaryKey;column:dataset_id
+internal/entity/knowledge_compile_doc.go:42:TenantID +string +`gorm:"column:tenant_id;size:64;not null;default:''"
+internal/dao/locktest/locktest.go:23:^var rank = map\[string\]int\{
+internal/dao/locktest/locktest.go:30:"task": +6,
+internal/service/user_delete_lockorder_test.go:21:^func TestDeleteUserRowsFollowTheLockOrder\(
+internal/service/user_delete_lockorder_test.go:66:locks\.AssertSequence\(t, "document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task"\)
+internal/service/user_delete_refusal_test.go:56:^func refusalData\(
+internal/service/user_delete_refusal_test.go:80:^func deleteRowsInTx\(
+internal/service/user_delete_test.go:133:&entity\.KnowledgeCompileDataset\{\}
+internal/service/user_delete_mysql_integration_test.go:67:^func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL\(
+internal/service/user_delete_mysql_integration_test.go:195:^func TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL\(
+docs/develop/go_lab_rebase_prompt.md:919:^## L18
+internal/service/user_delete_test.go:121:^func userDeletionTables\(\) \[\]any
+internal/admin/user_delete_test.go:63:&entity\.KnowledgeCompileDataset\{\}
+internal/service/user_delete_mysql_integration_test.go:58:db\.AutoMigrate\(userDeletionTables\(\)\.\.\.\)
