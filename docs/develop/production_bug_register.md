@@ -388,7 +388,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - RC-779 (prod C, lab C);
     - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
     - RC-781 (prod B, lab D);
-    - RC-785 and RC-786 (prod C, lab D).
+    - RC-785 and RC-786 (prod C, lab D);
+    - RC-787 (prod C, lab D provisional): the dataset delete never cancels or waits for KB-level tasks.
 
     The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -405,10 +406,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 2 |
 | B | 9 |
 | C | 168 |
-| D | 110 |
+| D | 111 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **464** |
+| **all records** | **465** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14214,7 +14215,36 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       fork-profile dataset, including joined tenants' datasets through `docTenants`. It holds the
       `forkrun.EnginePurger` guard over them, which runs the fork document purge.
       - Not traced: that `EnginePurger` covers each item above (derived ownership, enrichment hashes).
-    - Next free register number: **RC-787**.
+  - **RC-787 (prod, pre-existing, latent; relayed by the prod session 2026-12-16): the dataset delete route never
+    cancels or waits for the dataset's KB-level tasks.**
+    - Where: `_delete_datasets_sync` (`api/apps/services/dataset_api_service.py:612-727`) →
+      `DocumentService.remove_document` → `cancel_all_task_of(doc.id)` (`task_service.py:1218`).
+      - That call finds Task rows by real document id only.
+      - KB-level fake-doc rows (`GRAPH_RAPTOR_FAKE_DOC_ID`) are referenced only through the dataset's `*_task_id`
+        fields (`_INDEX_TYPE_TO_TASK_ID_FIELD`, `:120-129`), so they are neither flagged nor waited for.
+    - Reach: `DELETE /api/v1/datasets` on a dataset whose graphrag, raptor, wiki, skill, visual_graph or structure
+      task is running.
+      - Past its start check (enumeration §5), that task keeps writing tenant-index rows for the deleted dataset,
+        and vision rows too for visual_graph.
+      - With prod unit B1, the admin user delete reaches it as well.
+    - Prod: **C** (prod's proposal; latent, not probed).
+      - Planned fix (unit B2, prod plan `rc777_779_780_plan.md` r0, `c40c567f87`, under Sol review): for each
+        `*_task_id` row with progress in [0,1), set the cancel flag. Then:
+        - if the row was never received (`progress==0 && retry_count==0`), write a guarded -1;
+        - otherwise refuse the dataset delete until the worker settles.
+    - Lab: **D** (provisional, lead-read 2026-12-16).
+      - `deleteDataset` (`internal/service/dataset/crud.go:580`) also deletes the legacy index `Task` rows
+        (`datasetIndexTaskIDs`: graphrag, raptor and mindmap, `:814`, `:1238`) without cancelling them.
+      - But Go schedules no such row: the RunIndex / `graph_rag_queue` path is retired (`crud.go:1233-1237`,
+        `embedding.go:47`). RAPTOR runs as a pipeline component (`ingestion/component/knowledge_compiler/tree/
+        raptor.go`), inside ingestion tasks.
+      - A dataset without a fork profile stops and waits for its active ingestion tasks
+        (`stopDatasetIngestionTasks`, `:1303`).
+      - A fork dataset refuses a live run under the document run leases (L24) and fences an in-flight
+        visual-graph build (`BumpPurgeTokenUnderFence`, `:628-634`).
+      - Not traced: whether the lab's compilation, structure, wiki and skill builds, and any KB-level task that
+        the vendored sidecar schedules, run outside ingestion tasks. If one does, D becomes C.
+    - Next free register number: **RC-788**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
