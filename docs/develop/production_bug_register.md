@@ -13673,10 +13673,37 @@ not counted in the tally.
       Nothing lists it through a dataset. No cross-tenant read follows.
     - Reach: an upload or document create committed inside the user delete's window. Admin-only route, rare.
     - Pinned as today's behaviour by U7e2 P7bd (vi) (RC-649 U7e2 brief, "Residual"). U7 does not change it.
-    - Prod: not read (relay to the prod session for class).
+    - Prod: **C** (relayed 2026-12-16). Prod has the same snapshot-then-delete-by-list shape:
+      - `api/db/joint_services/user_account_service.py:184` snapshots `doc_ids` by `kb_ids`;
+      - `:198` deletes documents by that list only, and `:204` (`FileService.release_files_of_deleted_tenant`)
+        releases the file and file2document rows by the same list;
+      - `:212` deletes the kb rows.
+
+      So a document committed between `:184` and `:212` is orphaned, with its file2document and file rows. Prod has no
+      row transaction: each step commits alone, so the lab's rollback symptom does not apply.
+      - Reach: admin-only (`admin/server/routes.py:109` → `services.py:100`), and only for an inactive user (`:161`).
+        No census use.
+      - Fix candidate: after `:212`, delete documents, tasks and file mappings again by `kb_id IN kb_ids`.
+      - Not read: whether prod upload refuses a dataset whose kb row is gone.
     - Lab: **C**. Trigger: the next unit that touches `loadUserDeletionData` or the dataset-delete late-insert guard
       (`dataset_delete_late_insert_mysql_integration_test.go` is that guard's precedent).
-    - Next free register number: **RC-774**.
+  - **RC-774 (prod, pre-existing; relayed by the prod session 2026-12-16, found in the RC-765 live smoke): every K4
+    DataFlow debug run binds the tenant's default embedding model, with a real `encode(["ok"])`, before it dispatches
+    the pipeline.**
+    - Where: `rag/svr/task_executor.py:3196-3209` and its twin `rag/svr/task_executor_refactor/task_handler.py:437-455`,
+      before `run_dataflow` (`:3213-3214`). The bind raises "Fail to bind embedding model: No default embedding model is
+      set." (`api/db/joint_services/tenant_model_service.py:459`).
+    - Effect: a dataflow that needs no embedding (a Tokenizer with `search_method=["full_text"]` only) fails for any
+      tenant without a default embedding model, and costs one encode call when the tenant has one.
+    - Evidence (prod session): 4 debug runs on a fresh tenant, every row at -1 with that message; the debug log never
+      reaches END.
+    - Prod: **C** (Low: a new tenant without models, debug only). Fix candidate: bind lazily in the dataflow branch, or
+      skip the bind for `task_type == "dataflow"`, since the Tokenizer resolves its own model
+      (`rag/flow/tokenizer/tokenizer.py:63-74`).
+    - Lab: **D provisional** (light). `internal/ingestion/task` has no up-front embedding bind: grep found no bind or
+      "No default embedding" message. The Go preview path's own comments say its tokenizer skips embedding
+      (`preview_lab.go:49,88`). Not traced: the canvas debug route to that path.
+    - Next free register number: **RC-775**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

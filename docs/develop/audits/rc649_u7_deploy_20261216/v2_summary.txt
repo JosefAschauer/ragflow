@@ -1,0 +1,19 @@
+tip 4f5afaead1 start 2026-12-16T07:06:43Z
+unit_admin.log run=201 pass=201 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+unit_dao.log run=1002 pass=1001 fail=0 skip=1 pkg_ok=3 pkg_fail=0
+unit_dao_locktest.log run=2 pass=2 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+unit_entity.log run=29 pass=29 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+unit_ingestion_knowledge_compile.log run=398 pass=398 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+unit_ingestion_service.log run=383 pass=383 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+unit_ingestion_task.log run=684 pass=682 fail=0 skip=2 pkg_ok=3 pkg_fail=0
+unit_service.log run=2708 pass=2708 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+unit_service_document.log run=1019 pass=1019 fail=0 skip=0 pkg_ok=3 pkg_fail=0
+end 2026-12-16T07:09:12Z
+tip 4f5afaead1 start 2026-12-16T07:09:12Z
+it_dao.log run=1066 pass=1041 fail=43 skip=25 pkg_ok=2 pkg_fail=1
+it_ingestion_knowledge_compile.log run=461 pass=461 fail=43 skip=0 pkg_ok=2 pkg_fail=1
+it_ingestion_service.log run=390 pass=390 fail=43 skip=0 pkg_ok=2 pkg_fail=1
+it_service.log run=2729 pass=2720 fail=43 skip=9 pkg_ok=2 pkg_fail=1
+it_service_document.log run=1060 pass=1057 fail=43 skip=3 pkg_ok=2 pkg_fail=1
+it_admin.log run=201 pass=201 fail=43 skip=0 pkg_ok=2 pkg_fail=1
+end 2026-12-16T07:13:39Z
