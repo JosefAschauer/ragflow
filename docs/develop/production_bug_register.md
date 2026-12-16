@@ -14764,6 +14764,24 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     DF1 (`test_canonical_figure.py`) shows a Docling-rejected PDF failing with that code (without the replacement it
     fails with `side_effect_denied`). Fix in the named follow-on T-OCR (an OCR model slot in parse mode, together
     with the MinerU layout). The class stays **B**.
+  - **State 2026-12-16 (reach re-check at the process boundary, prod read-only;
+    `audits/rc383_reach_20261216.md`):** two statements above are false today.
+    - "Production would fall back and succeed where the lab fails" is false. All four `mineru-from-env` instances,
+      18ae692a's included, point at `http://mineru-api:8000` (backend `vlm-http-client`, server
+      `http://qwen-vl:8000/v1`).
+      - `mineru-api` exited 7 months ago and `qwen-vl-server` 2 months ago. Neither name resolves from
+        `ragflow_test`, where the executors run.
+      - On the fallback, `MinerUOcrModel.parse_pdf` → `check_available` fails its HEAD to `/openapi.json` and raises
+        `RuntimeError("MinerU server not accessible ...")`, which `by_mineru` re-raises. The document fails in
+        production too; only the message differs from the lab's `docling_fallback`.
+    - "Production status: n/a (production runs the fallback)" is false for the same reason: production runs it into
+      the same failure.
+    - `by_paddleocr` is unreachable in the loop: `by_mineru` returns two lists or raises.
+    - Runtime evidence: 0 of 4,668 task rows mention MinerU or the fallback. Tenant 18ae692a has 762 Docling PDFs
+      that were never parsed, so the rejection rate is still unmeasured.
+    - The 4 MinerU-layout documents (kb `bacba444`) were never parsed. Their layouts name instances that do not exist.
+    - So the lab is not worse than production on this path. The class (B, or C with a MinerU-endpoint trigger) is
+      the operator's decision.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
