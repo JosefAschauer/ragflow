@@ -380,7 +380,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 - **RC-775 (16d):** the filter list is done and reviewed. Its lab class stays C, now reviewed rather than
   provisional. It has one behavioural effect, the A1 compiled-tool probe (see the entry). The tally is unchanged.
 - **Prod relays (16g, 2026-12-16):**
-  - Prod fixed RC-773, RC-776, RC-768, RC-781, RC-783 and RC-784. None is live yet. Each entry carries its prod status, and the lab classes
+  - Prod fixed RC-773, RC-776, RC-768, RC-781, RC-782, RC-783 and RC-784. None is live yet. Each entry carries its prod status, and the lab classes
     do not change.
   - New, all light reach:
     - RC-779 (prod C, lab C);
@@ -14048,11 +14048,35 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod: **B** (prod's suggestion).
     - Lab: **D** (light). The Go debug route creates no task row and no cancel key: it runs synchronously in memory
       (RC-776's lab evidence; `agent_pipeline_preview_lab.go:105-127`).
-  - **RC-782 (prod, pre-existing; same relay, minor): a NULL canvas DSL leaves a debug task row at progress 0.**
-    - Where: refactor `_load_dsl` returns the NULL dsl (`UserCanvas.dsl` is `null=True`). `run_dataflow` then returns
-      before any terminal write.
+  - **RC-782 (prod, pre-existing; same relay, minor): a `null` canvas DSL leaves a dataflow task row at progress 0.**
+    - Where: refactor `_load_dsl` returns the dsl as None, and `run_dataflow` then returns before any terminal write.
+    - Correction (prod relay 2026-12-16, from prod's enumeration
+      `docs/develop/audits/aftermath_cleanup_20261204/rc782_enumeration.md`):
+      - Mechanism: a SQL NULL never reaches the return. `JSONField.python_value` reads NULL and `''` as `{}`, and
+        `Pipeline({})` raises, so the row ends at -1. Only a dsl column holding the JSON text `null` gives None. No
+        prod writer stores that.
+      - Reach: every dataflow task type (ingestion with a pipeline, the K4 debug run, `dataflow_rerun`), not only the
+        debug row.
+      - Prod: latent, with 0 rows (`user_canvas` 9; `pipeline_operation_log` 5002, of which 5001 are `{}`). No data
+        repair is needed.
     - Prod: **C** (prod's suggestion).
     - Lab: **D** (light). There is no Go debug task row (RC-776).
+      - Twin check (lab, 2026-12-16, at prod's request): D stands for the dataflow path.
+        - `JSONMap.Scan` (`internal/entity/base.go:193`) reads SQL NULL, `''` and JSON `null` as a nil map.
+        - A `dataflow_canvas` loads its DSL through `LoadCanvasVersionDSL` (`internal/dao/user_canvas_version.go:79`).
+          An empty version DSL there returns `ErrPipelineVersionMissing`, so the task fails rather than returning
+          early.
+        - Not traced: the agent-canvas branch of `loadDSLFromCanvas`, which marshals a nil draft DSL to `"null"`. It
+          is not a dataflow path. `UnwrapCanvasDSL` returns `errNilDSL` for it.
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `579138c5c9`, invariant 339; live after the task
+      executors restart).
+      - `DataflowService.run_dataflow` now raises `ValueError("Dataflow DSL is empty.")` on a None dsl, inside its
+        try, so `on_pipeline_error` runs and the outer handler writes -1. This matches the legacy twin, where
+        `Pipeline(None)` raises `TypeError`.
+      - Evidence:
+        - pins `test_rc782_none_dsl.py` (P1-P6);
+        - Terra review SHIP WITH FIXES, with the fixes applied;
+        - full gate EXIT=0 (162 steps).
   - **RC-783 (prod, pre-existing; relayed by the prod session 2026-12-16, found by the RC-768 fix): the REST debug
     run validates the caller's canvas replica but runs `cvs.dsl`.**
     - Where: R1 validates the replica, while the queued debug task loads `cvs.dsl` (`dataflow_service._load_dsl`).
