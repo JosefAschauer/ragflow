@@ -380,7 +380,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 - **RC-775 (16d):** the filter list is done and reviewed. Its lab class stays C, now reviewed rather than
   provisional. It has one behavioural effect, the A1 compiled-tool probe (see the entry). The tally is unchanged.
 - **Prod relays (16g, 2026-12-16):**
-  - Prod fixed RC-773, RC-776, RC-768 and RC-781. None is live yet. Each entry carries its prod status, and the lab classes
+  - Prod fixed RC-773, RC-776, RC-768, RC-781, RC-783 and RC-784. None is live yet. Each entry carries its prod status, and the lab classes
     do not change.
   - New, all light reach:
     - RC-779 (prod C, lab C);
@@ -14065,7 +14065,24 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       and the run checks it again when it builds the pipeline. No data loss and no cross-tenant read.
     - Lab: **D** (light). The Go debug route makes one load of the canvas by id and runs it synchronously
       (`newExecutor(taskCtx, canvasID, 0)`, `agent_pipeline_preview_lab.go:114`). There is no replica and no queue.
-      - Not read: `newExecutor`'s DSL source.
+      - Twin check (lab, 2026-12-16, at prod's request): D stands. `newExecutor` →
+        `task.NewPipelineExecutor` → `loadDSLFromCanvas` (`pipeline_executor.go`). For a `dataflow_canvas` that calls
+        `dao.LoadCanvasVersionDSL(ctx, db, canvasID, "")` (`user_canvas_version.go:79`), and with an empty pin that
+        resolves the latest published version. The DSL is loaded once and run. No caller replica is validated
+        separately, so there is no gap between the validated DSL and the one that runs.
+      - Differs from prod (observed, not classified): the Go debug run executes the latest published version, not
+        the canvas row's `dsl`. Not traced: whether every lab canvas save writes a version. If saves do not, a debug
+        run would not see unpublished edits.
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `995ced6568`, invariant 338 with its gate block; live
+      after a `ragflow_server` restart, which is the operator's call).
+      - The DataFlow debug routes (R1 `agent_chat_completion`, R2 `canvas_app.run`) now validate `Pipeline(cvs.dsl)`,
+        the DSL the executor runs (`_load_dsl` / `run_dataflow`), not the caller's runtime replica. R1's session
+        also stores `cvs.dsl`.
+      - Left open, as the invariant states: a canvas save between the request and `collect` still runs the newer
+        `cvs.dsl`.
+      - Evidence:
+        - the full gate EXIT=0;
+        - Terra r1 SHIP.
   - **RC-784 (prod, pre-existing; same relay): a Redis queue-write failure in `queue_dataflow`'s debug branch leaves
     a progress-0 task row.**
     - Where: `api/db/services/task_service.py:1298-1311`. The branch returns not-ok AFTER inserting the task row, and
@@ -14073,7 +14090,22 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Effect: a stale progress-0 `dataflow_x` row, which the cutover preflight counts as in flight.
     - Reach: a K4 debug run while Redis refuses the queue write.
     - Prod: **C** (lab-set, prod asked). The effect is a stale count, with no data loss.
-    - Lab: **D** (light). There is no Go debug task row or queue (RC-776).
+    - Lab: **D** (light). There is no Go debug task row or queue (RC-776). Twin check (2026-12-16): no queue
+      refusal path exists. The Go debug route runs synchronously (`runCanvasPipelineDebug`) and writes no task row.
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `995ced6568`, invariant 338 with its gate block; live
+      after a `ragflow_server` restart, which is the operator's call).
+      - In `queue_dataflow`'s debug branch (`CANVAS_DEBUG_DOC_ID` / `GRAPH_RAPTOR_FAKE_DOC_ID`), if the kb read
+        raises or Redis refuses, the inserted row now goes to -1 through `_settle_unqueued_dataflow_task`.
+        - The helper does a `Task.update` and never deletes the row, because `collect` runs a message whose row is
+          gone.
+        - The branch then returns `(False, msg)`.
+        - R1 deletes its saved session when the queue refuses or raises.
+      - Left open, as the invariant states:
+        - an `xadd` that landed but lost its reply can run while the row is still 0, and the -1 holds afterwards;
+        - if the settle fails because of the same DB outage, the row stays at 0 (logged).
+      - Evidence:
+        - the full gate EXIT=0;
+        - Terra r1 SHIP.
     - Next free register number: **RC-785**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
