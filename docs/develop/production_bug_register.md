@@ -380,12 +380,15 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 - **RC-775 (16d):** the filter list is done and reviewed. Its lab class stays C, now reviewed rather than
   provisional. It has one behavioural effect, the A1 compiled-tool probe (see the entry). The tally is unchanged.
 - **Prod relays (16g, 2026-12-16):**
-  - Prod fixed RC-773, RC-776, RC-768, RC-781, RC-782, RC-783 and RC-784. None is live yet. Each entry carries its prod status, and the lab classes
-    do not change.
+  - Prod fixed RC-773, RC-776, RC-768, RC-781, RC-782, RC-783 and RC-784. None is live yet. Each entry carries its
+    prod status, and the lab classes do not change.
+  - Prod's RC-777/779/780 enumeration r1 (prod `2eacb806f8`) corrects all three entries; the lab classes stand (see
+    each entry). It adds RC-785 and RC-786 (prod C, lab D; latent) and attaches a failure-path variant to RC-321.
   - New, all light reach:
     - RC-779 (prod C, lab C);
     - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
-    - RC-781 (prod B, lab D).
+    - RC-781 (prod B, lab D);
+    - RC-785 and RC-786 (prod C, lab D).
 
     The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -402,10 +405,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 2 |
 | B | 9 |
 | C | 168 |
-| D | 108 |
+| D | 110 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **462** |
+| **all records** | **464** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -6235,6 +6238,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 - **RC-321 (fork, pre-existing, Low, candidate: `delete_user_data` and the `doc_num` counter per dataset (reported without detail); found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: `delete_user_data` (see RC-152, RC-280).
   - Production status: open, candidate. Lab: not checked.
+  - Failure-path variant (prod relay 2026-12-16, RC-777/779/780 enumeration r1, prod `2eacb806f8`; attached here at
+    prod's request, not numbered): a failure between step 2's document delete in joined tenants and the counter
+    decrement leaves the counters too high.
 - **RC-322 (fork, pre-existing, Low, candidate, dead code: `KnowledgebaseService.delete_field_map` is unused; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: `KnowledgebaseService.delete_field_map` (see RC-280).
   - Production status: open, candidate. Lab: not checked.
@@ -13971,6 +13977,26 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - A document inserted after the deletion read is not leased. That window is RC-773's, and the code records it as
         a residual (`:718-723`).
       - Not traced: a fork dataset's shared tenant collection.
+    - Correction (prod relay 2026-12-16, enumeration r1 at prod `2eacb806f8`,
+      `docs/develop/audits/aftermath_cleanup_20261204/rc777_779_780_enumeration.md`, Terra r1 SHIP WITH FIXES
+      applied):
+      - More writers than a parse. These all write after the delete:
+        - every running document task: parse, dataflow, the enrichment text path and the vision sidecar;
+        - every KB-level task past its start check: RAPTOR, GraphRAG, skill, structure merge and wiki.
+      - No cancel flag is set, and a progress write on a row that is gone does not raise.
+      - Some writes recreate deleted stores:
+        - vision `create_vision_idx` recreates a dropped collection;
+        - `put` recreates a removed bucket;
+        - `credit_task_chunks` raises `LookupError` only after the inserts;
+        - a running memory task can recreate the memory index.
+      - Step 2 (joined tenants) has the same shape.
+      - Prod: latent (12 users, 0 inactive).
+    - Lab (after the correction): D stands for document tasks; the `ingestion_task` refusal above covers them.
+      - Not traced: whether the lab's KB-level tasks (RAPTOR, GraphRAG, skill, structure merge, wiki) and memory
+        tasks are `ingestion_task` rows that `ingestionTasks` (`user_delete.go:753`) selects. If they are not, the
+        Go delete does not refuse them.
+      - The post-commit drops (`:707-735`) still remove the dataset stores and vision collections a late write
+        recreated.
   - **RC-778 (prod, pre-existing; same relay): an upload's storage object leaks when its row insert fails on a
     dataset deleted in between.**
     - Where: `upload_document` calls `STORAGE_IMPL.put` (`file_service.py` ~1149) before `insert_document_with_file`,
@@ -13988,6 +14014,23 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       transaction (`user_delete.go:350-361`). The transaction deletes them by that list (`removeIDs`, `:1245`).
       - Admin-only route, no census use.
       - Trigger: the same as RC-773's.
+    - Correction (prod relay 2026-12-16, enumeration r1 at prod `2eacb806f8`): a team member CANNOT create a dataset
+      in the deleted user's tenant.
+      - The only Python writer is `save_with_unique_name`, and its tenant is `current_user.id`
+        (`add_tenant_id_to_kwargs`). So the creator can only be the inactive user, through the tenant API key or a
+        beta token.
+      - Deactivation (`admin/server/services.py:150-152`) rewrites `access_token` to `INVALID_`, which revokes the
+        JWT and the session. The API-key path (`api/apps/__init__.py:218-229`) and the beta path (`:181-185`) do not
+        check `is_active`.
+      - Window: from S1 to the tenant delete (`save_with_unique_name` locks the tenant row).
+      - Prod: latent (12 users, 0 inactive).
+    - Lab (after the correction): C stands; Go has the same shape.
+      - Deactivation (`internal/admin/service.go:428-431`) rewrites only `access_token` to `INVALID_`.
+      - `resolveAPITokenIdentity` (`internal/service/user.go:~820-832`), which both `ResolveAPIToken` and
+        `ResolveBetaAPIToken` use, loads the user by the token's `user_id`. It checks that the user exists and that
+        `access_token` is not empty, never `is_active`. An `INVALID_` token is not empty.
+      - So an inactive user's API key or beta token still authenticates.
+      - Not traced: that the Go dataset-create route reached this way writes into the deleted user's tenant.
   - **RC-780 (prod, pre-existing; same relay): an exception after the dataset row delete makes a retry skip the
     cleanup.**
     - Where: in `delete_user_data`, a failure after the dataset row delete leaves the user in place. A retry reads
@@ -13999,6 +14042,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - The pre-stage before it is idempotent, per the code's own comment (`:176-179`, `:186-187`).
       - Drops after the commit are logged, not retried (`:707-735`): that residual is an orphan collection, not a
         skipped cleanup.
+    - Correction (prod relay 2026-12-16, enumeration r1 at prod `2eacb806f8`): no failure is needed.
+      - Agents, dialogs, MCP, search (`:228-239`) and the tenant File release (`:204`) all sit inside `if kb_ids:`.
+        So an owner with ZERO datasets keeps all of them after a successful first delete. In prod, 10 of 12 owners
+        have no datasets, and 3 of those have agents.
+      - The retry table also strands:
+        - Task rows, after a failure between the Document delete (`:198`) and the Task delete (`:200`);
+        - step-2 File rows and objects, because their mappings are deleted first.
+      - The S7 failure residual stays as registered.
+      - Prod: latent (12 users, 0 inactive).
+    - Lab (after the correction): D stands. The Go row deletes do not depend on owning datasets: owner-scoped
+      tables are removed by `tenant_id = owner` (`user_delete.go:1340-1358`), and everything is in one transaction.
   - **RC-781 (prod, pre-existing; relayed by the prod session 2026-12-16, found by the RC-776 fix): a hard failure
     of any K4 debug run cancels every in-flight debug run of every tenant.**
     - Where: a hard failure goes through `set_progress(task_id, prog=-1)`. That happens in two places:
@@ -14130,7 +14184,37 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Evidence:
         - the full gate EXIT=0;
         - Terra r1 SHIP.
-    - Next free register number: **RC-785**.
+  - **RC-785 (prod, pre-existing, latent; relayed by the prod session 2026-12-16 as N1 of the RC-777/779/780
+    enumeration r1, prod `2eacb806f8`): admin user delete leaves vision data, connector rows, tenant-LLM rows and,
+    for an owner with no dialogs, API tokens.**
+    - Where (`delete_user_data`):
+      - no per-dataset vision collections are dropped (the operator sweep script covers them once the dataset row
+        is gone);
+      - no legacy tenant-wide vision points are deleted;
+      - `Connector2Kb`, `SyncLogs`, `Connector` and tenant-LLM rows stay (the delete is commented out at `:241`);
+      - API tokens are deleted only inside `if user_dialogs:` (`:368-376`), so an owner with no dialogs keeps
+        theirs.
+    - Prod: **C** (latent; prod gave no class, lab-set).
+    - Lab: **D** (light, lead-read). The Go delete removes each of these:
+      - legacy vision points (`forkrun.DeleteDatasetLegacyVision`, `user_delete.go:256`);
+      - per-dataset vision collections, after the commit (`dropDatasetVisionAfterDelete`, `:724`);
+      - connectors, `Connector2Kb` and `SyncLogs` (`:1216-1228`);
+      - tenant model providers (`:1011`);
+      - API tokens by `tenant_id = owner`, whether or not the owner has dialogs (`:1353`).
+  - **RC-786 (prod, pre-existing, latent; same relay as N2): step 2 of admin user delete removes the user's
+    documents in joined tenants' live datasets without the document purge.**
+    - Where: `delete_user_data` step 2. Left behind:
+      - vision points;
+      - derived Qdrant ownership;
+      - chunk images;
+      - enrichment decision hashes.
+    - Not traced by prod: whether retrieval can see them.
+    - Prod: **C** (latent; prod gave no class, lab-set, provisional until retrieval visibility is traced).
+    - Lab: **D** (light, lead-read). `guardForkDocuments` (`user_delete.go:654-692`) takes every user document in a
+      fork-profile dataset, including joined tenants' datasets through `docTenants`. It holds the
+      `forkrun.EnginePurger` guard over them, which runs the fork document purge.
+      - Not traced: that `EnginePurger` covers each item above (derived ownership, enrichment hashes).
+    - Next free register number: **RC-787**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
