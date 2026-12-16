@@ -1,0 +1,21 @@
+Round 2 (final, round cap) read-only review of a DEPLOY AND ACCEPTANCE PLAN (prose plus three scripts). You must NOT modify any file.
+
+TOOL LIMITS: you may not execute bash, sh, python or any script or `-c` snippet (a denied command ends your run with no output); reason from the source; mark behavioural claims as INFERRED. Web search only for public third-party documentation (MySQL InnoDB / performance_schema, docker compose run semantics); queries contain no repository identifiers, paths or code; cite the URL and mark the claim EXTERNAL; where it conflicts with the repo, the repo wins. Prefer your own file tools (read_file). Do NOT read any .git file.
+
+ARTIFACTS:
+- Plan: /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_deploy_20261216/plan.md (round-1 fold section at its end).
+- Round 1 (Codex gpt-6.1-terra, REWORK, 10 findings, all folded): /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_deploy_20261216/plan_review_terra_r1.md
+- Scripts: /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_deploy_20261216/v5_window.sh (deploy window), /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_deploy_20261216/v7_sampler.sh and /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_deploy_20261216/v7_holds.py (RC-767 lock sampler), /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_deploy_20261216/v2v3.sh (tip runs).
+- Evidence so far: /home/jo/rf/ragflow-go-lab/build-wp17/u7deploy-evidence/ (v3/t6.log T6 PASS; v7/c0_idle.tsv and c1_ctrl.tsv sampler controls; v2/summary.txt).
+- Code: worktree /home/jo/rf/ragflow_go-u7 (branch rc649/u7 at merge 4f5afaead1; codegraph indexes it). Key files: internal/dao/knowledge_compile_queue_counter_migration.go; internal/ingestion/knowledge_compile/scheduler.go (WithDatasetLock :473); internal/ingestion/service/fork_document.go (deleteForkCompileStale ~:427, enqueueStaleRepair ~:460); docker/compose.go-app.yml in /home/jo/rf/ragflow_go. Prior window pattern: /home/jo/rf/ragflow-go-lab/build-wp17/rc650x6-evidence/lead/window.sh. Design B8: /home/jo/rf/ragflow_go/docs/develop/audits/rc649_u7_design_20261214.md:495-505. Fixtures/stub: /home/jo/rf/ragflow_go/docs/develop/audits/rc649_acceptance_20261212/ (lib.sh, stub_script_v2.json, README.md).
+
+HARD FACTS (lead, verified): lab app containers api/ingestor/admin are the only ragflow_server processes; lab DB has 0 orphan queue rows and 0 backlog/inflight today; innodb_lock_wait_timeout 50; golab lacks PROCESS, the sampler uses root; trx_started has 1 s resolution (control c1: true 5.00 s, reported [4.95, 5.48]).
+
+IMPACT FIRST: list the writers of knowledge_compile_docs_backlog and of last_queue_position that the window must have stopped, and include an "Impact checked" section.
+
+QUESTIONS (narrow):
+1. Are r1 F1-F10 resolved correctly in plan.md and v5_window.sh? In particular F1 (-f on the migrate run), F3 (orphans saved before DELETE), F8 (the stub-variant A-F scenario: does dropping the concept "Thermal cascade cooling" from the extraction replies make that page's compile rows stale for a fork re-parse, given how staleCompiledIDs and StableRowID work?).
+2. Can v5_window.sh leave the lab unable to start, or proceed past a failed step (exit codes, set -u, SQL helper swallowing errors with 2>/dev/null)?
+3. Is the V7 attribution rule (a holder spanning a claimed->acked window, not the claim/ack transaction) workable with the sampler's output, and is anything in the verdict dishonest?
+
+Report each finding as: ID, VERDICT (BLOCKER/MAJOR/MINOR/LOW), REASON, EVIDENCE (file:line), SCOPE (what a fix may touch). Only new findings or unresolved r1 findings; no wording nits. End with SHIP / SHIP WITH CHANGES / DO NOT SHIP.
