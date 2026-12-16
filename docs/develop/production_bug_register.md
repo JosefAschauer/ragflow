@@ -380,7 +380,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 - **RC-775 (16d):** the filter list is done and reviewed. Its lab class stays C, now reviewed rather than
   provisional. It has one behavioural effect, the A1 compiled-tool probe (see the entry). The tally is unchanged.
 - **Prod relays (16g, 2026-12-16):**
-  - Prod fixed RC-773, RC-776 and RC-768. None is live yet. Each entry carries its prod status, and the lab classes
+  - Prod fixed RC-773, RC-776, RC-768 and RC-781. None is live yet. Each entry carries its prod status, and the lab classes
     do not change.
   - New, all light reach:
     - RC-779 (prod C, lab C);
@@ -14028,8 +14028,23 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
           every `-cancel` writer uses a real document or task id.
         - K5 (`graph_raptor_x`) is unaffected: all fan-out task types are non-ingestion.
         - The cascade flags the caller's own row too, so `set_progress` raises `TaskCanceledException`.
-      - Planned prod fix (U1, not built yet): `set_progress` skips `cancel_all_task_of` when
+      - Prod fix (U1, built; see the prod status below): `set_progress` skips `cancel_all_task_of` when
         `task.doc_id == CANVAS_DEBUG_DOC_ID`, inside invariant #89's "real document" scope.
+    - **Prod status (relay 2026-12-16): FIXED, not live** (prod `8fe2b1bb2e`, invariant 337; live after a
+      task-executor restart, which is the operator's call).
+      - `set_progress` now cascades only when `is_document_ingestion_task(task.task_type) and task.doc_id !=
+        CANVAS_DEBUG_DOC_ID`. Real documents still cascade (#89).
+      - `has_canceled` stays unconditional, so a stopped debug run still ends -1 [Canceled].
+      - Accepted behaviour change: when an exception reaches `set_progress` on a debug row (T1, or T2 then T1), the
+        row ends -1 [ERROR] without [Canceled] and counts in FAILED_TASKS.
+      - Evidence:
+        - pins in `test/unit_test/rag/svr/test_rc781_debug_no_cascade.py` (P1, P1b, P2×2, P4, P5×2, P6×2);
+        - in-memory mutants M1-M5 killed;
+        - gate-block mutants X1-X7 killed;
+        - Terra r1 SHIP WITH FIXES, with its 3 NITs applied;
+        - full gate EXIT=0 (160 steps).
+      - Noted, not numbered (pre-existing and harmless, per prod): `TaskHandler.handle_task`'s except calls
+        `abort_doc_chunking_counter('dataflow_x')` when a debug run fails.
     - Prod: **B** (prod's suggestion).
     - Lab: **D** (light). The Go debug route creates no task row and no cancel key: it runs synchronously in memory
       (RC-776's lab evidence; `agent_pipeline_preview_lab.go:105-127`).
