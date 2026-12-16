@@ -13673,7 +13673,18 @@ not counted in the tally.
       Nothing lists it through a dataset. No cross-tenant read follows.
     - Reach: an upload or document create committed inside the user delete's window. Admin-only route, rare.
     - Pinned as today's behaviour by U7e2 P7bd (vi) (RC-649 U7e2 brief, "Residual"). U7 does not change it.
-    - Prod: not read (relay to the prod session for class).
+    - Prod: **C** (relayed 2026-12-16). Prod has the same snapshot-then-delete-by-list shape:
+      - `api/db/joint_services/user_account_service.py:184` snapshots `doc_ids` by `kb_ids`;
+      - `:198` deletes documents by that list only, and `:204` (`FileService.release_files_of_deleted_tenant`)
+        releases the file and file2document rows by the same list;
+      - `:212` deletes the kb rows.
+
+      So a document committed between `:184` and `:212` is orphaned, with its file2document and file rows. Prod has no
+      row transaction: each step commits alone, so the lab's rollback symptom does not apply.
+      - Reach: admin-only (`admin/server/routes.py:109` → `services.py:100`), and only for an inactive user (`:161`).
+        No census use.
+      - Fix candidate: after `:212`, delete documents, tasks and file mappings again by `kb_id IN kb_ids`.
+      - Not read: whether prod upload refuses a dataset whose kb row is gone.
     - Lab: **C**. Trigger: the next unit that touches `loadUserDeletionData` or the dataset-delete late-insert guard
       (`dataset_delete_late_insert_mysql_integration_test.go` is that guard's precedent).
   - **RC-774 (prod, pre-existing; relayed by the prod session 2026-12-16, found in the RC-765 live smoke): every K4
