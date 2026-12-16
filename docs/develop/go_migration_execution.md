@@ -1,5 +1,48 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-16 (16b): RC-649 U7 built (12-15), deployed and accepted (12-16); register V8
+
+- **Build, 2026-12-15:** on `rc649/u7`, worktree `-u7`. Each unit had a Sonnet implementer, a lead re-gate and a
+  review. Details are in handovers 15a-15m.
+
+  | Unit | Commit | What | Mutants | Review |
+  |---|---|---|---|---|
+  | U7a | `f7fd9ea5a7` | `EnqueueTx` seam and the `last_queue_position` counter | 21/21 | Astra ACCEPT |
+  | U7e1 | `9fbe41cb2f` | kc rows last in admin user delete | 15/15 | Terra, test-only fold |
+  | U7b | `3231e9398e` + `39d1fa0c27` | the completion event in the completion tx, and the stale-repair pair | 25/25 | Astra ACCEPT; F1 → RC-767 |
+  | U7c | `d918ad8d5a` | the status event in the status tx, and the revert | 21/21 | Sol ACCEPT WITH FIXES, folded |
+  | U7d | `b96c53e068` | `doc_deleted` in the row-delete tx | 23/23 | Sol REWORK (tests and docs), folded; Neon r2 APPROVE |
+  | U7e2 | `3890c2615b` | user-delete race pins | 1/1 | Terra APPROVE, Neon SHIP |
+
+  Register entries from the build: RC-762 to RC-764, RC-767 and RC-773.
+- **16a:**
+  - The deploy plan (`audits/rc649_u7_deploy_20261216/plan.md`) had Terra r1 and then Neon r2, which ended DO NOT
+    SHIP. The lead folded it, and the cap was reached.
+  - A-F was rescoped by R2-F1: the stale-repair pair cannot be reached by an API re-parse.
+  - V1 merge M `4f5afaead1`. V2: the unit, mysql and e2e-compile tiers are ok. V3 T6 PASS.
+- **16b** (`audits/rc649_u7_deploy_20261216/results.md`):
+  - **V4:** M2 `1fdd1c106b`, and trunk was fast-forwarded to it. Binary `bc9f9f71…`, LLD 20.1.8, help ok for 4 modes.
+  - **V5 window:** 07:31:43Z-07:32:19Z, with a dump and `--migrate` (`last_queue_position`, behind=0). All 3 apps run
+    `bc9f9f71…`, 0 restarts.
+  - **V6:**
+    - A-T 13/13, A-D 9/9 and A-F 8/8 PASS (effects at return; the single-transaction property rests on the pins).
+    - The smoke and the log scan are clean. Terra r1 on the results: SUPPORTS WITH CAVEATS, folded.
+    - The A-D harness `pipefail` bug was fixed.
+  - **V7:** max kc hold hi 1.111 s, measured with stub fixtures. This is a lower bound, and RC-767 stays armed.
+  - **V8 register** (`5825919763`):
+    - RC-649, RC-653 and RC-654 are DONE.
+    - RC-652 was a stale list item: U4 fixed it on 12-12.
+    - RC-762 and RC-763's user-delete half are DONE.
+    - RC-775 is new: lab C, prod D. A deleted document's MAP rows stay until the dataset is dropped.
+  - **Design record:** the OQ-U7-1 premise and B8 are corrected in `rc649_u7_design_20261214.md`.
+- **For the operator:**
+  1. The deploy plan review defaulted under the cap rule: round 2 ended DO NOT SHIP, the lead folded it, and no third
+     round was run.
+  2. The OQ-U7-1 premise was wrong. (b′) is still right, but it covers a rarer case.
+  3. RC-767 asks whether to measure on `music`, whose compile runs real, paid models.
+- **Open A:** none. **Open B:** RC-68 remainder (P-SYNC), RC-383 (stub oracle), RC-411 (not census-used).
+- **Next:** RC-383's stub-oracle design.
+
 ## 2026-12-14 (14zb): RC-649 U7 design r2, reviews closed (Sol r1, Neon r2)
 
 - Design `audits/rc649_u7_design_20261214.md` r2. r1 folded Sol r1 (F1-F10); r2 folded Neon r2 (APPROVE WITH
