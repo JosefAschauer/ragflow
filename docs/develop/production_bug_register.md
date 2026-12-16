@@ -389,7 +389,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
     - RC-781 (prod B, lab D);
     - RC-785 and RC-786 (prod C, lab D);
-    - RC-787 (prod C, lab D provisional): the dataset delete never cancels or waits for KB-level tasks.
+    - RC-787 (prod C, lab D provisional): the dataset delete never cancels or waits for KB-level tasks;
+    - from prod's unit B plan r1: RC-788 (prod B, lab UNSETTLED), RC-789 (prod C, lab D), RC-790 (prod C, lab C)
+      and RC-791 (lab Go only, lab C).
 
     The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -405,11 +407,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 171 |
 | A | 2 |
 | B | 9 |
-| C | 168 |
-| D | 111 |
-| UNSETTLED | 2 |
+| C | 170 |
+| D | 112 |
+| UNSETTLED | 3 |
 | parent, class follows its children | 2 |
-| **all records** | **465** |
+| **all records** | **469** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14244,7 +14246,65 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         visual-graph build (`BumpPurgeTokenUnderFence`, `:628-634`).
       - Not traced: whether the lab's compilation, structure, wiki and skill builds, and any KB-level task that
         the vendored sidecar schedules, run outside ingestion tasks. If one does, D becomes C.
-    - Next free register number: **RC-788**.
+    - Prod update (relay 2026-12-16, unit B plan r1 `643a1614a5`): B2 is now a KB-row-lock barrier.
+      - Starters claim the task (insert plus pointer) under the dataset row lock before they publish.
+      - `delete_dataset_rows` re-checks a pointer snapshot under the lock.
+      - Lab: Go's `run_index` is retired (above). Not traced: whether a Go visual-graph auto-start publishes before
+        it writes its pointer.
+  - **RC-788 (prod, pre-existing, active-latent; relayed 2026-12-16 from prod's unit B plan r1, Sol r1 F7): the
+    executor acks a message even when its settle write raised, so the row stays in [0,1) forever.**
+    - Where:
+      - `collect`: the unknown or cancelled settle runs in a `try` and is only logged, then acked
+        (`rag/svr/task_executor.py:418-452`);
+      - `handle_task`: `settle_stalled_task` on cancel (`:3593-3603`) and `set_progress(-1)` on any other exception
+        (`:3604-3614`), then the ack at `:3634`.
+    - After the ack nothing is pending, so neither replay nor `reap_orphaned_tasks` reaches the row.
+    - Effect:
+      - document rows make `remove_document` refuse forever (invariant 170);
+      - KB rows block starts and, after unit B2, dataset deletes.
+    - Prod read 2026-12-16: 9 received KB-level graphrag rows stranded for about 5 months, none named by a dataset
+      pointer. Reach: every executor.
+    - Prod: **B** (lab-set: active-latent, with stranded rows in prod data and a forever-refusal effect). Fix: unit
+      B4 (its own enumeration and plan), ordered before B1 goes live.
+    - Lab: **UNSETTLED.** Not traced:
+      - which lab consumer, if any, runs the vendored `task_executor.py` `collect`/`handle_task` (for example for
+        artifact-enrichment `task` rows);
+      - whether the Go ingestor acks after a failed terminal write.
+  - **RC-789 (prod, pre-existing; same relay, Sol r1 F6c): an index pause leaves a received worker unrecorded.**
+    - Where: the `delete_index` pause writes -1 and clears the dataset's `*_task_id`
+      (`api/apps/services/dataset_api_service.py:1757-1760`, `:1852`). A received worker keeps writing until its
+      next cancel check.
+      - A dataset delete in that window sees no pointer.
+      - Writes after the row delete are orphaned.
+    - Reach: `DELETE /datasets/<id>/index` (pause), then `DELETE /api/v1/datasets`.
+    - Prod: **C** (lab-set). Fix: unit B5 (its own plan).
+    - Lab: **D** (light, lead-read). The Go router has retired the `/index` routes (RunIndex/TraceIndex/DeleteIndex,
+      `internal/router/router.go:393-394`), so there is no pause route.
+  - **RC-790 (prod, pre-existing; same relay, Sol r1 F9): a dataset delete replay fails, and the SDK drops partial
+    results.**
+    - Where:
+      - (a) replaying a mixed batch fails prevalidation on the ids already deleted
+        (`dataset_api_service.py:629-636`);
+      - (b) the Python SDK drops code-0 partial results (`sdk/python/ragflow_sdk/ragflow.py:86-90`).
+    - Reach: `DELETE /api/v1/datasets` and SDK `delete_datasets`.
+    - Prod: **C** (lab-set).
+    - Lab: **C** (light, lead-read). Same shape.
+      - (a) `DatasetService.DeleteDatasets` (`internal/service/dataset/crud.go:458`) refuses the whole batch with
+        Forbidden when any id is not accessible, and an id already deleted no longer is (`:538-545`).
+      - The batch also stops at the first failed dataset after earlier ones were deleted (`:555-559`), which is
+        what makes a replay mixed.
+      - (b) This tree's SDK `delete_datasets` (`sdk/python/ragflow_sdk/ragflow.py:119-123`) returns nothing on
+        code 0, so `success_count` and `errors` are dropped.
+      - Not a census use.
+  - **RC-791 (lab Go, pre-existing; same relay, Sol r1 F5, the Go twin of RC-779): Go dataset create checks the
+    tenant without a lock.**
+    - Where: `CreateDataset` (`internal/service/dataset/crud.go:84`) reads the tenant (`tenantDAO.GetByID`, `:105`)
+      and checks membership with no lock. A user delete that is removing that tenant can commit around the insert.
+    - Prod's RC-779 closure (a locked tenant delete with a re-read) covers only the Python inserter.
+    - Prod: **D** (prod does not run Go).
+    - Lab: **C** (light). It pairs with RC-779's lab residual: the Go user delete reads the datasets once
+      (`user_delete.go:350-361`). Admin-only trigger, no census use.
+    - Next free register number: **RC-792**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
