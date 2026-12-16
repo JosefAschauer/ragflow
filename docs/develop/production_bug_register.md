@@ -14843,6 +14843,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       of `_read_output`; both hosts, API and `MINERU_SERVER_URL`, because the HEAD to the server is a second network
       call the audit hook would deny past `except Exception`; a slot shaped like the `MINERU_*` key payload; and the
       second VISION read at `naive.py:376`. Until then the `docling_fallback` refusal stands.
+    - **2026-12-16 (prod relay, no new RC):** the operator removed the dead qwen-vl:8000 instances in prod (audit
+      `6e24f440b9`, backed up). MinerU is kept as it is by ruling: `mineru-from-env` × 4 is rebuilt from the
+      `MINERU_*` env, and mineru-api is still dead. The dangling references stay by ruling. So the RC-383 symptom
+      stays open in prod, and the class-C trigger (a live MinerU endpoint) has not fired.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
