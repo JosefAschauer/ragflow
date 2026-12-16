@@ -1,5 +1,29 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-16 (16g): prod relays registered (RC-777..RC-784); F3 scan fix; worktree cleanup
+
+- **Operator pick:** both candidates, F3 first, then the cleanup.
+- **Register** (`3e6d6cd0e2`), done first because prod was waiting on numbers:
+  - Prod status on RC-773, RC-776 and RC-768. All three are FIXED in prod and not live yet.
+  - The RC-768 mechanism is corrected: flat Parser params with no `setups`. Its lab D is re-checked, and the Go
+    seeder hazard is noted.
+  - New, light reach:
+    - RC-779: lab C;
+    - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784: lab D;
+    - RC-781: prod B, lab D.
+  - The `7.vlm1` candidate is not a defect. Its nit is not numbered. Tally 462. Prod was told by message.
+- **F3** (`9e1232803d`): `scan` in `audits/rc649_u7_deploy_20261216/v6_lib.sh` now fails on a non-zero `docker logs`
+  exit. It also fails on 0 lines from api or ingestor. Admin is checked on exit status only, because of its 12 s
+  heartbeat.
+  - Terra r1: SHIP WITH FIXES. #1 (admin false fail) and #2 (the results wording) are folded; #3 is recorded.
+  - Shim cells: 8 of 8 as designed. The old `scan` passed the failed and empty reads. No round 2.
+- **Cleanup:** 13 merged, clean worktrees removed: the 14u list, `-rc68r1` and `-u7`. Each removal was guarded on
+  merged state and on nothing untracked besides `.codegraph/` and `.serena/`. Their branches are kept.
+  - Still present and merged, not on the approved list: `-p-parsers`, `-prc267u0`, `-r1`, `-rc507`, `-rc650x6`,
+    `-rc710`, `-u0`, `-u14t`, `-u8`.
+  - Not merged: `-prc267` (detached, 97 dirty), `_rc19_detector`.
+- **MEMORY.md:** prod compacted it to 17.4 KB earlier today, so there was no second pass here.
+
 ## 2026-12-16 (16f): V6 harness hardening (F5, F6, F8, F10); operator decisions 1 and 3; RC-383 prod status
 
 - **Operator:**
