@@ -1,5 +1,33 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-16 (16f): V6 harness hardening (F5, F6, F8, F10); operator decisions 1 and 3; RC-383 prod status
+
+- **Operator:**
+  - Decision 1: the deploy-plan review gap is accepted. The cap stays at two rounds, and no third round is run.
+  - Decision 3: RC-767 is not measured on `music` for now (no paid compile). Its trigger stays armed.
+  - The operator picked the V6 script hardening as the next unit.
+- **V6 harness hardening** (`9fa0572be7`; `audits/rc649_u7_deploy_20261216/results.md`, review
+  `v6_hardening_review_r1.md`):
+  - What changed:
+    - F5: the at-return fallback is bounded by a timestamp taken after the SELECT.
+    - F6: the A-F claim is renamed `no-completion-order-violation-at-200ms`.
+    - F8: a stale `snap_after.json` is removed, and a failed take fails the claim.
+    - F10: `code == 0` claims on the mutating responses, and A-F's `task-completed` claim.
+    - A run refuses an evidence directory whose `result.txt` already exists.
+  - Checks:
+    - The new predicates were replayed on a copy of the recorded evidence, and each failed on its mutant.
+    - Live stub runs into `u7deploy-evidence/v6_hardening_20261216/`: A-T 15/15, A-D 11/11, A-F 10/10.
+    - The guard was proven against the recorded directory (md5 unchanged).
+  - Terra r1: SHIP WITH FIXES. Both findings are folded: the claim counts in results.md, and the guard against
+    deleting the recorded `snap_after.json`. The fix round was not re-reviewed: the guard and a count correction were
+    checked by the run shown in the handover.
+  - Still open: F3's `scan` treats a failed `docker logs` as 0 markers. It was not in the operator's pick.
+- **RC-383** (prod relay, no new RC, `38339c3f8f`):
+  - The qwen-vl:8000 instances are removed in prod. MinerU is kept by ruling.
+  - The symptom stays open in prod. The class-C trigger has not fired.
+  - Prod may send a candidate: 91 documents stamped `7.vlm1` while the VLM host is dead. It would be RC-777 once
+    prod's reach read is done.
+
 ## 2026-12-16 (16e): RC-775 filter list reviewed (lab C reviewed); RC-776 registered; OQ-U7-1 acknowledged
 
 - **RC-775** (`audits/rc775_wiki_kind_filters_20261216.md`, review `…_review_terra_r1.md`, register `fcaa3457cd`).
