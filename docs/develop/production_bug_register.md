@@ -377,6 +377,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   includes the move.
 - **New (16d):** RC-776 (prod C, lab D): a successful DataFlow debug run never finalizes its prod task row. The Go
   debug route creates no task row. The tally below includes it.
+- **RC-775 (16d):** the filter list is done and reviewed. Its lab class stays C, now reviewed rather than
+  provisional. It has one behavioural effect, the A1 compiled-tool probe (see the entry). The tally is unchanged.
 
 | State | Count |
 |---|---|
@@ -13815,14 +13817,43 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         - the compiled serve selects by recalled chunk ids (`agentic_rag/compiled_serve.go:139-150`), and a deleted
           document's chunks are never recalled.
       - A sweep of `DeleteChunks` within 6 lines of a `compile_kwd` filter found no kind-level Wiki delete.
-      - Not done: a full list of dataset-scoped Wiki kind filters, the RC-644 marker scan, and the variant snapshots.
-        An unenumerated filter could count or return these rows. The A-D merged-row checks were clean.
+      - Not done (at entry): a full list of dataset-scoped Wiki kind filters, the RC-644 marker scan, and the variant
+        snapshots. An unenumerated filter could count or return these rows. The A-D merged-row checks were clean.
       - The residue is one active row, plus one extract row per chunk, for each deleted Wiki document.
-    - **Lab: C, provisional** (lead-read, unreviewed). No correctness effect was found on the readers listed; the growth
-      follows document churn. Re-class if the full filter list finds a dataset-scoped Wiki count or a read that uses
-      these rows.
-      - Trigger: go-live of Wiki on a dataset with document churn, or the next unit that touches
-        `deleteDocEngineData` or `wiki_map_store.go`.
+    - **Filter list done (2026-12-16, 16d):** `audits/rc775_wiki_kind_filters_20261216.md` (enumerator plus lead
+      verification); review `audits/rc775_wiki_kind_filters_review_terra_r1.md` (Terra r1: Codex REWORK, with Q2/Q3
+      finished in-model by the reviewer; overall SUPPORTS WITH CAVEATS, lead spot-checked).
+      - It found one read that uses these rows, behavioural only: **A1** `datasetsHaveCompiledKnowledge`
+        (`agentic_rag/compiled_knowledge.go:77-81`), an `exists compile_kwd` probe with `IncludeUnavailable` and no
+        doc, role or availability key.
+        - When a dataset holds no other `compile_kwd` row, the residue alone makes the probe true. `toolsForRun`
+          (`:95-115`) then injects the compiled-knowledge tools over a corpus with no live compiled product. This
+          applies only to runs with no explicit tool selection and a non-strict template.
+        - Nothing is returned, counted, updated or deleted.
+      - Surface on the lab router (`fork_qdrant_router.go:226-277`):
+        - fork-profile datasets (the plain-create default): the bounded engine refuses `exists`, so the probe is false
+          whatever is stored. Pinned by `rc650_x9_qdrant_integration_test.go` X9P93c.
+        - upstream-kind datasets: `ChunkStore.Search` translates `exists` and adds no availability default, so the
+          probe matches. No test covers this leg.
+        - mixed scope: `ErrForkMixedRetrieval`, so the probe is false.
+        - ES, OpenSearch, Infinity, OpenGauss: matches (INFERRED; the lab runs none of them).
+      - Baseline (read, not run): on the normal path no dataset-level Wiki row outlives the last document. The
+        consumer's `StripMergedSources` (`consumer.go:942-946`) scans `available_int=1` rows that cite the deleted
+        documents and deletes those left with no source (`writer.go:1398-1402`, `:1435-1488`). So A1's effect is
+        attributable to RC-775.
+        - Two transient windows make the probe true regardless: between the delete and the strip, and during a
+          retried batch.
+        - Other kinds' rows (for example `nav_cluster` with `doc_id=kb`) also keep it true.
+      - No dataset-scoped Wiki count, list, update or delete matches the residue. Every filter delete is keyed by
+        `id`, `doc_id`, `type_kwd`, `scope_kwd`, `knowledge_graph_kwd` or `available_int=1`.
+      - `compilation_status.go` is MySQL only.
+      - A user-written `meta_data_filter` naming `compile_kwd` with `available_int=0` could return the residue, as it
+        could any unavailable row. That is the user's own filter, so it is class-neutral.
+      - Still not done: the RC-644 marker scan and the variant snapshots.
+    - **Lab: C, reviewed (2026-12-16, 16d).** The one effect is a spurious tool injection: upstream-kind or
+      non-Qdrant datasets only, after their last Wiki document is deleted. The growth follows document churn.
+      - Trigger: go-live of Wiki on a dataset with document churn, upstream-kind agent use of compiled tools, or the
+        next unit that touches `deleteDocEngineData` or `wiki_map_store.go`.
       - Fix shape: a `!ee` hook in the delete path that sweeps `WikiMapCacheDocID(doc)` and
         `wiki_map_active:<doc>`. The enterprise edition keeps them for restore.
     - **Prod: D, provisional.** The namespaced shape is Go-only:
