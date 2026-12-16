@@ -1,13 +1,21 @@
 # RC-649 U7 acceptance helpers (plan V6). Source after setting NAME. Builds on the RC-649 §4 helpers (lib.sh).
 . /home/jo/rf/ragflow_go/docs/develop/audits/rc649_acceptance_20261212/lib.sh
 TEN=18ae692a25c011f0b40b0242ac140007; QD=http://172.20.0.2:6333
-EVD=/home/jo/rf/ragflow-go-lab/build-wp17/u7deploy-evidence/v6; P=$EVD/$NAME; mkdir -p "$P"; R=$P/result.txt
+# EVD defaults to the recorded 2026-12-16 V6 evidence; set it to a fresh directory for any new run
+EVD=${EVD:-/home/jo/rf/ragflow-go-lab/build-wp17/u7deploy-evidence/v6}; P=$EVD/$NAME; R=$P/result.txt
+# never write into an earlier run's evidence (the runs overwrite and delete files in $P)
+[ -e "$R" ] && { echo "refusing: $R exists; set EVD to a fresh directory" >&2; exit 1; }
+mkdir -p "$P"
 VERDICT=PASS
 now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 log() { echo "$*" | tee -a "$R"; }
 claim() { if [ "$1" = ok ]; then log "CLAIM $2: PASS ${3:-}"; else log "CLAIM $2: FAIL ${3:-}"; VERDICT=FAIL; fi; }
 die() { log "ABORT: $*"; log "VERDICT $NAME: ABORT"; exit 1; }
 one() { SQL "$1" | tail -1; }
+# code0 <label> <response.json>: claim on the API response code being 0
+code0() { local c; c=$(jq -r '.code' "$2" 2>/dev/null); [ "$c" = 0 ] && claim ok "$1" "code=$c" || claim no "$1" "code=${c:-none}"; }
+# nbefore <file> <pattern> <time>: lines of a kclines file matching pattern whose time is at or before <time>
+nbefore() { local n=0 t; while IFS= read -r t; do [[ "$t" > "$3" ]] || n=$((n + 1)); done < <(grep -a "$2" "$1" | cut -c1-23); echo "$n"; }
 # row <kb>: state attempts backlog inflight
 row() { one "SELECT CONCAT_WS(' ',state,claim_attempts,(SELECT COUNT(*) FROM knowledge_compile_docs_backlog b WHERE b.dataset_id=d.dataset_id),(SELECT COUNT(*) FROM knowledge_compile_docs_inflight i WHERE i.dataset_id=d.dataset_id)) FROM knowledge_compile_docs d WHERE dataset_id='$1'"; }
 settle() { local kb=$1; sleep 2; s_() { [ "$(row "$kb")" = "completed 0 0 0" ]; }; waitfor "${2:-240}" s_; }

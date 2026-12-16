@@ -74,9 +74,24 @@ they committed in one transaction.
 
 - Lead-verified and folded into the text above: F1 (the MAP rows), F2 (the points wording), F3 (the scan evidence
   file), F4 (the A-T wording), F7 (the kclines check) and F9 (the V7 wording).
-- Not folded; they are script hardening, and the recorded runs did not depend on them: F5 (claim-line fallback over
-  the whole run), F6 (the A-F claim label), F8 (`snap.py take` result unchecked), F10 (response code and task status
-  only logged).
+- Script hardening for F5, F6, F8 and F10 was applied after the recorded runs (2026-12-16 afternoon, operator's pick).
+  The PASS counts above (13, 9, 8) come from the scripts as they were before that change. The recorded evidence was
+  not regenerated.
+  - F5: the claim-line fallback of the at-return claims counts only claim lines no later than a timestamp taken
+    right after the after-return SELECT (`nbefore`). Using the request's return time as the bound would false-FAIL a
+    claim and ack that both land between the return and the SELECT. `claimed-and-acked` still counts the whole run.
+  - F6: A-F's `completion-in-transaction` is renamed `no-completion-order-violation-at-200ms`. The one-transaction
+    property rests on the pins.
+  - F8: A-D removes `snap_after.json` before `snap.py take` and fails the claim if the take fails.
+  - F10: `code == 0` claims for both toggles, the A-D parse and delete, and the A-F re-parse (`code0`); a
+    `task-completed` claim for the A-F ingestion_task.
+  - `EVD` is overridable, and its default stays the recorded directory. A run refuses to start when `result.txt`
+    already exists in its directory, so the recorded evidence cannot be overwritten or deleted (review r1 #2).
+  - Checks: `bash -n` on all four files. The new predicates were replayed on a copy of the recorded evidence, and each
+    one also failed on its mutant: code 102, non-JSON and missing responses; a bound earlier than the claim line; a
+    failed take, with no stale file left; empty `only`; a FAILED or empty task. Live stub runs into
+    `u7deploy-evidence/v6_hardening_20261216/` all passed: A-T 15/15, A-D 11/11, A-F 10/10, W and the fork smoke
+    dataset `completed 0 0 0`.
 - Also from F3: `scan` treats a failed `docker logs` as 0 markers. The line counts above show the reads succeeded.
 - **V7 final** (`v7/holds_v6_final.txt`), re-run on the complete file after the sampler exited (exit 0, 15000 ticks,
   last tick 08:07:30.537):
