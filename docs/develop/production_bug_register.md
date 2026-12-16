@@ -363,7 +363,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     `2956b9f6…`). The 14s-14z Open B lists carried it by mistake. DONE.
   - RC-762 → DONE (`ce24ad0e3f` is on trunk). RC-763's user-delete half → DONE (`c0d2d99842`); its add-column half
     stays C.
-- **New:** RC-775 (lab C, prod D): two MAP state rows outlive the hard delete of their document.
+- **New:** RC-775 (lab C provisional, prod D provisional; lead-read, unreviewed): two MAP state rows outlive the hard
+  delete of their document.
 - **RC-767:** stays C. V7 measured on stub fixtures, so its trigger was not met as written and stays armed (see the
   entry).
 - **Open A:** none.
@@ -13800,20 +13801,33 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         brings that id back, so no keyed read reaches them.
       - The product readers filter on exact document ids (`reader.go:193`, `:248`, `:338`). The merged and similarity
         readers filter on `type_kwd=wiki_page` or `available_int=1` (`:428`, `:685-699`).
-      - Not read: the RC-644 marker scan and the variant snapshots. The A-D merged-row checks were clean.
+      - **Dataset-scoped kind filters do match them.** Both rows carry `compile_kwd=wiki` and no template kind, and
+        `compilationKindFilter` lists both MAP types under the wiki kind (`engine/types/compilation.go:303-330`). Qdrant
+        applies it through `datasetFilter` (`qdrant/chunkstore_filter.go:24`). The sites checked are narrowed
+        further:
+        - the structure loads and the marker cleanup add `knowledge_graph_kwd` (`writer.go:884-889`, `:1125-1146`);
+        - `SearchSimilar` adds `available_int=1`;
+        - the compiled serve selects by recalled chunk ids (`agentic_rag/compiled_serve.go:139-150`), and a deleted
+          document's chunks are never recalled.
+      - A sweep of `DeleteChunks` within 6 lines of a `compile_kwd` filter found no kind-level Wiki delete.
+      - Not done: a full list of dataset-scoped Wiki kind filters, the RC-644 marker scan, and the variant snapshots.
+        An unenumerated filter could count or return these rows. The A-D merged-row checks were clean.
       - The residue is one active row, plus one extract row per chunk, for each deleted Wiki document.
-    - **Lab: C.** No correctness effect was found; the growth follows document churn.
+    - **Lab: C, provisional** (lead-read, unreviewed). No correctness effect was found on the readers listed; the growth
+      follows document churn. Re-class if the full filter list finds a dataset-scoped Wiki count or a read that uses
+      these rows.
       - Trigger: go-live of Wiki on a dataset with document churn, or the next unit that touches
         `deleteDocEngineData` or `wiki_map_store.go`.
       - Fix shape: a `!ee` hook in the delete path that sweeps `WikiMapCacheDocID(doc)` and
         `wiki_map_active:<doc>`. The enterprise edition keeps them for restore.
-    - **Prod: D.** The namespaced shape is Go-only:
-      - a grep for `wiki_map_cache`/`wiki_map_active` in prod finds only Go files;
-      - prod's Python Wiki rows use the plain document id (`rag/advanced_rag/knowlege_compile/wiki_incremental.py:1912`,
-        `:1181`);
+    - **Prod: D, provisional.** The namespaced shape is Go-only:
+      - in prod `rag/` and `api/`, `wiki_map_*` occurs only as `wiki_map_extract`, `wiki_map_state` and
+        `wiki_map_state_meta`; there is no namespaced id;
+      - prod's MAP extract and state rows carry the plain document id (`rag/advanced_rag/knowlege_compile/wiki.py:1078`,
+        `:1336`, `:1394`, `:1442`); only the dataset-level state marker uses `doc_id=""` (`:1099`);
       - Python serves prod compiles.
 
-      Prod's Python delete path was not read.
+      Not read: whether prod's Python document delete sweeps those rows by `doc_id`.
     - Next free register number: **RC-776**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids

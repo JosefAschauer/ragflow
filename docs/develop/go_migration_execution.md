@@ -11,7 +11,7 @@
   | U7e1 | `9fbe41cb2f` | kc rows last in admin user delete | 15/15 | Terra, test-only fold |
   | U7b | `3231e9398e` + `39d1fa0c27` | the completion event in the completion tx, and the stale-repair pair | 25/25 | Astra ACCEPT; F1 → RC-767 |
   | U7c | `d918ad8d5a` | the status event in the status tx, and the revert | 21/21 | Sol ACCEPT WITH FIXES, folded |
-  | U7d | `b96c53e068` | `doc_deleted` in the row-delete tx | 23/23 | Sol REWORK (tests and docs), folded; Neon r2 APPROVE |
+  | U7d | `b96c53e068` | `doc_deleted` in the row-delete tx | 23/23 on `480aeaf9ec` | Sol REWORK (tests and docs), folded; Neon r2 APPROVE; its NIT is folded into `b96c53e068`, whose new D3 assertion has no mutant (gap) |
   | U7e2 | `3890c2615b` | user-delete race pins | 1/1 | Terra APPROVE, Neon SHIP |
 
   Register entries from the build: RC-762 to RC-764, RC-767 and RC-773.
@@ -28,12 +28,15 @@
     - A-T 13/13, A-D 9/9 and A-F 8/8 PASS (effects at return; the single-transaction property rests on the pins).
     - The smoke and the log scan are clean. Terra r1 on the results: SUPPORTS WITH CAVEATS, folded.
     - The A-D harness `pipefail` bug was fixed.
-  - **V7:** max kc hold hi 1.111 s, measured with stub fixtures. This is a lower bound, and RC-767 stays armed.
+  - **V7:** max kc hold hi 1.111 s over 15000 ticks, measured with stub fixtures. This is a lower bound, and RC-767
+    stays armed.
   - **V8 register** (`5825919763`):
     - RC-649, RC-653 and RC-654 are DONE.
     - RC-652 was a stale list item: U4 fixed it on 12-12.
     - RC-762 and RC-763's user-delete half are DONE.
-    - RC-775 is new: lab C, prod D. A deleted document's MAP rows stay until the dataset is dropped.
+    - RC-775 is new: lab C provisional, prod D provisional, lead-read and unreviewed. A deleted document's MAP rows
+      stay until the dataset is dropped, and dataset-scoped Wiki kind filters match them. The full filter list is
+      open.
   - **Design record:** the OQ-U7-1 premise and B8 are corrected in `rc649_u7_design_20261214.md`.
 - **For the operator:**
   1. The deploy plan review defaulted under the cap rule: round 2 ended DO NOT SHIP, the lead folded it, and no third

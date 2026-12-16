@@ -78,6 +78,11 @@ they committed in one transaction.
   the whole run), F6 (the A-F claim label), F8 (`snap.py take` result unchecked), F10 (response code and task status
   only logged).
 - Also from F3: `scan` treats a failed `docker logs` as 0 markers. The line counts above show the reads succeeded.
-- V7 final (re-run after the sampler ended, `v7/holds_v6_final.txt`): ticks 11622, span 1178.6 s (last tick
-  08:01:49), max tick gap 0.125 s, 20 transactions, max hold hi 1.111 s (trx 8768714, unchanged). No hold after the
-  V6 batches; the verdict stands: no hi ≥ 25 s, lower bound.
+- **V7 final** (`v7/holds_v6_final.txt`), re-run on the complete file after the sampler exited (exit 0, 15000 ticks,
+  last tick 08:07:30.537):
+  - ticks 15000, span 1520.1 s, max tick gap 0.125 s;
+  - 20 transactions, max hold hi 1.111 s (trx 8768714, unchanged);
+  - no hold after the V6 batches.
+
+  The verdict stands: no hi ≥ 25 s, and it is a lower bound. A first aggregation at 08:0x read the file while the
+  sampler was still writing (11622 ticks, to 08:01:49) and was superseded.
