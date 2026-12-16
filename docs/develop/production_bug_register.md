@@ -14011,6 +14011,25 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `TaskCanceledException` in `Pipeline.callback`.
     - Not affected: component errors. `Pipeline.run` writes -1 directly.
     - Effect: cross-tenant interference, with no data loss.
+    - Correction (prod session 97 relay, 2026-12-16; from prod enumeration r2
+      `docs/develop/audits/aftermath_cleanup_20261204/rc781_enumeration.md`, prod `17e9ba8c5b`, Terra r1 SHIP WITH
+      FIXES applied):
+      - Triggers: more than "a hard failure". Prod mode 0 has three:
+        - T1: the outer `handle_task` except, which includes the 3 h `@timeout`;
+        - T2: the embed-bind failure (`task_handler.py:450-455`);
+        - T3: the `TaskHandler.handle` pre-check (`task_handler.py:269-271`).
+
+        A user stop, or an earlier cascade, that lands between `collect` and `handle` cascades again through T3. So a
+        stop can cascade, and cascades can chain. Mode 1 (dry run) reaches T2 and T3 as well.
+      - Victims: also debug runs that are queued but not collected yet. `collect` sees the flag, drops the message
+        and writes -1 (`task_executor.py:416-449`). Flags live 1 h (`CANCEL_FLAG_TTL_SECONDS`).
+      - Also confirmed:
+        - `set_progress` is the only route to the cross-tenant cascade. Every other `cancel_all_task_of` caller and
+          every `-cancel` writer uses a real document or task id.
+        - K5 (`graph_raptor_x`) is unaffected: all fan-out task types are non-ingestion.
+        - The cascade flags the caller's own row too, so `set_progress` raises `TaskCanceledException`.
+      - Planned prod fix (U1, not built yet): `set_progress` skips `cancel_all_task_of` when
+        `task.doc_id == CANVAS_DEBUG_DOC_ID`, inside invariant #89's "real document" scope.
     - Prod: **B** (prod's suggestion).
     - Lab: **D** (light). The Go debug route creates no task row and no cancel key: it runs synchronously in memory
       (RC-776's lab evidence; `agent_pipeline_preview_lab.go:105-127`).
