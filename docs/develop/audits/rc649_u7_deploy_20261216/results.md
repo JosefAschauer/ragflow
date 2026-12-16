@@ -92,7 +92,22 @@ they committed in one transaction.
     failed take, with no stale file left; empty `only`; a FAILED or empty task. Live stub runs into
     `u7deploy-evidence/v6_hardening_20261216/` all passed: A-T 15/15, A-D 11/11, A-F 10/10, W and the fork smoke
     dataset `completed 0 0 0`.
-- Also from F3: `scan` treats a failed `docker logs` as 0 markers. The line counts above show the reads succeeded.
+- Also from F3: `scan` treated a failed `docker logs` as 0 markers. The line counts above show the reads succeeded.
+  **Fixed 2026-12-16 (16g):**
+  - `scan` now fails when any read exits non-zero. It also fails when api or ingestor returns 0 lines. It logs the
+    lines read per container.
+  - The basis per container:
+    - api and ingestor log `knowledge_compile` lines in every run window. If either read 0 lines, the run's
+      publish, claim and ack claims would fail as well.
+    - admin logs only a pair of report lines every 12 s, which a 5-9 s window can miss (v6/ad had 0 admin lines). So
+      admin is checked on exit status only.
+  - Recorded-window line counts (api/ingestor/admin, from Terra r1): v6 at 6/54/2, ad 5/27/0, af 7/63/18; hardening
+    at 6/54/2, ad 10/103/2, af 7/48/18. Under the fixed rule every recorded run scans as read.
+  - An idle api or ingestor writes no lines, so a scan over an idle window fails closed.
+  - Review: `v6_scan_f3_review_terra_r1.md` (Terra r1, SHIP WITH FIXES; #1 and #2 folded). #3 is not folded: a Docker
+    message with exit status 0 would count as lines. It was never seen, and splitting stderr off would not fix it,
+    because the containers log to stderr too.
+  - Not re-run: the V6 batches themselves.
 - **V7 final** (`v7/holds_v6_final.txt`), re-run on the complete file after the sampler exited (exit 0, 15000 ticks,
   last tick 08:07:30.537):
   - ticks 15000, span 1520.1 s, max tick gap 0.125 s;

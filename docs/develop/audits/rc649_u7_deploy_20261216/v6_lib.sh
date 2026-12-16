@@ -43,9 +43,16 @@ merged_cites() { python3 -I "$D/snap.py" take "$QD/collections/chunks_ragflow_${
 # pts <kb> <doc>: points with doc_id=doc in the dataset's collection
 pts() { timeout 10 curl -s -X POST "$QD/collections/chunks_ragflow_${TEN}_$1/points/count" -H 'Content-Type: application/json' \
   -d "{\"exact\":true,\"filter\":{\"must\":[{\"key\":\"doc_id\",\"match\":{\"value\":\"$2\"}}]}}" | jq -r '.result.count'; }
-# scan <since>: the U7 failure markers and crash lines in api/ingestor/admin since a time
-scan() { local n=0 c
+# scan <since>: the U7 failure markers and crash lines in api/ingestor/admin since a time.
+# A failed read fails the scan. So does a read of 0 lines from api or ingestor: both log
+# knowledge_compile lines in every run window. Admin logs only a 12 s heartbeat, which a short
+# run window can miss, so an empty admin read with exit status 0 is accepted.
+scan() { local n=0 bad=0 c l rc out
   for s in api ingestor admin; do
-    c=$(timeout 30 docker logs --since "$1" ragflow-go-app-$s-1 2>&1 | grep -acE 'COMPLETE-ENQUEUE-FAILED|STATUS-ENQUEUE-FAILED|DELETE-ENQUEUE-FAILED|STALE-REPAIR-FAILED|REVERT-EVENT-FAILED|DELETE-RETRACT-PENDING|STALE-|byte drift|[Tt]raceback|panic')
-    log "scan $s since $1: $c marker lines"; n=$((n + c)); done
-  [ "$n" = 0 ]; }
+    out=$(timeout 30 docker logs --since "$1" ragflow-go-app-$s-1 2>&1); rc=$?
+    l=$(printf '%s' "$out" | grep -ac '')
+    if [ "$rc" != 0 ] || { [ "$l" = 0 ] && [ "$s" != admin ]; }; then
+      log "scan $s since $1: read failed (rc=$rc, $l lines)"; bad=1; continue; fi
+    c=$(printf '%s\n' "$out" | grep -acE 'COMPLETE-ENQUEUE-FAILED|STATUS-ENQUEUE-FAILED|DELETE-ENQUEUE-FAILED|STALE-REPAIR-FAILED|REVERT-EVENT-FAILED|DELETE-RETRACT-PENDING|STALE-|byte drift|[Tt]raceback|panic')
+    log "scan $s since $1: $c marker lines ($l lines read)"; n=$((n + c)); done
+  [ "$bad" = 0 ] && [ "$n" = 0 ]; }
