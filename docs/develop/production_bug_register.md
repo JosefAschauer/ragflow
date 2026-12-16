@@ -370,15 +370,18 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 - **Open A:** none.
 - **Open B:**
   - RC-68 remainder (P-SYNC, non-census);
-  - RC-383 (unblocked, stub oracle);
   - RC-411 (not census-used).
+- **RC-383 (B) → C (operator, 2026-12-16, 16d):** the reach re-check (`audits/rc383_reach_20261216.md`) found
+  production's MinerU down for 7 months, so production fails the fallback too. The operator chose C over building
+  T-OCR. Trigger: a MinerU endpoint exists for production or is planned for the go-live deployment. The tally below
+  includes the move.
 
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
 | A | 2 |
-| B | 10 |
-| C | 166 |
+| B | 9 |
+| C | 167 |
 | D | 100 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -14780,8 +14783,12 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Runtime evidence: 0 of 4,668 task rows mention MinerU or the fallback. Tenant 18ae692a has 762 Docling PDFs
       that were never parsed, so the rejection rate is still unmeasured.
     - The 4 MinerU-layout documents (kb `bacba444`) were never parsed. Their layouts name instances that do not exist.
-    - So the lab is not worse than production on this path. The class (B, or C with a MinerU-endpoint trigger) is
-      the operator's decision.
+    - So the lab is not worse than production on this path.
+    - **Class C (operator, 2026-12-16).** Trigger: a MinerU endpoint exists for production, or one is planned for the
+      go-live deployment. T-OCR is then built as T1 D7 describes, with its open points: an oracle source independent
+      of `_read_output`; both hosts, API and `MINERU_SERVER_URL`, because the HEAD to the server is a second network
+      call the audit hook would deny past `except Exception`; a slot shaped like the `MINERU_*` key payload; and the
+      second VISION read at `naive.py:376`. Until then the `docling_fallback` refusal stands.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

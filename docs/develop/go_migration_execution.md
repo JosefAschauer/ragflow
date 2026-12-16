@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-16 (16d): RC-383 reach re-check; operator moves it B → C
+
+- Before the stub-oracle design, RC-383's B premise was re-checked against prod's runtime state (read-only,
+  `audits/rc383_reach_20261216.md`). The premise was "prod falls back to MinerU and succeeds".
+  - All four `mineru-from-env` instances point at `mineru-api:8000`. That container exited 7 months ago, and the name
+    does not resolve from `ragflow_test`.
+  - The fork's fallback therefore ends in "MinerU server not accessible". Prod fails the document too.
+  - 0 of 4,668 task rows show the fallback. The 4 MinerU-layout documents were never parsed.
+- **Operator:** RC-383 → C. Trigger: a MinerU endpoint for prod or for the go-live deployment. T-OCR is not built
+  now; the register entry lists its open design points for when the trigger fires. Prod was told by message (no new
+  RC: this is runtime state, not code).
+- Open B is now RC-68's remainder (P-SYNC, non-census) and RC-411 (not census-used). Tally: B 9, C 167.
+
 ## 2026-12-16 (16b): RC-649 U7 built (12-15), deployed and accepted (12-16); register V8
 
 - **Build, 2026-12-15:** on `rc649/u7`, worktree `-u7`. Each unit had a Sonnet implementer, a lead re-gate and a
