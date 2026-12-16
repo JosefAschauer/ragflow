@@ -41,7 +41,33 @@ The operator said "Proceed" over 15m's STOP. At 16a start, `daily_budget.py` sai
   - 7 kc rows of deleted datasets (record only);
   - `golab` has no `PROCESS` grant, so the sampler uses root.
 
+## Checked after the commit (advisor)
+
+- **R2-F1 by call path.** `clearParseResults` (`document_parse.go:~470-560`) has no fork exemption:
+  - the `forkGuard` admission and purge run first;
+  - then `deleteCompiledProducts` runs whenever the compile store exists, and `deleteFinalCompiledProducts` after
+    bump 2.
+  - A COMPLETED document is re-parsed only with delete (`Ingest` skips COMPLETED documents without it).
+
+  **So the design's OQ-U7-1 premise does not hold on the API re-parse route.** That premise is that a fork
+  completion with stale rows is "the common case". Stale ids arise only when old rows survive into the compile: a
+  redelivery, or a non-COMPLETED document re-run without delete. **For the operator:** (b′) is still correct, but it
+  covers a rarer case than the design said. The design-record correction (`rc649_u7_design_20261214.md`, OQ-U7-1 row
+  and B8) is still to do. It is a correction, not a code defect.
+- **V2 SKIPs:** no U7 pin skipped. The two kc-related SKIPs (`TestMigrateKnowledgeCompileQueues_Integration` and one
+  more in dao) are pre-existing and DSN-gated (`RAGFLOW_TEST_MYSQL_DSN` unset); U7 does not touch them.
+- **`v5_window.sh` after the R2-F4 rewrite: steps 1 and 4 dry-run, read-only.**
+  - `act=0 enr=0 dirty=0 ob=0 oi=0`; the 31 `artifact_enrichment` rows are at progress −1, so `enr` counts 0.
+  - A failing `SQLR` inside `$(…)` exits only the subshell; the `num` check after each capture stops the window on the
+    empty value. Bare `SQLR` calls (the DELETEs and the orphan saves) stop the main shell.
+  - Steps 2, 3 and 5-7 have **not run**.
+- **Review state:** round 2 ended DO NOT SHIP, and the lead's fold has had no re-review; the round cap is reached. By
+  the cap rule the operator decides between running the window with these recorded gaps and another round.
+
 ## Next, in order
+
+0. Get the operator's decision on the review cap (above). Without an answer, the default is to run V4/V5: they are
+   unchanged in substance by R2 except for the script hardening, which is dry-run checked.
 
 1. **V4.** Trunk moved after M: `7748a55190`, `a91f78311d` and this handover's commit, all docs.
    - Merge trunk into `rc649/u7` again, check the non-docs diff to `3890c2615b` is empty, then ff trunk to it.
