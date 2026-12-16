@@ -351,6 +351,27 @@ not counted in the tally.
 - **RC-411:** unchanged (B, provisional, not census-used). Its enumeration was done on 2026-12-04. The only open step is
   the larger real-producer census that moves it to C, and it is not scheduled.
 
+RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for these ids. It is not counted in the tally.
+- **Moves:**
+  - RC-649 (B) → DONE in the lab. U7 was deployed on 2026-12-16 (binary `bc9f9f71…`, trunk at M2 `1fdd1c106b`).
+    Acceptance: `audits/rc649_u7_deploy_20261216/results.md`. See the entry's State 2026-12-16 line for the accepted
+    residuals.
+  - RC-654's second half → DONE (U7b `3231e9398e` + `39d1fa0c27`, same deploy). The first half was U6 (2026-12-13),
+    so RC-654 is DONE.
+  - RC-653's residual (design C5) → DONE by pins only (U7c `d918ad8d5a`, the T4 cells). RC-653 is DONE.
+  - RC-652: a stale list item. U4 fixed it (`dc1762d38d`, pins `82a40fd791`, deployed 2026-12-12 as binary
+    `2956b9f6…`). The 14s-14z Open B lists carried it by mistake. DONE.
+  - RC-762 → DONE (`ce24ad0e3f` is on trunk). RC-763's user-delete half → DONE (`c0d2d99842`); its add-column half
+    stays C.
+- **New:** RC-775 (lab C, prod D): two MAP state rows outlive the hard delete of their document.
+- **RC-767:** stays C. V7 measured on stub fixtures, so its trigger was not met as written and stays armed (see the
+  entry).
+- **Open A:** none.
+- **Open B:**
+  - RC-68 remainder (P-SYNC, non-census);
+  - RC-383 (unblocked, stub oracle);
+  - RC-411 (not census-used).
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
@@ -11988,6 +12009,9 @@ not counted in the tally.
     expired can then overwrite contributions after a new owner has applied later events.
     Lab: **B, rides with the RC-649 unit** (same consumer, same fence model). The design decides whether it is
     fixed there.
+    - **State 2026-12-16 (16b): DONE in the lab since 2026-12-12.** RC-649 U4 (`dc1762d38d`, pins `82a40fd791`)
+      runs both `commitWikiContributions` calls inside `withWriteLock`. It was deployed on 2026-12-12 as binary
+      `2956b9f6…` (ledger 2026-12-12). The 14s-14z Open B lists named it with U7 by mistake.
   - **RC-653 (lab Go, upstream-authored, pre-existing; found by the RC-649 enumeration review sol r1 F3, 2026-12-11;
     sites lead-read, runtime race SUSPECTED): two opposite status toggles can publish in the reverse order of their
     commits.** The status write (`document_dataset_update.go:125`) and `publishKnowledgeCompileStatusChange` (`:177`)
@@ -12001,6 +12025,13 @@ not counted in the tally.
     (round cap); the operator approved the merge and deploy.** Part of it stays open (design C5, narrowed): a toggle whose store write fails and
     whose status restore then fails because MySQL fails probably loses the corrective event too (same database, D6).
     That part goes with RC-654/U7.
+    - **State 2026-12-16 (16b): residual DONE by pins only.** U7c (`d918ad8d5a`, deployed in `bc9f9f71…`) puts the
+      status event in the status transaction. The revert now restores in its own transaction with the event; when
+      that fails, it falls back to a plain restore, then the store restores, then a best-effort event (design B3).
+      - Pins: T4a-T4d and T4m. Mutants: 21/21 killed.
+      - Lab A-T ran only the happy toggle.
+      - The named exception: a fallback event that fails logs `REVERT-EVENT-FAILED`. When both restore forms fail,
+        the status stays new and its own queued event matches it.
   - **RC-651 (upstream Go, pre-existing; found by the RC-644 diff review sol r1 F2, 2026-12-11; lead-read
     `internal/engine/elasticsearch/scroll.go:217-236`): the Elasticsearch scroll reader accepts a partial page.**
     `decodeScrollPage` ignores `timed_out` and `_shards.failed` in a 200 response. Every `WalkRows` caller (RC-644's
@@ -12100,6 +12131,34 @@ not counted in the tally.
       line above is superseded by this line). U0-U6 and U8 are merged into the spike and deployed (last binary
       `08827df0…`, with the RC-710 fix). The §4 acceptance rows A1-A8 and A5b all pass on the lab (ledger
       2026-12-13). Open: U7 (durable enqueue, RC-654's second half and the RC-653 residual), blocked on OQ11.
+    - **State 2026-12-16 (lab session 16b): FIXED in the lab, DONE.** This line supersedes the 2026-12-13 line.
+      - **What landed:** U7 under OQ11 (a), the event enqueued in its cause's transaction:
+        - U7a `f7fd9ea5a7`: the `EnqueueTx` seam and the `last_queue_position` counter;
+        - U7e1 `9fbe41cb2f`: admin user delete;
+        - U7b `3231e9398e` + `39d1fa0c27`: the completion and the stale-repair pair;
+        - U7c `d918ad8d5a`: the toggle and its revert;
+        - U7d `b96c53e068`: the delete;
+        - U7e2 `3890c2615b`: race pins.
+      - **Merge and deploy:** merged as M2 `1fdd1c106b`, then deployed with `--migrate` as binary `bc9f9f71…`.
+      - **Acceptance** (`audits/rc649_u7_deploy_20261216/results.md`): A-T 13/13, A-D 9/9 and A-F 8/8 PASS. The smoke
+        and the log scan are clean.
+      - **Evidence limits:**
+        - A-T, A-D and A-F show the effects visible together at the request's return. The single-transaction
+          property rests on the U7 pins.
+        - The stale-repair `D, C` pair is pin-only (U7b P2, P6, P8a-e). An API re-parse clears compiled rows first,
+          so its `StaleIDs` are empty (R2-F1, `document_parse.go:181-185`).
+      - **Accepted residuals** (design §B and residual (e)):
+        - A worker crash between the completion commit and the stale delete leaves the stale rows merged until the
+          next re-parse (B6).
+        - A failed or skipped stale delete (`STALE-DELETE-FAILED`, `STALE-DELETE-SKIPPED`) or a failed pair
+          (`STALE-REPAIR-FAILED`) is logged and gets no repair.
+        - A fallback revert whose best-effort event fails logs `REVERT-EVENT-FAILED`.
+      - **Review cap:** the deploy plan's round 2 (Neon) ended DO NOT SHIP. The lead folded it, and no round 3 was run
+        (cap rule). The gaps bound V8 and are recorded here.
+      - **Design correction:** OQ-U7-1's premise that fork completions with stale rows are "the common case" does not
+        hold on the API re-parse route (above). (b′) stays correct for the rarer case.
+      - **Related:** RC-767 (the kc hold cost, trigger still armed) and RC-775 (MAP rows outlive a document delete;
+        found at A-D).
   - **RC-655 (lab Go, upstream-authored, pre-existing; found by the RC-649 design N1, lead-read
     `internal/ingestion/knowledge_compile/scheduler.go:291-299`): a committed publish is reported as failed when the
     NATS wake-up fails.** `publishEntry` commits the backlog append and then returns `s.notify`'s error. Callers treat a
@@ -12210,6 +12269,12 @@ not counted in the tally.
       - Review r2 (Neon): APPROVE, no findings (`audits/rc649_u6_review_r{1,2}.md`). Unit tiers `ingestion/service`
         and `internal/service` are ok; the e2e file compiles.
       - Second half (a lost publish, durable enqueue) is U7, blocked on OQ11. Related: RC-707 (enrichment).
+    - **State 2026-12-16 (16b): second half FIXED, RC-654 DONE.** U7b (`3231e9398e` + `39d1fa0c27`, deployed in
+      `bc9f9f71…`) enqueues `doc_completed` in the completion transaction.
+      - A failed enqueue now fails the completion, and the task is redelivered.
+      - Lab A-F: no sample shows the event queued before COMPLETED (200 ms resolution).
+      - Mutants: 25/25 killed.
+      - Residuals are in the RC-649 State 2026-12-16 line.
   - **RC-644 diff review sol r2 (final round), 2026-12-11** (`audits/rc644_diff_review_sol_r2.md`): **APPROVE WITH
     NOTES.** r1 F1/F3/F4/F5 are closed. The document-route language question is not a defect. Lead-read chain:
     - the executor sets `inputs["lang"]` from `KB.Language` (`internal/ingestion/task/pipeline_executor.go:1585`);
@@ -13492,7 +13557,8 @@ not counted in the tally.
     including RC-649 T23. The unit tier was unaffected.
     - Lab: **FIXED** on `rc649/u7` (`ce24ad0e3f`, test-only): the RC-736 seeds use the untagged `stringPtr`
       (`kb_test.go:71`). Verified with the U7a gate on base: `unit au` and `it ai` whole-package ok, T23 PASS. DONE
-      when `rc649/u7` merges.
+      when `rc649/u7` merges. **DONE 2026-12-16:** merged with M2 `1fdd1c106b`, and `ce24ad0e3f` is an ancestor of
+      trunk.
     - Prod: **D** (Go test file; not in the fork).
   - **RC-763 (lab Go tests, pre-existing at least since the v1.1.0 merge tree, recorded and carried by U3-end B4 2026-12-09;
     found by the U7e1 dry run 2026-12-15): three MySQL lock pins never ran.** Each created its own database by name
@@ -13505,7 +13571,8 @@ not counted in the tally.
     - Lab, user delete: **FIXED** on `rc649/u7` (`c0d2d99842`, test-only). `userDeleteMySQL` opens through
       `mysqltest.Open` and filters the `performance_schema` wait on the opened database's name; the runner's user
       already has SELECT on those views. Both tests PASS on the lab MySQL tier
-      (`build-wp17/u7e1-dryrun/rc763_si.log`). DONE when `rc649/u7` merges.
+      (`build-wp17/u7e1-dryrun/rc763_si.log`). DONE when `rc649/u7` merges. **DONE 2026-12-16:** merged with M2
+      `1fdd1c106b`, and `c0d2d99842` is an ancestor of trunk.
     - Lab, add column: **C**, same skip in `add_column_mysql_integration_test.go`. Trigger: the next change to that
       file or to `addColumn`'s migrate-lock path. It has the same skip guard (`:22-24`) and creates
       `forksettings_add_column_it` on a server handle. Its fix needs its own read of how that handle is used.
@@ -13574,6 +13641,13 @@ not counted in the tally.
       checklist: measure the consumer's `withWriteLock` hold durations on a real lab dataset. If any approaches the
       lock wait, narrow the consumer's hold rather than the completion. The U7c/U7d cause transactions have the same
       shape (kc last, behind their own rows) and carry this entry.
+    - **V7 at the U7 deploy (2026-12-16, `audits/rc649_u7_deploy_20261216/results.md` V7): a lower bound only.**
+      - Method: a root sampler of the X record locks on `knowledge_compile_docs` every 100 ms (max tick gap 0.125 s)
+        through the V6 batches.
+      - Result: 20 transactions, max hold hi 1.111 s, far below the 50 s lock wait.
+      - The fixtures were stubs with 1-5 documents, not a real lab dataset. **The trigger was therefore not met as
+        written, and it stays armed.**
+      - Measuring on `music` would run its compile on real, paid models: the operator decides.
     - Prod: **D** (the Go ingestor; the fork publishes after its own commit).
   - **RC-768 (prod, pre-existing; relayed by the prod session 2026-12-15, found in the RC-643 U-A3 live smoke): the
     shipped dataflow template `agent/templates/chunk_summary.json` fails `ParserParam.check()`.** The Parser's default
@@ -13703,7 +13777,44 @@ not counted in the tally.
     - Lab: **D provisional** (light). `internal/ingestion/task` has no up-front embedding bind: grep found no bind or
       "No default embedding" message. The Go preview path's own comments say its tokenizer skips embedding
       (`preview_lab.go:49,88`). Not traced: the canvas debug route to that path.
-    - Next free register number: **RC-775**.
+  - **RC-775 (lab Go, upstream-authored `a3df588951`, pre-existing; found by the U7 acceptance review r1 F1,
+    lead-read 2026-12-16, not run beyond A-D): a document's Wiki MAP rows outlive its hard delete.**
+    - **Evidence:** after d6's delete in A-D, `v6/ad/snap_after.json` holds two rows that cite only d6, both with
+      `available_int` 0:
+      - `wiki_map_cache:<doc>` (`wiki_map_extract`);
+      - `wiki_map_active:<doc>` (`wiki_map_active`).
+    - **Writers:** `PutWikiMapVersions` and `PutWikiMapActiveState` (`wiki_map_store.go:73-96`, `:220-284`). Both put
+      the rows under a namespaced `doc_id`.
+    - **Why the delete misses them:**
+      - The document delete sweeps `{doc_id: <doc>}` only (`document_crud.go:753-760`). The consumer's former
+        `DeleteDocLevelForDocs` filtered on the same exact id, so base missed them too.
+      - The cache namespace is deliberate (`wiki_map_store.go:270-271`): "so source document deletion cannot remove a
+        reusable chunk/hash version". It serves the enterprise content history.
+      - The exported reclaim helper `WikiMapCacheDocID` has no caller in this tree.
+      - The removal-row cleanup that would collect them exists only in the enterprise edition (`stub.go:58-68`, a
+        `!ee` no-op).
+      - The active row has no stated intent. It is removed only by `clearWikiActiveStates` on a full-replace dirty
+        compile (`knowledge_compiler_wiring.go:666-676`).
+    - **Effect: inert storage residue, kept until the dataset is dropped** (`dataset/crud.go:691`, `:888`).
+      - Both keys hash the document id (`wiki/wiki_map_cache.go:48-51`, `:78-86`), and a community delete never
+        brings that id back, so no keyed read reaches them.
+      - The product readers filter on exact document ids (`reader.go:193`, `:248`, `:338`). The merged and similarity
+        readers filter on `type_kwd=wiki_page` or `available_int=1` (`:428`, `:685-699`).
+      - Not read: the RC-644 marker scan and the variant snapshots. The A-D merged-row checks were clean.
+      - The residue is one active row, plus one extract row per chunk, for each deleted Wiki document.
+    - **Lab: C.** No correctness effect was found; the growth follows document churn.
+      - Trigger: go-live of Wiki on a dataset with document churn, or the next unit that touches
+        `deleteDocEngineData` or `wiki_map_store.go`.
+      - Fix shape: a `!ee` hook in the delete path that sweeps `WikiMapCacheDocID(doc)` and
+        `wiki_map_active:<doc>`. The enterprise edition keeps them for restore.
+    - **Prod: D.** The namespaced shape is Go-only:
+      - a grep for `wiki_map_cache`/`wiki_map_active` in prod finds only Go files;
+      - prod's Python Wiki rows use the plain document id (`rag/advanced_rag/knowlege_compile/wiki_incremental.py:1912`,
+        `:1181`);
+      - Python serves prod compiles.
+
+      Prod's Python delete path was not read.
+    - Next free register number: **RC-776**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
