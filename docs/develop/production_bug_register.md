@@ -15076,13 +15076,24 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       Otherwise the take reports the dataset gone, and both routes treat a gone dataset as already deleted. Design:
       `audits/rc787_kc_delete_fence_20261217/rc805_design.md`. Pin: M0 cell X5 plus a lease-level cell.
   - **RC-806 (prod, relayed 17r 2026-12-17 from prod's B1 Sol r2 finding 5; prod proposed RC-804, renumbered): the
-    MinIO `bucket_exists` wrapper swallows a non-not-found `S3Error`.**
-    - Where (prod): `rag/utils/minio_conn.py:232-243`. For an `S3Error` code outside its not-found list it neither
-      re-raises nor logs, and returns `None`. Callers read that as "no bucket" and skip the removal, so a deleted
-      dataset's bucket is orphaned with no log. `remove_bucket` (`:258-281`) logs and swallows.
+    MinIO `bucket_exists` wrapper is broken in single-bucket mode and swallows a non-not-found `S3Error`.**
+    - Primary (prod relay update 17r, prod main `db9cb3d4fa`, `audits/aftermath_cleanup_20261204/rc804_enumeration.md`):
+      prod MinIO runs in single-bucket mode (`bucket` set; probed in `ragflow_test`). `use_default_bucket`
+      (`minio_conn.py:53-65`) passes `_orig_bucket`, but `bucket_exists(self, bucket)` (`:231-232`) takes no
+      `**kwargs`, so every call raises `TypeError: unexpected keyword argument '_orig_bucket'`. Origin: upstream
+      #11416 (single-bucket mode, 2025-12-11) wrapped the #10342 method without widening its signature; the S3
+      adapter was widened, MinIO's was not.
+      - Effect on live prod main: the admin user delete (`delete_user_data`, `user_account_service.py:180`, step
+        1.1.1) fails for every user who owns datasets. The raise reaches the outer handler (`:335`) before any
+        deletion, so it fails closed. On `rc788/b1` (unmerged) it becomes a per-dataset warning, and objects under
+        the shared bucket's `<kb_id>/` prefix are orphaned.
+    - Secondary (multi-bucket mode only): `rag/utils/minio_conn.py:232-243`. For an `S3Error` code outside its
+      not-found list it neither re-raises nor logs, and returns `None`. Callers read that as "no bucket" and skip
+      the removal, so a deleted dataset's bucket is orphaned with no log. `remove_bucket` (`:258-281`) logs and
+      swallows.
     - Reach (prod): the dataset delete core (`_delete_dataset_pairs` bucket cleanup; dataset route and admin user
       delete), `file_api_service.py:549`, `encrypted_storage.py:259`.
-    - Prod: fix unit next (after B1).
+    - Prod: **A** (prod-live, a feature broken, fails closed). Fix unit next (after B1).
     - Lab: **D** (explorer read, main checkout, call path). The sidecar copy
       `vision_sidecar/vendor/rag/utils/minio_conn.py:232-243` has the same shape, but no lab Go route reaches it:
       - The Go delete routes check buckets with `BucketExistsWithError` (`crud.go` dataset delete,
@@ -15092,6 +15103,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - The sidecar wrapper's callers are the vendored `delete_user_data` (admin `DELETE /users/<username>`) and
         `file_api_service` (`remove_bucket` calls the raw SDK, not the wrapper). No Go call to those routes was
         found; Go reaches the sidecar by process exec only.
+      - The single-bucket `TypeError` (17r update) is in the sidecar copy too (`use_default_bucket` `:53-62`,
+        `bucket_exists(self, bucket)` `:232`). It is reached through the same wrapper callers, so D stands.
   - **RC-807 (prod, relayed 17r 2026-12-17 from prod's B1 Sol r1 F1 and r2 finding 3; prod proposed RC-805,
     renumbered): on Infinity, the dataset delete drops the index before the locked row step, so a late document
     keeps its row but loses its chunks.**
