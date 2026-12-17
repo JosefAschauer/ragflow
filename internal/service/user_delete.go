@@ -315,11 +315,17 @@ func (data *userDeletionData) preStage(ctx context.Context, db *gorm.DB, user *e
 	data.leaseTokens = make(map[string]string, len(data.datasetIDs))
 	// Leases are taken in sorted id order: loadUserDeletionData does not sort.
 	// The keeper registers each as soon as it is taken, so a later failure
-	// releases it.
+	// releases it. A dataset the dataset route already deleted answers
+	// ErrDatasetGone: it is skipped, holds no lease, and the row deletes by its
+	// id match nothing.
 	ids := slices.Clone(data.datasetIDs)
 	sort.Strings(ids)
 	for _, id := range ids {
 		token, err := knowledge_compile.BeginDeleteLease(leaseCtx, id)
+		if errors.Is(err, knowledge_compile.ErrDatasetGone) {
+			common.Info("user delete: dataset already deleted, no delete lease taken", zap.String("dataset_id", id))
+			continue
+		}
 		if err != nil {
 			return fail("take the delete lease of "+id, err)
 		}

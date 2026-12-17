@@ -641,3 +641,24 @@ func (q *recordingQueue) count() int {
 	defer q.mu.Unlock()
 	return q.n
 }
+
+// L6: a take for a dataset with no scheduling row and no knowledgebase row
+// answers ErrDatasetGone with no token and creates no scheduling row, for both
+// operations.
+func TestRC787L6_TakeForAGoneDatasetCreatesNoSchedulingRow(t *testing.T) {
+	db := openLeaseTestDB(t)
+	const gone = "kb-gone"
+	takes := map[string]func() (string, error){
+		"delete":  func() (string, error) { return BeginDeleteLease(t.Context(), gone) },
+		"restore": func() (string, error) { return BeginRestoreLease(t.Context(), gone, time.Minute) },
+	}
+	for name, take := range takes {
+		token, err := take()
+		if !errors.Is(err, ErrDatasetGone) || token != "" {
+			t.Fatalf("%s take for a gone dataset = %q, %v; want an empty token and ErrDatasetGone", name, token, err)
+		}
+		if n := rc787Count(t, db, &entity.KnowledgeCompileDataset{}, gone); n != 0 {
+			t.Fatalf("scheduling rows after the %s take = %d, want 0", name, n)
+		}
+	}
+}
