@@ -486,6 +486,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     lab D).
 
     The tally below includes it.
+  - **RC-787 merged (17v, 2026-12-17):** RC-787, RC-777 (lab part) and RC-792 (all C) and RC-805 (A) move to DONE
+    for the delete routes: `6805668b33` on spike (M1-M4 of `audits/rc787_kc_delete_fence_20261217/merge_plan.md`).
+    RC-809 (lab C, registered 17u) is now counted. RC-803 stays C with RC-773. Recount: DONE +4, A -1, C -3 +1,
+    total 487. The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -496,17 +500,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 
 | State | Count |
 |---|---|
-| DONE in the lab | 172 |
-| A | 4 |
+| DONE in the lab | 176 |
+| A | 3 |
 | B | 9 |
-| C | 177 |
+| C | 175 |
 | D | 120 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **486** |
+| **all records** | **487** |
 
-- **A:** RC-805 (registered A on 2026-12-17, RC-787 branch, unmerged): a delete lease on a gone dataset leaves a
-  claimable kc row; fixed in U1's lease API before the merge (see the entry).
+- **A:** RC-805 (registered A on 2026-12-17): a delete lease on a gone dataset leaves a claimable kc row. **DONE
+  (moved 2026-12-17):** fixed in U1's lease API and merged as `6805668b33` (see the entry).
   RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
   the entry records it as fixed and deployed in the lab on 2026-12-06 (R1).
@@ -14134,6 +14138,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - The same relay found RC-781 and RC-782.
   - **RC-777 (prod, pre-existing; relayed by the prod session 2026-12-16, found by the RC-773 review): admin user
     delete leaves chunks that an in-flight parse writes after step 1's chunk delete.**
+    - **Lab: DONE for the delete routes (lab part) (17v, 2026-12-17, RC-787 M5).** Merged into `spike/go-qdrant-rc1` as
+      `6805668b33` (`--no-ff` merge of `rc787/u5@ed93a068ba`: U1 `fdc92b990e`, U2 `db1987420a`, U3 `fce80dcfdf`
+      with the admin 409 `e6e7978e63`, M0 cells). M2 combined gate on the merged tree: every unit and integration
+      key green with all RC787 cells PASS by name, mutants 17/17, 13/13, 5/5 killed. Binary sha256 `4e5dd488…`
+      (LLD 20.1.8) built; the lab deploy is pending (`merge_plan.md` §4). Residuals stay as recorded.
     - Where: `delete_user_data` deletes chunks once, by `docStoreConn.delete({"kb_id": kb_ids})`. A parse of one of the
       user's documents that is still running writes its chunks afterwards, and nothing deletes them.
     - Reach: admin user delete of an inactive user while one of their documents is parsing.
@@ -14473,6 +14482,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Not traced: that `EnginePurger` covers each item above (derived ownership, enrichment hashes).
   - **RC-787 (prod, pre-existing, latent; relayed by the prod session 2026-12-16): the dataset delete route never
     cancels or waits for the dataset's KB-level tasks.**
+    - **Lab: DONE for the delete routes (17v, 2026-12-17, RC-787 M5).** Merged into `spike/go-qdrant-rc1` as
+      `6805668b33` (`--no-ff` merge of `rc787/u5@ed93a068ba`: U1 `fdc92b990e`, U2 `db1987420a`, U3 `fce80dcfdf`
+      with the admin 409 `e6e7978e63`, M0 cells). M2 combined gate on the merged tree: every unit and integration
+      key green with all RC787 cells PASS by name, mutants 17/17, 13/13, 5/5 killed. Binary sha256 `4e5dd488…`
+      (LLD 20.1.8) built; the lab deploy is pending (`merge_plan.md` §4). Residuals stay as recorded.
     - Where: `_delete_datasets_sync` (`api/apps/services/dataset_api_service.py:612-727`) →
       `DocumentService.remove_document` → `cancel_all_task_of(doc.id)` (`task_service.py:1218`).
       - That call finds Task rows by real document id only.
@@ -14721,6 +14735,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   - **RC-792 (lab Go, with a prod twin for `file_commit`; pre-existing; found by the RC-787 trace 2026-12-17,
     lead-read plus runtime reads): the dataset delete leaves the dataset's knowledge-compile scheduler rows and wiki
     page commit rows.**
+    - **Lab: DONE for the delete routes (17v, 2026-12-17, RC-787 M5).** Merged into `spike/go-qdrant-rc1` as
+      `6805668b33` (`--no-ff` merge of `rc787/u5@ed93a068ba`: U1 `fdc92b990e`, U2 `db1987420a`, U3 `fce80dcfdf`
+      with the admin 409 `e6e7978e63`, M0 cells). M2 combined gate on the merged tree: every unit and integration
+      key green with all RC787 cells PASS by name, mutants 17/17, 13/13, 5/5 killed. Binary sha256 `4e5dd488…`
+      (LLD 20.1.8) built; the lab deploy is pending (`merge_plan.md` §4). Residuals stay as recorded.
     - Where: `deleteDataset` (`internal/service/dataset/crud.go:580-857`) names neither `knowledge_compile_docs`,
       `_backlog` and `_inflight` nor `file_commit` and `file_commit_item`.
       - The user delete removes the compile rows (`internal/service/user_delete.go:1014`, `:1412`) and the
@@ -15046,6 +15065,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     read, 17p 2026-12-17; confirmed by the Terra r1 F4 re-check; lead-read at `rc787/u5@aeb3d0f4a7`, static, not
     reproduced): a delete lease taken on a dataset that is already gone creates a kc row for it, and a failed delete
     then leaves that row behind, unowned and claimable.**
+    - **Lab: DONE for the delete routes (17v, 2026-12-17, RC-787 M5).** Merged into `spike/go-qdrant-rc1` as
+      `6805668b33` (`--no-ff` merge of `rc787/u5@ed93a068ba`: U1 `fdc92b990e`, U2 `db1987420a`, U3 `fce80dcfdf`
+      with the admin 409 `e6e7978e63`, M0 cells). M2 combined gate on the merged tree: every unit and integration
+      key green with all RC787 cells PASS by name, mutants 17/17, 13/13, 5/5 killed. Binary sha256 `4e5dd488…`
+      (LLD 20.1.8) built; the lab deploy is pending (`merge_plan.md` §4). Residuals stay as recorded.
     - Where: `beginDatasetLease` (`knowledge_compile/restore_lease.go:167-231`) creates a missing kc row
       (`OnConflict DoNothing`, `:186-202`) with no knowledgebase check and an empty tenant_id. The create was already
       in the shared body at `6bcf7caf16`, but only `BeginRestoreLease` used it there, and nothing in this tree calls
@@ -15114,6 +15138,21 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         found; Go reaches the sidecar by process exec only.
       - The single-bucket `TypeError` (17r update) is in the sidecar copy too (`use_default_bucket` `:53-62`,
         `bucket_exists(self, bucket)` `:232`). It is reached through the same wrapper callers, so D stands.
+    - **Prod status (relay 17v, 2026-12-17): fixed on branch, awaiting merge.**
+      - Branch: `rc806/bucket-exists`, a child of `rc788/b1`; not merged and not live.
+      - Commits: `3d9a653574` (fix, pins, invariant 342), `4a209489e1` (Sol r1 fixes), `bb96f472db` (gate record).
+      - Fix: `bucket_exists(self, bucket, _orig_bucket=None)` asks about the physical bucket. A not-found code
+        returns False; any other `S3Error` and any other exception raises. B1's per-bucket guard turns a raise into
+        a warning.
+      - Evidence: 20 pins, every mutant pairing red, gate EXIT=0 (161 steps).
+      - Pending the operator: the `rc788/b1` merge and restart, then RC-806 in the same cutover, then a live check
+        with a throwaway owner.
+    - Sol r1 F1 (prod pin P15): in single-bucket mode, prod's `remove_bucket(kb_id)` deletes
+      `[prefix_path/]<kb_id>/`; a lost `_orig_bucket` would make the prefix empty and wipe every tenant's objects.
+      - Go twin checked (lead-read, `internal/storage/minio.go:323-345`): there is no such shape. Go's
+        `RemoveBucket` builds the prefix from its own `bucket` argument, with no separate original-bucket parameter.
+      - Even an empty argument gives `/` or `<prefixPath>//`, which matches no object key.
+      - No Go pin exists for this, and none was added: there is no defect to pin.
   - **RC-807 (prod, relayed 17r 2026-12-17 from prod's B1 Sol r1 F1 and r2 finding 3; prod proposed RC-805,
     renumbered): on Infinity, the dataset delete drops the index before the locked row step, so a late document
     keeps its row but loses its chunks.**
@@ -15137,6 +15176,18 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Lab: **D**. The sidecar copy has the same shape (`vision_sidecar/vendor/rag/utils/minio_conn.py:280-281`), but
       it is reached only through the vendored file and admin user-delete routes, which no lab Go path calls
       (RC-806). The Go `RemoveBucket` returns its errors (`internal/storage/minio.go:330-333`).
+    - **Add-on (prod relay 17v, 2026-12-17, pre-existing, no fix requested now): a falsy id in single-bucket mode
+      empties the shared bucket.**
+      - Where (prod): `rag/utils/minio_conn.py:256-271`. The prefix gets `<orig_bucket>/` only `if orig_bucket:`, so
+        `""` or `None` leaves the prefix `""` (or `<prefix_path>/`). The call then lists and deletes every object in
+        the shared physical bucket.
+      - Reach (prod): no known falsy caller. C3 (admin user delete) passes DB dataset ids, and
+        `file_api_service.py:549` passes `folder.id`. With RC-806, C3 now also reaches this path, so two routes sit
+        on it.
+      - Suggested fix, when RC-808 is taken up: in single-bucket mode, refuse a falsy id (raise) before listing.
+      - Lab: the sidecar copy has the same shape (`vision_sidecar/vendor/rag/utils/minio_conn.py:259-270`, lead-read
+        17v) and is unreached as above, so D stands. The Go `RemoveBucket` has no such shape: an empty argument
+        gives `/` or `<prefixPath>//`, which matches no object (RC-806 F1 twin).
   - **RC-809 (lab, 2026-12-17, RC-805/u5 Terra review r1, finding 1): a panic in the user delete's pre-stage leaves
     its delete leases renewing.**
     - Where (lab, `rc787/u3` @ `fce80dcfdf`): in `preStage` (`internal/service/user_delete.go:301-346`), a panic

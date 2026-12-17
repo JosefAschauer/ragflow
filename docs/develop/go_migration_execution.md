@@ -1,5 +1,34 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-17 (17v): RC-787 merged on spike (M1-M5); lab deploy next
+
+- **State:** `spike/go-qdrant-rc1` was fast-forwarded to `6805668b33`, a `--no-ff` merge of `rc787/u5@ed93a068ba`.
+  That branch carries U1 `fdc92b990e`, U2 `db1987420a`, U3 `fce80dcfdf`, the admin 409 `e6e7978e63` and the M0
+  cells (`audits/rc787_kc_delete_fence_20261217/merge_plan.md`).
+- **Trial match:** the merged tree `a21f3db895` equals the trial merge, and its non-docs content is byte-identical
+  to `rc787/u5`.
+- **M2:** the combined gate ran on `ragflow_go-rc787m` with `BASE=fdc92b990e`.
+  - `gofmt` was clean on 22 files.
+  - `U=u5 unit` and `U=u5 it` passed on all keys, with every RC787 cell PASS by name. `TestDeleteUserErrorCode` is
+    the cited test.
+  - Mutants: u2 17/17, u3 13/13 and u5 5/5 KILLED.
+  - Evidence is under `build-wp17/rc787m-{u2,u3,u5}-evidence`.
+  - Deviation from the plan: one `U=u5` unit/it run replaces the separate u2 and u3 key runs. u5's CELLS and CITED
+    are a superset of theirs.
+- **M3:** `ragflow_server` sha256 is `4e5dd48875c0ff5c965b7c1784d76b852780452f63c3f6917b206d2ad7f25959`, built from
+  `6805668b33` with Ubuntu LLD 20.1.8. It is copied to `build-wp17/bin-rc787m/`. Help for `--api`, `--admin` and
+  `--ingestor` printed usage with no panic.
+- **M5:** RC-787, RC-777 (lab part), RC-792 and RC-805 are DONE for the delete routes. RC-809 is now counted. The
+  tally is 487.
+- **Relays:** prod's RC-806 status (fixed on branch, awaiting merge) and its Sol F1 Go twin (none) are recorded,
+  plus the RC-808 falsy-id add-on (lab D stands).
+- **Next:** the lab deploy (`merge_plan.md` §4).
+  - Preflight: the read-only orphan kc count (design §7) and the running task rows.
+  - Then check the sha against M3, swap the binary, and recreate api, ingestor and admin. No `--migrate`.
+  - Smoke the deploy.
+  - After the deploy, delete the u1, u2, u3, u5 and merge branches and their five worktrees.
+  - There is no push without the operator's OK.
+
 ## 2026-12-17 (17n): RC-787 U1-U3 implemented and reviewed (unmerged); U4 register record
 
 - **State:** RC-787's delete fence is implemented on three unmerged branches:
