@@ -71,3 +71,21 @@ Possible missed site: the register could name a residual by a different symbol (
 - R10: plan.md:495 cites `:1189` for the `commit_id` delete. On base, `:1186` deletes by `commit_id` and `:1189`
   by `file_id`. The U4 entry uses `:1186` and the measured timeout count from U3's G4u.
 - The other verdicts (PARTIAL/NEW) are not yet lead-verified; U4 re-reads each cited RC before writing.
+
+## Lead verification, session 17m (register entries re-read at their current lines)
+
+Proposed U4 shape (an update to an existing entry unless marked new):
+- R2 → **update RC-792** (14621). RC-792's rows are kc + `file_commit*`, and U2 deletes them. The compile log
+  (`pipeline_operation_log` by `kb_id`, plan.md:83 table row) is not named there. RC-734:13349's "dataset compile
+  log" is a leaked-row list item, not a separate entry. Record R2 as RC-792's remaining half.
+- R8 → **update RC-777** (14072; user-delete compile rows at 14111). R8 is the residual of U3's fix of that gap
+  (the unleased owner-tenant kc rows outside `datasetIDs`).
+- R10 → **update RC-751** (13640). It has the same tables and the same two-connection wait. U3 moved the cycle
+  to the lost-lease path. Use `:1186`, plus G4u's measured result (3 attempts, `Error 1205`).
+- R11 → **no new entry**. It is self-cleaning (plan §2.5 R3-4). Note it in RC-787's fix record, and check
+  whether U2's dirty fence closes RC-668 (12571).
+- R12 → **update RC-734** (13326). Its fix direction already names "lock refuses a missing knowledgebase
+  row". R12 is the same `FirstOrCreate`-without-a-kb-check class, on `BeginDeleteLease`.
+- R13 → **new candidate RC-803** if U4 confirms the effect. `runTask` returns false on the `EnsureScheduled`
+  error (`ingestion_service.go:1122-1126`, read on U2's tree). Still to read: what the redelivery bound is, and
+  whether the task is ever marked terminal.
