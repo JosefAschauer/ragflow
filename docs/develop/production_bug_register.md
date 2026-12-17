@@ -473,6 +473,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       load and ends FAILED.
     - Decided 17o: RC-803 is C, accepted with RC-773 and closed by RC-773's fix. The admin 500 mapping is fixed on
       `rc787/u3@e6e7978e63` (RC-777).
+    - New 17o: RC-804 (lab Go, C, existed before this branch): a busy fork run lease answers 500 on both delete
+      routes. The tally includes it.
 
     The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -14989,14 +14991,15 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         (`ingestion_service.go:660-665`).
       - User delete (U3, lines at `1597ecc188`): the task ids are plucked inside the row transaction (`user_delete.go:1146`,
         `ingestionTasks` `:850-858`), and RUNNING tasks are refused. Only a task row committed after that pluck
-        survives: RC-773's window. If its pipeline log survived too, `ReloadAndValidateRunIdentity` passes and each
-        redelivery re-runs the pipeline, up to `MaxDeliver` = 16 (`engine/nats/nats.go:354`, the ingestion lane
-        consumer). If its log was deleted, the run is FAILED with `pipeline_log_not_found` and acked.
+        survives: RC-773's window. If its pipeline log survived too, `ReloadAndValidateRunIdentity` passes and the
+        message is redelivered (the 17o read below bounds that at one redelivery when `markFailed` succeeds;
+        otherwise the bound is `MaxDeliver` = 16, `engine/nats/nats.go:354`). If its log was deleted, the run is FAILED with `pipeline_log_not_found` and acked.
       - Read 17o (lead, static, at `12b7d425a4`): the redelivered run fails before any parse.
         `defaultRunDocumentTask` (`ingestion_service.go:1600-1603`) loads the task context first, and
         `LoadFromIngestionTask` (`ingestion/task/task_context.go:131-133`) errors on the gone knowledgebase row.
         `runTask`'s generic error branch then marks the task FAILED and returns its result (`ingestion_service.go:1070`,
-        `:1105-1111`), so the second delivery acks. The 16-run bound above does not apply.
+        `:1105-1111`), so the second delivery acks. Not read: whether `markFailed` succeeds on that orphan task row.
+        If it does not, `runTask` returns false and the message is nacked again.
     - Effect: one nacked completion and one redelivery that fails at task-context load and ends FAILED. No re-parse
       and no embedding spend after the first run. No wrong answer: the dataset and its stores are gone.
     - Reach: only the user route, inside RC-773's window (an upload committed during an admin user delete), and
@@ -15009,13 +15012,13 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       was not chosen: `errDatasetNotScheduled` means "no kc row", not "dataset gone", and would need its own
       knowledgebase check.
   - **RC-804 (lab Go, pre-existing on the dataset route; found by the admin 409 Terra review r1 F1, 17o
-    2026-12-17, lead-verified): a busy fork run lease on a delete answers 500, although its message tells the caller to
+    2026-12-17; lead-verified: lease.go:19, purge.go:507-511, crud.go:647 on u2): a busy fork run lease on a delete answers 500, although its message tells the caller to
     retry.**
     - Where: `forkrun.GuardForkDocuments` (`internal/ingestion/forkrun/purge.go:507-511`) wraps
       `ErrLeaseUnavailable` (`forkrun/lease.go:19`) as "document … is busy …; stop any running parse and retry".
       Neither `deleteDatasetErrorCode` (`service/dataset/crud.go:62-72`, already present at `6bcf7caf16`) nor
       `deleteUserErrorCode` (`admin/handler.go`, `rc787/u3@e6e7978e63`) maps it, so both delete routes answer
-      `CodeServerError`. The dataset route reaches it through `crud.go:617`, and the user route through
+      `CodeServerError`. The dataset route reaches it through `crud.go:647` (`rc787/u2@4f0e056e2a`), and the user route through
       `guardForkDocuments` (`user_delete.go:302`, `:788`).
     - Effect: a retriable refusal is reported as a server error. No data effect.
     - Reach: fork-profile datasets with a parse or purge running during the delete.

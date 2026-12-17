@@ -24,7 +24,9 @@ push needs the operator's OK. No lab deploy in this plan; that is its own step (
   - U1: diff r1 and Neon r2.
   - U2/U3: Astra diff r1, SHIP.
   - U4 register: Terra r1, fixes applied.
-  - Admin 409: Terra r1 `review_admin409_r1.md`; its fixes must be applied before step 2.
+  - Admin 409: Terra r1 `review_admin409_r1.md`. Codex returned SHIP WITH FIXES; the reviewing agent downgraded it
+    to SHIP. F1 is registered as RC-804. F2 is open: the handler wiring has no pin, so reverting `handler.go:349` to
+    `CodeServerError` fails no test. M0 adds that pin.
 - **Never run together:** the dataset and user routes. Each unit's gate ran in its own worktree, so the combined tree
   is untested. Both routes share U1's lease API and the kc tables.
 
@@ -33,14 +35,30 @@ push needs the operator's OK. No lab deploy in this plan; that is its own step (
 Review r1 (Terra, `review_merge_plan_r1.md`, SHIP WITH FIXES) is folded in as follows:
 - F1: M3 now runs after M2.
 - F2: one EV per U.
-- F3: a new unit, M0.
+- F3: a new unit, M0. M0 is new design that r1 did not see, so its shape table and brief get their own Terra
+  review.
 - F4: §4 checks the binary's hash.
 - The nit: the failure state is now "any gate STOP".
 
 **M0, cross-route cell** (before M1; review r1 F3). U1 pins a delete lease against a restore lease
 (`rc787_lease_test.go:71`), but there is no pin of a dataset delete racing a user delete of the dataset's owner,
 which takes the delete lease of the same dataset.
-- Steps: on a branch `rc787/u5` from `rc787/u3`, merge `rc787/u2`. The merge is clean and brings in the dataset route.
+- First deliverable: a shape table, reviewed before any code. It lists four orders:
+  - each route holding the lease while the other arrives (two hold orders);
+  - each route's stale snapshot. For example, user delete fixes `data.datasetIDs` before it takes the leases
+    (`user_delete.go` pre-stage ~:296-325), and a dataset delete may finish in between. What then does
+    `BeginDeleteLease` do with no knowledgebase row, and is a lease or kc row left? The dataset route has the mirror
+    case.
+
+  Drop any cell already pinned. Check `rc787_delete_lease_test.go:167` on u2, the U3 equivalents, the gate's
+  `CELLS`, and `plan.md`'s residuals.
+- Placement: check whether `internal/service/dataset` imports `internal/service`. If it does, a cross-route test
+  must live where both routes are reachable without a cycle; `internal/service/document` holds the existing
+  precedent.
+- Gate: add the new cells and mutant to `CELLS` and `ALL_MUT` in `rc787u23_gate.sh`. Add `TestDeleteUserErrorCode`
+  to `CITED` (today `unit au` reports "cited PASS: 0"). Add a handler-level pin of `Handler.DeleteUser`'s
+  mapping (admin review F2).
+- Steps after the table: on a branch `rc787/u5` from `rc787/u3`, merge `rc787/u2`. The merge is clean and brings in the dataset route.
   Then add one MySQL integration cell, `TestRC787X1_...` in `internal/service`: run `DeleteDatasets` and
   `UserDeletionService.DeleteTx` on the same dataset concurrently, with a pause point holding the first lease.
 - The cell asserts four things:
@@ -56,14 +74,13 @@ which takes the delete lease of the same dataset.
   before M1.
 
 **M1, merge in a dedicated worktree.**
-- Input: spike HEAD and the three branches (or `rc787/u5` after M0).
+- Input: spike HEAD and `rc787/u5` (after M0).
 - Steps:
   1. `git worktree add /home/jo/rf/ragflow_go-rc787m -b rc787/merge spike/go-qdrant-rc1`, then
      `codegraph init` there.
-  2. `git merge --no-ff rc787/u2`. This brings U1 along, with the message "Merge rc787/u2: RC-787 U1 lease and fence
-     + U2 dataset route".
-  3. `git merge --no-ff rc787/u3`. Message: "Merge rc787/u3: RC-787 U3 user route + admin 409".
-- Output: `rc787/merge` with two merge commits.
+  2. `git merge --no-ff rc787/u5`. That branch carries U1, U2, U3 and M0. Message: "Merge rc787/u5: RC-787 U1
+     lease and fence, U2 dataset route, U3 user route + admin 409, M0 cross-route cells".
+- Output: `rc787/merge` with one merge commit.
 - Failure state: any conflict (the trial says none). Stop, record the paths, and do not resolve by hand without
   reading both sides.
 
