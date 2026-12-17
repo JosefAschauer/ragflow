@@ -30,8 +30,33 @@ push needs the operator's OK. No lab deploy in this plan; that is its own step (
 
 ## 2. Units
 
+Review r1 (Terra, `review_merge_plan_r1.md`, SHIP WITH FIXES) is folded in as follows:
+- F1: M3 now runs after M2.
+- F2: one EV per U.
+- F3: a new unit, M0.
+- F4: §4 checks the binary's hash.
+- The nit: the failure state is now "any gate STOP".
+
+**M0, cross-route cell** (before M1; review r1 F3). U1 pins a delete lease against a restore lease
+(`rc787_lease_test.go:71`), but there is no pin of a dataset delete racing a user delete of the dataset's owner,
+which takes the delete lease of the same dataset.
+- Steps: on a branch `rc787/u5` from `rc787/u3`, merge `rc787/u2`. The merge is clean and brings in the dataset route.
+  Then add one MySQL integration cell, `TestRC787X1_...` in `internal/service`: run `DeleteDatasets` and
+  `UserDeletionService.DeleteTx` on the same dataset concurrently, with a pause point holding the first lease.
+- The cell asserts four things:
+  - exactly one route succeeds;
+  - the other gets `ErrDatasetLeaseBusy` (dataset route `CodeConflict`, user route `deleteUserErrorCode` →
+    `CodeConflict`);
+  - no lease or kc row is left;
+  - a retry of the loser succeeds or finds the dataset gone.
+- One mutant: make `BeginDeleteLease` ignore a live delete lease.
+- Implementer: Sonnet, scripted steps. Review: Terra.
+- `rc787/u5` then replaces u2 and u3 as the input of M1. It is one `--no-ff` merge, since it carries both.
+- Failure state: the cell finds a real cross-route defect. Register it, and fix it on the owning unit's branch
+  before M1.
+
 **M1, merge in a dedicated worktree.**
-- Input: spike HEAD and the three branches.
+- Input: spike HEAD and the three branches (or `rc787/u5` after M0).
 - Steps:
   1. `git worktree add /home/jo/rf/ragflow_go-rc787m -b rc787/merge spike/go-qdrant-rc1`, then
      `codegraph init` there.
@@ -43,22 +68,31 @@ push needs the operator's OK. No lab deploy in this plan; that is its own step (
   reading both sides.
 
 **M2, combined gate on the merged tree** (depends on M1).
-- Use `rc787u23_gate.sh` with `WT=/home/jo/rf/ragflow_go-rc787m BASE=12b7d425a4` and
-  `EV=/home/jo/rf/ragflow-go-lab/build-wp17/rc787m-evidence`.
+- Use `rc787u23_gate.sh` with `WT=/home/jo/rf/ragflow_go-rc787m BASE=12b7d425a4`.
+- Give each U its own EV (F2):
+  - `U=u2`: `EV=/home/jo/rf/ragflow-go-lab/build-wp17/rc787m-u2-evidence` and
+    `MUT=/home/jo/rf/ragflow-go-lab/build-wp17/rc787u2-evidence/mutants`.
+  - `U=u3`: `EV=…/rc787m-u3-evidence` and `MUT=…/rc787u3-evidence/mutants`.
+
+  A mismatched pair stops at the gate's checks at :228 and :230.
+- Add M0's cell to the runs, plus its mutant.
 - Skip the `go` step: its allowlist is per unit and would refuse the other unit's files. Instead run
   `gofmt -l` on the changed Go files.
 - Run each key once:
   - `U=u2`: `unit` (all keys) and `it` (all keys), so the U2 cells are checked by name.
   - `U=u3`: `unit su`, `unit au` and `it si`, so the U3 cells are checked by name. These packages are where the U3
     cells live.
-- Then re-run both mutant sets against the merged tree. The mutant patches live in the u2 and u3 evidence dirs, so
-  point `MUT` at each.
+- Then re-run both mutant sets against the merged tree, each `mutants` run with its own U/EV/MUT pair.
 - Output: the gate logs, with every RC787 cell PASS by name and every mutant KILLED.
-- Failure state: any FAIL or SKIP. Record it as UNIT, VERDICT, REASON, EVIDENCE, SCOPE. A failure that shows up only
+- Failure state: any gate STOP. Record it as UNIT, VERDICT, REASON, EVIDENCE, SCOPE. A failure that shows up only
   on the merged tree is a cross-route defect: send it back to the owning unit's branch, and do not fix it on
   `rc787/merge`.
 
-**M3, build and smoke the binary** (depends on M1; can run in parallel with M2).
+**M3, build and smoke the binary** (depends on M2: the mutants step patches `$WT`, and a parallel build could compile
+a mutant, F1).
+- First check that `git -C /home/jo/rf/ragflow_go-rc787m status --porcelain` lists nothing but untracked
+  `.codegraph/` and `.serena/`.
+- Afterwards, record the `ragflow_server` sha256 and the HEAD it was built from.
 - Build through `wp17run.sh` (the merged-tree runner, `bash build.sh --go`).
 - Check the selected `ld.lld` (it must be LLD 20, not 18).
 - Run the binary's help for each changed mode: `--api` (dataset delete), `--admin` (user delete) and `--ingestor`
@@ -91,6 +125,8 @@ push needs the operator's OK. No lab deploy in this plan; that is its own step (
 
 - Follow `reference_lab_go_binary_deploy`: deploy preflight (no running ingestion or artifact_enrichment task rows),
   `.new` + rename, recreate `compose.go-app`.
+- Before `.new` + rename, check that the binary's sha256 matches M3's record, or rebuild from spike (F4): the shared
+  `build-wp17/bin` can be replaced by another worktree's build.
 - No `--migrate` (no schema change).
 - Then smoke one retrieval per test dataset, plus one dataset delete and one inactive-user delete on throwaway data.
   Scan the API and ingestor logs for `byte drift|traceback|panic`.
