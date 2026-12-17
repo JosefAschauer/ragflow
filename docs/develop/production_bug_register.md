@@ -389,7 +389,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
     - RC-781 (prod B, lab D);
     - RC-785 and RC-786 (prod C, lab D);
-    - RC-787 (prod C, lab D provisional): the dataset delete never cancels or waits for KB-level tasks;
+    - RC-787 (prod C, lab C since 2026-12-17; was D provisional): the dataset delete never cancels or waits for
+      KB-level tasks;
     - from prod's unit B plan r1: RC-788 (prod B, lab D since 2026-12-17; was UNSETTLED), RC-789 (prod C, lab D),
       RC-790 (prod C, lab C) and RC-791 (lab Go only, lab C).
 
@@ -399,6 +400,22 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - No Go consumer acks after a failed terminal write.
 
     Evidence is in the entry. The tally below includes the move.
+  - **RC-787 lab D provisional → C (2026-12-17):**
+    - Knowledge compile runs on its own scheduler rows, and the dataset delete neither cancels nor waits for a
+      claim.
+    - An in-flight batch can still record wiki page commits (recreating the dataset's storage bucket) after the
+      bucket removal.
+    - Chunk writes are refused once the row is gone (`AdmitCreate`).
+    - The visual graph has no twin (token fence).
+
+    The tally below includes the move.
+  - **New (2026-12-17):**
+    - RC-792 (lab Go only, lab C): the dataset delete leaves compile scheduler rows and `file_commit` rows (live:
+      7 and 15 orphans);
+    - from prod's unit B plan r3 (`1261ed985e`): RC-793 (prod B, lab D; a visual_graph index pause or wipe raises
+      ValueError) and RC-794 (prod B, lab D; a redelivered row at progress 1 runs again).
+
+    The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -412,11 +429,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 171 |
 | A | 2 |
 | B | 9 |
-| C | 170 |
-| D | 113 |
+| C | 172 |
+| D | 114 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **469** |
+| **all records** | **472** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14251,11 +14268,75 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         visual-graph build (`BumpPurgeTokenUnderFence`, `:628-634`).
       - Not traced: whether the lab's compilation, structure, wiki and skill builds, and any KB-level task that
         the vendored sidecar schedules, run outside ingestion tasks. If one does, D becomes C.
+    - **Lab D provisional → C (2026-12-17; lead-read, a read-only writer enumeration, runtime reads; unreviewed).**
+      The tripwire above fired: knowledge compile runs outside `ingestion_task`, and the delete neither cancels
+      nor waits for it.
+      - Knowledge compile (structure, wiki, dataset nav and wiki graph) runs on its own scheduler rows
+        (`knowledge_compile_docs`, `_backlog`, `_inflight`). A batch is claimed under a TTL lease
+        (`knowledge_compile/scheduler.go:499-596`) and run by `processClaim` (`consumer.go:287`).
+        - `deleteDataset` (`internal/service/dataset/crud.go:580-857`) never calls `CancelInflight`
+          (`scheduler.go:779`), never waits for a live claim, and never names the scheduler tables.
+      - What an in-flight batch can still write once the delete has started:
+        - **Wiki page commits survive.** After a successful merge insert (`writer.go:498-509`),
+          `recordWikiPageCommits` (`writer.go:609`) calls `FileCommitService.RecordPageEdit`.
+          - Its `storePageContent` puts to storage bucket `kb.ID` (`internal/service/file/file_commit.go:951-963`).
+            MinIO `Put` creates a missing bucket (`internal/storage/minio.go:156-162`).
+          - It also inserts `file_commit` and `file_commit_item` (`file_commit.go:929-937`).
+          - The delete removes the bucket before its row transaction (`crud.go:653-663`), so a commit recorded
+            between then and the row commit recreates the bucket (a prefix of `ragflow-go` in the lab's
+            single-bucket MinIO) and leaves its rows. The delete never removes `file_commit` (see RC-792).
+          - Compile inserts admitted before the row commit reach this path: the collection still exists, or
+            `admit` passes while the knowledgebase row does.
+        - **Collection recreate window.** `ChunkStore.admit` is a plain read before the create request
+          (`internal/engine/qdrant/chunkstore.go:154-156`). A create admitted before the commit can land after
+          `dropCompileStoreAfterDelete` (`crud.go:846-847`, `:885`) and leave an orphan `chunks_` collection.
+          Pinned only for the no-row case (`fork_qdrant_router_test.go:540`). INFERRED, untested.
+        - **Model spend.** `processBatch` reads the knowledgebase row only in `WriteMergedStructure`
+          (`writer.go:712` → `:151-160`) and `projectWikiGraphRows` (`writer.go:2190`). Nav embed and LLM merge
+          (`datasetnav.go:958`, `:1679`), `RouteTopic` (`consumer.go:1287`), `DecideBatch` (`:1336`) and product
+          encodes (`:1706-1710`) run before them. A leftover backlog can be claimed up to `maxClaimAttempts` = 3
+          (`scheduler.go:68`).
+      - Refused or emptied after the delete:
+        - On qdrant, compile writes go through `engine.CompileStore` (`ingestion_service.go:577`) to the per-dataset
+          `chunks_` collection, for fork and non-fork datasets alike. It is dropped before and after the row
+          transaction (`crud.go:689-693`, `:846-847`).
+        - A recreate needs `AdmitCreate` (`chunkstore.go:146`, `:155`; `fork_qdrant_router.go:131-141`), which
+          refuses once the knowledgebase row is gone. Deletes against a missing collection are no-ops
+          (`chunkstore_update.go:24-27`). UpdateChunks on a missing collection: not read.
+        - The artifact and wiki-page version recorders are nil in the `!ee` build (`artifact_version.go:60-74`,
+          `knowledge_compile/stub.go:29`). The `*EE` delete hooks are no-op stubs (`dataset/stub.go:40-60`).
+      - The other KB-level work has no RC-787 twin:
+        - Skill indexing is per skill space (`internal/service/skill_indexer.go:88`), not per dataset.
+        - The sidecar schedules no rows. `canonical_plan.py:3-6` runs `queue_tasks` against recording adapters
+          only.
+        - The visual graph is an in-process sweep, with no queue message and no pointer:
+          - only a fork dataset can arm one (`forkrun/visualgraph.go:110-112`);
+          - the token read and `ArmBuild` share one fenced transaction under the fence lock
+            (`ingestion/service/fork_visual_graph.go:362-405`);
+          - every build mutation re-checks the token and that the dataset row still exists, under the fence
+            (`visualgraph.go:467-505`);
+          - the delete bumps the token under the same fence (`crud.go:628-634`) and wipes again under it after the
+            commit.
+
+          Prod's "publish before pointer" race has no lab twin.
+      - Runtime (2026-12-17, read-only):
+        - none of the 7 orphan compile rows (RC-792) was mid-claim, so they say nothing about the in-flight case;
+        - the wiki-commit prefixes of the 4 deleted datasets with orphan `file_commit` rows are absent from MinIO;
+        - the 3 MinIO prefixes with no live dataset, tenant or user hold only smoke-test files;
+        - one empty `chunks_` collection names a dataset id with no knowledgebase, document or ingestion_task row.
+          Its origin is not traced; it may predate the post-commit drop.
+      - Non-qdrant engines: `CompileStore` returns the engine unchanged (`engine/compile_store.go:19-27`), with no
+        admit guard. Not read further; the lab runs qdrant.
+      - Class C, not A: everything left behind is orphaned under a dataset id that no route selects, and no wrong
+        answer or citation results. Trigger: a go-live unit that writes `deleteDataset`, or prod's B2 barrier
+        landing (then port its shape).
+        - Fix shape (not designed): under the scheduler's dataset lock, cancel the inflight claim and refuse or wait
+          while a live lease is held. Then delete the scheduler and commit rows in the row transaction (RC-792).
     - Prod update (relay 2026-12-16, unit B plan r1 `643a1614a5`): B2 is now a KB-row-lock barrier.
       - Starters claim the task (insert plus pointer) under the dataset row lock before they publish.
       - `delete_dataset_rows` re-checks a pointer snapshot under the lock.
-      - Lab: Go's `run_index` is retired (above). Not traced: whether a Go visual-graph auto-start publishes before
-        it writes its pointer.
+      - Lab: Go's `run_index` is retired (above). The Go visual-graph auto-start publishes nothing and keeps no
+        pointer; it is fenced by token instead (traced 2026-12-17, above).
   - **RC-788 (prod, pre-existing, active-latent; relayed 2026-12-16 from prod's unit B plan r1, Sol r1 F7): the
     executor acks a message even when its settle write raised, so the row stays in [0,1) forever.**
     - Where:
@@ -14371,7 +14452,55 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod: **D** (prod does not run Go).
     - Lab: **C** (light). It pairs with RC-779's lab residual: the Go user delete reads the datasets once
       (`user_delete.go:350-361`). Admin-only trigger, no census use.
-    - Next free register number: **RC-792**.
+  - **RC-792 (lab Go only, pre-existing; found by the RC-787 trace 2026-12-17, lead-read plus runtime reads): the
+    dataset delete leaves the dataset's knowledge-compile scheduler rows and wiki page commit rows.**
+    - Where: `deleteDataset` (`internal/service/dataset/crud.go:580-857`) names neither `knowledge_compile_docs`,
+      `_backlog` and `_inflight` nor `file_commit` and `file_commit_item`.
+      - The user delete removes the compile rows (`internal/service/user_delete.go:1014`, `:1412`). Whether it
+        removes `file_commit`: not read.
+    - Effect: orphaned MySQL rows under a dataset id no route selects.
+      - A row with a backlog still queued is claimed up to `maxClaimAttempts` = 3 (`knowledge_compile/scheduler.go:68`).
+        Model calls run before the knowledgebase-row read refuses (RC-787). The row then stays `failed`.
+      - No reader found refuses on these rows. `findClaimableID` skips rows with empty queues
+        (`scheduler.go:948-962`).
+    - Runtime (2026-12-17, lab MySQL, read-only):
+      - 7 of 11 `knowledge_compile_docs` rows name no knowledgebase. All are `completed`, with 0 backlog and
+        0 inflight entries.
+      - 15 of 21 relevant `file_commit` rows (those with a live knowledgebase or a compile row) name a deleted
+        dataset, 4 datasets in all.
+    - Prod: **D**. Prod has no compile scheduler tables (`knowledge_compile_docs` appears nowhere in the fork's
+      Python). Prod's `file_commit` twin: not read.
+    - Lab: **C** (Low; a leak, no wrong answer). Trigger: the RC-787 fix, or a go-live unit that writes
+      `deleteDataset`. Fix shape: delete the rows by `dataset_id` / `folder_id` in the row transaction, after the
+      RC-787 claim cancel.
+  - **RC-793 (prod, pre-existing, prod-reachable through the public API; relayed 2026-12-17 from prod's unit B plan
+    r3, prod `1261ed985e`, candidate N1): a visual_graph index pause or wipe raises ValueError.**
+    - Where: `delete_index` (`api/apps/services/dataset_api_service.py:1728`, `:1852`) writes
+      `visual_graph_task_finish_at`. `Knowledgebase` has no such column (`db_models.py:1295` has only
+      `visual_graph_task_id`), so peewee's `_normalize_data` raises "Unrecognized field name".
+    - Effect: the route answers an error and `visual_graph_task_id` is never cleared. The Task row was already changed
+      first (-1 on a pause, deleted on a wipe). The other 11 KB index types have both columns.
+    - Reach: `DELETE` index with `index_type=visual_graph` (`_VALID_INDEX_TYPES`, `:67`).
+    - Prod: **B** (prod's proposal). Fix: write the finish field only when the model has it, with a pin.
+    - Lab: **D** (light, lead-read). The Go router retired the `/index` routes (`internal/router/router.go:393-394`),
+      and no Go code names `visual_graph_task_finish_at`. The Go visual graph keeps its state on its own task rows
+      (`dao/visual_graph_ledger.go`), not on knowledgebase columns.
+  - **RC-794 (prod, pre-existing, latent; same relay, candidate N2): a redelivered task row at progress 1 runs
+    again.**
+    - Where: the receipt guards only `progress >= 0` (`api/db/services/task_service.py:406-410`), and `collect` drops
+      only `progress < 0` (`rag/svr/task_executor.py:390-394`). On redelivery a finished row is reset to `rand/10`
+      and runs again with no cancel flag. This holds for document and KB-level tasks.
+    - Reach: a worker crash between the final progress write and the ack. For prod unit B, a KB task can then write
+      after a dataset delete's barrier passed (plan residual R11).
+    - Prod: **B** (latent). Fix: scoped into prod unit B4's enumeration, with RC-788.
+    - Lab: **D** (light, lead-read). The vendored loop is not on a lab path (RC-788). On the Go side:
+      - Ingestion tasks: a `COMPLETED`, `STOPPED` or `FAILED` row is acked without running
+        (`internal/ingestion/service/ingestion_service.go:704-707`).
+        - `TransitionTaskToRunning` moves only `CREATED` or `SCHEDULED` rows and returns a terminal row unchanged
+          (`internal/service/ingestion_task_service.go:415-429`).
+      - Fork enrichment: `Claim` answers Duplicate for progress < 0 or ≥ 1 (`forkrun/enrichment_run.go:76-77`).
+      - Memory tasks: not read.
+    - Next free register number: **RC-795**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
