@@ -1,4 +1,8 @@
-# RC-787 / RC-777 / RC-792: delete fence for knowledge compile (plan r2, 2026-12-17)
+# RC-787 / RC-777 / RC-792: delete fence for knowledge compile (plan r2.1, 2026-12-17)
+
+r2.1 folds Neon review r3 (SHIP WITH FIXES, R3-1 to R3-9) as §2.5, which binds over §2.1-§2.3. The review rounds are
+closed (3 of 3: the cap of 2, plus the one extra round the operator authorized). The U2/U3 Astra diff pass and the
+MySQL integration pins carry R3-3, R3-4 and R3-5. Residuals R11 and R12 are in §2.5.
 
 r2 applies Neon review r2 (REWORK, N1-N8, `review_r2.md`). The operator chose option (b) on 2026-12-17: fold
 N1-N8, then run one narrow round 3 on the r2 deltas only.
@@ -312,6 +316,64 @@ Order (new steps in bold; current row-transaction order from `crud.go:722-838`):
 - `ownerCompileIDs` is every kc row of the owner tenant (`user_delete.go:1014`), not only rows of datasets already
   gone (review F7). Rows outside `data.datasetIDs` are not leased; the claim race this leaves is pre-existing and
   is a register candidate (R8), not this unit.
+
+### 2.5 Round-3 amendments (binding; they override §2.1-§2.3 where they differ)
+
+Neon review r3 (`review_r3.md`, SHIP WITH FIXES). The lead checked every item against the code.
+
+- **R3-1 One sentinel.** `ErrDatasetChanged` is in `package dataset`, which imports `service`, so U1 and U3 cannot
+  name it.
+  - U1 defines `knowledge_compile.ErrDatasetLeaseLost`. The keeper's cancel cause, `Finish` and the
+    `touchDatasetLease` refusals use it.
+  - The commit-time kc and dirty checks of both routes return it too, wrapped with the dataset id.
+  - `deleteDatasetErrorCode` matches `ErrDatasetChanged`, `ErrDatasetLeaseBusy` and `ErrDatasetLeaseLost` →
+    `CodeConflict`.
+  - The cause test is `errors.Is(context.Cause(leaseCtx), ErrDatasetLeaseLost)`, not `!= nil`: a cancel of the
+    parent leaves the cause `context.Canceled` (R3-9c).
+- **R3-2 Every external step on the lease context.** In the dataset route, step 3 also moves to
+  `cleanupCtx`/`leaseCtx`:
+  - `forkrun.BumpPurgeTokenUnderFence` (`crud.go:631`);
+  - `deleteDatasetEngineData` (`:666`);
+  - the folder-id query (`:699`).
+
+  No step after the take runs on the raw `ctx`.
+- **R3-3 Keeper bounds.**
+  - Ticks run on `tickCtx, stopTicks := context.WithCancel(leaseCtx)`, and each `touchDatasetLease` is bounded by
+    a 30 s timeout.
+  - An **independent timer** fires at `lastConfirmedExpiry - RestoreLeaseTTL/6`, is reset on every confirmed
+    touch, and cancels `leaseCtx` with `ErrDatasetLeaseLost`. A hung touch cannot let the lease lapse uncancelled.
+  - The touch waits on the kc row lock. A compile worker's `WithDatasetLock`, or an EE `DatasetRewriteLockOnly`,
+    can hold it.
+  - `Finish` calls `stopTicks`, joins, stops the timer, then makes its synchronous touch under the same 30 s bound.
+- **R3-4 Dirty delete by the locked keys.** The dataset route deletes `wiki_document_dirty` by the primary keys
+  locked in its dirty check, not by `dataset_id`. A by-`dataset_id` delete could take a full scan on a populated
+  table and lock other datasets' rows.
+  - A `pending` row inserted after the plain read is left behind. Once claimed after the commit, its document is
+    gone: `compileDirtyWikiDocument` returns nil on a missing document (`knowledge_compiler_wiring.go:223-227`), and
+    the worker deletes the row. Residual R11, self-cleaning.
+  - The user route keeps its existing deletes (`user_delete.go:1231`, `:1234`): pre-existing shape, residual R10.
+- **R3-5 Retry the whole publish.** `dao.RetryLockConflicts` wraps phase 1 and phase 2 together, so a retry after
+  another publisher created the row goes through phase 1 (no knowledgebase lock, no insert).
+- **R3-6 Correction.** In §2.2 the dirty check's plain read is **not** the transaction's first consistent read:
+  `crud.go:732` and `:741` and the `file_commit*` reads come earlier, so its snapshot is the transaction's. Rows
+  inserted after that snapshot are covered by the dirty-write fence's lease check and the kc expiry check, not by
+  this read.
+- **R3-7 Task fixtures.** The new kc read in `replaceDirtyWikiProducts` needs the kc table in the
+  `internal/ingestion/task` SQLite fixtures:
+  - `dirtyWikiReconcileSetup` (`knowledge_compiler_wiki_reconcile_test.go:137`) and `x6Setup`
+    (`rc650_x6_test.go:367`) add `entity.KnowledgeCompileDataset`;
+  - `gorm.ErrRecordNotFound` means no lease;
+  - U1's test command adds `./internal/ingestion/task/...`.
+- **R3-8 Residual R12.** `BeginDeleteLease` creates a missing kc row without checking the knowledgebase row. A
+  second delete that takes the lease after the first one committed, then fails before its row transaction, leaves
+  an idle orphan kc row (`EndRestoreLease` keeps it). Accepted: it is idle, and nothing claims it.
+- **R3-9 Wiring.**
+  - (a) `DeleteTx` defers `data.leases.Release` before calling `Finish`. Leases are taken in sorted dataset-id
+    order: `loadUserDeletionData` does not sort (`user_delete.go:358-360`).
+  - (b) The `file_commit*` primary-key deletes in `crud.go` are sorted, batched at 1000, and skipped when empty.
+  - (d) The F4 line reference for the user route is `user_delete.go:1186`.
+  - The dataset route's row transaction has no `RetryLockConflicts`; a 1205/1213 there returns `CodeConflict`
+    through `dao.IsLockConflict`, as today.
 
 ### 2.4 Alternatives dismissed
 
