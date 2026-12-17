@@ -88,3 +88,13 @@ Append a section `## RC-805 (stage u2)` to `u2_impl_report.md` in this directory
 - every failure in the fixed shape: UNIT, VERDICT, REASON, EVIDENCE (file:line or command output), SCOPE.
 
 Return a short summary.
+
+## Lead amendment A1 (2026-12-17, after the step-3 STOP on `unit-dsu`/`it-dsi`)
+
+Two failures were caused by the reviewed U1 design itself (§2.1: phase 2 reads the knowledgebase row, then locks kb
+shared before kc). The lead authorizes exactly these assertion updates (fallout case 4):
+- `TestDeleteDatasetsBatchesDatasetQueries`: count the take's existence reads separately (== `len(ids)`); the
+  remaining knowledgebase SELECTs keep the old bound `1+DatasetPermissionQueryCount(n)`.
+- `TestDeleteDatasetFollowsTheLockOrder`: insert `[knowledgebase knowledge_compile_docs]` after the first
+  `[knowledge_compile_docs]`. Any other observed order is a STOP.
+Commit them on their own, before the route edit.
