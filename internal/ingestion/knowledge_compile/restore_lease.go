@@ -55,6 +55,10 @@ var ErrRestoreLeaseBusy = ErrDatasetLeaseBusy
 // to commit on it.
 var ErrDatasetLeaseLost = errors.New("knowledge_compile: the dataset lease was lost")
 
+// ErrDatasetGone means the dataset has no knowledgebase row: it was deleted. A
+// take that finds no scheduling row for it returns this and writes nothing.
+var ErrDatasetGone = errors.New("knowledge_compile: the dataset has no knowledgebase row")
+
 // leaseNow is the clock of the lease operations. Tests replace it to lapse a
 // lease through the real path.
 var leaseNow = time.Now
@@ -155,15 +159,29 @@ func BeginRestoreLease(ctx context.Context, datasetID string, ttl time.Duration)
 // BeginDeleteLease takes the dataset's compile lease for a delete and returns
 // the token the commit-time check and the lease keeper use. It takes over a
 // missing, expired or compile-worker lease and refuses a live restore or delete
-// lease with ErrDatasetLeaseBusy.
+// lease with ErrDatasetLeaseBusy. A dataset with no knowledgebase row answers
+// ErrDatasetGone with an empty token and no scheduling row is created for it.
 func BeginDeleteLease(ctx context.Context, datasetID string) (string, error) {
 	return beginDatasetLease(ctx, datasetID, DeleteLeaseOwnerPrefix, RestoreLeaseTTL)
 }
 
+// beginLeasePhase2Hook, when set by a test, runs in beginDatasetLease between
+// phase 1 (which found no scheduling row) and phase 2's transaction, outside
+// both. It is nil in production.
+var beginLeasePhase2Hook func()
+
 // beginDatasetLease holds the body of the restore and delete leases. The
 // takeover decision is made under the row lock, on the row's live lease; a busy
-// answer returns before any write, so the transaction rolls back, a row it just
-// created with it.
+// answer returns before any write, so the transaction rolls back.
+//
+// Phase 1 locks the dataset's scheduling row. A found row is taken over there.
+// On a miss phase 1 commits with nothing written and phase 2 opens a new
+// transaction, the order of publish phase 2: the knowledgebase row under a
+// shared lock (gone: ErrDatasetGone, nothing is written), then the insert that
+// tolerates a row another writer created, the row lock and the takeover. The
+// takeover check is repeated there because another take or a publish may have
+// created and leased the row between the phases. A deadlock between two first
+// takes maps to ErrDatasetLeaseBusy and is not retried here.
 func beginDatasetLease(ctx context.Context, datasetID, ownerPrefix string, ttl time.Duration) (string, error) {
 	db := dao.DB
 	if db == nil || datasetID == "" {
@@ -176,6 +194,7 @@ func beginDatasetLease(ctx context.Context, datasetID, ownerPrefix string, ttl t
 	now := leaseNow()
 	expires := now.Add(ttl)
 	var folded int64
+	missed := false
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row entity.KnowledgeCompileDataset
 		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -184,13 +203,33 @@ func beginDatasetLease(ctx context.Context, datasetID, ownerPrefix string, ttl t
 			return found.Error
 		}
 		if found.RowsAffected == 0 {
-			row = entity.KnowledgeCompileDataset{DatasetID: datasetID}
+			missed = true
+			return nil
+		}
+		var err error
+		folded, err = takeLockedLease(tx, &row, ownerPrefix, token, now, expires)
+		return err
+	})
+	if err == nil && missed {
+		if beginLeasePhase2Hook != nil {
+			beginLeasePhase2Hook()
+		}
+		err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			exists, err := knowledgebaseExistsShared(tx, datasetID)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return ErrDatasetGone
+			}
 			// Two leases can pass the lookup together. The second insert is a
 			// no-op, and reading the row back after it is what keeps the Save below
 			// from writing a half-initialized record over the one that won.
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+			created := entity.KnowledgeCompileDataset{DatasetID: datasetID}
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&created).Error; err != nil {
 				return err
 			}
+			var row entity.KnowledgeCompileDataset
 			read := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 				Where("dataset_id = ?", datasetID).Limit(1).Find(&row)
 			if read.Error != nil {
@@ -199,22 +238,12 @@ func beginDatasetLease(ctx context.Context, datasetID, ownerPrefix string, ttl t
 			if read.RowsAffected == 0 {
 				return fmt.Errorf("knowledge_compile: take the %s lease of %s: the scheduling row disappeared", strings.TrimSuffix(ownerPrefix, ":"), datasetID)
 			}
-		}
-		if row.ClaimOwner != "" && row.ClaimExpiresAt != nil && row.ClaimExpiresAt.After(now) &&
-			leaseRefused(ownerPrefix, row.ClaimOwner) {
-			return fmt.Errorf("%w: %s is under a live %s lease", ErrDatasetLeaseBusy, datasetID, strings.TrimSuffix(leaseOwnerKind(row.ClaimOwner), ":"))
-		}
-		var err error
-		if folded, err = foldInflightToHead(tx, datasetID); err != nil {
+			folded, err = takeLockedLease(tx, &row, ownerPrefix, token, now, expires)
 			return err
-		}
-		row.ClaimOwner = ownerPrefix + token
-		row.ClaimToken = token
-		row.ClaimExpiresAt = &expires
-		return tx.Save(&row).Error
-	})
+		})
+	}
 	if err != nil {
-		if errors.Is(err, ErrDatasetLeaseBusy) {
+		if errors.Is(err, ErrDatasetLeaseBusy) || errors.Is(err, ErrDatasetGone) {
 			return "", err
 		}
 		if isLeaseConflict(err) {
@@ -228,6 +257,24 @@ func beginDatasetLease(ctx context.Context, datasetID, ownerPrefix string, ttl t
 			zap.Int64("folded_entries", folded))
 	}
 	return token, nil
+}
+
+// takeLockedLease is the takeover both phases share, on a scheduling row the
+// caller holds locked: refuse a live lease the asking operation may not take
+// over, fold the inflight batch to the backlog head, and save the lease.
+func takeLockedLease(tx *gorm.DB, row *entity.KnowledgeCompileDataset, ownerPrefix, token string, now, expires time.Time) (int64, error) {
+	if row.ClaimOwner != "" && row.ClaimExpiresAt != nil && row.ClaimExpiresAt.After(now) &&
+		leaseRefused(ownerPrefix, row.ClaimOwner) {
+		return 0, fmt.Errorf("%w: %s is under a live %s lease", ErrDatasetLeaseBusy, row.DatasetID, strings.TrimSuffix(leaseOwnerKind(row.ClaimOwner), ":"))
+	}
+	folded, err := foldInflightToHead(tx, row.DatasetID)
+	if err != nil {
+		return 0, err
+	}
+	row.ClaimOwner = ownerPrefix + token
+	row.ClaimToken = token
+	row.ClaimExpiresAt = &expires
+	return folded, tx.Save(row).Error
 }
 
 // leaseOwnerKind names the operation prefix of a claim owner, or the owner

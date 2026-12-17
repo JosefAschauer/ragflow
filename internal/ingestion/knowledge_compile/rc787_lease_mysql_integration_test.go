@@ -81,6 +81,7 @@ func TestRC787L4m_WithDatasetLockOnAMissingRowLeavesNoRow(t *testing.T) {
 // (MySQL reports changed rows, not matched rows).
 func TestRC787K1_TakeThenFinishInOneSecondIsNotLost(t *testing.T) {
 	db := rc787OpenMySQL(t, "")
+	seedKnowledgebases(t, db, "kb-k1")
 	fixed := time.Now().Truncate(time.Second)
 	previous := leaseNow
 	leaseNow = func() time.Time { return fixed }
@@ -190,6 +191,7 @@ func TestRC787W6_RevokeLockConflictIsBusy(t *testing.T) {
 func TestRC787W7_RevokeWaitsForTheClaimAndResetsTheRow(t *testing.T) {
 	const dataset = "ds-w7"
 	db := rc787OpenMySQL(t, "")
+	seedKnowledgebases(t, db, dataset)
 	rc787SeedDirty(t, db, "doc-a", dataset, entity.WikiDirtyStatePending, "", nil)
 
 	locked, proceed := make(chan struct{}), make(chan struct{})
@@ -403,5 +405,71 @@ func TestRC787G6_ConcurrentFirstPublishesRetryADeadlock(t *testing.T) {
 	}
 	if n := rc787Count(t, db, &entity.KnowledgeCompileBacklog{}, dataset); n != 2 {
 		t.Errorf("backlog entries = %d, want 2", n)
+	}
+}
+
+// L6m: a take for a dataset with no scheduling row waits for an uncommitted
+// knowledgebase delete (phase 2 reads the row under a lock), then answers
+// ErrDatasetGone and creates no scheduling row.
+func TestRC787L6m_TakeWaitsForTheKnowledgebaseDelete(t *testing.T) {
+	const dataset = "kb-l6m"
+	db := rc787OpenMySQL(t, "")
+	seedKnowledgebases(t, db, dataset)
+	del := db.Begin()
+	t.Cleanup(func() { del.Rollback() })
+	if err := del.Exec("DELETE FROM knowledgebase WHERE id = ?", dataset).Error; err != nil {
+		t.Fatal(err)
+	}
+	var token string
+	var takeErr error
+	takeDone := make(chan struct{})
+	go func() {
+		defer close(takeDone)
+		token, takeErr = BeginDeleteLease(t.Context(), dataset)
+	}()
+	if !mysqltest.AwaitLockWait(t, db, takeDone) {
+		t.Fatal("the take did not wait for the uncommitted knowledgebase delete")
+	}
+	if err := del.Commit().Error; err != nil {
+		t.Fatal(err)
+	}
+	rc787Await(t, takeDone, 15*time.Second, "the take after the delete commits")
+	if !errors.Is(takeErr, ErrDatasetGone) || token != "" {
+		t.Fatalf("BeginDeleteLease after the knowledgebase delete = %q, %v; want an empty token and ErrDatasetGone", token, takeErr)
+	}
+	if n := rc787Count(t, db, &entity.KnowledgeCompileDataset{}, dataset); n != 0 {
+		t.Errorf("scheduling rows = %d, want 0", n)
+	}
+}
+
+// L7m: another delete takes the dataset between the two phases of a first take.
+// Phase 2 checks the row it reads back: the take is busy and the other lease is
+// not overwritten.
+func TestRC787L7m_PhaseTwoRefusesALeaseTakenBetweenThePhases(t *testing.T) {
+	const dataset = "kb-l7m"
+	db := rc787OpenMySQL(t, "")
+	seedKnowledgebases(t, db, dataset)
+	expires := time.Now().Add(time.Hour).Truncate(time.Second)
+	const otherToken = "other-token"
+	runs := 0
+	beginLeasePhase2Hook = func() {
+		runs++
+		if runs > 1 {
+			return
+		}
+		if err := db.Create(&entity.KnowledgeCompileDataset{DatasetID: dataset, TenantID: "tenant",
+			ClaimOwner: DeleteLeaseOwnerPrefix + "other", ClaimToken: otherToken, ClaimExpiresAt: &expires}).Error; err != nil {
+			t.Errorf("commit the other lease between the phases: %v", err)
+		}
+	}
+	t.Cleanup(func() { beginLeasePhase2Hook = nil })
+	token, err := BeginDeleteLease(t.Context(), dataset)
+	if !errors.Is(err, ErrDatasetLeaseBusy) || token != "" {
+		t.Fatalf("BeginDeleteLease over a lease taken between the phases = %q, %v; want an empty token and ErrDatasetLeaseBusy", token, err)
+	}
+	row := rc787Row(t, db, dataset)
+	if row.ClaimOwner != DeleteLeaseOwnerPrefix+"other" || row.ClaimToken != otherToken ||
+		row.ClaimExpiresAt == nil || !row.ClaimExpiresAt.Equal(expires) {
+		t.Fatalf("the other lease changed: %q/%q/%v, want delete:other/%s/%v", row.ClaimOwner, row.ClaimToken, row.ClaimExpiresAt, otherToken, expires)
 	}
 }
