@@ -49,7 +49,11 @@ Gate: `/home/jo/rf/ragflow_go/docs/develop/audits/scripted_steps_20261212/rc787u
   `dao.IsLockConflict`, as today (R3-9).
 - **Test fixtures.** `serviceTestModels()` (`internal/service/dataset/setup_test.go:41`) migrates neither the kc
   tables, `wiki_document_dirty` nor `file_commit*`. After U2 every existing dataset-delete test reads them. Add the
-  five entities to that one helper (or to `datasetTestExtraModels`); do not edit tests one by one. Never weaken an
+  five entities to that one helper (or to `datasetTestExtraModels`); do not edit tests one by one.
+  - Three `service/document` MySQL tests reach `DeleteDatasets` on a fresh database and migrate neither the kc
+    tables nor `wiki_document_dirty` (two also lack `file_commit*`): `lock_order_mysql_integration_test.go:48-50`,
+    `dataset_delete_late_insert_mysql_integration_test.go:47-49`, `link_race_mysql_integration_test.go:126-131`
+    (review F1). They are in the gate's U2 allowlist for that fixture change only. Never weaken an
   assertion. The gate lists every existing test file you change; the report gives each a one-line reason.
 - **Storage hooks in tests.** Tests swap storage with `storage.GetStorageFactory().SetStorage(…)` (see
   `crud_delete_test.go:54,99`). A test that needs to act during the cleanup steps wraps the memory storage and runs
@@ -63,15 +67,20 @@ Gate: `/home/jo/rf/ragflow_go/docs/develop/audits/scripted_steps_20261212/rc787u
   2. **S10d** (no touch during the row transaction) is U1 K5 plus D10's ordering (`Finish` runs before
      `datasetDeleteRowsSeam`). No route cell.
   3. **The cause rule** (§2.2 step 2, R3-1, R3-9c) is its own cell, D10x, on a small unexported helper.
-  4. **The dirty check** gets its own cell, DC (live lease, a `running` live dirty row). After a lapse both checks
+  4. **The keeper-cancel wiring** (plan S10, R3-2): `RestoreLeaseTTL` is 30 min and U1's seams are unexported, so
+     the route reaches its keeper through one unexported package var `newDeleteLeaseKeeper =
+     knowledge_compile.NewDeleteLeaseKeeper`. Cell D10k wraps it with a parent built by
+     `context.WithCancelCause` and cancels that parent with `ErrDatasetLeaseLost` from the storage hook:
+     `context.Cause(leaseCtx)` then carries the parent's cause (review F3).
+  5. **The dirty check** gets its own cell, DC (live lease, a `running` live dirty row). After a lapse both checks
      refuse, so D10cR is killed only by removing both.
 - If a fact here or in the plan looks wrong against the code, STOP and report it with evidence. Don't work around it.
 
 ## B. Design (plan §2.2 + §2.5, as the code must read)
 
-1. **Keeper first.** After the documents read: `keeper, leaseCtx := knowledge_compile.NewDeleteLeaseKeeper(ctx)`;
+1. **Keeper first.** After the documents read: `keeper, leaseCtx := newDeleteLeaseKeeper(ctx)` (§A correction 4);
    `cleanupCtx` derives from `leaseCtx` (5 min, as today). `GuardForkDocuments` and its `Purge` run on `leaseCtx`.
-2. **Take.** After the guard: `token, err := knowledge_compile.BeginDeleteLease(leaseCtx, kb.ID)`;
+2. **Take.** After `GuardForkDocuments` returns and **before** `forkGuard.Purge()` (plan §2.2 step 2; review F4): `token, err := knowledge_compile.BeginDeleteLease(leaseCtx, kb.ID)`;
    `keeper.Add(kb.ID, token)`; then `knowledge_compile.RevokeWikiDirtyClaims(leaseCtx, kb.ID)`. From the take on a
    deferred `keeper.Release` runs on any error and is skipped after a successful commit.
 3. **Every external step after the take on `cleanupCtx`/`leaseCtx` (R3-2):** `BumpPurgeTokenUnderFence`,
@@ -111,10 +120,11 @@ is not deleted.
 | D4 | dsu | live worker lease: inflight folded; the worker's `WithDatasetLock` with its old token sees another token (no write) | `dsu-u2-no-lease-take` |
 | D6 | dsu | expired worker lease, token set: taken (`delete:` owner during the delete) | `dsu-u2-no-lease-take` |
 | D7 | dsu | failed row: state `failed` kept during the delete; rows gone after | `dsu-u2-no-lease-take`, `dsu-u2-no-kc-delete` |
-| D8 | dsu | live `restore:` lease: busy, `CodeConflict`, nothing removed (objects, rows) | `dsu-u2-busy-not-conflict` |
+| D8 | dsu | live `restore:` lease: busy, `CodeConflict`, nothing removed (objects, rows, and no fork purge ran) | `dsu-u2-busy-not-conflict` |
 | D9 | dsu | live `delete:` lease (concurrent delete): busy, `CodeConflict` | `dsu-u2-busy-not-conflict` |
 | D10 | dsu | token changed during the cleanup (storage hook): `ErrDatasetLeaseLost`, `CodeConflict`, `datasetDeleteRowsSeam` **not reached**, rows kept; a repeat after the foreign lease is released succeeds | `dsu-u2-no-finish` |
 | D10x | dsu | cause helper: cause `ErrDatasetLeaseLost` → returned (wrapped, `errors.Is` holds); cause `context.Canceled` (parent cancel) or nil → step error unchanged | `dsu-u2-cause-dropped` |
+| D10k | dsu | keeper cancel during the cleanup (§A correction 4; the test storage wrapper returns `ctx.Err()` on a done context): the next object is **not** removed, the error wraps `ErrDatasetLeaseLost`, `CodeConflict`, rows kept | `dsu-u2-cleanup-on-raw-ctx` (`cleanupCtx` derived from `ctx`) |
 | D10a | dsu | token changed in `datasetDeleteRowsSeam` (after `Finish`): `ErrDatasetLeaseLost`, `CodeConflict`, rows kept | `dsu-u2-no-kc-check` |
 | D10cF | dsu | lapse after `Finish` (seam), dirty claim finished (row deleted): refuses, rows kept | `dsu-u2-no-kc-check` |
 | D10cP | dsu | lapse after `Finish`, dirty claim failed (row `pending`): refuses, rows kept | `dsu-u2-no-kc-check` |
@@ -127,13 +137,13 @@ is not deleted.
 | D12 | dsu | a page commit (`file_commit` with `folder_id = kb.ID` + items) inserted before the delete: both gone after; another folder's commit kept | `dsu-u2-no-commit-delete` |
 | D5 | dsi | a worker inside `WithDatasetLock` (fn blocked on a channel) when the delete starts: the take waits (`mysqltest.AwaitLockWait`), then proceeds after the worker commits; the delete succeeds | `dsi-u2-no-lease-take` |
 | D5b | dsi | the worker holds past the lock-wait timeout (DSN `&innodb_lock_wait_timeout=1` on the delete's `dao.DB`): busy, `CodeConflict`, nothing removed | `dsi-u2-no-lease-take` |
-| K1e | dsi | end-to-end delete of an empty dataset on MySQL (take and `Finish` in the same second): succeeds, no kc row after (plan P-K1) | `dsi-u2-touch-rowsaffected` (the U1 touch decides by `RowsAffected`) |
-| G4d | dsi | an open transaction holds an uncommitted `file_commit_item` insert for another commit while the delete runs: the delete completes within 5 s, no lock wait | `dsi-u2-commit-items-by-range` (`DELETE … WHERE commit_id IN ?`) |
-| W5 | dsi | plan W5 (F1, qdrant): a dirty compile that resumes after the revoke and the first store drop and writes MAP cache leaves no compile collection after the commit | `dsi-u2-no-postcommit-drop` |
+| K1e | dsi | end-to-end deletes of empty datasets on MySQL, repeated until a take and its `Finish` fall in the same second (at least once in 10 tries; the test records the seconds and fails if none shared one): each succeeds, no kc row after (plan P-K1; review F8) | `dsi-u2-touch-rowsaffected` (the U1 touch decides by `RowsAffected`) |
+| G4d | dsi | an open transaction holds an uncommitted `file_commit_item` insert under an **existing commit of the dataset** (review F2) while the delete runs, DSN `&innodb_lock_wait_timeout=1`: the delete completes within 5 s with no lock wait | `dsi-u2-commit-items-by-range` (`DELETE … WHERE commit_id IN ?`) |
+| W5 | dsi | plan W5 (F1, qdrant): a dirty compile that resumes after the revoke and the first store drop and writes MAP cache leaves no compile collection after the commit | none: characterization (AdmitCreate and the post-commit drop both close it; review F11) |
 
 Cited (must still PASS): `TestDatasetDeleteRacingAnEventWriterLeavesNoLogOnMySQL` (dsi).
 
-If a mutant survives because another layer already refuses (for example W5 because `AdmitCreate` refuses first),
+If a mutant survives because another layer already refuses,
 STOP and report it with the run log; don't loosen the pin and don't change the mutant.
 
 ## D. Fixed command list (stop on the first failure; reason only on a STOP)
@@ -152,6 +162,8 @@ BASE=<U1>`, and run every command from `/home/jo/rf/ragflow_go-rc787u2`.
 8. **Commit** with explicit paths, never `git add -A` or `.`: `git add <files> && git commit -m "feat(dataset):
    RC-787 U2 dataset delete under the delete lease, commit-time checks, kc and page-commit rows"`. Keep the
    configured author; add the trailer `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+   Before step 9, `git status --short -- internal` must be empty, untracked files included: the mutant restore runs
+   `git clean` on `internal/`.
 9. **Mutants.** Write every `-u2-` mutant of `ALL_MUT` as a `git diff` patch against the commit, to
    `/home/jo/rf/ragflow-go-lab/build-wp17/rc787u2-evidence/mutants/<id>.patch`; then `bash $G mutants`. Every mutant
    must be KILLED; on SURVIVED or PARTIAL fix the pin, re-run steps 5-7, amend, re-run `mutants`.
@@ -163,6 +175,8 @@ Never edit the gate or a file under test while a gate run is in flight.
 
 Write it to `/home/jo/rf/ragflow_go/docs/develop/audits/rc787_kc_delete_fence_20261217/u2_impl_report.md`, then
 return a short summary. It contains: the commit SHA; every gate step's `ok` or `STOP` line, verbatim; the mutants
-table (`rc787u2-evidence/mutants.tsv`); "Impact checked"; every existing test file changed, each with a one-line
+table (`rc787u2-evidence/mutants.tsv`) and, for every KILLED row, the failing assertion quoted from its log (the
+`no-lease-take` mutants are also caught by the commit-time kc check; the quote shows which assertion bit, review
+F10); "Impact checked"; every existing test file changed, each with a one-line
 reason; the callers of `deleteDatasetErrorCode`; any fact you challenged; anything UNVERIFIED; failures in the fixed
 shape UNIT, VERDICT, REASON, EVIDENCE (file:line or command output), SCOPE.

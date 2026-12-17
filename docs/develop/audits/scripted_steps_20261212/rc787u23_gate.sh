@@ -46,7 +46,11 @@ git -C "$WT" merge-base --is-ancestor "$BASE" HEAD || stop worktree "BASE $BASE 
 # packages may change only for fixtures (tables the routes now read: the kc tables, wiki_document_dirty, file_commit*);
 # `go` lists them so the report can give each one its reason.
 if [ "$U" = u2 ]; then
-  ALLOW=(internal/service/dataset/crud.go 'internal/service/dataset/*_test.go')
+  # The three service/document MySQL tests reach DeleteDatasets on a fresh database (review F1): fixture-only.
+  ALLOW=(internal/service/dataset/crud.go 'internal/service/dataset/*_test.go'
+    internal/service/document/lock_order_mysql_integration_test.go
+    internal/service/document/dataset_delete_late_insert_mysql_integration_test.go
+    internal/service/document/link_race_mysql_integration_test.go)
 else
   ALLOW=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go')
 fi
@@ -63,10 +67,10 @@ declare -A CELLS=(
   [ku]="$U1_KU" [tu]="W2 W4 W9" [ki]="L4m K1 W6 W7 G3 G5 G6"
   [iu]="" [ar]="" [du]="" [au]="" [hu]="" [dau]="" [ti]="" [di]="" [su]="" [dsu]="" [si]="" [dsi]="")
 if [ "$U" = u2 ]; then
-  CELLS[dsu]="D1 D2 D3 D4 D6 D7 D8 D9 D10 D10x D10a D10cF D10cP D10cR DC D11a D11b D11c W3 D12"
+  CELLS[dsu]="D1 D2 D3 D4 D6 D7 D8 D9 D10 D10x D10k D10a D10cF D10cP D10cR DC D11a D11b D11c W3 D12"
   CELLS[dsi]="D5 D5b K1e G4d W5"
 else
-  CELLS[su]="U1 U2 U3 U4 U6 U7 U8 U9 U10 U10x U10a U10cF U10cP U10cR W8 W8b U11a U11b U11c UR"
+  CELLS[su]="U1 U2 U3 U4 U6 U7 U8 U9 U10 U10x U10k U10a U10cF U10cP U10cR W8 W8b U11a U11b U11c U12 UR"
   CELLS[si]="U5 U5b G4u"
 fi
 # Existing tests that pin behaviour the routes keep (lock order of the row transactions, retry of a gap deadlock).
@@ -79,19 +83,19 @@ declare -A CITED=(
 # only, by the lead, before the unit is launched.
 declare -A KNOWN_FAIL=()
 # One mutant per pin: <key>-<U>-<name> -> the cells that must fail. The patch removes the step the pin guards.
-# G4u is a characterization pin of residual R10 and has no mutant.
+# G4u (residual R10) and W5 (F1 closure; AdmitCreate and the post-commit drop both refuse, review F11) are
+# characterization pins and have no mutant.
 declare -A ALL_MUT=(
   [dsu-u2-no-lease-take]="D1 D2 D3 D4 D6 D7" [dsu-u2-no-kc-delete]="D1 D7" [dsu-u2-no-backlog-delete]="D3"
-  [dsu-u2-busy-not-conflict]="D8 D9" [dsu-u2-no-finish]="D10" [dsu-u2-cause-dropped]="D10x"
+  [dsu-u2-busy-not-conflict]="D8 D9" [dsu-u2-no-finish]="D10" [dsu-u2-cause-dropped]="D10x" [dsu-u2-cleanup-on-raw-ctx]="D10k"
   [dsu-u2-no-kc-check]="D10a D10cF D10cP" [dsu-u2-no-commit-checks]="D10cR" [dsu-u2-no-dirty-check]="DC"
   [dsu-u2-no-release]="D11a D11b" [dsu-u2-add-after-revoke]="D11c" [dsu-u2-no-dirty-delete]="W3"
   [dsu-u2-no-commit-delete]="D12"
   [dsi-u2-no-lease-take]="D5 D5b" [dsi-u2-touch-rowsaffected]="K1e" [dsi-u2-commit-items-by-range]="G4d"
-  [dsi-u2-no-postcommit-drop]="W5"
-  [su-u3-no-lease-take]="U1 U2 U3 U4 U6 U7 U8 U9" [su-u3-no-finish]="U10" [su-u3-cause-dropped]="U10x"
+  [su-u3-no-lease-take]="U1 U2 U3 U4 U6 U7 U8 U9" [su-u3-no-finish]="U10" [su-u3-cause-dropped]="U10x" [su-u3-external-on-raw-ctx]="U10k"
   [su-u3-no-kc-check]="U10a U10cF U10cP" [su-u3-no-commit-checks]="U10cR" [su-u3-no-dirty-check]="W8"
   [su-u3-dirty-check-all-documents]="W8b" [su-u3-no-release]="U11a U11b" [su-u3-add-after-revoke]="U11c"
-  [su-u3-checks-outside-retry]="UR"
+  [su-u3-checks-outside-retry]="UR" [su-u3-no-deletetx-release]="U12"
   [si-u3-no-lease-take]="U5 U5b")
 declare -A MUT_CELLS=()
 for id in "${!ALL_MUT[@]}"; do [[ "$id" == *"-$U-"* ]] && MUT_CELLS[$id]=${ALL_MUT[$id]}; done
@@ -168,7 +172,8 @@ it_run() { # <log> <key> [-run regex]
 # A runner exit other than 0 or 1 (1 = a test failed, judged by pins_check) is an environment failure.
 runner_ok() { local rc; rc=$(grep -o 'RUNNER-EXIT=[0-9]*' "$1" | tail -1 | cut -d= -f2); [ "${rc:-0}" -le 1 ]; }
 is_it() { case "$1" in ki|ti|si|di|dsi) return 0 ;; esac; return 1; }
-allowed() { local a; for a in "${ALLOW[@]}"; do case "$1" in $a) return 0 ;; esac; done; return 1; }
+# A glob matches only within its own directory (bash `case` lets `*` match `/`; review F7).
+allowed() { local a; for a in "${ALLOW[@]}"; do [ "$(dirname "$1")" = "$(dirname "$a")" ] || continue; case "$(basename "$1")" in $(basename "$a")) return 0 ;; esac; done; return 1; }
 
 case "${1:-}" in
 go)
@@ -215,7 +220,7 @@ it)
   done
   ;;
 mutants)
-  [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || stop mutants-clean "commit first: mutants apply to a clean HEAD"
+  [ -z "$(git -C "$WT" status --porcelain -- internal)" ] || stop mutants-clean "commit first (untracked files under internal/ included: the restore cleans them); mutants apply to a clean HEAD"
   sel=("${!MUT_CELLS[@]}")
   for id in "${sel[@]}"; do [ -f "$MUT/$id.patch" ] || stop mutants "missing patch $MUT/$id.patch"; done
   shopt -s nullglob

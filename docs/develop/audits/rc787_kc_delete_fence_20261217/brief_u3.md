@@ -38,7 +38,7 @@ Gate: `/home/jo/rf/ragflow_go/docs/develop/audits/scripted_steps_20261212/rc787u
     data.datasetIDs` (`:1234`): unchanged.
   - the kc, backlog and inflight deletes, last, by primary key over `data.datasetIDs ∪ ownerCompileIDs`
     (`:1398-1418`): unchanged.
-- **`dao.RetryLockConflicts`** (`internal/dao/lock_conflict.go:48`) makes up to **3** attempts on 1205/1213.
+- **`dao.RetryLockConflicts`** (`internal/dao/lock_conflict.go:49`; the bound `lockConflictAttempts` at `:41`) makes up to **3** attempts on 1205/1213.
 - **The lease API resolves `dao.DB` itself.** `DeleteTx`'s `db` is `dao.DB` in the CE caller (doc comment
   `:167-170`). A test must point `dao.DB` at its test database, or the lease and the row transaction split.
 - **Lead corrections to plan §2.3/§3** (binding here):
@@ -50,12 +50,17 @@ Gate: `/home/jo/rf/ragflow_go/docs/develop/audits/scripted_steps_20261212/rc787u
      (§B 6), by setting `claim_expires_at` into the past. No touch runs after `Finish` (U1 K5), so nothing re-arms.
   3. **S10d** is U1 K5 plus the order in §B: no route cell.
   4. **The cause rule** is its own cell, U10x, on a small unexported helper.
+  5. **The keeper-cancel wiring** (plan S10, N3): `RestoreLeaseTTL` is 30 min and U1's seams are unexported, so the
+     route reaches its keeper through one unexported package var `newDeleteLeaseKeeper =
+     knowledge_compile.NewDeleteLeaseKeeper`. Cell U10k wraps it with a parent built by `context.WithCancelCause`
+     and cancels that parent with `ErrDatasetLeaseLost` from `userDeleteLeasedSeam`: `context.Cause(leaseCtx)` then
+     carries the parent's cause (review F3).
 - If a fact here or in the plan looks wrong against the code, STOP and report it with evidence. Don't work around it.
 
 ## B. Design (plan §2.3 + §2.5, as the code must read)
 
 1. **Keeper first (N3).** In `preStage`, after `refuseBlockedTasks` and the memory refusal:
-   `keeper, leaseCtx := knowledge_compile.NewDeleteLeaseKeeper(ctx)`. `guardForkDocuments` and `preStageExternal`
+   `keeper, leaseCtx := newDeleteLeaseKeeper(ctx)` (§A correction 5). `guardForkDocuments` and `preStageExternal`
    run on `leaseCtx`.
 2. **Takes.** After `guardForkDocuments`, before `preStageExternal`, for each id of a **sorted copy** of
    `data.datasetIDs` (R3-9a): `BeginDeleteLease`, `keeper.Add` right after it (F6), then `RevokeWikiDirtyClaims`.
@@ -100,15 +105,17 @@ leased dataset was deleted.
 | U9 | su | live `delete:` lease (concurrent delete): busy, rows kept | `su-u3-no-lease-take` |
 | U10 | su | token changed in `userDeleteLeasedSeam` (before `Finish`): `ErrDatasetLeaseLost`, `userDeleteAttemptSeam` **not reached**, rows kept | `su-u3-no-finish` |
 | U10x | su | cause helper: cause `ErrDatasetLeaseLost` → returned (wrapped); cause `context.Canceled` or nil → step error unchanged | `su-u3-cause-dropped` |
+| U10k | su | keeper cancel in `userDeleteLeasedSeam` (§A correction 5): `preStageExternal`'s first step sees the done context (a test engine or the fork purge that returns `ctx.Err()`), the error wraps `ErrDatasetLeaseLost`, nothing external removed, rows kept. If no step of `preStageExternal` observes its context in a unit fixture, STOP and report; add no production hook | `su-u3-external-on-raw-ctx` (`preStageExternal` on `ctx`) |
 | U10a | su | token changed in `userDeleteAttemptSeam` (attempt 1, after `Finish`): `ErrDatasetLeaseLost`, rows kept | `su-u3-no-kc-check` |
 | U10cF | su | lapse in the attempt seam, dirty claim finished (row deleted): refuses, rows kept | `su-u3-no-kc-check` |
 | U10cP | su | lapse, dirty claim failed (row `pending`): refuses, rows kept | `su-u3-no-kc-check` |
 | U10cR | su | lapse, dirty claim `running` with a live claim: refuses, rows kept | `su-u3-no-commit-checks` (both checks removed) |
-| W8 | su | live lease, a `running` live dirty row of a leased dataset reached through `data.documentIDs`: the dirty check refuses `ErrDatasetLeaseLost`, rows kept | `su-u3-no-dirty-check` |
+| W8 | su | live lease, a `running` live dirty row of a leased dataset reached through `data.documentIDs`, inserted in `userDeleteAttemptSeam` (a row seeded before the delete is reset by the revoke; review F9): the dirty check refuses `ErrDatasetLeaseLost`, rows kept | `su-u3-no-dirty-check` |
 | W8b | su | a `running` live dirty row of a surviving team dataset (not leased) in `data.documentIDs`: the delete succeeds | `su-u3-dirty-check-all-documents` (checks by `data.documentIDs`' datasets) |
 | U11a | su | two datasets taken, then `userDeleteLeasedSeam` fails: both leases released (owners empty), a `TryClaim` acquires each | `su-u3-no-release` |
 | U11b | su | same, one row failed: released, still `failed`, not claimable | `su-u3-no-release` |
 | U11c | su | the second dataset's revoke fails (that fixture drops `wiki_document_dirty` after the first revoke, from a hook you add to the test only): both leases released, the fork guard released | `su-u3-add-after-revoke` (`Add` moved after the revoke) |
+| U12 | su | `userDeleteAttemptSeam` returns a non-lock error on attempt 1: `DeleteTx` fails, both leases released, a `TryClaim` acquires each (review F5) | `su-u3-no-deletetx-release` (the `DeleteTx` defer removed) |
 | UR | su | `userDeleteAttemptSeam` returns a MySQL 1213 on attempt 1 and changes the token on attempt 2: the delete refuses `ErrDatasetLeaseLost`, rows kept | `su-u3-checks-outside-retry` (checks run once, before `RetryLockConflicts`) |
 | U5 | si | a worker inside `WithDatasetLock` (fn blocked on a channel) when the delete starts: the take waits (`mysqltest.AwaitLockWait`), then proceeds; the delete succeeds | `si-u3-no-lease-take` |
 | U5b | si | the worker holds past the lock-wait timeout (DSN `&innodb_lock_wait_timeout=1`): busy, rows kept | `si-u3-no-lease-take` |
@@ -139,6 +146,8 @@ BASE=<U1>`, and run every command from `/home/jo/rf/ragflow_go-rc787u3`.
 8. **Commit** with explicit paths, never `git add -A` or `.`: `git add <files> && git commit -m "feat(user): RC-787
    U3 user delete under delete leases, commit-time checks"`. Keep the configured author; add the trailer
    `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+   Before step 9, `git status --short -- internal` must be empty, untracked files included: the mutant restore runs
+   `git clean` on `internal/`.
 9. **Mutants.** Write every `-u3-` mutant of `ALL_MUT` as a `git diff` patch against the commit, to
    `/home/jo/rf/ragflow-go-lab/build-wp17/rc787u3-evidence/mutants/<id>.patch`; then `bash $G mutants`. Every mutant
    must be KILLED; on SURVIVED or PARTIAL fix the pin, re-run steps 5-7, amend, re-run `mutants`.
@@ -150,6 +159,7 @@ Never edit the gate or a file under test while a gate run is in flight.
 
 Write it to `/home/jo/rf/ragflow_go/docs/develop/audits/rc787_kc_delete_fence_20261217/u3_impl_report.md`, then
 return a short summary. It contains: the commit SHA; every gate step's `ok` or `STOP` line, verbatim; the mutants
-table (`rc787u3-evidence/mutants.tsv`); "Impact checked" with the callers' error mapping; every existing test file
+table (`rc787u3-evidence/mutants.tsv`) and, for every KILLED row, the failing assertion quoted from its log
+(review F10); "Impact checked" with the callers' error mapping; every existing test file
 changed, each with a one-line reason; G4u's measured attempts and wall time; any fact you challenged; anything
 UNVERIFIED; failures in the fixed shape UNIT, VERDICT, REASON, EVIDENCE (file:line or command output), SCOPE.
