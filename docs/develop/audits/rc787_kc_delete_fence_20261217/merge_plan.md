@@ -58,15 +58,24 @@ which takes the delete lease of the same dataset.
 - Gate: add the new cells and mutant to `CELLS` and `ALL_MUT` in `rc787u23_gate.sh`. Add `TestDeleteUserErrorCode`
   to `CITED` (today `unit au` reports "cited PASS: 0"). Add a handler-level pin of `Handler.DeleteUser`'s
   mapping (admin review F2).
-- Steps after the table: on a branch `rc787/u5` from `rc787/u3`, merge `rc787/u2`. The merge is clean and brings in the dataset route.
-  Then add one MySQL integration cell, `TestRC787X1_...` in `internal/service`: run `DeleteDatasets` and
-  `UserDeletionService.DeleteTx` on the same dataset concurrently, with a pause point holding the first lease.
-- The cell asserts four things:
+- **17p: the table is `m0_shape_table.md`**, and it supersedes the next three bullets where they differ:
+  - The cells live in `internal/service/document`, not `internal/service`: `dataset` imports `service`, so a test
+    in `service` would be an import cycle.
+  - The pauses are GORM callbacks.
+  - Each row has its own outcome. In the stale orders (X3, X4) both routes succeed.
+  - The fork-profile variant is excluded as RC-804.
+  - The table adds an admin handler pin (A1), a `U=u5` gate mode, and one open decision (§3.1, an orphan idle kc
+    row).
+- Steps after the table: on a branch `rc787/u5` from `rc787/u3`, merge `rc787/u2` (done 17p, `aeb3d0f4a7`, clean).
+  It brings in the dataset route. Then add the MySQL integration cells X1-X4 (§3 of the table). Each runs
+  `DeleteDatasets` and `UserDeletionService.DeleteTx` on the same dataset, with a pause point.
+- The hold orders (X1, X2) assert four things:
   - exactly one route succeeds;
-  - the other gets `ErrDatasetLeaseBusy` (dataset route `CodeConflict`, user route `deleteUserErrorCode` →
-    `CodeConflict`);
+  - the other gets `ErrDatasetLeaseBusy` (dataset route `CodeConflict`; the user route's mapping is pinned by
+    `TestDeleteUserErrorCode` and A1);
   - no lease or kc row is left;
-  - a retry of the loser succeeds or finds the dataset gone.
+  - a retry of the loser succeeds (user route) or answers `CodeForbidden` because the dataset is gone (dataset
+    route).
 - One mutant: make `BeginDeleteLease` ignore a live delete lease.
 - Implementer: Sonnet, scripted steps. Review: Terra.
 - `rc787/u5` then replaces u2 and u3 as the input of M1. It is one `--no-ff` merge, since it carries both.
@@ -92,7 +101,8 @@ which takes the delete lease of the same dataset.
   - `U=u3`: `EV=…/rc787m-u3-evidence` and `MUT=…/rc787u3-evidence/mutants`.
 
   A mismatched pair stops at the gate's checks at :228 and :230.
-- Add M0's cell to the runs, plus its mutant.
+- Add M0's cells to the runs: `it di` and `unit au` under `U=u5`, plus a `U=u5 mutants` run with its own EV/MUT
+  pair.
 - Skip the `go` step: its allowlist is per unit and would refuse the other unit's files. Instead run
   `gofmt -l` on the changed Go files.
 - Run each key once:
