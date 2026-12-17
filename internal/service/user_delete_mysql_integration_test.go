@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -89,8 +90,13 @@ func TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	// takes row locks (a plain read, such as the task id pluck, does not).
 	held, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
+	// The lease take's own locking reads are not the cycle under test: arm the pause once the takes are done.
+	var armed atomic.Bool
+	previousSeam := userDeleteLeasedSeam
+	userDeleteLeasedSeam = func() error { armed.Store(true); return nil }
+	t.Cleanup(func() { userDeleteLeasedSeam = previousSeam })
 	pause := func(tx *gorm.DB) {
-		if tx.Statement.Context.Value(pauseUserDelete{}) == nil || !lockOrderRanked[tx.Statement.Table] || tx.Error != nil {
+		if !armed.Load() || tx.Statement.Context.Value(pauseUserDelete{}) == nil || !lockOrderRanked[tx.Statement.Table] || tx.Error != nil {
 			return
 		}
 		once.Do(func() {
