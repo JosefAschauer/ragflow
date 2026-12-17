@@ -481,7 +481,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   - **Prod relay (17r, 2026-12-17, B1 code review):** RC-806 (prod MinIO `bucket_exists` swallows a non-not-found
     error; lab D, the Go routes use `BucketExistsWithError`) and RC-807 (prod Infinity drops the index before the
     row step; lab D, Qdrant). Prod proposed RC-804/805; both were taken, so they are renumbered. Prod's F5 (the lab
-    Go dataset create takes no tenant lock) is RC-779's lab shape: a note is added there, no new number.
+    Go dataset create takes no tenant lock) is RC-779's lab shape: a note is added there, no new number. Later the
+    same day: RC-806 updated (prod A, single-bucket `TypeError`); RC-808 (prod C, MinIO `remove_bucket` swallows;
+    lab D).
 
     The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -498,10 +500,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 4 |
 | B | 9 |
 | C | 177 |
-| D | 119 |
+| D | 120 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **485** |
+| **all records** | **486** |
 
 - **A:** RC-805 (registered A on 2026-12-17, RC-787 branch, unmerged): a delete lease on a gone dataset leaves a
   claimable kc row; fixed in U1's lease API before the merge (see the entry).
@@ -15093,7 +15095,14 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       swallows.
     - Reach (prod): the dataset delete core (`_delete_dataset_pairs` bucket cleanup; dataset route and admin user
       delete), `file_api_service.py:549`, `encrypted_storage.py:259`.
-    - Prod: **A** (prod-live, a feature broken, fails closed). Fix unit next (after B1).
+    - Prod: **A** (prod-live, a feature broken, fails closed). In multi-bucket mode an unlisted `S3Error` returns
+      `None` and any other exception returns `False` (unknown reads as absent). Records: prod
+      `audits/aftermath_cleanup_20261204/rc804_enumeration.md` (`8b25c0f6c8`), plan r1 FINAL `rc806_plan.md`
+      (`2cee35dac5`). The fix lands on a child of `rc788/b1` and merges after B1; main is no base, because a fix there
+      switches on the pre-B1 delete path.
+    - Note (prod relay 17r): the s3, oss and gcs `bucket_exists` adapters read every error as absent, and gcs ignores
+      its bucket argument. None runs on prod. Lab: the Go S3 adapter returns non-not-found errors
+      (`s3base.go:304-319`); the sidecar adapters are behind the same unreached wrapper callers.
     - Lab: **D** (explorer read, main checkout, call path). The sidecar copy
       `vision_sidecar/vendor/rag/utils/minio_conn.py:232-243` has the same shape, but no lab Go route reaches it:
       - The Go delete routes check buckets with `BucketExistsWithError` (`crud.go` dataset delete,
@@ -15119,7 +15128,16 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `doc_engine: qdrant`; only `qdrant-go` runs). Go twin: the dataset delete removes engine data per snapshot
       document (`deleteDatasetEngineData(ctx, kb, docIDs)`) before its row transaction, so a late document keeps its
       chunks; the hollowed-on-refusal shape is the residual already recorded under RC-172 (open, Low).
-  - Next free register number: **RC-808**.
+  - **RC-808 (prod, relayed 17r 2026-12-17 from prod's RC-806 enumeration): MinIO `remove_bucket` swallows every
+    exception.**
+    - Where (prod): `RAGFlowMinio.remove_bucket` (`minio_conn.py:257-281`) catches every exception and only calls
+      `logging.exception`. A failed removal never reaches the user-delete bucket warning (B1 residual R2) or the
+      folder-delete warning.
+    - Prod: **C**, reachable after B1. Not fixed by RC-806.
+    - Lab: **D**. The sidecar copy has the same shape (`vision_sidecar/vendor/rag/utils/minio_conn.py:280-281`), but
+      it is reached only through the vendored file and admin user-delete routes, which no lab Go path calls
+      (RC-806). The Go `RemoveBucket` returns its errors (`internal/storage/minio.go:330-333`).
+  - Next free register number: **RC-809**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
