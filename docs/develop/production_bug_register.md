@@ -15137,7 +15137,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Lab: **D**. The sidecar copy has the same shape (`vision_sidecar/vendor/rag/utils/minio_conn.py:280-281`), but
       it is reached only through the vendored file and admin user-delete routes, which no lab Go path calls
       (RC-806). The Go `RemoveBucket` returns its errors (`internal/storage/minio.go:330-333`).
-  - Next free register number: **RC-809**.
+  - **RC-809 (lab, 2026-12-17, RC-805/u5 Terra review r1, finding 1): a panic in the user delete's pre-stage leaves
+    its delete leases renewing.**
+    - Where (lab, `rc787/u3` @ `fce80dcfdf`): in `preStage` (`internal/service/user_delete.go:301-346`), a panic
+      after `keeper.Add` skips the `fail` closure. `DeleteTx` installs its `leases.Release` defer only after
+      `preStage` returns (`:222`), so in that case the keeper keeps renewing the `delete:` leases. Until the process
+      restarts, the dataset routes answer busy for those datasets.
+    - Pre-existing: the base `c2d47af52d` has the same structure (`fail` at `:308`, `keeper.Add` at `:326`). RC-805
+      did not change it.
+    - Lab: **C**, Low. It needs a panic inside the pre-stage. No reproduction, and no pin.
+    - Prod: twin not checked; there is no relay yet.
+  - Next free register number: **RC-810**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

@@ -485,3 +485,21 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   K3/K4/D10b timing margins (~200 ms).
 - **Parallel lead work during the run:** U2/U3 briefs + shared gate `rc787u23_gate.sh` (`3e926269b0`), Terra review
   r1 SHIP WITH FIXES (12 findings; Codex covered the gate only, the fallback reviewer the rest), folded `6927cf75ee`.
+
+## RC-805 U2, U3 and RC-787 U5 (2026-12-17, lab sessions 17s-17u)
+
+- **RC-805 u2** (dataset route, `7359ea5398..db1987420a`): Sonnet, 84k subagent tokens, 45 tool calls, 45 min. One
+  brief-origin STOP: the design's lock and query shape changed existing pins. The lead authorized two assertion
+  updates. Mutants 17/17 KILLED.
+- **RC-805 u3** (user route, `c2d47af52d..fce80dcfdf`): Sonnet, 88k subagent tokens, 54 tool calls, 44 min. One
+  brief-origin STOP: the harness pause point moved, and the fix arms the pause after the takes. Mutants 13/13 KILLED.
+- **RC-787 u5** (M0 X1-X5, A1, tests only, `ae78b11c49..ed93a068ba`): Sonnet, 189k subagent tokens, 64 tool calls,
+  20 min, 0 STOPs. Mutants 5/5 KILLED. The pre-launch advisor check ("does the named precedent really wire X")
+  named the fixture and the publisher wiring, and it avoided two likely STOPs.
+- **Review** (Terra r1 over RC-805 u1, u2, u3 and u5, `review_rc805_u5_diff_r1.md`): SHIP. 0 defects, 1 risk (Low,
+  pre-existing, registered as RC-809), 2 nits (test-only, not fixed).
+  - The two unmutated items were checked by reading: the u2 assertion updates and the u3 arming both bite.
+  - The lead verified finding 1 and nit 3 against source.
+  - About 106k reviewer tokens, 3 min.
+- **Lesson:** when a design adds a lock or a query to a shared path, the brief should list the existing lock-order,
+  query-count and pause-predicate pins as expected fallout.
