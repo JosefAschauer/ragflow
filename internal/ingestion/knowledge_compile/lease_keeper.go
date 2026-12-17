@@ -100,6 +100,19 @@ func (k *DeleteLeaseKeeper) lost(datasetID string) {
 	k.cancel(fmt.Errorf("%w: %s", ErrDatasetLeaseLost, datasetID))
 }
 
+// expire is the expiry timer's callback. Stopping a timer does not stop a callback
+// that already started, so it checks stopped under k.mu: after halt (and so after
+// Finish returned) it must not cancel leaseCtx. It cancels while holding k.mu;
+// nothing derived from leaseCtx takes k.mu synchronously, so this cannot deadlock.
+func (k *DeleteLeaseKeeper) expire(datasetID string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.stopped {
+		return
+	}
+	k.lost(datasetID)
+}
+
 // armTimer (re)arms the expiry timer of l. The caller holds k.mu.
 func (k *DeleteLeaseKeeper) armTimer(l *keptLease) {
 	wait := l.confirmed.Add(-k.ttl / 6).Sub(k.now())
@@ -107,7 +120,7 @@ func (k *DeleteLeaseKeeper) armTimer(l *keptLease) {
 		l.timer.Stop()
 	}
 	datasetID := l.datasetID
-	l.timer = time.AfterFunc(wait, func() { k.lost(datasetID) })
+	l.timer = time.AfterFunc(wait, func() { k.expire(datasetID) })
 }
 
 // Add registers a lease as soon as it is taken. An empty token (no database) is

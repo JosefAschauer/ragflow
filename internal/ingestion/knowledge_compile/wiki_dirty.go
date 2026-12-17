@@ -216,10 +216,11 @@ func lockDirtyRows(tx *gorm.DB, ids []string) ([]entity.WikiDocumentDirty, error
 // is reset fails its owner check, and writes and publishes nothing.
 //
 // The rows are locked by primary key, in sorted order, after a plain read of the
-// ids: record locks on existing keys, no gap lock, and no dependence on the
-// planner's index choice. The lock waits for an in-flight claim or product write
-// of the dataset, so the reset sees what that transaction committed. A lock
-// conflict is ErrDatasetLeaseBusy.
+// ids: record locks on existing keys, and no dependence on the planner's index
+// choice. A row deleted between the read and the locking read leaves a gap lock
+// on its key; the wait is bounded and no lock cycle was found. The lock waits for an in-flight
+// claim or product write of the dataset, so the reset sees what that transaction
+// committed. A lock conflict is ErrDatasetLeaseBusy.
 func RevokeWikiDirtyClaims(ctx context.Context, datasetID string) error {
 	db := dao.DB
 	if db == nil || datasetID == "" {
@@ -267,9 +268,10 @@ func RevokeWikiDirtyClaims(ctx context.Context, datasetID string) error {
 // its row transaction. It reads the dirty document ids of the datasets without a
 // lock, locks those rows by primary key in sorted order, and refuses with
 // ErrDatasetLeaseLost when one still belonging to the set is running under a
-// live claim: after the revoke only a claim taken after a lapse can be. It
-// returns the sorted keys it locked whose dataset is still in the set; the
-// dataset route deletes by them.
+// live claim: after the revoke a claim taken after a lapse can be, and so can one
+// whose claim statement's snapshot predates the lease; the check then returns a
+// retryable ErrDatasetLeaseLost under a live lease. It returns the sorted keys it locked whose dataset is
+// still in the set; the dataset route deletes by them.
 func LockWikiDirtyForDeleteTx(tx *gorm.DB, datasetIDs []string) ([]string, error) {
 	if len(datasetIDs) == 0 {
 		return nil, nil

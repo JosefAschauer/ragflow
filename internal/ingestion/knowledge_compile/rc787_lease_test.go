@@ -441,6 +441,34 @@ func TestRC787K5_FinishStopsTheTicks(t *testing.T) {
 	}
 }
 
+// K7: an expiry callback already running when halt stops the timers must not
+// cancel leaseCtx after Finish returned nil. Control: before halt it cancels.
+func TestRC787K7_ExpiryAfterHaltDoesNotCancelTheLeaseContext(t *testing.T) {
+	newKeeper := func() (*DeleteLeaseKeeper, context.Context) {
+		k, ctx := keeperRig(t, RestoreLeaseTTL, time.Hour)
+		k.touch = func(context.Context, string, string, time.Duration) (time.Time, bool, error) {
+			return time.Now().Add(RestoreLeaseTTL), true, nil
+		}
+		k.Add("ds-7", "token")
+		return k, ctx
+	}
+
+	ctl, ctlCtx := newKeeper()
+	ctl.expire("ds-7")
+	if cause := context.Cause(ctlCtx); !errors.Is(cause, ErrDatasetLeaseLost) {
+		t.Fatalf("control: expire before halt: cause = %v, want ErrDatasetLeaseLost", cause)
+	}
+
+	k, leaseCtx := newKeeper()
+	if err := k.Finish(t.Context()); err != nil {
+		t.Fatalf("Finish = %v", err)
+	}
+	k.expire("ds-7")
+	if cause := context.Cause(leaseCtx); cause != nil {
+		t.Fatalf("expire after halt cancelled the lease context: %v", cause)
+	}
+}
+
 // K6: Release with a cancelled parent still ends every registered lease.
 func TestRC787K6_ReleaseEndsLeasesAfterTheParentIsCancelled(t *testing.T) {
 	db := openLeaseTestDB(t)

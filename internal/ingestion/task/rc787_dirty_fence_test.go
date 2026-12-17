@@ -3,9 +3,12 @@ package task
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"ragflow/internal/entity"
 	kc "ragflow/internal/ingestion/component/knowledge_compiler/common"
@@ -123,7 +126,7 @@ func TestRC787W9_FenceRefusesUnderALiveDeleteLease(t *testing.T) {
 	})
 
 	t.Run("through the worker's error path", func(t *testing.T) {
-		eng, publisher, request := dirtyWikiReconcileSetup(t)
+		eng, _, request := dirtyWikiReconcileSetup(t)
 		rc649UseDirtyDB(t)
 		rc787MigrateQueues(t)
 		db := kcWiringDeps.DB
@@ -134,6 +137,7 @@ func TestRC787W9_FenceRefusesUnderALiveDeleteLease(t *testing.T) {
 		}
 		rows, states := rc787DirtyProducts(t)
 		compiled := make(chan error, 1)
+		var before string
 		// The compiler runs after the worker's claim committed: the delete takes
 		// its lease in that window, with no revoke, so only the fence can refuse.
 		knowledge_compile.SetWikiDirtyCompiler(func(ctx context.Context, req knowledge_compile.WikiDirtyRequest) error {
@@ -141,6 +145,7 @@ func TestRC787W9_FenceRefusesUnderALiveDeleteLease(t *testing.T) {
 				compiled <- err
 				return err
 			}
+			before = rc787PublishState(t, db, req.DatasetID)
 			err := replaceDirtyWikiProducts(ctx, req, rows, []string{"entity/new"}, nil, states, false)
 			compiled <- err
 			return err
@@ -171,8 +176,29 @@ func TestRC787W9_FenceRefusesUnderALiveDeleteLease(t *testing.T) {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		if eng.rows["new"] != nil || eng.writes != 0 || publisher.calls != 0 {
-			t.Errorf("refused write: inserted %v, writes %d, completions %d; want none", eng.rows["new"] != nil, eng.writes, publisher.calls)
+		// Provision installed the real scheduler, so publisher.calls cannot move:
+		// the publish a missing fence would make shows in the scheduling row and
+		// the backlog, snapshotted after the lease was taken and before the write.
+		if eng.rows["new"] != nil || eng.writes != 0 {
+			t.Errorf("refused write: inserted %v, writes %d; want none", eng.rows["new"] != nil, eng.writes)
+		}
+		if after := rc787PublishState(t, db, request.DatasetID); after != before {
+			t.Errorf("publish state changed across the refusal: %s -> %s", before, after)
 		}
 	})
+}
+
+// rc787PublishState is what a publish writes for a dataset: its backlog entries
+// and the scheduling row's queue position, state and claim attempts.
+func rc787PublishState(t *testing.T, db *gorm.DB, datasetID string) string {
+	t.Helper()
+	var backlog int64
+	if err := db.Model(&entity.KnowledgeCompileBacklog{}).Where("dataset_id = ?", datasetID).Count(&backlog).Error; err != nil {
+		t.Error(err)
+	}
+	var row entity.KnowledgeCompileDataset
+	if err := db.Where("dataset_id = ?", datasetID).Take(&row).Error; err != nil {
+		t.Error(err)
+	}
+	return fmt.Sprintf("backlog=%d last_queue_position=%d state=%s attempts=%d", backlog, row.LastQueuePosition, row.State, row.ClaimAttempts)
 }

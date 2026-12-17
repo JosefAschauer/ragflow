@@ -354,13 +354,14 @@ func TestRC787G6_ConcurrentFirstPublishesRetryADeadlock(t *testing.T) {
 	var hookOnce sync.Once
 	hookRan := make(chan struct{})
 	rivalDone := make(chan struct{})
+	rivalErrs := make(chan error, 2)
 	publishPhase2Hook = func() {
 		hookOnce.Do(func() {
 			close(hookRan)
 			go func() {
 				defer close(rivalDone)
-				rival.Exec("UPDATE knowledgebase SET doc_num = doc_num + 1 WHERE id = ?", dataset)
-				rival.Commit()
+				rivalErrs <- rival.Exec("UPDATE knowledgebase SET doc_num = doc_num + 1 WHERE id = ?", dataset).Error
+				rivalErrs <- rival.Commit().Error
 			}()
 			if !mysqltest.AwaitLockWait(t, db, rivalDone) {
 				t.Error("the rival did not wait for the knowledgebase row the publisher holds shared")
@@ -392,6 +393,11 @@ func TestRC787G6_ConcurrentFirstPublishesRetryADeadlock(t *testing.T) {
 		t.Fatal("fixture: the phase-2 hook never ran")
 	}
 	rc787Await(t, rivalDone, 20*time.Second, "the rival finishing")
+	for _, what := range []string{"Exec", "Commit"} {
+		if err := <-rivalErrs; err != nil {
+			t.Errorf("the rival's %s failed (a deadlock victim would pass without any retry): %v", what, err)
+		}
+	}
 	if n := rc787Count(t, db, &entity.KnowledgeCompileDataset{}, dataset); n != 1 {
 		t.Errorf("scheduling rows = %d, want 1", n)
 	}
