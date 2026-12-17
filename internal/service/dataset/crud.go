@@ -651,9 +651,17 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	defer forkGuard.Release()
 	// The compile lease is taken before the first removal: a live restore or
 	// delete lease refuses the delete here, and from now on the scheduler and
-	// the wiki-dirty worker leave the dataset alone. The keeper learns the token
-	// at once, so a failure of the revoke still releases the lease.
+	// the wiki-dirty worker leave the dataset alone. A dataset that is already
+	// gone (the other delete route committed first) answers as deleted. The
+	// keeper learns the token at once, so a failure of the revoke still
+	// releases the lease.
 	leaseToken, err := knowledge_compile.BeginDeleteLease(leaseCtx, kb.ID)
+	if errors.Is(err, knowledge_compile.ErrDatasetGone) {
+		// The other delete route already deleted the dataset's rows and ran its
+		// own cleanup; nothing is registered with the keeper, and the deferred
+		// releases run as on any other return.
+		return nil, nil
+	}
 	if err != nil {
 		return nil, leaseStepError(leaseCtx, "take the delete lease", err)
 	}
