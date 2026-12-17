@@ -97,6 +97,8 @@ declare -A CITED=(
 # build-wp17/rc787u23-basedry): unit ku tu iu ar su du dsu au hu dau and it ki ti si di dsi all ok, so none.
 # RC-805 stages (BASE fdc92b990e): dry run 2026-12-17 on fdc92b990e (U=u2 CHECK_NAMES=0, EV
 # build-wp17/rc787u23-basedry-fdc): the same keys all ok, so none.
+# u5 (BASE fdc92b990e): dry run 2026-12-17 on ae78b11c49 (u2+u3 re-merged; U=u5 CHECK_NAMES=0, EV
+# build-wp17/rc787u5-basedry-ae7): the same keys all ok, so none.
 declare -A KNOWN_FAIL=()
 # One mutant per pin: <key>-<U>-<name> -> the cells that must fail. The patch removes the step the pin guards.
 # G4u (residual R10) and W5 (F1 closure; AdmitCreate and the post-commit drop both refuse, review F11) are
