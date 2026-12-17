@@ -53,11 +53,12 @@ declare -A PKGDIR=(
   [au]=internal/admin [hu]=internal/handler [dau]=internal/dao
   [ki]=internal/ingestion/knowledge_compile [ti]=internal/ingestion/task [si]=internal/service
   [di]=internal/service/document)
-# Cells per key, from the plan's pin lists (§3) plus the R3-3 keeper cells and the brief's C1/C2 (one row = one cell).
+# Cells per key, from the plan's pin lists (§3) plus the R3-3 keeper cells and the brief's C1/C2 (one row = one cell),
+# plus RC-805's L6, L6m and L7m (rc805_design.md §4).
 declare -A CELLS=(
-  [ku]="L1 L2 L3 L4 L5 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2"
+  [ku]="L1 L2 L3 L4 L5 L6 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2"
   [tu]="W2 W4 W9"
-  [ki]="L4m K1 W6 W7 G3 G5 G6"
+  [ki]="L4m L6m L7m K1 W6 W7 G3 G5 G6"
   [iu]="" [ar]="" [su]="" [du]="" [dsu]="" [au]="" [hu]="" [dau]="" [ti]="" [si]="" [di]="")
 # Existing tests that pin behaviour U1 keeps (restore lease contract, dirty-wiki fence, insert-only ensure).
 declare -A CITED=(
@@ -85,7 +86,10 @@ declare -A MUT_CELLS=(
   [tu-u1-fence-refusal-is-nil]="W9"
   [ki-u1-withwritelock-keeps-row]="L4m" [ki-u1-touch-rowsaffected]="K1" [ki-u1-revoke-1213-not-busy]="W6"
   [ki-u1-revoke-plain-read]="W7" [ki-u1-publish-kb-plain-read]="G3" [ki-u1-phase1-locks-kb]="G5"
-  [ki-u1-publish-no-retry]="G6")
+  [ki-u1-publish-no-retry]="G6"
+  # RC-805 (rc805_design.md §4): one patch per tier; the X5 kill is the u5 gate's di- copy.
+  [ku-u1-take-creates-without-kb]="L6" [ki-u1-take-creates-without-kb]="L6m"
+  [ki-u1-phase2-no-takeover-check]="L7m" [ki-u1-take-kb-read-not-locking]="L6m")
 
 go_mounts() { mkdir -p "$WT/.cache" "$WT/internal/binding/cpp/cmake-build-release"; [ -e "$WT/deps/cl100k_base.tiktoken" ] || touch "$WT/deps/cl100k_base.tiktoken"; }
 pkg_block() { awk -v n="$2" '{print} ($1=="ok"||$1=="FAIL") && $2==n {exit}' "$1" > "$1.blk"; }
