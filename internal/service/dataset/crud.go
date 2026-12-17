@@ -61,11 +61,12 @@ func leaseStepError(leaseCtx context.Context, step string, err error) error {
 
 // deleteDatasetErrorCode answers a failed dataset delete: a document that
 // arrived during the delete, a dataset another writer holds or whose delete
-// lease was lost, and a lock conflict can be repeated; anything else is a
-// server error.
+// lease was lost, a document a parse run or purge holds, and a lock conflict
+// can be repeated; anything else is a server error.
 func deleteDatasetErrorCode(err error) common.ErrorCode {
 	if errors.Is(err, ErrDatasetChanged) || errors.Is(err, knowledge_compile.ErrDatasetLeaseBusy) ||
-		errors.Is(err, knowledge_compile.ErrDatasetLeaseLost) || dao.IsLockConflict(err) {
+		errors.Is(err, knowledge_compile.ErrDatasetLeaseLost) || errors.Is(err, forkrun.ErrLeaseUnavailable) ||
+		dao.IsLockConflict(err) {
 		return common.CodeConflict
 	}
 	return common.CodeServerError

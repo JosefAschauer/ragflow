@@ -17,6 +17,7 @@
 package admin
 
 import (
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/testutil"
@@ -24,13 +25,17 @@ import (
 	"testing"
 )
 
+// TestDeleteUserPreservesAdminRestrictions pins the refused preconditions of
+// the admin user delete (RC-810): each keeps the user and answers its own code,
+// not a server error; a failed user lookup stays a server error.
 func TestDeleteUserPreservesAdminRestrictions(t *testing.T) {
 	for _, tt := range []struct {
 		name, active, want string
 		admin              bool
+		code               common.ErrorCode
 	}{
-		{name: "active", active: "1", want: "deactivate"},
-		{name: "admin", active: "0", admin: true, want: "admin account"},
+		{name: "active", active: "1", want: "deactivate", code: common.CodeBadRequest},
+		{name: "admin", active: "0", admin: true, want: "admin account", code: common.CodeForbidden},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			db := testutil.SetupTestDB(t, &entity.User{})
@@ -39,14 +44,56 @@ func TestDeleteUserPreservesAdminRestrictions(t *testing.T) {
 			if err := db.Create(user).Error; err != nil {
 				t.Fatal(err)
 			}
-			if _, err := NewService().DeleteUser(t.Context(), user.Email); err == nil || !strings.Contains(err.Error(), tt.want) {
+			_, err := NewService().DeleteUser(t.Context(), user.Email)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error=%v", err)
+			}
+			if code := deleteUserErrorCode(err); code != tt.code {
+				t.Fatalf("code %d, want %d", code, tt.code)
 			}
 			if _, err := dao.NewUserDAO().GetByID(t.Context(), db, user.ID); err != nil {
 				t.Fatalf("user removed: %v", err)
 			}
 		})
 	}
+	t.Run("not found", func(t *testing.T) {
+		db := testutil.SetupTestDB(t, &entity.User{})
+		t.Cleanup(testutil.ReplaceDBForTest(t, db))
+		_, err := NewService().DeleteUser(t.Context(), "nobody@example.test")
+		if err == nil || err.Error() != "user 'nobody@example.test' not found" {
+			t.Fatalf("error=%v", err)
+		}
+		if code := deleteUserErrorCode(err); code != common.CodeNotFound {
+			t.Fatalf("code %d, want CodeNotFound", code)
+		}
+	})
+	t.Run("duplicate email", func(t *testing.T) {
+		db := testutil.SetupTestDB(t, &entity.User{})
+		t.Cleanup(testutil.ReplaceDBForTest(t, db))
+		for _, id := range []string{"u1", "u2"} {
+			if err := db.Create(&entity.User{ID: id, Email: "twin@example.test", Nickname: id, IsActive: "0", IsAuthenticated: "1", IsAnonymous: "0"}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := NewService().DeleteUser(t.Context(), "twin@example.test")
+		if err == nil || !strings.Contains(err.Error(), "exist more than 1 user") {
+			t.Fatalf("error=%v", err)
+		}
+		if code := deleteUserErrorCode(err); code != common.CodeBadRequest {
+			t.Fatalf("code %d, want CodeBadRequest", code)
+		}
+	})
+	t.Run("lookup failure", func(t *testing.T) {
+		db := testutil.SetupTestDB(t)
+		t.Cleanup(testutil.ReplaceDBForTest(t, db))
+		_, err := NewService().DeleteUser(t.Context(), "actor@example.test")
+		if err == nil || !strings.Contains(err.Error(), "failed to get user") {
+			t.Fatalf("error=%v", err)
+		}
+		if code := deleteUserErrorCode(err); code != common.CodeServerError {
+			t.Fatalf("code %d, want CodeServerError", code)
+		}
+	})
 }
 
 func TestDeleteUserCleanupWarningsPrecedeDone(t *testing.T) {

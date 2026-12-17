@@ -27,6 +27,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/server"
 	"ragflow/internal/service"
@@ -358,12 +359,17 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 	common.RespondSuccess(c, nil, detailsMsg)
 }
 
-// deleteUserErrorCode answers a failed user delete: a dataset another writer
-// holds or whose delete lease was lost, and a lock conflict, can be repeated;
-// anything else is a server error.
+// deleteUserErrorCode answers a failed user delete: a refused precondition
+// carries its own code; a dataset another writer holds or whose delete lease
+// was lost, a document a parse run or purge holds, and a lock conflict can be
+// repeated; anything else is a server error.
 func deleteUserErrorCode(err error) common.ErrorCode {
+	var refusal *userDeleteRefusal
+	if errors.As(err, &refusal) {
+		return refusal.code
+	}
 	if errors.Is(err, knowledge_compile.ErrDatasetLeaseBusy) || errors.Is(err, knowledge_compile.ErrDatasetLeaseLost) ||
-		dao.IsLockConflict(err) {
+		errors.Is(err, forkrun.ErrLeaseUnavailable) || dao.IsLockConflict(err) {
 		return common.CodeConflict
 	}
 	return common.CodeServerError

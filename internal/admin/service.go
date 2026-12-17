@@ -292,6 +292,16 @@ func (s *Service) GetUserDetails(ctx context.Context, username string) (map[stri
 	}, nil
 }
 
+// userDeleteRefusal is a user delete refused before anything is deleted: the
+// user is unknown or ambiguous, still active, or an admin account. code is the
+// answer the admin route gives it.
+type userDeleteRefusal struct {
+	code    common.ErrorCode
+	message string
+}
+
+func (e *userDeleteRefusal) Error() string { return e.message }
+
 // DeleteUser delete user with cascade delete of all related data
 // Parameters:
 //   - username: email address of the user to delete
@@ -305,23 +315,23 @@ func (s *Service) DeleteUser(ctx context.Context, username string) (*servicepkg.
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	if len(userList) == 0 {
-		return nil, fmt.Errorf("user '%s' not found", username)
+		return nil, &userDeleteRefusal{common.CodeNotFound, fmt.Sprintf("user '%s' not found", username)}
 	}
 
 	if len(userList) > 1 {
-		return nil, fmt.Errorf("exist more than 1 user: %s", username)
+		return nil, &userDeleteRefusal{common.CodeBadRequest, fmt.Sprintf("exist more than 1 user: %s", username)}
 	}
 
 	user := userList[0]
 
 	// Check if user is active - cannot delete active users
 	if user.IsActive == "1" {
-		return nil, fmt.Errorf("user '%s' is active and can't be deleted. Please deactivate the user first", username)
+		return nil, &userDeleteRefusal{common.CodeBadRequest, fmt.Sprintf("user '%s' is active and can't be deleted. Please deactivate the user first", username)}
 	}
 
 	// Check if user is superuser - cannot delete admin accounts
 	if user.IsSuperuser != nil && *user.IsSuperuser {
-		return nil, fmt.Errorf("user '%s' is admin account and cannot be deleted", username)
+		return nil, &userDeleteRefusal{common.CodeForbidden, fmt.Sprintf("user '%s' is admin account and cannot be deleted", username)}
 	}
 
 	deletion := servicepkg.UserDeletionService{}
