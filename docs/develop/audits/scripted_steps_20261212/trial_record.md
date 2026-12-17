@@ -467,3 +467,21 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   brief's T7 cell named two sites, the code had eight. For U7d's brief, each order or placement cell enumerates every
   site of its form (count them in the code), with one mutant per form. U7c's fold cost about 10 min of
   implementer time against a review of about 6 min.
+
+## RC-787 U1 (2026-12-17, lab session 17j)
+
+- **Unit:** delete lease primitive, keeper, wiki-dirty revoke and check, dirty-write fence lease check, two-phase
+  kc-row creation guard. Brief `rc787_kc_delete_fence_20261217/brief_u1.md` (`dea7715a21`), gate `rc787u1_gate.sh`.
+- **Implementer:** Sonnet, one run, no STOP. 301.7k subagent tokens, 95 tool uses, 38.3 min wall (launched
+  16:14Z). Commit `22f86d6575` on `rc787/u1`: 26 files, +1962/-51.
+- **Pins:** 26 cells (ku 16, tu 3, ki 7), all PASS by name. **Mutants 27/27 KILLED** (G6's forced deadlock fires).
+- **Brief challenges / deviations (6, for the review):** `LiveOperationLease` exported beyond frozen §B (the `task`
+  fence needs it); 3 production seams (`leaseNow`, `publishPhase2Hook`, `wikiDirtyClaimHook`); G6 deadlock forced
+  by a third transaction; `Release` also cancels `leaseCtx`; 2 extra task fixtures needed the kc table; 2 mutants keep
+  the read and ignore it rather than remove it.
+- **Lead artifact check:** commit present, tree clean (only `.codegraph/`), `mutants.tsv` 27 rows all KILLED; the 17
+  changed existing test files add `seedKnowledgebases`/kc-table migrations only, no assertion changed.
+- **UNVERIFIED by the implementer:** `build.sh --go` + mode help + `ld.lld`; Serena (unavailable to the agent);
+  K3/K4/D10b timing margins (~200 ms).
+- **Parallel lead work during the run:** U2/U3 briefs + shared gate `rc787u23_gate.sh` (`3e926269b0`), Terra review
+  r1 SHIP WITH FIXES (12 findings; Codex covered the gate only, the fallback reviewer the rest), folded `6927cf75ee`.
