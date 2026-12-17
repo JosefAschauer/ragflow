@@ -449,6 +449,16 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       the user's API key or beta token, which keep the whole protected API until the delete commits.
 
     The tally below includes them.
+  - **Operator decision and prod relay (17j, 2026-12-17):**
+    - RC-798 lab C provisional → **A** (operator: fix before go-live). The fix plan goes to `Mythos_session`.
+    - Prod B4 (branch `rc788/b4`, gate-green, NOT LIVE): RC-788, RC-334 (with RC-794), RC-795 and RC-797 are fixed
+      there. Each entry carries the prod status; the lab classes do not change.
+    - New from prod's B4 Sol r1 code review, all lab D after a Go twin check: RC-799 (prod B; a raise after
+      `finish_cb` sets a finished row to -1), RC-800 (prod C; a cancel between the flag read and the 1.0 write
+      ends DONE), RC-801 (prod C; the TOC worker outlives its handler; lab D provisional, Go twin only partly
+      read).
+
+    The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -460,13 +470,13 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | State | Count |
 |---|---|
 | DONE in the lab | 172 |
-| A | 2 |
+| A | 3 |
 | B | 9 |
-| C | 176 |
-| D | 113 |
+| C | 175 |
+| D | 116 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **476** |
+| **all records** | **479** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -6408,6 +6418,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - (e) a duplicate XADD (`queue_product` retries, `redis_conn.py:410-419`) is a new entry, read at once, and
         can run concurrently with the first copy. A >=1 drop does not reach it.
     - Prod: **B** (latent; prod's class for RC-794). Fix: unit B4, with RC-788.
+    - **Prod status (relay 2026-12-17): FIXED on branch `rc788/b4`, NOT LIVE** (a finished row is never received
+      again). Commits `cf0762d35e` (build), `d8e6b3da45` (cross-unit pins, 7/7 mutants killed), `d49f16c941`
+      (review and gate record); invariant 340; Sol r1 SHIP WITH FIXES, no code change; full gate EXIT=0, 159 steps.
+      Live at the operator's executor-restart cutover (B4 plan §11 "§6 r2"). Record:
+      `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_terminal_exits.md` (prod tree).
     - Lab: **D** (unchanged; Go owns the route). The vendored loop is not on a lab path (RC-788). Go reads
       (lead-read 2026-12-17):
       - Ingestion tasks: a `COMPLETED`, `STOPPED` or `FAILED` row is acked without running
@@ -14488,6 +14503,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Two more swallowing terminal writers: `set_progress` swallows every DB error (`task_executor.py:324-325`),
         so the `handle_task` `except` at `:3613` never sees one; `Pipeline.callback` (`rag/flow/pipeline.py:102`,
         try/except `:107-108`).
+    - **Prod status (relay 2026-12-17): FIXED on branch `rc788/b4` (settle-then-ack), NOT LIVE.** Commits
+      `cf0762d35e`, `d8e6b3da45`, `d49f16c941`; invariant 340; Sol r1 SHIP WITH FIXES (no code change; its new
+      items are RC-799, RC-800 and RC-801); full gate EXIT=0, 159 steps (15:52-16:46Z). Live at the operator's
+      executor-restart cutover. Records: `rc788_b4_plan.md`, `rc788_b4_terminal_exits.md`,
+      `rc788_b4_code_review_sol_r1.md` (prod `docs/develop/audits/aftermath_cleanup_20261204/`).
       - Minor, not numbered: the memory branch's `task_obj.to_dict()` on None (`task_executor.py:407-408`) leaves a
         pending message for a gone row, and `set_progress` does not raise a cancel during a DB error (`:314-318`).
       - The lab-set prod B below stands on the latent basis (prod relayed no class change; the B4 fix is planned).
@@ -14651,6 +14671,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Effect: unless every component traced 1, the row is acked below 1, and the document waits on it
       (invariant 170).
     - Prod: proposed latent, pre-existing; class left to prod. Fix: inside B4's ack-site check, with a pin.
+    - **Prod status (relay 2026-12-17): FIXED on branch `rc788/b4`, NOT LIVE** (an empty dataflow output now ends at
+      1.0). Commits and gate as RC-788.
     - Lab: **D** (light, lead-read).
       - The vendored shape is not on a lab path: the effect needs a prod task row acked by `handle_task`'s ack
         site, which no lab mode reaches (RC-788's call-path evidence). `DataflowService.run_dataflow` is called from
@@ -14715,6 +14737,15 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       to FAIL. With B4's U4 drop at `>= 1`, a crash in that window would end DONE with no chunks.
     - Prod: fixed inside B4 plan r2, in the same commit. `ctx.progress_cb` is capped with `cap_done_progress`, and a
       new `ctx.finish_cb` is the only path that writes 1.0. Class left to prod.
+    - **Prod status (relay 2026-12-17): FIXED on branch `rc788/b4`, NOT LIVE.** Commits and gate as RC-788. Prod's
+      terminal-exit enumeration (T§6) confirms the standard-ingestion writers of an early 1.0 from the parser
+      callback before embedding and indexing: OpenDataLoader (`deepdoc/parser/opendataloader_parser.py:657`) and
+      PaddleOCR (`paddleocr_parser.py:350`), both via `rag/app/naive.py`, and `rag/app/resume.py:2520`;
+      `visual_graph.py:2272` writes an early 1.0 too, harmless; `refresh_depicted_in_for_kb` has no production
+      caller. B4's U6 cap writes every `progress_cb` value at or above 1 as 0.99.
+    - Prod's Go-twin question (do lab parser callbacks write 1.0 to the task row?): no. The Go task row's terminal
+      state is written only by the completion transition (see the lab entry below); only `document.progress`, the
+      display half, can reach 1 early.
     - Lab: **C** (light, lead-read 2026-12-17).
       - Go twin, the display half: the upstream Go pipeline sets the sink total to the canvas component count
         (`internal/ingestion/pipeline/pipeline.go:280`). `runProgress.Percent` reaches 1 once every component exits
@@ -14779,12 +14810,50 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Prod adds RC-798 to its Mythos security plan (the operator's R5 security question).
     - Runtime (2026-12-17, lab MySQL, read-only): 4 users, all active; 2 API tokens, both with a beta key, both
       owned by active users. Latent.
-    - Lab: **C, provisional.** Its reach is an ordinary admin action, not a race. Whether it moves to A (fix before
-      go-live) is the operator's call. A fix plan is a security plan and goes to `Mythos_session` once the operator
-      approves it.
+    - Lab: **A (operator, 2026-12-17: fix before go-live; was C provisional).** Its reach is an ordinary admin
+      action, not a race. The fix plan is a security plan and goes to `Mythos_session`.
       - Trigger: the first deactivated user who holds an API key or beta token.
       - It closes RC-779's and RC-791's only Go writer.
-    - Next free register number: **RC-799**.
+  - **RC-799 (prod, pre-existing, latent; relayed 2026-12-17 from prod's B4 Sol r1 code review,
+    `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_code_review_sol_r1.md`, verified by the prod lead): a
+    raise after `finish_cb` sets a finished task row back to -1.**
+    - Where: the dataflow exits call `finish_cb`, then `_record_pipeline_log`
+      (`rag/svr/task_executor_refactor/dataflow_service.py:133-136`, `:152-153`, `:201` then `:205`). If the log
+      write raises (for example the canvas was deleted mid-run), `handle_task`'s `except` calls `set_progress(-1)`
+      (`task_executor.py:3706`). The -1 guard is only `progress != -1` (`_progress_update_condition`,
+      `api/db/services/task_service.py:195-196`), so it matches a row at 1.0 and the document can go to FAIL.
+    - Pre-existing on the full-indexing exit; on RC-795's two new exits the end state is unchanged (-1).
+    - Reach: the dataflow ingestion path of every dataflow task.
+    - Prod: **B** (latent, proposed by prod). Fix: class-wide (the failure write must not move a row at 1 or above,
+      or no post-finish step may raise), its own unit.
+    - Lab: **D** (lead-read 2026-12-17). The vendored `handle_task` is not on a lab path (RC-788's call-path
+      evidence). Go twin closed: `validateTransition` has no case for `COMPLETED`
+      (`internal/service/ingestion_task_service.go:1068-1090`), so the panic recover's `markFailed` after a
+      completion (`internal/ingestion/service/ingestion_service.go:1420`) is refused and the row stays COMPLETED.
+      That recover still records a FAIL pipeline log over the COMPLETED run (`:1421`); cosmetic, not numbered.
+  - **RC-800 (prod, pre-existing, latent; same relay): a cancel that lands between the cancel-flag read and the 1.0
+    write still ends the task DONE.**
+    - Where: `set_progress` (`task_executor.py:380`, then the update) and B4's `_write_intent` (`:300-301`). The
+      cancel API sets the flag only for received rows (`api/apps/restful_apis/task_api.py:115`), so the user's
+      cancel "succeeds" while the task ends DONE.
+    - Reach: every task's final write.
+    - Prod: **C** (latent, proposed by prod). Fix scope: a cancel-aware predicate on the 1.0 write.
+    - Lab: **D** (lead-read 2026-12-17). The vendored loop is not on a lab path (RC-788). Go twin closed: a stop
+      moves the row RUNNING → STOPPING (`validateTransition`), and the completion is a transition from RUNNING, so it
+      fails and `settleToTerminal` settles STOPPING to STOPPED
+      (`internal/ingestion/service/ingestion_service.go:1296-1356`).
+  - **RC-801 (prod, pre-existing, latent; same relay): the TOC worker outlives its handler.**
+    - Where: the cancel return and the insert-failure return (`task_handler.py:1100-1112`) come before
+      `_process_toc_thread` (`:1152`), so `asyncio.to_thread(_build_toc)` keeps running and calling `progress_cb`
+      after the handler returned. With B4 it also re-records `_TERMINAL_INTENT` after the pop (a recorded B4 gap:
+      one dict entry per such task; a later same-id run with no terminal attempt gets `FAILURE_SETTLE_MSG` instead
+      of `CONTRACT_BREACH_MSG`, both -1, nothing wrongly acked).
+    - Reach: the naive parser with `toc_extraction` on, cancelled or insert-failed.
+    - Prod: **C** (latent, proposed by prod).
+    - Lab: **D, provisional** (lead-read 2026-12-17). The vendored handler is not on a lab path (RC-788). Partial
+      Go twin check: `internal/ingestion/forkindex/toc.go` is the TOC point's commit gate and starts no goroutine.
+      Not traced: which Go step produces the TOC on a fork run, and whether it can outlive `runDocumentTask`.
+    - Next free register number: **RC-802**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
