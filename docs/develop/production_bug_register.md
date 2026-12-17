@@ -444,6 +444,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - New, prod relay from B4 plan r2: RC-797 (prod latent, fixed in B4 r2; lab C). A sub-stage can write progress
       1 before indexing. In the Go upstream pipeline only the document progress bar is affected; the DONE state
       waits for `completeTask`.
+    - RC-779/RC-791 trace (classes unchanged): in the community build the only Go writer into a deleted user's
+      tenant is that user's own API key. New: RC-798 (lab C, provisional; prod twin): deactivation does not revoke
+      the user's API key or beta token, which keep the whole protected API until the delete commits.
 
     The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -459,11 +462,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 172 |
 | A | 2 |
 | B | 9 |
-| C | 175 |
+| C | 176 |
 | D | 113 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **475** |
+| **all records** | **476** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14158,7 +14161,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         `ResolveBetaAPIToken` use, loads the user by the token's `user_id`. It checks that the user exists and that
         `access_token` is not empty, never `is_active`. An `INVALID_` token is not empty.
       - So an inactive user's API key or beta token still authenticates.
-      - Not traced: that the Go dataset-create route reached this way writes into the deleted user's tenant.
+      - Traced 2026-12-17 (lab, lead-read, source only): the Go creator can only be the inactive user's API key.
+        - `POST /api/v1/datasets` (`router.go:419`) sits under `AuthMiddleware`. The beta group (`router.go:226-257`)
+          has no dataset create.
+        - In the community build `resolveUserAuthTenant` is the `!ee` stub returning `""` (`service/stub.go:330`).
+          So `CreateDataset` falls back to `tenantID = userID` (`dataset/crud.go:86-89`) and inserts that tenant
+          (`:283-285`).
+        - A team member's create therefore lands in the member's own tenant, never in the deleted user's: the prod
+          correction holds for Go.
+        - The tenant check reads only `user_tenant.status` (`permission/database_source.go:42`, `:62`). The owner row
+          lives until the delete transaction.
+      - The revocation gap behind this is its own entry: RC-798.
   - **RC-780 (prod, pre-existing; same relay): an exception after the dataset row delete makes a retry skip the
     cleanup.**
     - Where: in `delete_user_data`, a failure after the dataset row delete leaves the user in place. A retry reads
@@ -14580,6 +14593,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod: **D** (prod does not run Go).
     - Lab: **C** (light). It pairs with RC-779's lab residual: the Go user delete reads the datasets once
       (`user_delete.go:350-361`). Admin-only trigger, no census use.
+    - 2026-12-17 trace (RC-779's lab text): in the community build the only racing inserter is the inactive user's
+      own API key, because the dataset tenant falls back to the caller's user id. Closing RC-798 closes this
+      route's writer.
   - **RC-792 (lab Go, with a prod twin for `file_commit`; pre-existing; found by the RC-787 trace 2026-12-17,
     lead-read plus runtime reads): the dataset delete leaves the dataset's knowledge-compile scheduler rows and wiki
     page commit rows.**
@@ -14716,7 +14732,49 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Not read: whether the web document list derives DONE from `progress` rather than `run`.
       - Trigger: any Go or web reader that takes `progress >= 1` as done, or the unit that next touches the
         progress sink.
-    - Next free register number: **RC-798**.
+  - **RC-798 (lab Go, with a prod twin; pre-existing; found by the RC-779/791 trace 2026-12-17, lead-read, source
+    only, not exercised): deactivating a user does not revoke their API key or beta token.**
+    - Where: `resolveAPITokenIdentity` (`internal/service/user.go:820-840`) is shared by `ResolveAPIToken` and
+      `ResolveBetaAPIToken`. It loads the token's user and checks only that the user exists and that `access_token`
+      is not empty, never `is_active`.
+      - Deactivation (`internal/admin/service.go:424-435`) sets `is_active = 0` and rewrites `access_token` to
+        `INVALID_…`, which is not empty. It touches neither `api_token` nor `user_tenant`.
+      - The permission layer reads membership from `user_tenant.status` only (`permission/database_source.go:42`,
+        `:62`; `policy.go:653`, `:719`), not `user.is_active`.
+    - Reach (every resolver of the two functions):
+      - `AuthMiddleware` (`handler/auth.go:166-174`) covers the whole protected `/api/v1` surface. That includes
+        dataset, document, chat, file and agent writes, and the resources of every team the user belongs to. It
+        also includes `POST /api/v1/system/tokens` (`router.go:742`): in the community build `allowAPIKeyCreation`
+        is `true` (`handler/stub.go:42`), so the key can mint further keys.
+      - `BetaAuthMiddleware` (`auth.go:114`, `:129`): the bot completion, retrieval and preview routes, and agent
+        file upload (`router.go:226-257`).
+      - `ResolveMCPUser` (`auth.go:50`), the upstream retrieval identity (`server/api/fork_retrieval.go:289`) and
+        the search-bot handler (`handler/searchbot.go:482`).
+      - The only handler that reads `auth_via_api_token` (`handler/memory.go:522`) changes the effective user id;
+        it does not refuse.
+    - Duration: from deactivation until the user delete commits. The token rows go only in that transaction
+      (`user_delete.go:1353`, by `tenant_id`). `DeleteUser` refuses an active user (`admin/service.go:318`), so
+      every delete passes through this window, `preStage` included. A user deactivated and never deleted keeps
+      key access indefinitely.
+    - Sessions: password login refuses an inactive user (`LoginByEmail`, `service/user.go:323`; it is the only
+      routed user login, `/auth/login` at `router.go:198`, and the admin login also calls it). The JWT is revoked
+      by the `INVALID_` rewrite, because `ResolveAccessToken` looks the user up by `access_token`.
+      - Not closed: `completePasswordLogin` writes the new token under `id = ? AND password = ?` only
+        (`user.go:337-339`). A login that read `is_active = 1` before a concurrent deactivation can still write a
+        valid token afterwards. Not exercised.
+      - Aside, not a defect here: `UserService.Login` checks `status`, not `is_active` (`user.go:290`), but
+        `UserHandler.Login` has no route in this tree. The enterprise router was not read.
+    - Prod twin (prod relay 2026-12-16, RC-779 correction, not re-read here): the API-key path
+      (`api/apps/__init__.py:218-229`) and the beta path (`:181-185`) do not check `is_active`. Prod class left to
+      prod; latent there (12 users, 0 inactive).
+    - Runtime (2026-12-17, lab MySQL, read-only): 4 users, all active; 2 API tokens, both with a beta key, both
+      owned by active users. Latent.
+    - Lab: **C, provisional.** Its reach is an ordinary admin action, not a race. Whether it moves to A (fix before
+      go-live) is the operator's call. A fix plan is a security plan and goes to `Mythos_session` once the operator
+      approves it.
+      - Trigger: the first deactivated user who holds an API key or beta token.
+      - It closes RC-779's and RC-791's only Go writer.
+    - Next free register number: **RC-799**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
