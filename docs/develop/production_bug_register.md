@@ -441,8 +441,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       pre-run save. A direct API call runs the newest version row, not the draft.
     - New: RC-796 (lab C): every web debug Run mints a version row. At the 64-version cap the Run is blocked, and
       documents with an empty pin parse the debug DSL next.
+    - New, prod relay from B4 plan r2: RC-797 (prod latent, fixed in B4 r2; lab C). A sub-stage can write progress
+      1 before indexing. In the Go upstream pipeline only the document progress bar is affected; the DONE state
+      waits for `completeTask`.
 
-    The tally below includes it.
+    The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -456,11 +459,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 172 |
 | A | 2 |
 | B | 9 |
-| C | 174 |
+| C | 175 |
 | D | 113 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **474** |
+| **all records** | **475** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14680,7 +14683,40 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       go-live users, or the next unit that touches canvas versions or `useSaveGraph`.
     - Prod: not classified. The prod Run path dedupes and trims, so effect (a) is lab-only. Whether (b) applies in
       prod is not read.
-    - Next free register number: **RC-797**.
+  - **RC-797 (prod, pre-existing, latent; relayed 2026-12-17 from prod's B4 plan r2 §11,
+    `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_plan.md`, Sol r2 `rc788_b4_plan_review_sol_r2.md`): a
+    task row can reach progress 1 from a sub-stage before indexing, so the document shows DONE early.**
+    - Prod writers (verified by prod in source):
+      - doc-backed dataflow: `Pipeline.callback` sums component trace progress, each component reporting 1
+        (`rag/flow/pipeline.py:85-102`, `rag/flow/base.py:46`), before `_embed_chunks` and `_insert_chunks`
+        (`dataflow_service.py:151`, `:177`);
+      - standard chunking: the resume parser's `callback(1.0)` (`rag/app/resume.py:2520`) through the uncapped
+        `ctx.progress_cb` (`chunk_builder.py:112`). PaddleOCR and OpenDataLoader are suspected;
+      - standalone RAPTOR writes `(x+1)/len(doc_ids)` (`raptor_service.py:232`) before insert and credit
+        (`task_handler.py:507-534`);
+      - the dataflow embed loop at a non-default `EMBEDDING_BATCH_SIZE`.
+    - Effect (prod): `_sync_progress` can show the document DONE before its chunks exist. A later failure flips it
+      to FAIL. With B4's U4 drop at `>= 1`, a crash in that window would end DONE with no chunks.
+    - Prod: fixed inside B4 plan r2, in the same commit. `ctx.progress_cb` is capped with `cap_done_progress`, and a
+      new `ctx.finish_cb` is the only path that writes 1.0. Class left to prod.
+    - Lab: **C** (light, lead-read 2026-12-17).
+      - Go twin, the display half: the upstream Go pipeline sets the sink total to the canvas component count
+        (`internal/ingestion/pipeline/pipeline.go:280`). `runProgress.Percent` reaches 1 once every component exits
+        (`service/progress_tracker.go:96-115`), and the sink flushes it into `document.progress`
+        (`service/progress_sink.go:164-189` → `UpdateRunState`). That happens before the executor's index write
+        (`ingestion/task/pipeline_executor.go:491`). So a non-fork document can show progress 1.0 while its chunks
+        are still being written.
+      - Not the DONE half. The Go task row's terminal state is written only by `completeTask` after
+        `runDocumentTask` returns (`service/ingestion_service.go:1070`, `:1130`), and a failure writes FAIL
+        (`:1104-1110`).
+      - The one Go reader found that keys on `document.progress == 1`, the enrichment `current()` check, also
+        requires the parse task COMPLETED (`forkrun/enrichment.go:481`, `:492-494`).
+      - Fork profile: the step total is `2*len(plan.Ranges)` (`forkrun/runner.go:465`), and each range's last step
+        follows `indexRange` and `CompleteRange` (`:510-525`). Its 1 therefore comes after indexing.
+      - Not read: whether the web document list derives DONE from `progress` rather than `run`.
+      - Trigger: any Go or web reader that takes `progress >= 1` as done, or the unit that next touches the
+        progress sink.
+    - Next free register number: **RC-798**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
