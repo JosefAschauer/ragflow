@@ -14767,6 +14767,16 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod twin (prod relay 2026-12-16, RC-779 correction, not re-read here): the API-key path
       (`api/apps/__init__.py:218-229`) and the beta path (`:181-185`) do not check `is_active`. Prod class left to
       prod; latent there (12 users, 0 inactive).
+    - Prod relay 2026-12-17 (prod's reading, not exercised): **prod class latent B (security).**
+      - The API-key path (`api/apps/__init__.py:220-229`) and the beta path (`:179-188`) check only
+        `status=VALID`. Only `login_user` checks `is_active` (`:314`).
+      - The prod login race is worse than the lab's. `user_api.py:116-131` reads the user, checks `is_active`, sets
+        `access_token` and `last_login_time`, and calls `user.save()`.
+      - `BaseModel` does not set `only_save_dirty`, so peewee writes the whole row by id. A deactivation that
+        commits between that read and the save is overwritten back to `is_active = 1`, which re-activates the user.
+      - The lab's `completePasswordLogin` writes only `access_token` and `last_login_time`, so `is_active = 0`
+        stays. Its residual is the valid JWT noted above.
+      - Prod adds RC-798 to its Mythos security plan (the operator's R5 security question).
     - Runtime (2026-12-17, lab MySQL, read-only): 4 users, all active; 2 API tokens, both with a beta key, both
       owned by active users. Latent.
     - Lab: **C, provisional.** Its reach is an ordinary admin action, not a race. Whether it moves to A (fix before
