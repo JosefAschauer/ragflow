@@ -6,8 +6,8 @@ This replaces 17v. **The next free register number is RC-811.** The 12c rules st
 ## Done this session
 
 - **Lab deploy of `6805668b33`** (binary `4e5dd488…`). Ledger checkpoint 17w has every figure.
-  - Preflight: 0 active ingestion tasks, and no `artifact_enrichment` rows. There were 7 idle orphan kc rows, all
-    `completed` and unclaimed, which design §7 accepts.
+  - Preflight: 0 active ingestion tasks, and no `artifact_enrichment` rows. 7 orphan kc rows, all `completed` and
+    unclaimed. Backlog and inflight orphans: 0.
   - Backups: the DB dump `ragflow-go-lab/backups/ragflow_go.pre-rc787-20261217T215016Z.sql`, and the old binary
     `backups/ragflow_server.pre-rc787-20261217T215016Z` (`bc9f9f71…`).
   - The swap was `.new` + rename, then a recreate of api, ingestor and admin. No `--migrate`.
@@ -16,7 +16,8 @@ This replaces 17v. **The next free register number is RC-811.** The 12c rules st
   `SCRATCH=<dir>`):
   - Retrieval returned 30 chunks for each of the 3 datasets.
   - The throwaway dataset delete and the throwaway inactive-user delete both left 0 rows.
-  - The log scan found nothing.
+  - The log scan found 0 hits for `byte drift|traceback|panic`.
+  - A re-scan by the level column found 0 `error` lines and 3 start warnings, all known.
 - **RC-810 registered** (lab C, Low): the admin user delete answers a refused precondition (an active user, etc.)
   with code 500. The tally is 488.
 - **Cleanup:** the `rc787/{u1,u2,u3,u5,merge}` branches and their five worktrees are deleted.
@@ -24,7 +25,8 @@ This replaces 17v. **The next free register number is RC-811.** The 12c rules st
 ## Next
 
 1. Push spike only with the operator's OK. It is unpushed, and the spike branch has no upstream.
-2. Optional RC-810 fix: map the admin delete refusals to 4xx in `deleteUserErrorCode`, with a pin.
+2. Optional fix for RC-810 and RC-804 together: map the admin delete refusals and the fork lease to 4xx/409 in
+   `deleteUserErrorCode` (RC-804 also covers the dataset route), with pins.
 3. Check the prod twins of RC-809 and RC-810, and relay them if they exist.
 
 ## Carried (unchanged from 17v)

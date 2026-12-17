@@ -81,5 +81,5 @@ echo "== Log scan (byte drift|traceback|panic) $(date -u +%FT%TZ)"
 for s in api ingestor admin; do
   c=ragflow-go-app-$s-1
   L=$(timeout 30 docker logs "$c" 2>&1)
-  echo "$s: lines=$(printf '%s\n' "$L" | wc -l) hits=$(printf '%s\n' "$L" | grep -ciE 'byte drift|traceback|panic') errors=$(printf '%s\n' "$L" | grep -ciE '"level":"error"|level=error|\[ERROR\]| ERROR ') restarts=$(timeout 10 docker inspect -f '{{.RestartCount}}' "$c")"
+  echo "$s: lines=$(printf '%s\n' "$L" | wc -l) hits=$(printf '%s\n' "$L" | grep -ciE 'byte drift|traceback|panic') errors=$(printf '%s\n' "$L" | awk -F'\t' '$2=="error"||$2=="fatal"||$2=="dpanic"' | wc -l) restarts=$(timeout 10 docker inspect -f '{{.RestartCount}}' "$c")"
 done

@@ -15211,6 +15211,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Pre-existing: the refusals predate RC-787. U3 added the 409 mapping and left the rest as it was.
     - Lab: **C**, Low. The refusal is correct and nothing is deleted. Only the code is wrong: a client cannot tell a
       precondition from a server fault. No pin.
+    - Related: RC-804 is a different error (the fork run lease) in the same `deleteUserErrorCode` mapping. Fix them
+      together.
     - Prod: twin not checked; there is no relay yet.
   - Next free register number: **RC-811**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two

@@ -6,8 +6,8 @@
   - 0 active `ingestion_task` rows.
   - Open `task` rows: only 4 `visual_graph_due` at progress 0 (idle markers). No `artifact_enrichment`.
   - Design §7 orphan count:
-    - 7 `knowledge_compile_docs` rows have no `knowledgebase` row. All are `completed` and unclaimed, the idle
-      residual the design accepts.
+    - 7 `knowledge_compile_docs` rows have no `knowledgebase` row. All are `completed`, with an empty
+      `claim_owner`.
     - Backlog and inflight orphans: 0.
 - **Swap:** the `bin-rc787m` sha matched M3 (`4e5dd488…`, LLD 20.1.8).
   - DB dump: `ragflow-go-lab/backups/ragflow_go.pre-rc787-20261217T215016Z.sql`.
@@ -21,7 +21,13 @@
   - Throwaway user (owning one dataset):
     - The delete while active was refused (code 500, registered as RC-810).
     - Deactivate, then delete: code 0. The user, kb and kc rows are all 0.
-  - Log scan of api, ingestor and admin: 0 hits for `byte drift|traceback|panic`, 0 error lines, 0 restarts.
+  - Log scan of api, ingestor and admin: 0 hits for `byte drift|traceback|panic`, and 0 restarts.
+  - The script's `errors=` pattern does not fit this log format (the level sits in the second tab column), so its 0
+    proves nothing.
+  - A re-scan by the level column, after the smoke, found 0 `error` lines. It found 3 `warn` lines, all at start: two
+    "Admin server is available", and the ingestor's known "embedding tokenizers unavailable".
+  - The script now scans by the level column.
+  - The admin log shows the user delete's post-commit bucket removals with no error.
 - **Register:** RC-810 (lab C, Low) is registered. The tally is 488 and the next free number is RC-811.
 - **Cleanup:** the five rc787 branches were each an ancestor of spike, and their five worktrees were clean apart from
   ignored build stubs. They were deleted with `branch -d` and `worktree remove`.
