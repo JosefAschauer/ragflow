@@ -386,7 +386,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     each entry). It adds RC-785 and RC-786 (prod C, lab D; latent) and attaches a failure-path variant to RC-321.
   - New, all light reach:
     - RC-779 (prod C, lab C);
-    - RC-777, RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
+    - RC-777 (prod C, lab C since 2026-12-17; was D): the user delete never cancels or waits for a live compile
+      claim;
+    - RC-778, RC-780, RC-782, RC-783 and RC-784 (prod C, lab D);
     - RC-781 (prod B, lab D);
     - RC-785 and RC-786 (prod C, lab D);
     - RC-787 (prod C, lab C since 2026-12-17; was D provisional): the dataset delete never cancels or waits for
@@ -410,7 +412,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 
     The tally below includes the move.
   - **New (2026-12-17):**
-    - RC-792 (lab Go only, lab C): the dataset delete leaves compile scheduler rows and `file_commit` rows (live:
+    - RC-792 (lab C; prod B since 2026-12-17, `file_commit` twin): the dataset delete leaves compile scheduler rows and `file_commit` rows (live:
       7 and 15 orphans);
     - from prod's unit B plan r3 (`1261ed985e`): RC-793 (prod B, lab D; a visual_graph index pause or wipe raises
       ValueError) and RC-794 (prod B, lab D; a redelivered row at progress 1 runs again; merged into RC-334 the
@@ -6403,7 +6405,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         pending retry (`internal/dao/memory_task.go:93-103`). An unacquired `COMPLETED` or `FAILED` row is acked
         without running (`internal/service/memory_extractor.go:150-153`).
       - Variant (e), a second message for a RUNNING row: inside one ingestor process `claimTask` refuses it, and the
-        duplicate only renews its broker lease (`ingestion_service.go:729-734`, `:1579-1587`). The claim is
+        duplicate only renews its broker lease (`ingestion_service.go:731-736`, `:1579-1587`). The claim is
         in-process; the lab runs one ingestor (`docker/compose.go-app.yml:142-156`), and a fork document's run
         also holds the L24 lease. Two ingestor processes on a non-fork dataset: not traced.
   - **RC-335:** dataset delete drops the vision collection (`dataset_api_service.py:669-672`) before the row-locked
@@ -14085,7 +14087,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
             user's files and datasets; `:1081-1086`, `:1186-1192`).
           - So the RC-787 writer list applies on this route too. An in-flight batch's wiki page commit
             (`recordWikiPageCommits` → `RecordPageEdit`) inserted after the transaction's read leaves orphan
-            `file_commit` rows. Its storage `Put` after the post-commit bucket removal recreates the bucket. Model
+            `file_commit` rows. INFERRED, narrower than on the dataset route: a merge insert admitted before the
+            commit whose `RecordPageEdit` lands after the post-commit bucket removal recreates the bucket.
+            `RecordPageEdit` re-reads no knowledgebase row before `storePageContent`
+            (`internal/service/file/file_commit.go:867-877`). Model
             spend runs before the knowledgebase-row read. Chunk writes are refused once the row is gone
             (`AdmitCreate`), with RC-787's create TOCTOU window (inferred).
           - Class C, same reasoning as RC-787 (orphans under ids no route selects, no wrong answer). The fix is
@@ -14420,6 +14425,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         landing (then port its shape).
         - Fix shape (not designed): under the scheduler's dataset lock, cancel the inflight claim and refuse or wait
           while a live lease is held. Then delete the scheduler and commit rows in the row transaction (RC-792).
+        - The user delete has the same gap (RC-777, lab C since 2026-12-17): the fix covers both delete routes.
     - Prod update (relay 2026-12-16, unit B plan r1 `643a1614a5`): B2 is now a KB-row-lock barrier.
       - Starters claim the task (insert plus pointer) under the dataset row lock before they publish.
       - `delete_dataset_rows` re-checks a pointer snapshot under the lock.
@@ -14449,8 +14455,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         try/except `:107-108`).
       - Minor, not numbered: the memory branch's `task_obj.to_dict()` on None (`task_executor.py:407-408`) leaves a
         pending message for a gone row, and `set_progress` does not raise a cancel during a DB error (`:314-318`).
-      - The prod B below stands on prod's reading (the B4 fix is planned), now on the latent basis; the class is
-        prod's to change.
+      - The lab-set prod B below stands on the latent basis (prod relayed no class change; the B4 fix is planned).
     - Prod: **B** (lab-set: active-latent, with stranded rows in prod data and a forever-refusal effect). Fix: unit
       B4 (its own enumeration and plan), ordered before B1 goes live.
     - Lab: **D** (2026-12-17, lead-read trace plus one runtime listing; was UNSETTLED).
@@ -14609,8 +14614,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       (invariant 170).
     - Prod: proposed latent, pre-existing; class left to prod. Fix: inside B4's ack-site check, with a pin.
     - Lab: **D** (light, lead-read).
-      - The vendored dataflow path is not on a lab path: `dataflow_service` runs only under the executor loop,
-        which no lab mode reaches (RC-788's call-path evidence).
+      - The vendored shape is not on a lab path: the effect needs a prod task row acked by `handle_task`'s ack
+        site, which no lab mode reaches (RC-788's call-path evidence). `DataflowService.run_dataflow` is called from
+        `task_handler.py:382-386` and `run_dataflow` from `do_handle_task` (`task_executor.py:3244`, `:3294`); no
+        lab ingestion row is run by them (lab rows are Go's, below).
       - Go: on a nil pipeline error `runTask` always reaches `completeTask`, whatever the chunk count
         (`internal/ingestion/service/ingestion_service.go:1070`, `:1113-1130`), and every `return true` follows a
         terminal write (RC-788).

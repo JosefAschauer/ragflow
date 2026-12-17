@@ -5,9 +5,10 @@ This replaces 17b. The next free register number is **RC-796**. The 12c rules st
 - Sonnet for coding agents;
 - Terra or Sol for round 1, Neon for round 2.
 
-Run `daily_budget.py` before every launch.
+Run `daily_budget.py` (with `python3`; the file is not executable) before every launch. On 2026-12-17 (17c end) it
+reported weekly 78 % with +20.5 headroom, exit 0.
 
-## Done this session (register only, commit `bc4e5ebd65`)
+## Done this session (register only, commits `bc4e5ebd65` and the follow-up fix commit after it)
 
 - The operator picked "trace RC-777's memory half".
   - **RC-777 lab D → C.** The KB-level half fired the entry's own condition:
@@ -30,8 +31,13 @@ Run `daily_budget.py` before every launch.
 - Tally: DONE 172, C 173, D 113, all records 473.
 - Prod got the numbers and the RC-777 result by SendMessage (no reply owed). Prod's memory notice: an append to
   `reference_agy_neon_headless_review.md`; no rule changed.
-- The RC-777 trace is lead-read and unreviewed (advisor-checked). A Sol review of the RC-777 and RC-334 entry text
-  is optional.
+- The RC-777 trace is lead-read and has no Codex review. The advisor checked it, and its follow-ups are folded in:
+  - header lines for RC-777 and RC-792;
+  - the user-route bucket recreate marked INFERRED (`RecordPageEdit` re-reads no KB row);
+  - RC-795's lab D rests on the unreached ack site;
+  - an RC-787 pointer to RC-777.
+
+  A Sol review of the RC-777 and RC-334 entry text is optional.
 
 ## Open lab traces
 
