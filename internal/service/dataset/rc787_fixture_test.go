@@ -18,7 +18,8 @@ import (
 // SQLite, which ignores FOR UPDATE: lock behaviour is pinned only in the
 // integration tier (rc787_*_mysql_integration_test.go).
 
-const rc787KB = "kb-1"
+// rc787KB has the dataset id form, so DeleteDatasets accepts it.
+const rc787KB = "0787000000004000a000000000000787"
 
 // rc787Store is the memory storage with test hooks in the removal steps. A
 // done context fails every call the way a real client does.
@@ -83,7 +84,7 @@ type rc787Fixture struct {
 	seamReached int
 }
 
-// newRC787Fixture seeds dataset kb-1 of tenant-1 with docs documents, each with
+// newRC787Fixture seeds dataset rc787KB of tenant-1 with docs documents, each with
 // an object, and one stray object in the bucket (so the bucket step runs). It
 // installs the memory storage with hooks and a real claimer on db.
 func newRC787Fixture(t *testing.T, db *gorm.DB, docs int) *rc787Fixture {

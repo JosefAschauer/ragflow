@@ -20,7 +20,8 @@ func (busyDatasetRunLock) Release(context.Context) bool                { return 
 // TestRC804_BusyRunLeaseAnswersConflict pins RC-804 on the dataset route: a
 // fork document whose run lease another holder has refuses the delete before
 // anything is removed, and the route answers a conflict (the message tells the
-// caller to retry), not a server error.
+// caller to retry), not a server error. It drives DeleteDatasets, whose code
+// DatasetsHandler.DeleteDatasets answers unchanged.
 func TestRC804_BusyRunLeaseAnswersConflict(t *testing.T) {
 	f := newRC787SQLFixture(t, 1)
 	if err := f.db.Create(&entity.ForkDatasetProfile{KbID: rc787KB, Profile: entity.ForkProfileV1}).Error; err != nil {
@@ -33,11 +34,11 @@ func TestRC804_BusyRunLeaseAnswersConflict(t *testing.T) {
 	t.Cleanup(func() { forkrun.RunLocks, forkrun.Purgers = previousLocks, previousPurgers })
 	useDatasetVGKeys(t, f.db, true)
 
-	_, err := f.del()
+	_, code, err := f.svc.DeleteDatasets(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), []string{rc787KB}, false)
 	if !errors.Is(err, forkrun.ErrLeaseUnavailable) {
 		t.Fatalf("delete over a busy run lease = %v, want ErrLeaseUnavailable", err)
 	}
-	if code := deleteDatasetErrorCode(err); code != common.CodeConflict {
+	if code != common.CodeConflict {
 		t.Fatalf("code %d, want CodeConflict", code)
 	}
 	f.requireRowsKept()
