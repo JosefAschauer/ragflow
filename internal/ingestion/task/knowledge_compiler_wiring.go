@@ -19,6 +19,7 @@ package task
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -470,6 +471,20 @@ func replaceDirtyWikiProducts(ctx context.Context, request knowledge_compile.Wik
 		// fails one of the three, and the write and its publish are skipped.
 		if dirty.Revision != request.Revision || dirty.State != entity.WikiDirtyStateRunning || dirty.ClaimOwner != request.Owner {
 			return nil
+		}
+		// A dataset under a restore or delete lease writes nothing: a claim whose
+		// lease check predates the lease can still reach its row after the delete
+		// revoked the claims. The refusal is an error, not nil, so the worker puts
+		// the row back to pending instead of deleting it, and the mark survives a
+		// delete that later fails. No lease row is no lease.
+		var lease entity.KnowledgeCompileDataset
+		if err := tx.Where("dataset_id = ?", request.DatasetID).First(&lease).Error; err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+		} else if knowledge_compile.LiveOperationLease(lease.ClaimOwner, lease.ClaimExpiresAt, time.Now()) {
+			return fmt.Errorf("%w: Wiki dirty compile of document %s refused: dataset %s is under a restore or delete lease",
+				knowledge_compile.ErrDatasetLeaseBusy, request.DocumentID, request.DatasetID)
 		}
 		current = true
 		return replaceLockedDirtyWikiProducts(ctx, request, rows, affectedSlugs, removedSlugs, activeStates, fullReplace)

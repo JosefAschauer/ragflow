@@ -87,7 +87,7 @@ func x6qSetupWith(t *testing.T, kb string, o x6qOpts, compiled ...map[string]any
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.CompilationTemplateGroup{},
-		&entity.CompilationTemplate{}, &entity.Document{}, &entity.WikiDocumentDirty{}); err != nil {
+		&entity.CompilationTemplate{}, &entity.Document{}, &entity.WikiDocumentDirty{}, &entity.KnowledgeCompileDataset{}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(forkmode.Set(true))

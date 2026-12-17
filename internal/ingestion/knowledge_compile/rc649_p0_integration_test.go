@@ -80,6 +80,7 @@ func rc649Setup(t *testing.T, kb string) *rc649Env {
 	if err := db.AutoMigrate(models...); err != nil {
 		t.Fatalf("fixture: migrate the scheduling tables: %v", err)
 	}
+	seedKnowledgebases(t, db, kb)
 	t.Cleanup(engine.InstallForIntegration(store.eng))
 	previous := nav.GetNavService()
 	nav.SetNavService(nlp.NewNavService(nil))

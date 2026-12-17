@@ -58,6 +58,7 @@ func TestRC649K4TerminalMidBatchFencesCommitOnMySQL(t *testing.T) {
 	sched := &mysqlHoldScheduler{mysqlScheduler: newScheduler(db, nil, "worker", time.Minute), hold: hold}
 	store := newRecordingStore()
 	const kb = "kb-k4m"
+	seedKnowledgebases(t, db, kb)
 	fencePublish(t, sched, kb, EventTypeCompleted)
 	for i := 1; i < maxClaimAttempts; i++ {
 		fenceClaim(t, sched, kb, 1)
@@ -101,6 +102,7 @@ func TestRC649K5aTakeoverBeforeCommitOnMySQL(t *testing.T) {
 	sched := &mysqlHoldScheduler{mysqlScheduler: newScheduler(db, nil, "worker", time.Minute), hold: hold}
 	store := newRecordingStore()
 	const kb = "kb-k5a"
+	seedKnowledgebases(t, db, kb)
 	fencePublish(t, sched, kb, EventTypeDeleted)
 	cr1 := fenceClaim(t, sched, kb, 1)
 	w1 := newFenceWorker(sched, store, "", nil)
@@ -148,6 +150,7 @@ func TestRC649K5cClaimWaitsForCompletionCommitOnMySQL(t *testing.T) {
 func claimWaitsForCommit(t *testing.T, kb string, ev EventType, content, wantOp string) {
 	t.Helper()
 	db := openOrderMySQL(t)
+	seedKnowledgebases(t, db, kb)
 	setFenceNav(t, nil)
 	sched := newScheduler(db, nil, "worker", time.Minute)
 	store := newRecordingStore()

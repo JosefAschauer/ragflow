@@ -48,7 +48,11 @@ func TestRC649N1bClearParseResultsSucceedsWhenOnlyNotifyFails(t *testing.T) {
 	}
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() { pool.Close() })
-	if err := schedDB.AutoMigrate(&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}); err != nil {
+	if err := schedDB.AutoMigrate(&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}, &entity.Knowledgebase{}); err != nil {
+		t.Fatal(err)
+	}
+	// The scheduler creates a scheduling row only for a dataset that has a knowledgebase row.
+	if err := schedDB.Create(&entity.Knowledgebase{ID: "kb-1", TenantID: "tenant-1", Name: "kb-1", EmbdID: "embd", CreatedBy: "user-1"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	// SetScheduler sets the publisher and the claimer together, so restoring

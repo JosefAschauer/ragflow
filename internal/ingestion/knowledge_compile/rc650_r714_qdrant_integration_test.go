@@ -142,6 +142,7 @@ func r714Setup(t *testing.T, kb string, o r714Opts) *r714Fix {
 		store = env.router
 	}
 	sched := newSQLTestScheduler(t)
+	seedKnowledgebases(t, sched.db, kb)
 	opts := []Option{WithStorage(store, docDB), WithDeduperFactory(func(context.Context, string) (Deduper, error) { return NewNoopDeduper(), nil })}
 	if o.reader != nil {
 		opts = append(opts, WithReader(o.reader))

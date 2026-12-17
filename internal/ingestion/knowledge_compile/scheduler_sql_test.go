@@ -27,6 +27,7 @@ func newSQLTestScheduler(t *testing.T) *mysqlScheduler {
 	if err := db.AutoMigrate(&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}); err != nil {
 		t.Fatal(err)
 	}
+	seedKnowledgebases(t, db, "kb")
 	return scheduler
 }
 
@@ -59,6 +60,7 @@ func TestSQLSchedulerPreservesDuplicatesAndClosedBatches(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	seedKnowledgebases(t, s.db, "other-kb")
 	if err := s.Publish(t.Context(), "other-tenant", "other-kb", "same", "doc_completed", nil, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -59,6 +59,7 @@ func rc653QdrantCell(t *testing.T, kb, finalStatus string, events ...EventType) 
 		Meta: map[string]any{"kind": "entity", "name": "Alpha", "entity_type": "concept"},
 	}
 	sched := newSQLTestScheduler(t)
+	seedKnowledgebases(t, sched.db, kb)
 	c := NewConsumer(sched,
 		WithStorage(env.eng, docDB),
 		WithReader(&fakeReader{products: []kccommon.Product{product}}),

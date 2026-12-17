@@ -95,6 +95,7 @@ func TestRC649T10FailedDatasetDoesNotStarveOnMySQL(t *testing.T) {
 		Updates(map[string]any{"priority": 10, "updated_at": time.Now().Add(-time.Hour)}).Error; err != nil {
 		t.Fatal(err)
 	}
+	seedKnowledgebases(t, db, "kb-b")
 	if err := s.Publish(t.Context(), "tenant", "kb-b", "b1", string(EventTypeCompleted), []string{"wiki"}, nil); err != nil {
 		t.Fatal(err)
 	}
