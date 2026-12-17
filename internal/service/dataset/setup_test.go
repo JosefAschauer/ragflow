@@ -61,6 +61,13 @@ func serviceTestModels() []interface{} {
 		&entity.TenantModelInstance{},
 		&entity.TenantModel{},
 		&entity.UserCanvas{},
+		// The dataset delete reads and deletes these (RC-787, RC-792).
+		&entity.KnowledgeCompileDataset{},
+		&entity.KnowledgeCompileBacklog{},
+		&entity.KnowledgeCompileInflight{},
+		&entity.WikiDocumentDirty{},
+		&entity.FileCommit{},
+		&entity.FileCommitItem{},
 	}
 	return append(models, datasetTestExtraModels()...)
 }
