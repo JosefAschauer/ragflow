@@ -15199,7 +15199,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Pre-existing: the base `c2d47af52d` has the same structure (`fail` at `:308`, `keeper.Add` at `:326`). RC-805
       did not change it.
     - Lab: **C**, Low. It needs a panic inside the pre-stage. No reproduction, and no pin.
-    - Prod: twin not checked; there is no relay yet.
+    - Prod: no twin found (17x, read-only at `ragflow_p1@84ef07d5f6`). Prod's user delete
+      (`api/db/joint_services/user_account_service.py` `delete_user_data`) has no delete lease or renewing
+      keeper: a grep of that file for `lease|keeper|renew` finds none. Basis: that one file. No relay.
   - **RC-810 (lab, 2026-12-17, RC-787 deploy smoke): the admin user delete answers a refused precondition with code
     500.**
     - Where: `DELETE /api/v1/admin/users/:username` on an active user. `Service.DeleteUser`
@@ -15213,7 +15215,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       precondition from a server fault. No pin.
     - Related: RC-804 is a different error (the fork run lease) in the same `deleteUserErrorCode` mapping. Fix them
       together.
-    - Prod: twin not checked; there is no relay yet.
+    - Prod: no twin (17x, read-only at `ragflow_p1@84ef07d5f6`). `admin/server/routes.py` `delete_user` answers the
+      active and superuser refusals of `delete_user_data` through `error_response(res["message"])` (HTTP 400, body
+      code -1). An unknown user raises `UserNotFoundError` (404), and a duplicate email an `AdminException` (400).
+      Only an unexpected exception gives 500. No relay.
   - Next free register number: **RC-811**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
