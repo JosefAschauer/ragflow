@@ -390,10 +390,15 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - RC-781 (prod B, lab D);
     - RC-785 and RC-786 (prod C, lab D);
     - RC-787 (prod C, lab D provisional): the dataset delete never cancels or waits for KB-level tasks;
-    - from prod's unit B plan r1: RC-788 (prod B, lab UNSETTLED), RC-789 (prod C, lab D), RC-790 (prod C, lab C)
-      and RC-791 (lab Go only, lab C).
+    - from prod's unit B plan r1: RC-788 (prod B, lab D since 2026-12-17; was UNSETTLED), RC-789 (prod C, lab D),
+      RC-790 (prod C, lab C) and RC-791 (lab Go only, lab C).
 
     The tally below includes them.
+  - **RC-788 lab UNSETTLED → D (2026-12-17):**
+    - No lab process runs the vendored `collect`/`handle_task`.
+    - No Go consumer acks after a failed terminal write.
+
+    Evidence is in the entry. The tally below includes the move.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -408,8 +413,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 2 |
 | B | 9 |
 | C | 170 |
-| D | 112 |
-| UNSETTLED | 3 |
+| D | 113 |
+| UNSETTLED | 2 |
 | parent, class follows its children | 2 |
 | **all records** | **469** |
 
@@ -14266,10 +14271,47 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       pointer. Reach: every executor.
     - Prod: **B** (lab-set: active-latent, with stranded rows in prod data and a forever-refusal effect). Fix: unit
       B4 (its own enumeration and plan), ordered before B1 goes live.
-    - Lab: **UNSETTLED.** Not traced:
-      - which lab consumer, if any, runs the vendored `task_executor.py` `collect`/`handle_task` (for example for
-        artifact-enrichment `task` rows);
-      - whether the Go ingestor acks after a failed terminal write.
+    - Lab: **D** (2026-12-17, lead-read trace plus one runtime listing; was UNSETTLED).
+      - The vendored loop is not on any lab path.
+        - The lab runs only the Go modes `--api`, `--ingestor` and `--admin` (`docker/compose.go-app.yml:82`, `:156`,
+          `:193`). `docker top` on 2026-12-17 showed:
+          - the API: `ragflow_server --api` with the `canonical_{query,probe,validate,admit,answer}.py` children;
+          - the ingestor and admin: the Go binary only;
+          - `chat-stub`: `chat_stub.py serve`;
+          - `web`: nginx.
+        - `collect`/`handle_task` are reached only from `task_manager` → `main()`, under `if __name__ ==
+          "__main__"` (`vendor/rag/svr/task_executor.py:3618-3626`, `:3908`, `:4038`).
+        - The sidecar imports the module only through `_import_executor` (`canonical_bootstrap.py:598`, `:722`).
+          Both sites then install a closed `REDIS_CONN` and a denying `set_progress` (`:606`, `:614`, `:725-726`).
+        - No sidecar module calls `collect`, `handle_task`, `settle_stalled_task` or `report_status`.
+        - Lab artifact-enrichment rows are run by Go (below), not by the executor.
+      - Go twin: no consumer on `tasks.RAGFLOW` acks after a failed terminal write. Publishers: `ingestion_task`,
+        `memory`, `fork_enrichment` and the admin ingestion test.
+        - **Ingestion tasks:** the ingestor settles on the DB status after the body (`ingestion_service.go:1435-1440`,
+          `safeGetTerminal`).
+          - A failed `markFailed` or `markStopped` returns false, which leads to a nack (`:1017-1044`).
+          - Every `runTask` `return true` comes after a successful `completeTask`, `markStopped` or `markFailed`
+            (`:1049-1172`, `:1184-1199`). The bool fallback used when the DB read fails cannot ack a failed write.
+          - On an identity error the ingestor acks only after `markFailed` succeeds (`:714-719`).
+          - A failed STOPPING finalize returns an error and is nacked (`ingestion_task_service.go:421-426` → `:691`).
+            An unknown status is also an error.
+        - **Fork enrichment:** an error from `Finish` is nacked (`fork_enrichment.go:177-181`). A lost lease writes no
+          terminal and is nacked (`:162-172`).
+          - The ingestor's fork sweep (`fork_document.go:535-548`, started at `ingestion_service.go:350`) re-queues
+            stale `[0,1)` rows (`forkrun/enrichment.go:588`). Prod has no such sweep.
+        - **Memory:** when the failure write errs, the delivery is left unsettled (`memory_extractor.go:232-236`,
+          `:262-263`).
+          - `Complete` and `MarkFailed` close `memory_task` and the `task` row in one transaction
+            (`dao/memory_task.go:192-210`, `:268-288`).
+          - A failed `Complete` returns an error, not an ack (`memory_extractor.go:393-399`).
+      - Same shape, display-only, not numbered: the knowledge-compile consumer writes its terminal
+        `pipeline_operation_log` event after the backlog `Ack`, and only warns on failure
+        (`knowledge_compile/consumer.go:353-357`).
+        - The log row then stays open, but no reader found refuses on it. The `operation_status` filters are list
+          filters (`dao/pipeline_operation_log.go:97`, `:150`).
+        - A new claim gets a new log id (`dataset_log.go:253`).
+      - Noted, by design: the admin pull endpoint with `AckPolicy=ACK` acks without any row write
+        (`admin/handler.go:1116-1123`). It is an explicit operator drain, not a failed settle.
   - **RC-789 (prod, pre-existing; same relay, Sol r1 F6c): an index pause leaves a received worker unrecorded.**
     - Where: the `delete_index` pause writes -1 and clears the dataset's `*_task_id`
       (`api/apps/services/dataset_api_service.py:1757-1760`, `:1852`). A received worker keeps writing until its
