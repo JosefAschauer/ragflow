@@ -1,4 +1,9 @@
-# RC-787 / RC-777 / RC-792: delete fence for knowledge compile (plan r0, 2026-12-17)
+# RC-787 / RC-777 / RC-792: delete fence for knowledge compile (plan r1, 2026-12-17)
+
+r1 applies Sol review r1 (SHIP WITH FIXES, F1-F8, `review_r1.md` in this directory): §1 gains the dirty
+MAP-cache writer (F1); §2 gains lease renewal (F3, closes F4), a KB-row guard on kc-row creation (F2, also R1),
+a by-key revoke (F5), immediate token registration and fork-guard release (F6), the S5 busy outcome (F8); F7
+corrects §2.3.
 
 Status: plan, not implemented. Review route: `codex-code-reviewer`, standard tier (gpt-6.2-sol). The 17e handover
 asked for TIER complex on this plan; the operator rule of 2026-11-05/11-20 (CLAUDE.md "Reviewer strength") reserves
@@ -59,16 +64,20 @@ From `writer_enumeration.md` (explorer r2, read-only; lead spot-checked `pool.go
 | Model and embedding calls | no persistent write | spend until the next fence |
 | Queued engine jobs after a worker-context cancel (`pool.go:112-121` returns on `ctx` while jobs run on) | FENCED call, but can outlive the lock | only on shutdown during a write; pre-existing, residual R3 |
 
-Conclusion: revoking the token under the kc row lock is enough for every engine/storage write. The delete need
-not wait for the worker. What remains unfenced is log rows (R2) and a shutdown-only path (R3).
+| Wiki-dirty compile: MAP cache writes during the compile, before the dirty-row fence (`knowledge_compiler_wiring.go:201-206`, `:899-907` → `wiki_map_store.go:118`, `:220`; may create the store) | UNFENCED (review F1) | on qdrant the post-commit compile-store drop removes it and `AdmitCreate` refuses a recreate once the KB row is gone (`crud.go:876-891`; user route `dropDatasetStoresAfterDelete`); other engines: residual R7 |
+
+Conclusion: for the compile worker, revoking the token under the kc row lock is enough for every engine/storage
+write. The wiki-dirty worker needs its own revoke (§2.1), and its MAP-cache writes before its fence are covered on
+qdrant only by the post-commit drop. The delete need not wait for either worker. What remains unfenced is log rows
+(R2), a shutdown-only path (R3) and non-qdrant MAP-cache rows (R7).
 
 Recreators of the kc row after the delete commits:
 
 | Recreator | Closed by |
 |---|---|
 | fenced worker's `WithDatasetLock` `FirstOrCreate` | rollback (above) |
-| wiki-dirty worker's `PublishCompleted` | U1 skip + revoke, U2 dirty-row delete |
-| ingestion completion `PublishCompleted` / `EnsureScheduled` | the delete stops/refuses ingestion first; a doc inserted after the read is RC-773's window (residual R1) |
+| wiki-dirty worker's `PublishCompleted`, including one whose write committed before the revoke and publishes after the row commit (review F2) | U1 skip + revoke, U2 dirty-row delete, and the KB-row guard on kc-row creation (§2.1) |
+| ingestion completion `PublishCompleted` / `EnsureScheduled` | the delete stops/refuses ingestion first; a late one (RC-773's window) is refused by the KB-row guard (§2.1); R1 shrinks to the engine rows of such a document |
 | `BeginRestoreLease`, `RebuildDataset` | EE only; residual R4 |
 
 ## 2. Design
@@ -99,11 +108,24 @@ and the row transaction checks it and deletes the scheduling rows.**
   next `withWriteLock` fail (the gap `CancelInflight` leaves open).
 - The wiki-dirty claim (`claimWikiDirty`) skips a dataset under a live `restore:` **or** `delete:` lease (one
   predicate, both prefixes).
-- New `RevokeWikiDirtyClaims(ctx, datasetID)`: one transaction,
-  `UPDATE wiki_document_dirty SET state=pending, claim_owner='', claim_expires_at=NULL WHERE dataset_id=? AND
-  state=running`. Its row locks wait for an in-progress dirty write (that write holds the dirty row from its
-  no-op update to commit), and afterwards that claim fails its owner check and neither writes nor publishes.
-  Lossless if the delete later fails: the rows are pending again.
+- New `RevokeWikiDirtyClaims(ctx, datasetID)`: one transaction. A plain read of the dataset's `running`
+  document ids through the `dataset_id` index, then `UPDATE ... SET state=pending, claim_owner='',
+  claim_expires_at=NULL WHERE document_id IN ? AND state=running` by primary key (review F5: no locking range scan
+  over the `state` index). 1205/1213 map to busy. The key locks wait for an in-progress dirty write (that write
+  holds the dirty row from its no-op update to commit); afterwards that claim fails its owner check and neither
+  writes nor publishes. A claim that commits between the read and the update is caught by the commit-time check
+  below. Lossless if the delete later fails: the rows are pending again.
+- **Lease renewal (review F3).** The lease is renewed with `TouchRestoreLease` (token-checked, any owner) by a
+  keeper goroutine every `RestoreLeaseTTL/3` from the take until the row transaction returns. A false or failed
+  touch cancels the delete's context, so the next external step stops, and the commit-time check refuses. A lapse
+  then needs the delete's own process to stall past the TTL. The user route's pre-stage gets the same keeper per
+  dataset (one goroutine for the set).
+- **kc-row creation guard (review F2, closes R1 for the kc row).** `publishEntry` and `EnsureScheduled` create a
+  missing kc row only for a dataset whose knowledgebase row exists: the transaction reads the knowledgebase row
+  `FOR SHARE` first, then the kc row `FOR UPDATE` (knowledgebase before kc, matching A4 and the delete's own order;
+  the delete's X lock on the knowledgebase row makes a racing publish wait and then find it gone). A missing
+  knowledgebase row makes the publish a logged no-op. Cost: a publish now waits on writers of the knowledgebase row
+  (counter updates); the reviewer is asked to weigh it against a create-path-only variant.
 
 ### 2.2 Dataset route (U2, `internal/service/dataset/crud.go` `deleteDataset`)
 
@@ -120,21 +142,26 @@ Order (new steps in bold):
    - **`file_commit_item` by the commit ids, then `file_commit` by id** — ids read by
      `folder_id = kb.ID` with a plain read (no locking read on the non-unique index, no gap lock);
    - **last: the kc row `FOR UPDATE` by primary key; refuse with `ErrDatasetChanged` when its `claim_token` is
-     not this delete's token** (the lease lapsed after 30 min and a worker claimed, or an EE rebuild's
-     `CancelInflight` cleared it); then delete kc, backlog, inflight by `dataset_id`;
+     not this delete's token** (the keeper lost the lease, or an EE rebuild's `CancelInflight` cleared it), **or
+     when the dirty-row delete above removed a row in state `running` with a live claim** (a dirty claim after a
+     lapse leaves the kc token unchanged, review F3); then delete kc, backlog, inflight by `dataset_id`;
 5. post-commit drops (unchanged). No lease release: the row is gone.
 
 ### 2.3 User route (U3, `internal/service/user_delete.go`)
 
 - In `preStage`, after `refuseBlockedTasks`, the memory refusal and `guardForkDocuments`, before
-  `preStageExternal`: for each deleted dataset in id order, `BeginDeleteLease` then `RevokeWikiDirtyClaims`;
-  tokens kept on `userDeletionData`. On a failure at dataset k, release the k-1 leases taken and return the error
-  (busy → the existing retryable refusal). `DeleteTx` releases all leases on any error before the commit.
+  `preStageExternal`: for each deleted dataset in id order, `BeginDeleteLease` then `RevokeWikiDirtyClaims`. Each
+  token is registered on `userDeletionData` **as soon as it is taken** (review F6), so a revoke that fails after a
+  successful take releases that lease too. On any failure `preStage` releases every registered lease **and the
+  fork guard itself**: `DeleteTx` returns before its `forkGuard.Release` defer when `preStage` fails
+  (`user_delete.go:181-185`). Busy maps to the existing retryable refusal. `DeleteTx` releases all leases on any
+  error before the commit.
 - `deleteDatabaseRows`: before the existing kc deletes (still last), lock the kc rows of the leased datasets
-  `FOR UPDATE` by primary key in sorted order and refuse when a token differs. The lease survives
-  `RetryLockConflicts` retries of the row transaction (30 min TTL against a 5 min cleanup context).
-- `ownerCompileIDs` (kc rows of the owner's tenant whose dataset is already gone) are not leased: no route reads
-  them, and their rows are deleted as today.
+  `FOR UPDATE` by primary key in sorted order and refuse when a token differs or a removed dirty row was `running`
+  with a live claim. The keeper keeps the lease across `RetryLockConflicts` retries of the row transaction.
+- `ownerCompileIDs` is every kc row of the owner tenant (`user_delete.go:1014`), not only rows of datasets already
+  gone (review F7). Rows outside `data.datasetIDs` are not leased; the claim race this leaves is pre-existing and
+  is a register candidate (R8), not this unit.
 
 ### 2.4 Alternatives dismissed
 
@@ -156,13 +183,17 @@ kc row state when the delete starts × route. One pin per cell; MySQL cells in t
 | S2 | idle / completed, empty queues | taken; rows removed | P-D2 | P-U2 |
 | S3 | pending, backlog, no lease | taken; no claim during the delete (TryClaim and Claim return not acquired); rows removed | P-D3 | P-U3 |
 | S4 | live worker lease, worker between fences | lease taken; inflight folded; the worker's next `withWriteLock` returns `errClaimSuperseded`; no engine/page-commit write after the take | P-D4 | P-U4 |
-| S5 | live worker lease, worker **inside** a fenced write | lease take blocks until the write's transaction ends (MySQL) | P-D5 | P-U5 |
+| S5 | live worker lease, worker **inside** a fenced write | lease take blocks until the write's transaction ends (MySQL); past the lock-wait timeout it returns busy (1205) and nothing is removed (review F8) | P-D5, P-D5b | P-U5, P-U5b |
 | S6 | expired worker lease, token still set | taken; the lapsed worker's next fence fails | P-D6 | P-U6 |
 | S7 | failed | taken; state kept; rows removed | P-D7 | P-U7 |
 | S8 | live `restore:` lease | delete refuses busy, nothing removed | P-D8 | P-U8 |
 | S9 | live `delete:` lease (concurrent delete) | second delete refuses busy | P-D9 | P-U9 |
-| S10 | lease lost before commit (token changed) | row transaction refuses `ErrDatasetChanged`; rows kept; repeatable | P-D10 | P-U10 |
-| S11 | delete fails after the lease (e.g. a drop error) | lease released; a worker can claim again | P-D11 | P-U11 (k of N released) |
+| S10 | lease lost before commit (token changed) | the keeper cancels the delete's context; the row transaction refuses `ErrDatasetChanged`; rows kept; repeatable | P-D10 | P-U10 |
+| S10b | keeper touch fails mid-delete (lease lapsed) | context cancelled; no further external step; refuse | P-D10b | P-U10b |
+| S10c | lapse followed by a wiki-dirty claim (kc token unchanged) | commit-time running-dirty check refuses | P-D10c | P-U10c |
+| S11a | delete fails after the lease, row not failed | lease released; a worker can claim again | P-D11a | P-U11a (k of N released) |
+| S11b | delete fails after the lease, row failed | lease released; row stays failed, not claimable | P-D11b | P-U11b |
+| S11c | revoke fails after a successful take | that lease released too; fork guard released (user route) | P-D11c | P-U11c |
 
 Wiki-dirty cells:
 
@@ -171,6 +202,13 @@ Wiki-dirty cells:
 | W1 | pending, dataset under a `delete:` lease | `claimWikiDirty` skips it | P-W1 |
 | W2 | running claim at revoke | revoke resets it; the in-flight write finds the owner changed: no engine write, no publish | P-W2 |
 | W3 | dirty rows of a deleted dataset (dataset route) | deleted in the row transaction | P-W3 |
+| W4 | dirty write committed before the revoke, publish after the row commit | publish finds no knowledgebase row: no kc row recreated (F2) | P-W4 |
+| W5 | dirty compile resumes after revoke and the first store drop, writes MAP cache | no compile collection after the commit (qdrant; F1) | P-W5 |
+| W6 | revoke racing a member delete of the same dirty row | 1213 → busy, no hang (F5) | P-W6 |
+
+Guard and lock cells: kc-row creation refused without a knowledgebase row, for `publishEntry` (P-G1) and
+`EnsureScheduled` (P-G2); publish racing the delete's knowledgebase delete waits and then skips (P-G3, MySQL);
+`file_commit_item` delete with a fenced worker after a lease loss ends in refusal, not a 50 s wait (P-G4, F4).
 
 Lease matrix cells (U1, unit + one MySQL): restore-over-delete busy (P-L1), restore-over-restore unchanged (P-L2),
 `ErrRestoreLeaseBusy` alias `errors.Is` (P-L3), withWriteLock on a missing row leaves no row (P-L4).
@@ -185,7 +223,7 @@ Every pin gets one mutant (remove the step it guards) that must turn it red.
 | Unit | Job | Input | Output | Depends on | Failure state |
 |---|---|---|---|---|---|
 | U0 | writer + recreator enumeration | this plan §1 | reviewed table | — | a reviewer finds an unfenced engine/storage write → design adds a fence there before U1 |
-| U1 | lease primitive, dirty skip + revoke | §2.1 | API + P-L*, P-W1, P-W2 | U0 reviewed | a pin cannot be made red by its mutant → stop, report |
+| U1 | lease primitive, keeper, dirty skip + revoke, kc-row creation guard | §2.1 | API + P-L*, P-W1, P-W2, P-W4, P-W6, P-G1-G3 | U0 reviewed | a pin cannot be made red by its mutant → stop, report |
 | U2 | dataset route | U1 API, §2.2 | `crud.go` change + P-D*, P-W3 | U1 | integration pins red → back to U2 alone |
 | U3 | user route | U1 API, §2.3 | `user_delete.go` change + P-U* | U1 (parallel with U2: disjoint files) | same |
 | U4 | register + ledger | merged U1-U3 | RC-787/777/792 → DONE lab-side with evidence; residuals registered | U2, U3 | — |
@@ -200,7 +238,12 @@ Implementer: Sonnet, in `/home/jo/rf/ragflow_go-rc787` (no `isolation: worktree`
 
 ## 5. Residuals (not fixed here; register candidates)
 
-- R1: a document inserted after the delete's read (RC-773's window) can still publish and recreate the kc row.
+- R1: a document inserted after the delete's read (RC-773's window) can still write engine rows; its kc-row
+  recreate is closed by the creation guard.
+- R7: wiki-dirty MAP-cache rows written before the dirty fence on a non-qdrant engine (no `AdmitCreate`
+  equivalent, `engine/compile_store.go:19-27`). Lab runs qdrant.
+- R8: the user delete deletes every kc row of the owner tenant (`user_delete.go:1014`) without leasing those
+  outside `data.datasetIDs`; a claim on one of them is not fenced. Pre-existing, register candidate.
 - R2: dataset compile-log rows are unfenced, and the dataset delete never removes `pipeline_operation_log` rows by
   `kb_id` (the user delete does, `user_delete.go:1240`): orphan log rows on every dataset delete with compile
   history. RC-792 twin.
