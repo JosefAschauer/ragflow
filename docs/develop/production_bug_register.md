@@ -14276,17 +14276,21 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         - The lab runs only the Go modes `--api`, `--ingestor` and `--admin` (`docker/compose.go-app.yml:82`, `:156`,
           `:193`). `docker top` on 2026-12-17 showed:
           - the API: `ragflow_server --api` with the `canonical_{query,probe,validate,admit,answer}.py` children;
-          - the ingestor and admin: the Go binary only;
+          - the ingestor and admin: the Go binary only (an idle snapshot; ingestor `canonical_*` children are
+            spawned per run and pass through the same guarded import sites below);
           - `chat-stub`: `chat_stub.py serve`;
           - `web`: nginx.
         - `collect`/`handle_task` are reached only from `task_manager` → `main()`, under `if __name__ ==
           "__main__"` (`vendor/rag/svr/task_executor.py:3618-3626`, `:3908`, `:4038`).
         - The sidecar imports the module only through `_import_executor` (`canonical_bootstrap.py:598`, `:722`).
           Both sites then install a closed `REDIS_CONN` and a denying `set_progress` (`:606`, `:614`, `:725-726`).
-        - No sidecar module calls `collect`, `handle_task`, `settle_stalled_task` or `report_status`.
+        - No sidecar runtime module calls `collect`, `handle_task`, `settle_stalled_task` or `report_status`
+          (untruncated search, tests and vendor excluded). The only hit is the offline oracle
+          `harness/oracle_run.py:260-270`, which replays the `handle_task` body without a queue or ack.
         - Lab artifact-enrichment rows are run by Go (below), not by the executor.
-      - Go twin: no consumer on `tasks.RAGFLOW` acks after a failed terminal write. Publishers: `ingestion_task`,
-        `memory`, `fork_enrichment` and the admin ingestion test.
+      - Go twin: no Go consumer acks after a failed terminal write. Publishers on `tasks.RAGFLOW`:
+        `ingestion_task`, `memory`, `fork_enrichment` and the admin ingestion test. The syncer and knowledge-compile
+        consumers are covered below.
         - **Ingestion tasks:** the ingestor settles on the DB status after the body (`ingestion_service.go:1435-1440`,
           `safeGetTerminal`).
           - A failed `markFailed` or `markStopped` returns false, which leads to a nack (`:1017-1044`).
@@ -14295,15 +14299,36 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
           - On an identity error the ingestor acks only after `markFailed` succeeds (`:714-719`).
           - A failed STOPPING finalize returns an error and is nacked (`ingestion_task_service.go:421-426` → `:691`).
             An unknown status is also an error.
+            - The default ack (`:763-766`) is reached only after a successful finalize or a concurrent retry. A
+              retry reopens the row to CREATED and publishes its own message (`ingestion_task_service.go:1177-1190`).
+          - The gates read the `ingestion_task` status the ack waits for (`dataset/crud.go:1306`,
+            `dao/ingestion_task.go:307`, `linked_file_repair.go:203`). Document progress is written separately and
+            best-effort (`ingestion_task_service.go:1850-1864`), so a failed write there is display-only.
         - **Fork enrichment:** an error from `Finish` is nacked (`fork_enrichment.go:177-181`). A lost lease writes no
           terminal and is nacked (`:162-172`).
           - The ingestor's fork sweep (`fork_document.go:535-548`, started at `ingestion_service.go:350`) re-queues
             stale `[0,1)` rows (`forkrun/enrichment.go:588`). Prod has no such sweep.
+            - A stale row is eligible whenever it is published (`sweepEligible`, `enrichment.go:680`), with no bound.
+          - The other claim results ack (`fork_enrichment.go:156-159`) after `Claim`'s own write has decided the
+            row.
         - **Memory:** when the failure write errs, the delivery is left unsettled (`memory_extractor.go:232-236`,
           `:262-263`).
           - `Complete` and `MarkFailed` close `memory_task` and the `task` row in one transaction
             (`dao/memory_task.go:192-210`, `:268-288`).
           - A failed `Complete` returns an error, not an ack (`memory_extractor.go:393-399`).
+        - **Admin ingestion test:** the message carries no row (`admin/handler.go:1062-1065`). The ingestor
+          ack-skips it as not an ingestion task (`ingestion_service.go:647-650`).
+        - **Syncer (`sync_logs`; the mode is not deployed in the lab, but P-SYNC is open):**
+          - A failed completion write returns an error (`sync_runner.go:184-188`, `prune_runner.go:107-111`). That
+            error goes to `HandleTransientFailure`, and a failure there is nacked (`task_worker.go:196-203`).
+          - The other acks follow a reschedule or a cancel (`task_worker.go:136-193`).
+          - On startup the scheduler recovers RUNNING rows and republishes SCHEDULE rows
+            (`scheduler.go:129-149`, `dao/sync_task.go:470`).
+        - **Knowledge compile (the lab's KB-level path):** its `Ack` is the scheduler's own DB write, not a broker
+          ack.
+          - A batch error never acks (`consumer.go:243-257`, `:389-394`).
+          - A failed ack records a counted failure (`:395-399`), and the TTL-leased claim is retaken by the next
+            claim.
       - Same shape, display-only, not numbered: the knowledge-compile consumer writes its terminal
         `pipeline_operation_log` event after the backlog `Ack`, and only warns on failure
         (`knowledge_compile/consumer.go:353-357`).
