@@ -436,6 +436,13 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       store write is refused and the delete refuses a user who owns memories (L17).
 
     The tally below includes these moves.
+  - **Lab trace (17d, 2026-12-17):**
+    - RC-783's open sub-question is answered (lab D unchanged). The web Run sees unpublished edits through its
+      pre-run save. A direct API call runs the newest version row, not the draft.
+    - New: RC-796 (lab C): every web debug Run mints a version row. At the 64-version cap the Run is blocked, and
+      documents with an empty pin parse the debug DSL next.
+
+    The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -449,11 +456,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 172 |
 | A | 2 |
 | B | 9 |
-| C | 173 |
+| C | 174 |
 | D | 113 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **473** |
+| **all records** | **474** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14266,9 +14273,21 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         `dao.LoadCanvasVersionDSL(ctx, db, canvasID, "")` (`user_canvas_version.go:79`), and with an empty pin that
         resolves the latest published version. The DSL is loaded once and run. No caller replica is validated
         separately, so there is no gap between the validated DSL and the one that runs.
-      - Differs from prod (observed, not classified): the Go debug run executes the latest published version, not
-        the canvas row's `dsl`. Not traced: whether every lab canvas save writes a version. If saves do not, a debug
-        run would not see unpublished edits.
+      - Differs from prod (traced 2026-12-17, lead-read): the Go debug run executes the newest version row, not the
+        canvas row's `dsl`. "Newest" means any release state: `GetLatest` orders by `create_time` with no `release`
+        filter (`dao/user_canvas_version.go:215-227`). The comments that say "latest published" are wrong.
+        - Web Run: sees unpublished edits. `useRunDataflow` first calls `saveGraph()` with no `autosave`
+          (`web/src/pages/agent/hooks/use-run-dataflow.ts:30`; lab-restored, absent at `v1.1.0`). That save mints a
+          version row (`service/agent.go:1400-1402`, `ForceNew`), and the run then loads it.
+        - A direct call does not see them. `POST /api/v1/agents/:id/chat/completions` (`router/agent_routes.go:92`,
+          `AuthMiddleware`, which also accepts API tokens, `handler/auth.go:166-174`) reaches `labRunPipelinePreview`
+          (`handler/agent.go:1171-1172`) without a save.
+        - Autosave, the Save button (`agent/index.tsx:95`, `autosave: true`) and a version restore (`apply`) update
+          only the draft (`service/agent.go:1338-1342`, `:1400-1402`). After any of them, a direct call runs the
+          previous version row. On a canvas with no version row, it fails with `ErrPipelineVersionMissing`.
+        - Lab class unchanged (**D**): there is still no gap between the validated DSL and the one that runs. The
+          divergence from prod is a draft-versus-version choice. The census shows 0 API canvas runs (Q6).
+        - The web Run's minted version has side effects, which are RC-796.
     - **Prod status (relay 2026-12-16): FIXED, not live** (prod `995ced6568`, invariant 338 with its gate block; live
       after a `ragflow_server` restart, which is the operator's call).
       - The DataFlow debug routes (R1 `agent_chat_completion`, R2 `canvas_app.run`) now validate `Pipeline(cvs.dsl)`,
@@ -14624,7 +14643,44 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - The pipeline executor handles a successful run with no chunks explicitly: its terminal log duration
         (`internal/ingestion/task/pipeline_executor.go:388-400`), and an empty-parse history row
         (`internal/ingestion/service/doc_state.go:232-240`).
-    - Next free register number: **RC-796**.
+  - **RC-796 (lab Go and web, pre-existing; found 2026-12-17 by the RC-783 lab trace, lead-read): every web debug
+    Run mints a canvas version row.**
+    - Where: the Run's save is `saveGraph()` with no `autosave`. That covers:
+      - the dataflow preview (`web/src/pages/agent/hooks/use-run-dataflow.ts:30`, lab-restored);
+      - the agent run drawer (`hooks/use-show-drawer.tsx:70`, upstream);
+      - the webhook test (`agent/index.tsx:131`, upstream);
+      - the global-variable sheet (`gobal-variable-sheet/index.tsx:55`, upstream).
+
+      `UpdateAgent` then inserts a row with `ForceNew` even when the DSL is unchanged (`service/agent.go:1400-1402`;
+      `dao/user_canvas_version.go:403-475`). Upstream's own comment says only publishing writes a version
+      (`hooks/use-save-graph.ts:54-57`). These callers contradict it.
+    - Effects:
+      - (a) Each Run uses one of the `MaxCanvasVersions` = 64 slots, and the cap counts every row. Once a canvas
+        holds 64, the save fails with `ErrCanvasVersionLimitExceeded`. `useRunDataflow` then returns before the run
+        (`saveRet.code !== 0`), so debugging is blocked until the user deletes versions. Prod refreshes a same-DSL
+        save in place and trims unpublished rows to 20 (`api/db/services/user_canvas_version.py:72-81`,
+        `:136-174`), so it never blocks. The lab is worse than prod here.
+      - (b) A Run of a half-edited pipeline makes that DSL the canvas's newest version row. Documents with an empty
+        pin resolve the newest row (`ingestion/task/pipeline_executor.go:1499` → `GetLatest`), so their next
+        real parse uses the debug DSL.
+        - An empty pin is reachable. A document switched from built-in to a canvas without
+          `pipeline_version_id` keeps its nil pin (`service/document/document_dataset_update.go:447`, `:476-484`,
+          "tracks the new canvas latest").
+        - Dataset create and update reject an empty pin in Pipeline mode (`service/dataset/crud.go:209`,
+          `update.go:468-483`).
+        - Not read: the legacy-config migration and `file2document`'s copy of `kb.PipelineVersionID`.
+      - (c) The save carries no `release`, so it writes `release=false`. That is ordinary Save semantics, the same
+        as prod, and not specific to the Run.
+    - The U9 design recorded (a) and (c) as `fc356f03d^` behaviour (`audits/wp17_merge_plan_v110_20261207/inputs/u9/
+      design_u9.md:63-76`). None of them was registered until now.
+    - Fix shape (not designed): the debug run loads the draft (`user_canvas.dsl`), as prod does after RC-783, and
+      the Run's save passes `autosave: true`. That stops both the slot use and the newest-version drift.
+    - Lab: **C.** The census shows 1 dataflow canvas, no canvas updated in 90 days and 0 API canvas runs (Q6). No
+      census use reaches it. Trigger: a canvas nears 64 versions, a pipeline debugging workflow is planned for
+      go-live users, or the next unit that touches canvas versions or `useSaveGraph`.
+    - Prod: not classified. The prod Run path dedupes and trims, so effect (a) is lab-only. Whether (b) applies in
+      prod is not read.
+    - Next free register number: **RC-797**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
