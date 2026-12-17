@@ -1,6 +1,10 @@
 # RC-805 fix design: no kc row for a gone dataset at lease take (17q, 2026-12-17)
 
-Lead design. It gets one Astra pass before any code (shared lease API, both delete routes, lock order). The code
+**Astra r1 (`review_rc805_design_r1.md`): SHIP WITH FIXES.** The lead verified F1-F3 against u5 and folded them
+into §3 (the `LockWikiDirtyForDeleteTx` row) and §4 (L7m, two mutants). The review found no lock cycle and judged
+the gone answer sound. It is closed at r1; the implementer review is next.
+
+Lead design. It got one Astra pass before any code (shared lease API, both delete routes, lock order). The code
 read is `rc787/u5@aeb3d0f4a7` (worktree `/home/jo/rf/ragflow_go-rc787u5`). The defect is the register entry
 RC-805. The table context is `m0_shape_table.md` §3.1.
 
@@ -90,6 +94,7 @@ RC-805. The table context is `m0_shape_table.md` §3.1.
 | `crud.go` revoke, purge, `Finish`, row-tx `CheckDatasetLeaseTx` | run | not reached | not reached |
 | `user_delete.go:322` take | `keeper.Add`, `leaseTokens[id]`, revoke | `continue` (id unleased) | `fail(…)` → `Release` |
 | `leasedDatasetIDs` → row-tx `CheckDatasetLeaseTx` (`:1519`) | checked | id absent, not checked | n/a |
+| `leasedDatasetIDs` → row-tx `LockWikiDirtyForDeleteTx` (`user_delete.go:1331-1335`; r1 F1) | checked for a live dirty claim | id absent, not checked. Safe: the gone dataset's dirty rows are still deleted by `dataset_id` (`:1339`), and the winner's own commit already checked and removed them. X3 checked this id before the fix and no longer does. | n/a |
 | `keeper.Finish` / `Release` | registered ids only | nothing registered | registered ids only |
 | `deleteDatasetErrorCode`, `deleteUserErrorCode` | n/a | never reached | unchanged |
 
@@ -100,6 +105,7 @@ RC-805. The table context is `m0_shape_table.md` §3.1.
 | **L6** | knowledge_compile, unit (sqlite) | No kc row and no kb row: `BeginDeleteLease` and `BeginRestoreLease` | Both return `ErrDatasetGone` with an empty token, and no kc row exists. |
 | **L6m** | knowledge_compile, integration (MySQL) | No kc row. A held transaction has deleted the kb row, uncommitted. The take runs in a goroutine and is seen waiting (bounded). Then commit. | The take returns `ErrDatasetGone`, and no kc row exists. This pins that phase 2 reads the knowledgebase under a lock that waits for the delete, as G3 does for publish. |
 | **X5** | `di`, integration (MySQL) | User O owns D and E, with D < E (leases are taken in sorted order, `user_delete.go:316-321`). E's kc row is seeded with a live `restore:` lease, as D9/U9 seed `delete:other`; `BeginRestoreLease` has no route caller. D's snapshot goes stale through X3's pause: on `refuseBlockedTasks`' first query, the one-shot callback runs the dataset route on D to completion. | `DeleteTx` fails with `ErrDatasetLeaseBusy` (on E), and O and E are intact. No kc row exists for D. Then `Publish(D)` creates none, and E's restore lease is intact (same token). |
+| **L7m** (r1 F2) | knowledge_compile, integration (MySQL) | The kb row exists and there is no kc row. A test hook between the phases (`beginLeasePhase2Hook`, nil in production, like `publishPhase2Hook` at `scheduler.go:361-364`) commits a kc row carrying a live `delete:other` lease before phase 2 runs. | The take returns `ErrDatasetLeaseBusy`, and the row still carries the `delete:other` token and expiry (not overwritten). |
 | X3, X4 | `di` | as in the table | Outcomes unchanged (both routes succeed, no row left). Mechanism text changes: the late take answers gone, with no fresh row. |
 
 **Mutants:**
@@ -107,6 +113,8 @@ RC-805. The table context is `m0_shape_table.md` §3.1.
 | Mutant | Patch | Must fail |
 |---|---|---|
 | `kc-u1-take-creates-without-kb` | Phase 2 skips the knowledgebase check. | L6, L6m, X5 |
+| `kc-u1-phase2-no-takeover-check` (r1 F2) | Phase 2 skips the `leaseRefused` check on the row it read back. | L7m |
+| `kc-u1-take-kb-read-not-locking` (r1 F3) | Phase 2 reads the knowledgebase row without `FOR SHARE`. Under REPEATABLE READ the plain read still sees the row that the uncommitted delete removed. | L6m |
 | `di-u5-user-gone-not-skipped` | The user route treats `ErrDatasetGone` as a failure. | X3 |
 | `di-u5-dataset-gone-not-consumed` | The dataset route returns the `ErrDatasetGone` error. | X4 (`CodeServerError`) |
 
@@ -135,7 +143,8 @@ no step after the take can fail for it. X4 and its mutant cover that branch.
 ## 6. Where it lands (decision for the reviewer to confirm)
 
 This follows the table's §7 rule: fix on the owning unit's branch.
-1. **`rc787/u1`:** add the §2.1 change, L6 and L6m, the fixture seeds from §5, and the `kc-u1-…` mutant.
+1. **`rc787/u1`:** add the §2.1 change (with the nil-in-production `beginLeasePhase2Hook`), L6, L6m and L7m, the
+   fixture seeds from §5, and the three `kc-u1-…` mutants.
    Gate: the U1 tiers.
 2. **`rc787/u2`:** merge the new u1, then add §2.2. **`rc787/u3`:** merge the new u1, then add §2.3. The gate's
    `BASE` moves to the new u1 head, so the per-unit allowlist does not see U1's files as the unit's own.
