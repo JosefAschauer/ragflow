@@ -215,3 +215,17 @@ UNVERIFIED; failures in the fixed shape UNIT, VERDICT, REASON, EVIDENCE (file:li
 - Do not register this as a defect. The race the pin covers did not change, because the pre-stage read comes
   before the row transaction as it did on the base.
 - **Next:** go back to §D step 5, then run the remaining steps in order.
+
+### F3. Correction of F2 after the third STOP (the same cell)
+
+- **What the evidence shows.** With F2, P-A fired on `RevokeWikiDirtyClaims`' read
+  (`SELECT document_id FROM wiki_document_dirty …`), which runs in its own pre-stage transaction. On base, the
+  dry run (`build-wp17/rc787u23-basedry/it_di.log:8663,8669`) paused P-A after
+  ``SELECT `id` FROM `dialog` WHERE tenant_id = ?``, the row transaction's first query.
+- **Decision.** Replace the F2 prefix skip. `pauseA` fires only when `tx.Statement.Table == "dialog"` (still
+  inside a marked transaction). The comment says that this is the row transaction's first query, as the base dry
+  run shows, and that the delete-lease and revoke transactions run before it on the same context. P-B and every
+  assertion stay unchanged.
+- **Proof.** The report quotes the P-A line for P7bc and P7bd. It must equal the base statement above. If it does
+  not, or if P7bc still fails, STOP and report: this cell has no fourth round.
+- **Next:** go back to §D step 5, then run the remaining steps in order.
