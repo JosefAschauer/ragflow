@@ -469,7 +469,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Residuals attached to existing entries: R2 → RC-792; R8 and the admin 500 mapping → RC-777; R10 → RC-751;
       R12 → RC-734; R6 → RC-697/RC-715 (line correction only); R11 and R7 → RC-668 (narrowed).
     - New: RC-803 (lab Go, introduced by the U1 kc-row guard, unmerged; lab C provisional): a late completion
-      inside RC-773's window is nacked and redelivered up to MaxDeliver instead of completing.
+      inside RC-773's window (user route; unstamped task with compile variants) is nacked and redelivered up to
+      MaxDeliver instead of completing.
 
     The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -12815,7 +12816,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Fix shape (not designed): resolve the variants from the compiled rows before the delete, the way
       `deleteDocEngineData`'s callers do.
     - Line update (17n, 2026-12-17, RC-787 residual R6; lead-read at `12b7d425a4`): the call is
-      `user_delete.go:326`, and the drop is `event.go:130-132` (`len(variants) == 0` returns nil). Unchanged by
+      `user_delete.go:326`, and the drop is `event.go:132-133` (`len(variants) == 0` returns nil). Unchanged by
       RC-787 U1-U3; class unchanged.
   - RC-649 U3a record (implementer finding, not a defect yet): `RebuildDataset` (`consumer.go:456`) republishes
     `doc_completed`. That does not re-arm a `failed` row (OQ8 (b)), so a rebuild of a failed dataset would clear its
@@ -14953,9 +14954,16 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       single-bucket prefix included (`internal/storage/minio.go:323-348`). A body put by a compile that outlives the
       delete re-creates the bucket (`MinioStorage.Put` calls `MakeBucket`); that late writer is RC-787's scope.
   - **RC-803 (lab Go, introduced by the RC-787 U1 kc-row guard on `rc787/u1@12b7d425a4`, unmerged; found by the U1
-    brief (residual R13), traced 17n 2026-12-17, lead-read, static only, not reproduced): a late ingestion
-    completion on a deleted dataset is nacked and redelivered instead of completing.**
-    - Mechanism (lines identical at `12b7d425a4` and `rc787/u2@4f0e056e2a`):
+    brief (residual R13), traced 17n 2026-12-17, lead-read, static only, not reproduced; scope corrected by the
+    U4 Terra review r1 F1): a late ingestion completion on a deleted dataset, for an unstamped task with staged
+    compile variants, is nacked and redelivered instead of completing.**
+    - Scope: only a task with no vision stamp (not a fork run) whose run staged compile variants takes this path.
+      A task with no variants gets no hook (`ingestion_service.go:1116-1118`) and completes. A stamped fork run
+      completes through `MarkCompletedIfGeneration`, which reads the knowledgebase row before the hook and returns
+      the permanent `ErrVisionGenerationChanged` when it is gone (`ingestion_task_service.go:842-843`);
+      `failVisionGenerationChanged` marks it FAILED and acks (`ingestion_service.go:1132-1133`, `:1184-1199`),
+      except on a lost fork run lease (`:1187-1189`).
+    - Mechanism (lines identical at `12b7d425a4`, `rc787/u2@4f0e056e2a` and `rc787/u3@1597ecc188`):
       - `EnsureScheduled` creates no kc row when the knowledgebase row is gone and returns nil
         (`knowledge_compile/scheduler.go:518-548`), so `runTask`'s ensure branch (`ingestion_service.go:1122-1126`)
         does not fire.
@@ -14966,10 +14974,12 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - `settleMessage` (`:1384`) reads the task: RUNNING, so it nacks (`:1437-1440`, `ackOrNack` `:1464-1476`).
         Before U1 the completion committed and left an orphan kc row (RC-734's class).
     - Per route:
-      - Dataset delete (U2, lines at `4f0e056e2a`): `stopDatasetIngestionTasks` runs first (`crud.go:613`), and the row transaction
-        deletes the dataset's task rows (`:824-835`). A completion after the commit finds its task row gone; the
-        next delivery gets `ErrTaskNotFound` and acks (`ingestion_service.go:660-665`). At most one redelivery, no
-        re-run.
+      - Dataset delete (U2, lines at `4f0e056e2a`): not reached. For a non-fork dataset
+        `stopDatasetIngestionTasks` runs first (`crud.go:612-613`; a fork dataset relies on the run-lease guard), and
+        the row transaction deletes the dataset's task rows (`:824-835`). A completion after the commit fails at
+        `MarkCompleted`'s first `GetTask` (`ingestion_task_service.go:743`), before the hook, so this entry's path
+        does not run. The older missing-task path nacks once, and the next delivery gets `ErrTaskNotFound` and acks
+        (`ingestion_service.go:660-665`).
       - User delete (U3, lines at `1597ecc188`): the task ids are plucked inside the row transaction (`user_delete.go:1146`,
         `ingestionTasks` `:850-858`), and RUNNING tasks are refused. Only a task row committed after that pluck
         survives: RC-773's window. If its pipeline log survived too, `ReloadAndValidateRunIdentity` passes and each
@@ -14979,8 +14989,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         is FAILED with `pipeline_log_not_found` and acked.
     - Effect: worst case up to 16 pipeline runs (parse and embedding spend) for an orphan document of a deleted
       user, and a RUNNING orphan task row. No wrong answer: the dataset and its stores are gone.
-    - Reach: only inside RC-773's window (an upload committed during an admin user delete); admin-only and rare.
-      The dataset route is bounded to one redelivery.
+    - Reach: only the user route, inside RC-773's window (an upload committed during an admin user delete), and
+      only for unstamped tasks with compile variants; admin-only and rare.
     - Prod: n/a (prod has no compile scheduler rows).
     - Lab: **C, provisional** (branch-introduced, unmerged). Fix shape (not designed): treat
       `errDatasetNotScheduled` for a missing knowledgebase row as terminal in the completion (fail and ack), or

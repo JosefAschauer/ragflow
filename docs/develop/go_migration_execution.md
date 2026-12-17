@@ -11,8 +11,10 @@
   round. The U2/U3 Astra diff r1 returned SHIP with no fixes. The U2 and U3 production files are disjoint.
 - **U4 register** (this checkpoint's commit): the fix status is on RC-787, RC-777 and RC-792. Residuals are
   attached to RC-751 (R10, G4u measured), RC-734 (R12), RC-697/RC-715 (R6, line fix), RC-668 (narrowed, R7/R11)
-  and RC-773. New: RC-803 (lab C provisional, branch-introduced), a late completion inside RC-773's window that
-  is nacked and redelivered up to MaxDeliver. Tally 481. Next free: RC-804.
+  and RC-773. New: RC-803 (lab C provisional, branch-introduced): a late completion inside RC-773's window
+  (user route; unstamped task with compile variants) is nacked and redelivered up to MaxDeliver. Tally 481. Next
+  free: RC-804. Terra r1 (`review_u4_register_r1.md`): SHIP WITH FIXES. F1-F4 applied; F5 (the U3 line numbers)
+  is optional and was skipped. No round 2.
 - **Before the merge (operator or next session decides):**
   - RC-803: a terminal completion on `errDatasetNotScheduled` for a missing knowledgebase row, or accept it with
     RC-773.
