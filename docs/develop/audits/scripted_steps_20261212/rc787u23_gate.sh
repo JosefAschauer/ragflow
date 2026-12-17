@@ -53,7 +53,8 @@ if [ "$U" = u2 ]; then
     internal/service/document/link_race_mysql_integration_test.go)
 else
   # The RC-649 U7e2 race pin's P-A must skip the delete-lease transactions (brief_u3 §F2): fixture-only.
-  ALLOW=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go'
+  # internal/admin/handler.go: the admin 409 mapping commit (e6e7978e63, RC-777), in the diff once BASE is fdc92b990e.
+  ALLOW=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go' internal/admin/handler.go
     internal/service/document/rc649_u7e2_user_delete_race_mysql_integration_test.go)
 fi
 declare -A PKGDIR=(
@@ -64,9 +65,9 @@ declare -A PKGDIR=(
   [di]=internal/service/document [dsi]=internal/service/dataset)
 # Cells per key, from plan §3 as the briefs cut them (brief §C; one row = one cell). U1's cells stay checked in their
 # own keys as regression (U1's pins must keep passing on U2/U3's diff).
-U1_KU="L1 L2 L3 L4 L5 C1 C2 K2 K3 K4 K5 K6 D10b W1 G1 G2"
+U1_KU="L1 L2 L3 L4 L5 L6 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2"
 declare -A CELLS=(
-  [ku]="$U1_KU" [tu]="W2 W4 W9" [ki]="L4m K1 W6 W7 G3 G5 G6"
+  [ku]="$U1_KU" [tu]="W2 W4 W9" [ki]="L4m L6m L7m K1 W6 W7 G3 G5 G6"
   [iu]="" [ar]="" [du]="" [au]="" [hu]="" [dau]="" [ti]="" [di]="" [su]="" [dsu]="" [si]="" [dsi]="")
 if [ "$U" = u2 ]; then
   CELLS[dsu]="D1 D2 D3 D4 D6 D7 D8 D9 D10 D10x D10k D10a D10cF D10cP D10cR DC D11a D11b D11c W3 D12"
@@ -84,6 +85,8 @@ declare -A CITED=(
 # Pre-existing failures tolerated by exact name and message: filled from the base dry run (CHECK_NAMES=0) on BASE
 # only, by the lead, before the unit is launched. Dry run 2026-12-17 on 12b7d425a4 (U=u2 CHECK_NAMES=0, EV
 # build-wp17/rc787u23-basedry): unit ku tu iu ar su du dsu au hu dau and it ki ti si di dsi all ok, so none.
+# RC-805 stages (BASE fdc92b990e): dry run 2026-12-17 on fdc92b990e (U=u2 CHECK_NAMES=0, EV
+# build-wp17/rc787u23-basedry-fdc): the same keys all ok, so none.
 declare -A KNOWN_FAIL=()
 # One mutant per pin: <key>-<U>-<name> -> the cells that must fail. The patch removes the step the pin guards.
 # G4u (residual R10) and W5 (F1 closure; AdmitCreate and the post-commit drop both refuse, review F11) are
