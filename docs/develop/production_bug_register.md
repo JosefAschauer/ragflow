@@ -478,6 +478,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - New 17p: RC-805 (lab Go, **A**, made reachable by RC-787's route callers, unmerged): a delete lease on a
       dataset that is already gone creates a kc row, and a failed delete leaves it unowned and claimable. To be
       fixed in U1's lease API before the merge. The tally includes it.
+  - **Prod relay (17r, 2026-12-17, B1 code review):** RC-806 (prod MinIO `bucket_exists` swallows a non-not-found
+    error; lab D, the Go routes use `BucketExistsWithError`) and RC-807 (prod Infinity drops the index before the
+    row step; lab D, Qdrant). Prod proposed RC-804/805; both were taken, so they are renumbered. Prod's F5 (the lab
+    Go dataset create takes no tenant lock) is RC-779's lab shape: a note is added there, no new number.
 
     The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -494,10 +498,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 4 |
 | B | 9 |
 | C | 177 |
-| D | 117 |
+| D | 119 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **483** |
+| **all records** | **485** |
 
 - **A:** RC-805 (registered A on 2026-12-17, RC-787 branch, unmerged): a delete lease on a gone dataset leaves a
   claimable kc row; fixed in U1's lease API before the merge (see the entry).
@@ -14248,6 +14252,12 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Window: from S1 to the tenant delete (`save_with_unique_name` locks the tenant row).
       - Prod: latent (12 users, 0 inactive).
     - Lab (after the correction): C stands; Go has the same shape.
+    - Lab, prod's F5 (relay 17r 2026-12-17; explorer read, main checkout): the Go dataset create takes no tenant lock
+      (`GetByID` plain read, `crud.go:105`; insert in its own transaction, `:296-297`), and the Go user delete has no
+      gate like prod's `_delete_tenant_row_unless_datasets`: it deletes the tenant row unconditionally
+      (`user_delete.go:1370`) and the datasets by the pre-read ids (`:1245`). A create that commits after the dataset
+      read leaves a dataset whose tenant row is gone. C stands; the fix is prod B1's gate (tenant `FOR UPDATE`,
+      re-read, delete only if none remain) plus a tenant lock in the Go create.
       - Deactivation (`internal/admin/service.go:428-431`) rewrites only `access_token` to `INVALID_`.
       - `resolveAPITokenIdentity` (`internal/service/user.go:~820-832`), which both `ResolveAPIToken` and
         `ResolveBetaAPIToken` use, loads the user by the token's `user_id`. It checks that the user exists and that
@@ -15065,7 +15075,38 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       row is created only while the knowledgebase row exists, read under a shared lock as in publish phase 2.
       Otherwise the take reports the dataset gone, and both routes treat a gone dataset as already deleted. Design:
       `audits/rc787_kc_delete_fence_20261217/rc805_design.md`. Pin: M0 cell X5 plus a lease-level cell.
-    - Next free register number: **RC-806**.
+  - **RC-806 (prod, relayed 17r 2026-12-17 from prod's B1 Sol r2 finding 5; prod proposed RC-804, renumbered): the
+    MinIO `bucket_exists` wrapper swallows a non-not-found `S3Error`.**
+    - Where (prod): `rag/utils/minio_conn.py:232-243`. For an `S3Error` code outside its not-found list it neither
+      re-raises nor logs, and returns `None`. Callers read that as "no bucket" and skip the removal, so a deleted
+      dataset's bucket is orphaned with no log. `remove_bucket` (`:258-281`) logs and swallows.
+    - Reach (prod): the dataset delete core (`_delete_dataset_pairs` bucket cleanup; dataset route and admin user
+      delete), `file_api_service.py:549`, `encrypted_storage.py:259`.
+    - Prod: fix unit next (after B1).
+    - Lab: **D** (explorer read, main checkout, call path). The sidecar copy
+      `vision_sidecar/vendor/rag/utils/minio_conn.py:232-243` has the same shape, but no lab Go route reaches it:
+      - The Go delete routes check buckets with `BucketExistsWithError` (`crud.go` dataset delete,
+        `user_delete.go:520`, `:534`, `:1517`; `file_delete.go:388`). `internal/storage/minio.go:298-302` and
+        `s3base.go:304-319` return a non-not-found error, and the routes return it (folder buckets: logged and
+        kept).
+      - The sidecar wrapper's callers are the vendored `delete_user_data` (admin `DELETE /users/<username>`) and
+        `file_api_service` (`remove_bucket` calls the raw SDK, not the wrapper). No Go call to those routes was
+        found; Go reaches the sidecar by process exec only.
+  - **RC-807 (prod, relayed 17r 2026-12-17 from prod's B1 Sol r1 F1 and r2 finding 3; prod proposed RC-805,
+    renumbered): on Infinity, the dataset delete drops the index before the locked row step, so a late document
+    keeps its row but loses its chunks.**
+    - Where (prod): `_delete_dataset_pairs` runs `delete_idx` (`dataset_api_service.py:733-737`) between the unlocked
+      late-document check (`:712`) and `FileService.delete_dataset_rows` (`:749`, refuses with "changed" when a
+      document exists). Infinity's `delete_idx` drops `{index}_{dataset_id}` unconditionally
+      (`infinity_conn_base.py:691-701`). Qdrant's returns at once for a dataset id (`qdrant_conn.py:1386-1388`).
+    - Reach (prod): none on Qdrant (prod's engine). Pre-existing since `d08880e2a1`; B1 adds the admin user delete as
+      a second caller.
+    - Prod: fix unit next.
+    - Lab: **D** (explorer read, main checkout). The lab engine is Qdrant (`service_conf.go-lab.yaml.tmpl:6`
+      `doc_engine: qdrant`; only `qdrant-go` runs). Go twin: the dataset delete removes engine data per snapshot
+      document (`deleteDatasetEngineData(ctx, kb, docIDs)`) before its row transaction, so a late document keeps its
+      chunks; the hollowed-on-refusal shape is the residual already recorded under RC-172 (open, Low).
+  - Next free register number: **RC-808**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
