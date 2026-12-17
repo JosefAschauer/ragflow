@@ -133,7 +133,8 @@ and the row transaction checks it and deletes the scheduling rows.**
   - **Locks by primary key only** (r2, N1, plus the locking-read design checks). Step 1 is a plain read of the
     dataset's `document_id`s by `dataset_id`. Step 2 is `SELECT document_id, dataset_id, state FROM
     wiki_document_dirty WHERE document_id IN ? ORDER BY document_id FOR UPDATE`: record locks on existing primary
-    keys, no gap lock, and no dependence on the planner's index choice.
+    keys, and no dependence on the planner's index choice. (U1 review r1 F5: a key deleted between the two reads
+    leaves a gap lock on that key; the wait is bounded and no cycle was found.)
     - Lab EXPLAIN (2026-12-17, empty table): `dataset_id = ?` → `ref` on `idx_wiki_document_dirty_dataset_id`.
       On a populated table a full scan is possible, and a `FOR UPDATE` full scan would lock every dataset's rows.
       Hence the primary-key lock (F5).
@@ -261,9 +262,11 @@ Order (new steps in bold; current row-transaction order from `crud.go:722-838`):
      1. a plain read of the dataset's dirty `document_id`s by `dataset_id`. It is the first consistent read of the
         transaction, so its snapshot is current.
      2. `SELECT document_id, dataset_id, state, claim_expires_at ... WHERE document_id IN ? ORDER BY document_id
-        FOR UPDATE`, by primary key as in the revoke. No gap lock, and no dependence on the index choice.
+        FOR UPDATE`, by primary key as in the revoke. No dependence on the index choice (gap lock only on a key
+        deleted between the reads, F5).
      3. Refuse `ErrDatasetChanged` if a row of the dataset is `running` with `claim_expires_at > now`. After the
-        revoke, such a row can only be a claim taken after a lapse.
+        revoke, such a row is a claim taken after a lapse, or (U1 review r1 F6) a claim statement whose snapshot
+        predates the lease: then the refusal is a retryable `ErrDatasetLeaseLost` under a live lease (U2 cell DC).
      4. `DELETE FROM wiki_document_dirty WHERE dataset_id = ?`, as the user route does today (`:1234`). This also
         removes a pending row inserted after step 1. Its next-key locks on that dataset's range of the
         `dataset_id` index can make a neighbouring dataset's dirty insert wait until this transaction commits:

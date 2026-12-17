@@ -55,7 +55,7 @@ declare -A PKGDIR=(
   [di]=internal/service/document)
 # Cells per key, from the plan's pin lists (§3) plus the R3-3 keeper cells and the brief's C1/C2 (one row = one cell).
 declare -A CELLS=(
-  [ku]="L1 L2 L3 L4 L5 C1 C2 K2 K3 K4 K5 K6 D10b W1 G1 G2"
+  [ku]="L1 L2 L3 L4 L5 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2"
   [tu]="W2 W4 W9"
   [ki]="L4m K1 W6 W7 G3 G5 G6"
   [iu]="" [ar]="" [su]="" [du]="" [dsu]="" [au]="" [hu]="" [dau]="" [ti]="" [si]="" [di]="")
@@ -79,6 +79,7 @@ declare -A MUT_CELLS=(
   [ku-u1-check-ignores-expiry]="C1" [ku-u1-dirty-check-ignores-running]="C2"
   [ku-u1-touch-rearms-lapsed]="K2" [ku-u1-keeper-ignores-lost]="K3" [ku-u1-no-expiry-timer]="K4"
   [ku-u1-finish-no-stop]="K5" [ku-u1-release-on-parent-ctx]="K6" [ku-u1-cancel-on-first-error]="D10b"
+  [ku-u1-expiry-ignores-stopped]="K7"
   [ku-u1-claim-skips-restore-only]="W1" [ku-u1-publish-no-kb-check]="G1" [ku-u1-ensure-no-kb-check]="G2"
   [tu-u1-revoke-noop]="W2" [tu-u1-publish-no-kb-check]="W4" [tu-u1-fence-no-lease-check]="W9"
   [tu-u1-fence-refusal-is-nil]="W9"
