@@ -166,3 +166,60 @@ F3 subtest under `tu-u1-fence-no-lease-check` (mutant_tu-u1-fence-no-lease-check
 `--- FAIL: TestRC787W9_FenceRefusesUnderALiveDeleteLease/through_the_worker's_error_path (1.01s)` (and `/the_fence`).
 
 UNVERIFIED: F2 (G6 error capture) has no dedicated mutant; it is only observed green (G6 PASS in it-ki). `git status --short` shows no tracked change (only untracked `.codegraph/`, `.serena/`).
+
+## RC-805 (stage u1)
+
+**New SHA:** `fdc92b990e` on `rc787/u1` (parent `12b7d425a4`; unit base stays `6bcf7caf16`). Files: `restore_lease.go`, `restore_lease_test.go`, `rc787_lease_test.go`, `rc787_lease_mysql_integration_test.go`. `crud.go` and `user_delete.go` untouched. Evidence of fix round 1 kept in `rc787u1-evidence-pre-rc805`.
+
+### Change
+`ErrDatasetGone`; `beginLeasePhase2Hook` (nil in production); `beginDatasetLease` phase 1 (kc `FOR UPDATE`; found row goes through the shared helper `takeLockedLease` = check, fold, save; a miss commits with nothing written), then the hook, then phase 2 (new transaction: `knowledgebaseExistsShared`, gone -> `ErrDatasetGone`; `Create` `OnConflict DoNothing`; read-back `FOR UPDATE`; `takeLockedLease`). `ErrDatasetGone` is returned unwrapped next to the busy path. Doc comments of the three functions updated; the "row it just created" sentence removed.
+
+### Impact (codegraph, inside the worktree)
+- `beginDatasetLease`: 22 symbols: `BeginRestoreLease`, `BeginDeleteLease` and 20 test functions. No non-test caller on this branch.
+- `BeginDeleteLease`: 10 (tests only: L1/L3/L5/C1/K6/W1, K1, W7, task W9).
+- `BeginRestoreLease`: 13 (tests only: L1-L3/L5/W1, O12, FoldLogs, T3, T20, the three `restore_lease_test.go` tests).
+
+### Section 5 list (step 3, measured)
+Gate `go` ok; `unit tu` ok; `it ti` ok (task W9 needed no seed). Failures:
+| Test | Message | Seed that fixed it |
+|---|---|---|
+| `TestRestoreLeaseOccupiesTheDatasetAndReleasesIt` (restore_lease_test.go:90) | `the dataset has no knowledgebase row` | `openLeaseTestDB` seeds `"ds-1"` besides `orderKB` |
+| `TestExpiredRestoreLeaseLetsTheSchedulerClaimAgain` (:192) | same | same |
+| `TestClaimWikiDirtySkipsADatasetUnderRestoreLease` (:235) | same | same |
+| `TestRC787K1_TakeThenFinishInOneSecondIsNotLost` (mysql it :90) | `Error 1146: Table '...knowledgebase' doesn't exist` | `seedKnowledgebases(t, db, "kb-k1")` (migrates the table) |
+| `TestRC787W7_RevokeWaitsForTheClaimAndResetsTheRow` (:216) | same | `seedKnowledgebases(t, db, dataset)` |
+No assertion changed. `rc787OpenMySQL` is unchanged: seeding in the two tests migrates the table. RC-649 O12/T3/T20/fold and L1-L5 passed unseeded (their `orderKB` is seeded).
+
+### Gate lines (final run, step 6, after the fixes)
+```
+ok   step=scope+gofmt 26 files
+ok   step=unit-ku whole package ok, cells PASS: L1 L2 L3 L4 L5 L6 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2, cited PASS: 8
+ok   step=unit-tu whole package ok, cells PASS: W2 W4 W9, cited PASS: 3
+ok   step=unit-iu / ar / su / du / dsu / au / hu / dau whole package ok, cells PASS: none, cited PASS: 0 (each)
+ok   step=it-ki whole package ok (tag integration, mysql runner + qdrant-go), cells PASS: L4m L6m L7m K1 W6 W7 G3 G5 G6, 0 SKIP
+ok   step=it-ti whole package ok (tag integration, mysql runner + qdrant-go), cells PASS: none, 2 SKIP
+ok   step=mutants-control ku: C1 C2 D10b G1 G2 K2 K3 K4 K5 K6 K7 L1 L2 L3 L4 L5 L6 W1
+ok   step=mutants-control ki: G3 G5 G6 K1 L4m L6m L7m W6 W7
+ok   step=mutants-control tu: W2 W4 W9
+ok   step=mutants 32/32 killed by every listed cell
+```
+(Log paths trimmed; they are under `.../rc787u1-evidence/`.) Earlier in the session: step-3 `unit ku` STOP (3 failures above), `it ki` STOP (K1, W7 + missing L6m/L7m); a first step-6 `go` STOP for gofmt and a first `it ki` STOP with a compile error, both caused by my own stray edit (a mis-replaced line in K1, fixed before the commit). The gate's "existing test files changed (17)" note is the U1 diff against its base, not this stage.
+
+### Mutants
+All 28 earlier patches `git apply --check` clean against the new HEAD; none regenerated. Four new:
+| Patch | Cell | Verdict |
+|---|---|---|
+| `ku-u1-take-creates-without-kb` (phase 2: `exists = true` after the check) | L6 | KILLED (failing: L6) |
+| `ki-u1-take-creates-without-kb` (same diff) | L6m | KILLED (failing: L6m) |
+| `ki-u1-phase2-no-takeover-check` (`row.ClaimExpiresAt = nil` after phase 2's read-back, so `takeLockedLease`'s live check passes; phase 1's check stays) | L7m | KILLED (failing: L7m) |
+| `ki-u1-take-kb-read-not-locking` (inline plain `Pluck`, no `FOR SHARE`) | L6m | KILLED (failing: L6m) |
+
+The not-locking mutant died on L6m, so no statement-log escalation.
+
+### UNVERIFIED
+- The no-takeover mutant nils the expiry instead of deleting the call, because the check lives in the shared helper; same effect (check skipped for phase 2 only).
+- Deadlock between two first takes (design G6 shape for takes) is not pinned; design adds no pin for it.
+- `git status --short` after the mutants run: no tracked change (only untracked `.codegraph/`, `.serena/`).
+
+### Failures
+None open.
