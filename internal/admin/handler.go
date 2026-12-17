@@ -27,6 +27,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
+	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/server"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
@@ -345,7 +346,7 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 
 	result, err := h.service.DeleteUser(c.Request.Context(), username)
 	if err != nil {
-		common.RespondError(c, common.CodeServerError, err.Error())
+		common.RespondError(c, deleteUserErrorCode(err), err.Error())
 		return
 	}
 
@@ -355,6 +356,17 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 	}
 
 	common.RespondSuccess(c, nil, detailsMsg)
+}
+
+// deleteUserErrorCode answers a failed user delete: a dataset another writer
+// holds or whose delete lease was lost, and a lock conflict, can be repeated;
+// anything else is a server error.
+func deleteUserErrorCode(err error) common.ErrorCode {
+	if errors.Is(err, knowledge_compile.ErrDatasetLeaseBusy) || errors.Is(err, knowledge_compile.ErrDatasetLeaseLost) ||
+		dao.IsLockConflict(err) {
+		return common.CodeConflict
+	}
+	return common.CodeServerError
 }
 
 // ChangePasswordHTTPRequest change password request
