@@ -18,6 +18,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -96,6 +97,46 @@ type userDeletionData struct {
 	// keptLog is the kept Files of the last row-transaction attempt, logged
 	// after it commits.
 	keptLog []keptFile
+	// leases is the keeper of the delete leases the pre-stage took, and
+	// leaseTokens their tokens by dataset id: the row transaction checks each
+	// before the kc rows go. Both are empty until preStage ran.
+	leases      *knowledge_compile.DeleteLeaseKeeper
+	leaseTokens map[string]string
+}
+
+// newDeleteLeaseKeeper builds the keeper and the context the pre-stage's
+// external steps run on. A test wraps it to cancel the parent.
+var newDeleteLeaseKeeper = knowledge_compile.NewDeleteLeaseKeeper
+
+// userDeleteLeasedSeam, when a test sets it, runs once the delete leases are
+// taken and their dirty claims revoked, before the external pre-stage; its
+// error fails the pre-stage. It is nil in production.
+var userDeleteLeasedSeam func() error
+
+// userDeleteAttemptSeam, when a test sets it, runs at the top of every attempt of
+// the row transaction; its error is the attempt's error. It is nil in production.
+var userDeleteAttemptSeam func(attempt int) error
+
+// leaseStepError is the error of a failed pre-stage step: when the keeper
+// cancelled leaseCtx because a lease was lost, that cause wrapped with the
+// step, otherwise err unchanged. A cancel of the parent leaves the cause
+// context.Canceled, which is not a lost lease.
+func leaseStepError(leaseCtx context.Context, step string, err error) error {
+	if cause := context.Cause(leaseCtx); errors.Is(cause, knowledge_compile.ErrDatasetLeaseLost) {
+		return fmt.Errorf("%s: %w", step, cause)
+	}
+	return err
+}
+
+// leasedDatasetIDs returns the ids of the datasets this delete holds a lease on,
+// sorted.
+func (data *userDeletionData) leasedDatasetIDs() []string {
+	ids := make([]string, 0, len(data.leaseTokens))
+	for id := range data.leaseTokens {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // keptFile is one File the delete kept: documentID is a surviving document
@@ -183,10 +224,30 @@ func (s UserDeletionService) DeleteTx(ctx context.Context, db *gorm.DB, user *en
 		return nil, nil, err
 	}
 	defer forkGuard.Release()
+	// The delete leases are released on any exit before the commit; after the
+	// commit the kc rows are gone with the datasets.
+	committed := false
+	defer func() {
+		if !committed {
+			_ = data.leases.Release(ctx)
+		}
+	}()
+	// Finish confirms every lease once and ends the renewal: no touch runs
+	// during the row transaction, whose commit-time checks decide from there on.
+	if err := data.leases.Finish(ctx); err != nil {
+		return nil, nil, fmt.Errorf("failed to delete user data: %w", err)
+	}
 	// The row transaction alone is retried on a lock conflict: the pre-stage
-	// above is done and idempotent.
+	// above is done and idempotent. Every attempt repeats the lease checks.
 	var result *DeleteUserResult
+	attempt := 0
 	if err := dao.RetryLockConflicts(ctx, "user delete", func() error {
+		attempt++
+		if userDeleteAttemptSeam != nil {
+			if err := userDeleteAttemptSeam(attempt); err != nil {
+				return err
+			}
+		}
 		result = &DeleteUserResult{
 			Username:       user.Email,
 			DeletedDetails: []string{fmt.Sprintf("Drop user: %s", user.Email)},
@@ -197,6 +258,7 @@ func (s UserDeletionService) DeleteTx(ctx context.Context, db *gorm.DB, user *en
 	}); err != nil {
 		return nil, nil, fmt.Errorf("failed to delete user data: %w", err)
 	}
+	committed = true
 	result.DeletedDetails = append(result.DeletedDetails, "Delete done!")
 	common.Info("Delete user success with all related data")
 	return data, result, nil
@@ -232,13 +294,48 @@ func (data *userDeletionData) preStage(ctx context.Context, db *gorm.DB, user *e
 	if docEngine != nil && docEngine.GetType() == "qdrant" && data.ownedTenantID != "" && len(data.memories) > 0 {
 		return nil, fmt.Errorf("user owns memories, which the qdrant document engine does not support")
 	}
-	forkGuard, err := data.guardForkDocuments(ctx, db, docEngine, store)
+	// The keeper context comes first: the fork guard's purge and the engine
+	// drops stop when a lease is lost. DeleteTx returns before its own guard
+	// release when this fails, so every failure below releases the guard and
+	// the leases itself.
+	keeper, leaseCtx := newDeleteLeaseKeeper(ctx)
+	forkGuard, err := data.guardForkDocuments(leaseCtx, db, docEngine, store)
 	if err != nil {
+		err = leaseStepError(leaseCtx, "hold the fork run leases", err)
+		_ = keeper.Release(ctx)
 		return nil, err
 	}
-	if err := data.preStageExternal(ctx, db, docEngine, forkGuard); err != nil {
+	fail := func(step string, err error) (*forkrun.Guard, error) {
+		err = leaseStepError(leaseCtx, step, err)
 		forkGuard.Release()
+		_ = keeper.Release(ctx)
 		return nil, err
+	}
+	data.leases = keeper
+	data.leaseTokens = make(map[string]string, len(data.datasetIDs))
+	// Leases are taken in sorted id order: loadUserDeletionData does not sort.
+	// The keeper registers each as soon as it is taken, so a later failure
+	// releases it.
+	ids := slices.Clone(data.datasetIDs)
+	sort.Strings(ids)
+	for _, id := range ids {
+		token, err := knowledge_compile.BeginDeleteLease(leaseCtx, id)
+		if err != nil {
+			return fail("take the delete lease of "+id, err)
+		}
+		keeper.Add(id, token)
+		data.leaseTokens[id] = token
+		if err := knowledge_compile.RevokeWikiDirtyClaims(leaseCtx, id); err != nil {
+			return fail("revoke the wiki dirty claims of "+id, err)
+		}
+	}
+	if userDeleteLeasedSeam != nil {
+		if err := userDeleteLeasedSeam(); err != nil {
+			return fail("delete lease seam", err)
+		}
+	}
+	if err := data.preStageExternal(leaseCtx, db, docEngine, forkGuard); err != nil {
+		return fail("external pre-stage", err)
 	}
 	return forkGuard, nil
 }
@@ -1228,6 +1325,14 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	if err := removeIDs("connectors", &entity.Connector{}, "id", connectorIDs); err != nil {
 		return err
 	}
+	// A dirty claim running under a live claim in a leased dataset means the
+	// lease no longer fences the wiki worker: refuse. Datasets this delete
+	// holds no lease on are not its to fence.
+	if leased := data.leasedDatasetIDs(); len(leased) > 0 {
+		if _, err := knowledge_compile.LockWikiDirtyForDeleteTx(tx.WithContext(ctx), leased); err != nil {
+			return fmt.Errorf("check the wiki document records of the leased datasets: %w", err)
+		}
+	}
 	if err := removeIDs("wiki document records", &entity.WikiDocumentDirty{}, "document_id", data.documentIDs); err != nil {
 		return err
 	}
@@ -1408,6 +1513,13 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 	compileIDs = slices.Compact(compileIDs)
 	if len(compileIDs) == 0 {
 		return nil
+	}
+	// The kc row of every leased dataset must still carry this delete's token
+	// and a live expiry; locked in sorted order, ahead of the deletes below.
+	for _, id := range data.leasedDatasetIDs() {
+		if err := knowledge_compile.CheckDatasetLeaseTx(tx.WithContext(ctx), id, data.leaseTokens[id]); err != nil {
+			return err
+		}
 	}
 	if err := removeIDs("knowledge compile records", &entity.KnowledgeCompileDataset{}, "dataset_id", compileIDs); err != nil {
 		return err
