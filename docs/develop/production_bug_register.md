@@ -413,9 +413,27 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - RC-792 (lab Go only, lab C): the dataset delete leaves compile scheduler rows and `file_commit` rows (live:
       7 and 15 orphans);
     - from prod's unit B plan r3 (`1261ed985e`): RC-793 (prod B, lab D; a visual_graph index pause or wipe raises
-      ValueError) and RC-794 (prod B, lab D; a redelivered row at progress 1 runs again).
+      ValueError) and RC-794 (prod B, lab D; a redelivered row at progress 1 runs again; merged into RC-334 the
+      same day, below).
 
     The tally below includes them.
+  - **Prod relays and lab trace (17c, 2026-12-17):**
+    - Prod's B4 enumeration r1 (prod `2e6d259133`,
+      `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_enumeration.md`):
+      - RC-794 is a duplicate of RC-334 and is merged into it. RC-334 now carries prod B (unit B4), variants (a)-(e)
+        and the lab Go reads. RC-794 stays as a stub, counted DONE like the withdrawn RC-238.
+      - RC-788: prod's stranded rows are pre-fix leftovers, so RC-788 is latent in prod data, not active-latent.
+        Two more swallowing terminal writers are attached. Classes unchanged.
+      - New: RC-795 (prod, latent; lab D): a doc-backed dataflow run whose output normalizes to no chunks gets no
+        terminal write.
+    - RC-792 prod twin confirmed by reading: prod B (unit B1 residual R12). The entry is no longer lab-only.
+    - RC-793: prod confirmed the ValueError in `ragflow_test`. Classes unchanged.
+    - **RC-777 lab D → C (lab trace, lead-read):** lab knowledge compile is not `ingestion_task` rows, and the
+      user delete neither cancels nor waits for a live compile claim: the RC-787 shape on the user-delete route.
+      The memory half is closed: memory tasks are not `ingestion_task` rows either, but on qdrant every memory
+      store write is refused and the delete refuses a user who owns memories (L17).
+
+    The tally below includes these moves.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -426,14 +444,14 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 
 | State | Count |
 |---|---|
-| DONE in the lab | 171 |
+| DONE in the lab | 172 |
 | A | 2 |
 | B | 9 |
-| C | 172 |
-| D | 114 |
+| C | 173 |
+| D | 113 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **472** |
+| **all records** | **473** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -6356,6 +6374,38 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - The relay of both to prod waits for the operator's OK, like the RC-545 amendment's relay.
   - **RC-334:** a redelivered completed task runs again: collect rejects only `progress<0`
     (`task_executor.py:349-353`) and the ACK comes after execution (`:3555`).
+    - **Merged with RC-794 (2026-12-17, prod B4 enumeration r1, prod `2e6d259133`,
+      `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_enumeration.md`).** Same mechanism and lines at that
+      commit: `collect` drops only progress<0 (`rag/svr/task_executor.py:390-394`), and the receipt matches
+      progress>=0 (`api/db/services/task_service.py:406-410`). On redelivery a finished row is reset to `rand/10`
+      and runs again with no cancel flag, for document and KB-level tasks. For prod unit B, a KB task can then write
+      after a dataset delete's barrier passed (plan residual R11). Variants:
+      - (a) abandon: a finished row redelivered at retry_count>=3 gets -1 (`task_service.py:398-400`); for
+        per-document ingestion the DONE document goes FAIL (`:437-439`);
+      - (b) skip: the receipt's skip write (`:387-391`) sets -1 by id with no progress predicate, for an ingestion
+        row whose document is FAIL, CANCEL or progress<0;
+      - (c) `collect`'s S1/S2 writes (`task_executor.py:430-435`, `:446-451`) set -1 unconditionally. That lands over
+        a row at 1 when a fan-out anchor no longer joins, or on the memory and canvas-debug branches (no receipt)
+        with a live cancel flag;
+      - (d) crash-free triggers: a raising `finally` (`record_pipeline_operation`, `:3628`, pinned
+        `test_cancel_flag_keeper_executor.py:195`) and a failed ack (`RedisMsg.ack` swallows,
+        `rag/utils/redis_conn.py:45-51`);
+      - (e) a duplicate XADD (`queue_product` retries, `redis_conn.py:410-419`) is a new entry, read at once, and
+        can run concurrently with the first copy. A >=1 drop does not reach it.
+    - Prod: **B** (latent; prod's class for RC-794). Fix: unit B4, with RC-788.
+    - Lab: **D** (unchanged; Go owns the route). The vendored loop is not on a lab path (RC-788). Go reads
+      (lead-read 2026-12-17):
+      - Ingestion tasks: a `COMPLETED`, `STOPPED` or `FAILED` row is acked without running
+        (`internal/ingestion/service/ingestion_service.go:704-707`). `TransitionTaskToRunning` moves only `CREATED`
+        or `SCHEDULED` rows and returns a terminal row unchanged (`internal/service/ingestion_task_service.go:415-429`).
+      - Fork enrichment: `Claim` answers Duplicate for progress < 0 or ≥ 1 (`forkrun/enrichment_run.go:76-77`).
+      - Memory tasks: `MemoryTaskDAO.Claim` locks the row and acquires only an active state with no live lease or
+        pending retry (`internal/dao/memory_task.go:93-103`). An unacquired `COMPLETED` or `FAILED` row is acked
+        without running (`internal/service/memory_extractor.go:150-153`).
+      - Variant (e), a second message for a RUNNING row: inside one ingestor process `claimTask` refuses it, and the
+        duplicate only renews its broker lease (`ingestion_service.go:729-734`, `:1579-1587`). The claim is
+        in-process; the lab runs one ingestor (`docker/compose.go-app.yml:142-156`), and a fork document's run
+        also holds the L24 lease. Two ingestor processes on a non-fork dataset: not traced.
   - **RC-335:** dataset delete drops the vision collection (`dataset_api_service.py:669-672`) before the row-locked
     delete refusal (`file_service.py:918-933`), so a refused delete still loses the collection.
   - **RC-336 (SUSPECTED):** a document-level `vision_sparse_*` survives a None dataset key
@@ -13993,7 +14043,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       user's documents that is still running writes its chunks afterwards, and nothing deletes them.
     - Reach: admin user delete of an inactive user while one of their documents is parsing.
     - Prod: **C** (prod's suggestion).
-    - Lab: **D** (light, lead-read). The Go delete refuses a running parse:
+    - Lab: **C** since 2026-12-17 (was D; the KB-level trace below). Light, lead-read. The Go delete refuses a
+      running parse:
       - `refuseBlockedTasks` refuses RUNNING or STOPPING ingestion tasks before the pre-stage
         (`user_delete.go:879-901`);
       - `lockDeletedTasks` refuses them again under the row lock inside the transaction (`:914`);
@@ -14020,6 +14071,43 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Not traced: whether the lab's KB-level tasks (RAPTOR, GraphRAG, skill, structure merge, wiki) and memory
         tasks are `ingestion_task` rows that `ingestionTasks` (`user_delete.go:753`) selects. If they are not, the
         Go delete does not refuse them.
+        - **Traced 2026-12-17 (lead-read; unreviewed): lab D → C.** The KB-level half fires the condition above; the
+          memory half does not reach.
+        - Knowledge compile (structure, wiki, dataset nav and wiki graph; RAPTOR is a pipeline component inside
+          ingestion tasks, see RC-787) runs on its own scheduler rows, not `ingestion_task`. `refuseBlockedTasks`
+          and `lockDeletedTasks` never see it.
+          - The user delete removes the compile rows (`user_delete.go:1014`, `:1398-1416`) but never cancels or
+            waits for a live claim (no `CancelInflight` or lease read in the file).
+          - It drops each dataset's compile store before and after the row transaction (`:255-275`, `:301`,
+            `dropDatasetStoresAfterDelete` `:707`), and removes the dataset buckets after the commit
+            (`deleteExternalData`, `:515-530`, called from `CleanupUserExternal` `:292-296`).
+          - It deletes the `file_commit` rows it reads in the transaction (by `author_id`, or `folder_id` in the
+            user's files and datasets; `:1081-1086`, `:1186-1192`).
+          - So the RC-787 writer list applies on this route too. An in-flight batch's wiki page commit
+            (`recordWikiPageCommits` → `RecordPageEdit`) inserted after the transaction's read leaves orphan
+            `file_commit` rows. Its storage `Put` after the post-commit bucket removal recreates the bucket. Model
+            spend runs before the knowledgebase-row read. Chunk writes are refused once the row is gone
+            (`AdmitCreate`), with RC-787's create TOCTOU window (inferred).
+          - Class C, same reasoning as RC-787 (orphans under ids no route selects, no wrong answer). The fix is
+            RC-787's shape on both delete routes: cancel the inflight claim under the scheduler's dataset lock, and
+            refuse or wait while a live lease is held.
+        - Memory: memory tasks are not `ingestion_task` rows either (`memory_task` plus a `task` row), but the lab
+          path is closed (D for this half):
+          - The memory service writes through the global engine (`server/bootstrap/agent.go:74`, `engine.Get()`). On
+            qdrant that is the fork router (`engine/backends_default.go:73-86`). Both its surfaces refuse a memory
+            store:
+            - the bounded `DocEngine` refuses `CreateChunkStore` and `InsertChunks` outright
+              (`engine/qdrant/docengine.go:84-89`);
+            - the upstream `ChunkStore` refuses every non-`ragflow_` base name (`DatasetCollection`,
+              `chunkstore.go:59-62`, `:199-203`, `:338-342`), and `MemoryIndexName` always starts `memory_`
+              (`service/memory.go:1513-1519`).
+            - So `saveMessagesToEngine` (`memory_message_service.go:455-471`) fails before any write, and a late
+              memory task cannot recreate a memory store. The memory service's other engine calls (`memory.go`
+              `:1012-1013`, `:1049-1057`, `:1191`, `:1233`, searches) are drops, updates and reads, not creates.
+          - The user delete refuses a user who owns memories on qdrant before any external change (pre-stage,
+            `user_delete.go:231-234`, L17).
+          - Runtime (lab MySQL, read-only): 0 `memory` rows.
+          - Trigger for this half: a non-qdrant engine in the lab or go-live, or qdrant gaining memory support.
       - The post-commit drops (`:707-735`) still remove the dataset stores and vision collections a late write
         recreated.
   - **RC-778 (prod, pre-existing; same relay): an upload's storage object leaks when its row insert fails on a
@@ -14350,6 +14438,19 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - KB rows block starts and, after unit B2, dataset deletes.
     - Prod read 2026-12-16: 9 received KB-level graphrag rows stranded for about 5 months, none named by a dataset
       pointer. Reach: every executor.
+    - Prod correction (relay 2026-12-17, B4 enumeration r1, prod `2e6d259133`): the 11 stranded prod rows are
+      pre-fix leftovers, not this shape.
+      - The 9 received graphrag rows (2026-07-20/21) predate RC-41's handler cancel settle (`3269f0be97`,
+        2026-10-30). The 2 unreceived rows predate the `collect` unknown-task settle (`1b98f23fde`, 2026-07-29).
+      - All their messages are acked (still on `te.0.graphrag`/`te.0.visual_graph`, pending=0).
+      - So RC-788 is latent in prod data, not active-latent. Reach unchanged.
+      - Two more swallowing terminal writers: `set_progress` swallows every DB error (`task_executor.py:324-325`),
+        so the `handle_task` `except` at `:3613` never sees one; `Pipeline.callback` (`rag/flow/pipeline.py:102`,
+        try/except `:107-108`).
+      - Minor, not numbered: the memory branch's `task_obj.to_dict()` on None (`task_executor.py:407-408`) leaves a
+        pending message for a gone row, and `set_progress` does not raise a cancel during a DB error (`:314-318`).
+      - The prod B below stands on prod's reading (the B4 fix is planned), now on the latent basis; the class is
+        prod's to change.
     - Prod: **B** (lab-set: active-latent, with stranded rows in prod data and a forever-refusal effect). Fix: unit
       B4 (its own enumeration and plan), ordered before B1 goes live.
     - Lab: **D** (2026-12-17, lead-read trace plus one runtime listing; was UNSETTLED).
@@ -14452,12 +14553,14 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod: **D** (prod does not run Go).
     - Lab: **C** (light). It pairs with RC-779's lab residual: the Go user delete reads the datasets once
       (`user_delete.go:350-361`). Admin-only trigger, no census use.
-  - **RC-792 (lab Go only, pre-existing; found by the RC-787 trace 2026-12-17, lead-read plus runtime reads): the
-    dataset delete leaves the dataset's knowledge-compile scheduler rows and wiki page commit rows.**
+  - **RC-792 (lab Go, with a prod twin for `file_commit`; pre-existing; found by the RC-787 trace 2026-12-17,
+    lead-read plus runtime reads): the dataset delete leaves the dataset's knowledge-compile scheduler rows and wiki
+    page commit rows.**
     - Where: `deleteDataset` (`internal/service/dataset/crud.go:580-857`) names neither `knowledge_compile_docs`,
       `_backlog` and `_inflight` nor `file_commit` and `file_commit_item`.
-      - The user delete removes the compile rows (`internal/service/user_delete.go:1014`, `:1412`). Whether it
-        removes `file_commit`: not read.
+      - The user delete removes the compile rows (`internal/service/user_delete.go:1014`, `:1412`) and the
+        `file_commit` rows it reads in its transaction (`:1081-1086`, `:1186-1192`). A commit recorded after that
+        read by a live compile claim stays (RC-777).
     - Effect: orphaned MySQL rows under a dataset id no route selects.
       - A row with a backlog still queued is claimed up to `maxClaimAttempts` = 3 (`knowledge_compile/scheduler.go:68`).
         Model calls run before the knowledgebase-row read refuses (RC-787). The row then stays `failed`.
@@ -14468,8 +14571,12 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         0 inflight entries.
       - 15 of 21 relevant `file_commit` rows (those with a live knowledgebase or a compile row) name a deleted
         dataset, 4 datasets in all.
-    - Prod: **D**. Prod has no compile scheduler tables (`knowledge_compile_docs` appears nowhere in the fork's
-      Python). Prod's `file_commit` twin: not read.
+    - Prod: **B** (prod relay 2026-12-17, prod's proposal; latent orphan rows). Prod has no compile scheduler tables
+      (`knowledge_compile_docs` appears nowhere in the fork's Python; prod: "not checked"). The `file_commit` twin is
+      confirmed by reading: only `clear_wiki` deletes page history (`api/apps/services/dataset_api_service.py:5988`,
+      `:6097-6107` → `FileCommitService.delete_all_page_history(kb_id)`, `file_commit_service.py:1027-1034`, by
+      `FileCommit.folder_id == kb_id`), and `_delete_datasets_sync` (`:612-727`) never calls it. Prod row count: not
+      read. Fix: unit B1 residual R12, a post-row history delete in its own `try`.
     - Lab: **C** (Low; a leak, no wrong answer). Trigger: the RC-787 fix, or a go-live unit that writes
       `deleteDataset`. Fix shape: delete the rows by `dataset_id` / `folder_id` in the row transaction, after the
       RC-787 claim cancel.
@@ -14482,25 +14589,35 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       first (-1 on a pause, deleted on a wipe). The other 11 KB index types have both columns.
     - Reach: `DELETE` index with `index_type=visual_graph` (`_VALID_INDEX_TYPES`, `:67`).
     - Prod: **B** (prod's proposal). Fix: write the finish field only when the model has it, with a pin.
+      - Confirmed in `ragflow_test` (prod relay 2026-12-17): building `Knowledgebase.update({...,
+        "visual_graph_task_finish_at": None})` raises ValueError "Unrecognized field name" (the query is built, not
+        executed), while the graphrag control builds.
     - Lab: **D** (light, lead-read). The Go router retired the `/index` routes (`internal/router/router.go:393-394`),
       and no Go code names `visual_graph_task_finish_at`. The Go visual graph keeps its state on its own task rows
       (`dao/visual_graph_ledger.go`), not on knowledgebase columns.
-  - **RC-794 (prod, pre-existing, latent; same relay, candidate N2): a redelivered task row at progress 1 runs
-    again.**
-    - Where: the receipt guards only `progress >= 0` (`api/db/services/task_service.py:406-410`), and `collect` drops
-      only `progress < 0` (`rag/svr/task_executor.py:390-394`). On redelivery a finished row is reset to `rand/10`
-      and runs again with no cancel flag. This holds for document and KB-level tasks.
-    - Reach: a worker crash between the final progress write and the ack. For prod unit B, a KB task can then write
-      after a dataset delete's barrier passed (plan residual R11).
-    - Prod: **B** (latent). Fix: scoped into prod unit B4's enumeration, with RC-788.
-    - Lab: **D** (light, lead-read). The vendored loop is not on a lab path (RC-788). On the Go side:
-      - Ingestion tasks: a `COMPLETED`, `STOPPED` or `FAILED` row is acked without running
-        (`internal/ingestion/service/ingestion_service.go:704-707`).
-        - `TransitionTaskToRunning` moves only `CREATED` or `SCHEDULED` rows and returns a terminal row unchanged
-          (`internal/service/ingestion_task_service.go:415-429`).
-      - Fork enrichment: `Claim` answers Duplicate for progress < 0 or ≥ 1 (`forkrun/enrichment_run.go:76-77`).
-      - Memory tasks: not read.
-    - Next free register number: **RC-795**.
+  - **RC-794: MERGED into RC-334 on 2026-12-17 (duplicate).** Relayed the same day from prod's unit B plan r3
+    (candidate N2) as "a redelivered task row at progress 1 runs again". Prod's B4 enumeration r1 (`2e6d259133`)
+    found it is RC-334: same mechanism and lines. The evidence, prod's B and the lab Go reads now live in the RC-334
+    entry. Counted DONE in the tally, like the withdrawn RC-238.
+  - **RC-795 (prod, pre-existing, latent; relayed 2026-12-17 from prod's B4 enumeration r1, prod `2e6d259133`,
+    `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_enumeration.md`): a doc-backed dataflow run that
+    succeeds with output normalizing to no chunks gets no terminal write.**
+    - Where: `rag/svr/task_executor_refactor/dataflow_service.py:146-148` returns when `_normalize_chunks`
+      (`:246-258`) yields nothing, e.g. `{"markdown": ""}` or `{"chunks": None}`. `Pipeline.run` writes no 1 on
+      success (`rag/flow/pipeline.py:171-174`; END writes no task progress, `:85`, `:103`).
+    - Effect: unless every component traced 1, the row is acked below 1, and the document waits on it
+      (invariant 170).
+    - Prod: proposed latent, pre-existing; class left to prod. Fix: inside B4's ack-site check, with a pin.
+    - Lab: **D** (light, lead-read).
+      - The vendored dataflow path is not on a lab path: `dataflow_service` runs only under the executor loop,
+        which no lab mode reaches (RC-788's call-path evidence).
+      - Go: on a nil pipeline error `runTask` always reaches `completeTask`, whatever the chunk count
+        (`internal/ingestion/service/ingestion_service.go:1070`, `:1113-1130`), and every `return true` follows a
+        terminal write (RC-788).
+      - The pipeline executor handles a successful run with no chunks explicitly: its terminal log duration
+        (`internal/ingestion/task/pipeline_executor.go:388-400`), and an empty-parse history row
+        (`internal/ingestion/service/doc_state.go:232-240`).
+    - Next free register number: **RC-796**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
