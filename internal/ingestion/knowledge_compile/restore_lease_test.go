@@ -65,7 +65,7 @@ func openLeaseTestDB(t *testing.T) *gorm.DB {
 		&entity.KnowledgeCompileInflight{}); err != nil {
 		t.Fatalf("migrate the compile tables: %v", err)
 	}
-	seedKnowledgebases(t, db, orderKB)
+	seedKnowledgebases(t, db, orderKB, "ds-1")
 	previousDB := dao.DB
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = previousDB })
