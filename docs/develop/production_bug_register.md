@@ -457,6 +457,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `finish_cb` sets a finished row to -1), RC-800 (prod C; a cancel between the flag read and the 1.0 write
       ends DONE), RC-801 (prod C; the TOC worker outlives its handler; lab D provisional, Go twin only partly
       read).
+    - Later prod relay (B1 build map, session 113): RC-802 (prod C; the dataset delete leaves page-history bodies;
+      lab D, one bucket per dataset, removed by both delete paths).
 
     The tally below includes them.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -473,10 +475,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | A | 3 |
 | B | 9 |
 | C | 175 |
-| D | 116 |
+| D | 117 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **479** |
+| **all records** | **480** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -14853,7 +14855,25 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Lab: **D, provisional** (lead-read 2026-12-17). The vendored handler is not on a lab path (RC-788). Partial
       Go twin check: `internal/ingestion/forkindex/toc.go` is the TOC point's commit gate and starts no goroutine.
       Not traced: which Go step produces the TOC on a fork run, and whether it can outlive `runDocumentTask`.
-    - Next free register number: **RC-802**.
+  - **RC-802 (prod, pre-existing, latent; prod relay 2026-12-17, B1 build map session 113): a dataset delete leaves
+    the page-history BODIES behind.** Bodies twin of RC-792 (which covers the `file_commit` rows).
+    - Where (prod, per relay): `FileCommitService` stores page bodies by storage mode. In "es" mode they sit in the
+      per-dataset collection `index_name(kb_id)` (`file_commit_service.py:283`, `:312-351`), which no delete path
+      drops. In "minio" mode (the default) they sit in the dataset bucket, which `DELETE /api/v1/datasets` never
+      removes.
+    - Reach: `DELETE /api/v1/datasets` → `_delete_datasets_sync` (public route). After prod B1 the admin user delete
+      removes buckets in its `finally`, so on that path only the "es"-mode collection residue remains. B1 (R12)
+      deletes the `file_commit` rows, not the bodies.
+    - Prod data (read-only, 2026-12-17): `file_commit` 1 row (its `folder_id` is a File, not a dataset),
+      `file_commit_item` 0, so nothing is stranded today.
+    - Prod: **C** (latent, proposed by prod).
+    - Lab: **D** (lead-read 2026-12-17). The Go page history has one storage mode: `storePageContent` puts each body
+      in the dataset's own bucket (`internal/service/file/file_commit.go`, `Put(ctx, datasetID, …)`), with no
+      collection mode. Both delete paths remove that bucket (`internal/service/dataset/crud.go:653-663`,
+      `internal/service/user_delete.go:527`), and `MinioStorage.RemoveBucket` empties it first, versions and the
+      single-bucket prefix included (`internal/storage/minio.go:323-348`). A body put by a compile that outlives the
+      delete re-creates the bucket (`MinioStorage.Put` calls `MakeBucket`); that late writer is RC-787's scope.
+    - Next free register number: **RC-803**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
