@@ -490,6 +490,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     for the delete routes: `6805668b33` on spike (M1-M4 of `audits/rc787_kc_delete_fence_20261217/merge_plan.md`).
     RC-809 (lab C, registered 17u) is now counted. RC-803 stays C with RC-773. Recount: DONE +4, A -1, C -3 +1,
     total 487. The tally below includes it.
+  - **RC-787 deployed to the lab (17w, 2026-12-17):** binary `4e5dd488…` (`6805668b33`). RC-810 (lab C) registered
+    from the deploy smoke. Recount: C +1, total 488. The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -503,11 +505,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 176 |
 | A | 3 |
 | B | 9 |
-| C | 175 |
+| C | 176 |
 | D | 120 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **487** |
+| **all records** | **488** |
 
 - **A:** RC-805 (registered A on 2026-12-17): a delete lease on a gone dataset leaves a claimable kc row. **DONE
   (moved 2026-12-17):** fixed in U1's lease API and merged as `6805668b33` (see the entry).
@@ -15198,7 +15200,19 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       did not change it.
     - Lab: **C**, Low. It needs a panic inside the pre-stage. No reproduction, and no pin.
     - Prod: twin not checked; there is no relay yet.
-  - Next free register number: **RC-810**.
+  - **RC-810 (lab, 2026-12-17, RC-787 deploy smoke): the admin user delete answers a refused precondition with code
+    500.**
+    - Where: `DELETE /api/v1/admin/users/:username` on an active user. `Service.DeleteUser`
+      (`internal/admin/service.go:303-325`) refuses an active user (and an admin account, and an unknown or
+      duplicate email) with a plain `fmt.Errorf`. `deleteUserErrorCode` (`internal/admin/handler.go:364-367`) maps
+      only lease-busy, lease-lost and lock conflicts to 409, so each of these refusals becomes `CodeServerError` (500).
+    - Observed: the deploy smoke (`audits/rc787_kc_delete_fence_20261217/deploy_smoke_out.txt`) got
+      `code 500 "user '…' is active and can't be deleted. Please deactivate the user first"`.
+    - Pre-existing: the refusals predate RC-787. U3 added the 409 mapping and left the rest as it was.
+    - Lab: **C**, Low. The refusal is correct and nothing is deleted. Only the code is wrong: a client cannot tell a
+      precondition from a server fault. No pin.
+    - Prod: twin not checked; there is no relay yet.
+  - Next free register number: **RC-811**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

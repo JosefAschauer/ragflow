@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-17 (17w): RC-787 deployed to the lab
+
+- **Preflight (read-only):**
+  - 0 active `ingestion_task` rows.
+  - Open `task` rows: only 4 `visual_graph_due` at progress 0 (idle markers). No `artifact_enrichment`.
+  - Design §7 orphan count:
+    - 7 `knowledge_compile_docs` rows have no `knowledgebase` row. All are `completed` and unclaimed, the idle
+      residual the design accepts.
+    - Backlog and inflight orphans: 0.
+- **Swap:** the `bin-rc787m` sha matched M3 (`4e5dd488…`, LLD 20.1.8).
+  - DB dump: `ragflow-go-lab/backups/ragflow_go.pre-rc787-20261217T215016Z.sql`.
+  - Old binary `bc9f9f71…`, backed up to `backups/ragflow_server.pre-rc787-20261217T215016Z`.
+  - Install: `.new` + rename. Then `compose.go-app.yml up -d --no-deps --pull never --force-recreate api ingestor admin`.
+    No `--migrate`.
+  - All three containers hash `4e5dd488…` at `/ragflow-go/bin/ragflow_server`, with RestartCount 0.
+- **Smoke** (`audits/rc787_kc_delete_fence_20261217/deploy_smoke.sh`, output `deploy_smoke_out.txt`):
+  - Retrieval: music, Psychology and TCM each returned code 0 with 30 chunks.
+  - Throwaway dataset delete: code 0, `success_count` 1. Its kb, kc, backlog and inflight rows are all 0.
+  - Throwaway user (owning one dataset):
+    - The delete while active was refused (code 500, registered as RC-810).
+    - Deactivate, then delete: code 0. The user, kb and kc rows are all 0.
+  - Log scan of api, ingestor and admin: 0 hits for `byte drift|traceback|panic`, 0 error lines, 0 restarts.
+- **Register:** RC-810 (lab C, Low) is registered. The tally is 488 and the next free number is RC-811.
+- **Cleanup:** the five rc787 branches were each an ancestor of spike, and their five worktrees were clean apart from
+  ignored build stubs. They were deleted with `branch -d` and `worktree remove`.
+- **Next:** push only with the operator's OK. Carried items are in handover 17w.
+
 ## 2026-12-17 (17v): RC-787 merged on spike (M1-M5); lab deploy next
 
 - **State:** `spike/go-qdrant-rc1` was fast-forwarded to `6805668b33`, a `--no-ff` merge of `rc787/u5@ed93a068ba`.
