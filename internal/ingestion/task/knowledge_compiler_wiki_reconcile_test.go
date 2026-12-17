@@ -134,7 +134,7 @@ func dirtyWikiReconcileSetup(t *testing.T, fileDB ...bool) (*dirtyWikiReconcileE
 			t.Error(err)
 		}
 	})
-	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}, &entity.Knowledgebase{}); err != nil {
+	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}, &entity.Knowledgebase{}, &entity.KnowledgeCompileDataset{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&entity.WikiDocumentDirty{DocumentID: "document", DatasetID: "dataset", TenantID: "tenant", Revision: 2,

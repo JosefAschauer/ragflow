@@ -18,6 +18,7 @@ package dataset
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"ragflow/internal/common"
@@ -55,7 +56,20 @@ func TestDeleteDatasetsBatchesDatasetQueries(t *testing.T) {
 	if result["success_count"] != len(ids) {
 		t.Fatalf("success_count = %v, want %d", result["success_count"], len(ids))
 	}
-	if n, limit := capture.knowledgebaseSelects(), 1+testsupport.DatasetPermissionQueryCount(len(ids)); n > limit {
+	// RC-805: phase 2 of a first lease take reads the knowledgebase row once per
+	// dataset; those existence reads are counted apart from the batching bound.
+	existence := 0
+	capture.mu.Lock()
+	for _, s := range capture.sqls {
+		if strings.HasPrefix(s, "SELECT `id` FROM `knowledgebase` WHERE id = ") && strings.HasSuffix(strings.TrimSpace(s), "LIMIT 1") {
+			existence++
+		}
+	}
+	capture.mu.Unlock()
+	if existence != len(ids) {
+		t.Fatalf("lease take existence reads = %d, want %d (one per dataset); got SQL: %v", existence, len(ids), capture.sqls)
+	}
+	if n, limit := capture.knowledgebaseSelects()-existence, 1+testsupport.DatasetPermissionQueryCount(len(ids)); n > limit {
 		t.Fatalf("knowledgebase SELECTs = %d for %d datasets, want <= %d; got SQL: %v", n, len(ids), limit, capture.sqls)
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	"ragflow/internal/utility"
@@ -357,37 +358,104 @@ func (s *mysqlScheduler) loadRow(ctx context.Context, datasetID string) (*entity
 	return &row, nil
 }
 
+// publishPhase2Hook, when set by a test, runs inside publishEntry's phase-2
+// transaction after the knowledgebase row is read and before the scheduling row
+// is inserted. It is nil in production.
+var publishPhase2Hook func()
+
+// knowledgebaseExistsShared reads the dataset's knowledgebase row under a shared
+// lock, in the caller's transaction. A delete takes the exclusive lock of that row
+// before it commits, so a creator of the scheduling row either waits for it and
+// then finds the row gone, or commits first and has its scheduling rows removed by
+// the delete.
+func knowledgebaseExistsShared(tx *gorm.DB, datasetID string) (bool, error) {
+	var ids []string
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Model(&entity.Knowledgebase{}).
+		Where("id = ?", datasetID).Limit(1).Pluck("id", &ids).Error; err != nil {
+		return false, err
+	}
+	return len(ids) > 0, nil
+}
+
 func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID string, entry BacklogEntry) error {
 	if s.db == nil {
 		return nil
 	}
-	// KnowledgeCompileDataset.dataset_id is the PRIMARY KEY, so the SELECT ... FOR
-	// UPDATE below also takes an InnoDB gap lock for a not-yet-existing dataset;
-	// concurrent publishers for the same dataset serialize on that lock and the
-	// loser observes the row already present. FirstOrCreate then reliably finds
-	// or inserts exactly one row, and the append below runs under the same row
-	// lock so concurrent appends from different publishers cannot interleave.
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Set the key/tenant fields on the struct itself (not only via a string
-		// Where) so the inserted row is fully populated and later queries by
-		// dataset_id find it (M19: a raw-string Where alone leaves DatasetID
-		// blank on the created row).
-		row := entity.KnowledgeCompileDataset{
-			DatasetID: datasetID,
-			TenantID:  tenantID,
-		}
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("dataset_id = ?", datasetID).
-			FirstOrCreate(&row).Error; err != nil {
+	// Phase 1 locks the scheduling row of a dataset that has one. It takes no
+	// knowledgebase lock, so a publish waiting on a compile worker's row lock never
+	// holds the knowledgebase row. KnowledgeCompileDataset.dataset_id is the PRIMARY
+	// KEY, so the lock on a missing row is a gap lock that ends with the phase's
+	// commit.
+	//
+	// Phase 2 runs on a miss, in a new transaction: the knowledgebase row under a
+	// shared lock (gone: the dataset was deleted, and no scheduling row is created),
+	// then an insert that tolerates a row another publisher created, the row lock
+	// and the append. Concurrent first publishers can meet a deadlock the engine
+	// detects, so the whole publish is retried: a retry after another publisher
+	// created the row ends in phase 1.
+	appended := false
+	err := dao.RetryLockConflicts(ctx, "publish backlog", func() error {
+		appended = false
+		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			var row entity.KnowledgeCompileDataset
+			found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("dataset_id = ?", datasetID).Limit(1).Find(&row)
+			if found.Error != nil || found.RowsAffected == 0 {
+				return found.Error
+			}
+			if row.TenantID == "" {
+				row.TenantID = tenantID
+			}
+			if err := appendLocked(tx, &row, []BacklogEntry{entry}, true); err != nil {
+				return err
+			}
+			appended = true
+			return nil
+		})
+		if err != nil || appended {
 			return err
 		}
-		if row.TenantID == "" {
-			row.TenantID = tenantID
-		}
-		return appendLocked(tx, &row, []BacklogEntry{entry}, true)
+		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			exists, err := knowledgebaseExistsShared(tx, datasetID)
+			if err != nil || !exists {
+				return err
+			}
+			if publishPhase2Hook != nil {
+				publishPhase2Hook()
+			}
+			created := entity.KnowledgeCompileDataset{DatasetID: datasetID, TenantID: tenantID}
+			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "dataset_id"}}, DoNothing: true}).
+				Create(&created).Error; err != nil {
+				return err
+			}
+			var row entity.KnowledgeCompileDataset
+			read := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("dataset_id = ?", datasetID).Limit(1).Find(&row)
+			if read.Error != nil {
+				return read.Error
+			}
+			if read.RowsAffected == 0 {
+				return fmt.Errorf("the scheduling row disappeared")
+			}
+			if row.TenantID == "" {
+				row.TenantID = tenantID
+			}
+			if err := appendLocked(tx, &row, []BacklogEntry{entry}, true); err != nil {
+				return err
+			}
+			appended = true
+			return nil
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("knowledge_compile: publish backlog %s: %w", datasetID, err)
+	}
+	if !appended {
+		common.Info("knowledge_compile: skipped a backlog entry: the dataset has no knowledgebase row",
+			zap.String("dataset_id", datasetID),
+			zap.String("doc_id", entry.DocID),
+			zap.String("event_type", entry.EventType))
+		return nil
 	}
 	common.Info("knowledge_compile: published backlog entry",
 		zap.String("dataset_id", datasetID),
@@ -442,16 +510,38 @@ func (s *mysqlScheduler) EnqueueTx(tx *gorm.DB, tenantID, datasetID string, entr
 	}, nil
 }
 
-// EnsureScheduled creates the dataset's scheduling row when it is missing, in
-// one autocommit statement. An existing row is left exactly as it is: no state,
-// counter, tenant or claim field is written.
+// EnsureScheduled creates the dataset's scheduling row when it is missing. An
+// existing row is left exactly as it is: no state, counter, tenant or claim field
+// is written. A dataset whose knowledgebase row is gone gets no row: the
+// knowledgebase row is read under a shared lock in the creating transaction, which
+// a delete's exclusive lock on it orders against.
 func (s *mysqlScheduler) EnsureScheduled(ctx context.Context, tenantID, datasetID string) error {
 	if s.db == nil {
 		return nil
 	}
-	row := entity.KnowledgeCompileDataset{DatasetID: datasetID, TenantID: tenantID}
-	if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "dataset_id"}}, DoNothing: true}).
-		Create(&row).Error; err != nil {
+	var present int64
+	if err := s.db.WithContext(ctx).Model(&entity.KnowledgeCompileDataset{}).
+		Where("dataset_id = ?", datasetID).Limit(1).Count(&present).Error; err != nil {
+		return fmt.Errorf("knowledge_compile: ensure scheduled %s: %w", datasetID, err)
+	}
+	if present > 0 {
+		return nil
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		exists, err := knowledgebaseExistsShared(tx, datasetID)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			common.Info("knowledge_compile: no scheduling row created: the dataset has no knowledgebase row",
+				zap.String("dataset_id", datasetID))
+			return nil
+		}
+		row := entity.KnowledgeCompileDataset{DatasetID: datasetID, TenantID: tenantID}
+		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "dataset_id"}}, DoNothing: true}).
+			Create(&row).Error
+	})
+	if err != nil {
 		return fmt.Errorf("knowledge_compile: ensure scheduled %s: %w", datasetID, err)
 	}
 	return nil

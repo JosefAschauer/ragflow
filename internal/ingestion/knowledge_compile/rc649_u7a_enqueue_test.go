@@ -245,6 +245,7 @@ func TestRC649U7aA4_PositionsFollowTheCounter(t *testing.T) {
 
 	// A fresh row: Publish, EnqueueTx, Publish number 1, 2, 3 in call order.
 	const fresh = "kb-u7a-fresh"
+	seedKnowledgebases(t, s.db, fresh)
 	ctx := t.Context()
 	if err := s.Publish(ctx, "tenant", fresh, "p1", string(EventTypeCompleted), nil, nil); err != nil {
 		t.Fatal(err)
@@ -437,6 +438,7 @@ func TestRC649U7aA7_FakeSchedulerMirrorsTheSeam(t *testing.T) {
 func TestRC649U7aA8_EnsureScheduledIsInsertOnly(t *testing.T) {
 	s := newSQLTestScheduler(t)
 	installU7aScheduler(t, s)
+	seedKnowledgebases(t, s.db, u7aKB)
 	if err := EnsureScheduled(t.Context(), "t1", u7aKB); err != nil {
 		t.Fatal(err)
 	}

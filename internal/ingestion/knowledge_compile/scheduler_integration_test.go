@@ -29,6 +29,7 @@ func TestMySQLSchedulerQueues_Integration(t *testing.T) {
 	if err := db.AutoMigrate(models...); err != nil {
 		t.Fatal(err)
 	}
+	seedKnowledgebases(t, db, "kb")
 	if err := s.Publish(t.Context(), "tenant", "kb", "first", "doc_completed", []string{"wiki"}, []string{"Wiki"}); err != nil {
 		t.Fatal(err)
 	}

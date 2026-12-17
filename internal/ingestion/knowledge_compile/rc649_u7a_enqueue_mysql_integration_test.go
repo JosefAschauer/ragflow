@@ -28,6 +28,7 @@ func TestRC649U7aP7c_StaleReadView(t *testing.T) {
 	s := newScheduler(db, nil, "worker", time.Minute)
 	s.claimBatchSize = 1
 	installU7aScheduler(t, s)
+	seedKnowledgebases(t, db, u7aKB)
 	ctx := t.Context()
 	if err := s.Publish(ctx, "tenant", u7aKB, "d0", string(EventTypeCompleted), []string{"wiki"}, nil); err != nil {
 		t.Fatal(err)
@@ -78,6 +79,7 @@ func TestRC649U7aP7d_NoLockingReadOfTheBacklog(t *testing.T) {
 	db := openOrderMySQL(t)
 	s := newScheduler(db, nil, "worker", time.Minute)
 	installU7aScheduler(t, s)
+	seedKnowledgebases(t, db, "kb-a", "kb-b", "kb-c", "kb-d")
 	ctx := t.Context()
 	for _, ds := range []string{"kb-a", "kb-b", "kb-c", "kb-d"} {
 		for range 2 {

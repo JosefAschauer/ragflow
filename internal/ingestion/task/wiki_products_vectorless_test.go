@@ -65,7 +65,7 @@ func TestDirtyWikiProductsVectorlessRefusalReachesTheTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}); err != nil {
+	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}, &entity.KnowledgeCompileDataset{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&entity.WikiDocumentDirty{DocumentID: "d1", DatasetID: "kb1", TenantID: "t1", Revision: 3,

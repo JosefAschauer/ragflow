@@ -159,7 +159,11 @@ func u7e2Race(t *testing.T, cell string, lateRow func(db *gorm.DB), start func(c
 		})
 	}
 	pauseA := func(tx *gorm.DB) {
-		if tx.Error == nil && inMarkedTx(tx) {
+		// P-A is the row transaction's first query, on dialog. The delete lease and
+		// the dirty-claim revoke run in transactions of their own on the same
+		// marked context before it, so a bare "first query in a marked
+		// transaction" would fire there.
+		if tx.Error == nil && inMarkedTx(tx) && tx.Statement.Table == "dialog" {
 			pause("P-A", &onceA, heldA, releaseA, tx)
 		}
 	}

@@ -365,7 +365,7 @@ func x6Setup(t *testing.T, o x6Opts) *x6Fix {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&entity.WikiDocumentDirty{}, &entity.Knowledgebase{}, &entity.Document{}, &entity.CompilationTemplate{},
-		&entity.CompilationTemplateGroup{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}); err != nil {
+		&entity.CompilationTemplateGroup{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{}, &entity.KnowledgeCompileDataset{}); err != nil {
 		t.Fatal(err)
 	}
 	create := func(row any) {

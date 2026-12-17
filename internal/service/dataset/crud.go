@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 	"ragflow/internal/forkmode"
 	"ragflow/internal/forkprofile"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/ingestion/knowledge_compile"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
@@ -41,11 +43,29 @@ var datasetDeleteRowsSeam func(kbID string)
 // engine as is. Unit pins replace it.
 var compileStoreOf = func(e engine.DocEngine) engine.DocEngine { return engine.CompileStore(e) }
 
+// newDeleteLeaseKeeper builds the keeper of a dataset delete's compile lease.
+// Tests wrap it to cancel the lease context the way the keeper does.
+var newDeleteLeaseKeeper = knowledge_compile.NewDeleteLeaseKeeper
+
+// leaseStepError answers a failed step of a dataset delete that ran on leaseCtx
+// (RC-787): when the keeper cancelled the lease context because the lease was
+// lost, the cause is what the caller sees, wrapped with the step, not the
+// step's own "context canceled". Any other failure, a cancelled request or the
+// cleanup's own timeout included, comes back unchanged.
+func leaseStepError(leaseCtx context.Context, step string, err error) error {
+	if cause := context.Cause(leaseCtx); errors.Is(cause, knowledge_compile.ErrDatasetLeaseLost) {
+		return fmt.Errorf("%s: %w", step, cause)
+	}
+	return err
+}
+
 // deleteDatasetErrorCode answers a failed dataset delete: a document that
-// arrived during the delete and a lock conflict rolled the row transaction
-// back and can be repeated; anything else is a server error.
+// arrived during the delete, a dataset another writer holds or whose delete
+// lease was lost, and a lock conflict can be repeated; anything else is a
+// server error.
 func deleteDatasetErrorCode(err error) common.ErrorCode {
-	if errors.Is(err, ErrDatasetChanged) || dao.IsLockConflict(err) {
+	if errors.Is(err, ErrDatasetChanged) || errors.Is(err, knowledge_compile.ErrDatasetLeaseBusy) ||
+		errors.Is(err, knowledge_compile.ErrDatasetLeaseLost) || dao.IsLockConflict(err) {
 		return common.CodeConflict
 	}
 	return common.CodeServerError
@@ -608,19 +628,49 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	if err := dao.DB.Select("id", "name", "location").Where("kb_id = ?", kb.ID).Order("id").Find(&documents).Error; err != nil {
 		return nil, fmt.Errorf("delete dataset error for %s", kb.ID)
 	}
-	cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	// The keeper renews the delete lease taken below and cancels leaseCtx when
+	// the lease is lost; every external step runs on leaseCtx or on cleanupCtx
+	// derived from it (RC-787).
+	keeper, leaseCtx := newDeleteLeaseKeeper(ctx)
+	committed := false
+	defer func() {
+		if !committed {
+			_ = keeper.Release(ctx)
+		}
+	}()
+	cleanupCtx, cancel := context.WithTimeout(leaseCtx, 5*time.Minute)
 	defer cancel()
 	docIDs := extractDocIDs(documents)
 	// Fork-profile documents are purged first, under every document's run
 	// lease, held until the dataset's rows are gone: a live fork run refuses
 	// the delete before any object is removed (rebase invariant L24).
-	forkGuard, err := forkrun.GuardForkDocuments(ctx, kb.TenantID, kb.ID, docIDs...)
+	forkGuard, err := forkrun.GuardForkDocuments(leaseCtx, kb.TenantID, kb.ID, docIDs...)
 	if err != nil {
-		return nil, err
+		return nil, leaseStepError(leaseCtx, "guard the fork documents", err)
 	}
 	defer forkGuard.Release()
+	// The compile lease is taken before the first removal: a live restore or
+	// delete lease refuses the delete here, and from now on the scheduler and
+	// the wiki-dirty worker leave the dataset alone. A dataset that is already
+	// gone (the other delete route committed first) answers as deleted. The
+	// keeper learns the token at once, so a failure of the revoke still
+	// releases the lease.
+	leaseToken, err := knowledge_compile.BeginDeleteLease(leaseCtx, kb.ID)
+	if errors.Is(err, knowledge_compile.ErrDatasetGone) {
+		// The other delete route already deleted the dataset's rows and ran its
+		// own cleanup; nothing is registered with the keeper, and the deferred
+		// releases run as on any other return.
+		return nil, nil
+	}
+	if err != nil {
+		return nil, leaseStepError(leaseCtx, "take the delete lease", err)
+	}
+	keeper.Add(kb.ID, leaseToken)
+	if err := knowledge_compile.RevokeWikiDirtyClaims(leaseCtx, kb.ID); err != nil {
+		return nil, leaseStepError(leaseCtx, "revoke the wiki dirty claims", err)
+	}
 	if err := forkGuard.Purge(); err != nil {
-		return nil, err
+		return nil, leaseStepError(leaseCtx, "purge the fork documents", err)
 	}
 	// Every document's purge moved the visual-graph token; the dataset's own
 	// bump also covers a dataset without documents (VG design R2-5). It is the
@@ -628,8 +678,8 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	// in-flight build's next mutation is refused.
 	if forkProfile != nil {
 		owner := fmt.Sprintf("dataset-delete:%s:%d", kb.ID, time.Now().UnixNano())
-		if err := forkrun.BumpPurgeTokenUnderFence(ctx, dao.DB, kb.ID, "", owner); err != nil {
-			return nil, err
+		if err := forkrun.BumpPurgeTokenUnderFence(leaseCtx, dao.DB, kb.ID, "", owner); err != nil {
+			return nil, leaseStepError(leaseCtx, "bump the purge token", err)
 		}
 	}
 	for _, document := range documents {
@@ -639,45 +689,45 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		docNameID := documentNameAndID(document)
 		exists, err := storageImpl.ObjectExists(cleanupCtx, kb.ID, *document.Location)
 		if err != nil {
-			return nil, fmt.Errorf("check document %s in dataset %s: %w", document.ID, kb.ID, err)
+			return nil, leaseStepError(leaseCtx, "check a document object", fmt.Errorf("check document %s in dataset %s: %w", document.ID, kb.ID, err))
 		}
 		if !exists {
 			common.Warn("Dataset document object already missing", zap.String("document", docNameID), zap.String("document_id", document.ID), zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 			continue
 		}
 		if err := storageImpl.Remove(cleanupCtx, kb.ID, *document.Location); err != nil {
-			return nil, fmt.Errorf("remove document %s from dataset %s: %w", docNameID, kb.ID, err)
+			return nil, leaseStepError(leaseCtx, "remove a document object", fmt.Errorf("remove document %s from dataset %s: %w", docNameID, kb.ID, err))
 		}
 		common.Info("Removed dataset document object", zap.String("document", docNameID), zap.String("document_id", document.ID), zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	}
 	exists, err := storageImpl.BucketExistsWithError(cleanupCtx, kb.ID)
 	if err != nil {
-		return nil, fmt.Errorf("check dataset bucket %s: %w", kb.ID, err)
+		return nil, leaseStepError(leaseCtx, "check the bucket", fmt.Errorf("check dataset bucket %s: %w", kb.ID, err))
 	}
 	if !exists {
 		common.Warn("Dataset bucket already missing", zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	} else {
 		if err := storageImpl.RemoveBucket(cleanupCtx, kb.ID); err != nil {
-			return nil, fmt.Errorf("remove dataset bucket for dataset %s: %w", datasetNameID, err)
+			return nil, leaseStepError(leaseCtx, "remove the bucket", fmt.Errorf("remove dataset bucket for dataset %s: %w", datasetNameID, err))
 		}
 		common.Info("Removed dataset bucket", zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	}
 	if len(docIDs) > 0 {
-		if err := d.deleteDatasetEngineData(ctx, kb, docIDs); err != nil {
-			return nil, err
+		if err := d.deleteDatasetEngineData(leaseCtx, kb, docIDs); err != nil {
+			return nil, leaseStepError(leaseCtx, "delete the engine data", err)
 		}
 	}
 	// The dataset's points in the legacy tenant-wide vision collection are
 	// removed here (the profile row still exists, and the guard is still
 	// held); its own vision collections go after the commit.
 	if err := forkrun.DeleteDatasetLegacyVision(cleanupCtx, d.docEngine, kb.TenantID, kb.ID); err != nil {
-		return nil, fmt.Errorf("delete legacy vision points of dataset %s: %w", kb.ID, err)
+		return nil, leaseStepError(leaseCtx, "delete the legacy vision points", fmt.Errorf("delete legacy vision points of dataset %s: %w", kb.ID, err))
 	}
 	// The dataset's visual-graph rows go by dataset scope, also those whose
 	// owners are no longer documents (VG design §2 "Dataset delete", r1 M4).
 	if wiper, ok := d.docEngine.(visualGraphWiper); ok && forkProfile != nil {
 		if err := wiper.WipeVisualGraph(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
-			return nil, fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
+			return nil, leaseStepError(leaseCtx, "wipe the visual graph", fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err))
 		}
 	}
 	// On qdrant every dataset's compile store, its own chunks_ collection,
@@ -689,18 +739,24 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	compileStore := d.docEngine != nil && d.docEngine.GetType() == "qdrant"
 	if compileStore {
 		if err := compileStoreOf(d.docEngine).DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
-			return nil, fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
+			return nil, leaseStepError(leaseCtx, "drop the compile store", fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err))
 		}
+	}
+	// The last renewal: a lease that was lost or lapsed during the cleanup
+	// refuses the delete here, before any row is touched. Nothing renews it
+	// after this, so the row transaction runs without a touch.
+	if err := keeper.Finish(ctx); err != nil {
+		return nil, fmt.Errorf("delete dataset %s: confirm the delete lease: %w", kb.ID, err)
 	}
 
 	// The dataset's folder rows, by the predicate the row transaction deletes
 	// them with; the transaction locks them by id first (RC-172).
 	var folderIDs []string
-	if err := dao.DB.Model(&entity.File{}).
+	if err := dao.DB.WithContext(leaseCtx).Model(&entity.File{}).
 		Where("source_type = ? AND type = ? AND name = ? AND tenant_id = ?",
 			string(entity.FileSourceKnowledgebase), "folder", kb.Name, kb.TenantID).
 		Pluck("id", &folderIDs).Error; err != nil {
-		return nil, fmt.Errorf("read the folder of dataset %s: %w", kb.ID, err)
+		return nil, leaseStepError(leaseCtx, "read the dataset folder", fmt.Errorf("read the folder of dataset %s: %w", kb.ID, err))
 	}
 	if datasetDeleteRowsSeam != nil {
 		datasetDeleteRowsSeam(kb.ID)
@@ -796,6 +852,39 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			return stepErr("delete the dataset folder", err)
 		}
 
+		// The dataset's page history (RC-792). Ids are read plainly and deleted
+		// by primary key only: record locks, no next-key range on the unique
+		// commit index, so a page commit inserting an item on another
+		// connection is not waited on.
+		var commitIDs, itemIDs []string
+		if err := tx.Model(&entity.FileCommit{}).Where("folder_id = ?", kb.ID).Order("id").
+			Pluck("id", &commitIDs).Error; err != nil {
+			return stepErr("read the page commits", err)
+		}
+		for _, batch := range idBatches(commitIDs) {
+			var ids []string
+			if err := tx.Model(&entity.FileCommitItem{}).Where("commit_id IN ?", batch).
+				Pluck("id", &ids).Error; err != nil {
+				return stepErr("read the page commit items", err)
+			}
+			itemIDs = append(itemIDs, ids...)
+		}
+		if err := deleteByIDs(tx, &entity.FileCommitItem{}, itemIDs); err != nil {
+			return stepErr("delete the page commit items", err)
+		}
+		if err := deleteByIDs(tx, &entity.FileCommit{}, commitIDs); err != nil {
+			return stepErr("delete the page commits", err)
+		}
+		// The dataset's wiki-dirty rows: locked by primary key, refused while a
+		// live claim of the dataset runs, deleted by the locked keys.
+		dirtyIDs, err := knowledge_compile.LockWikiDirtyForDeleteTx(tx, []string{kb.ID})
+		if err != nil {
+			return stepErr("lock the wiki dirty rows", err)
+		}
+		if err := deleteByColumn(tx, &entity.WikiDocumentDirty{}, "document_id", dirtyIDs); err != nil {
+			return stepErr("delete the wiki dirty rows", err)
+		}
+
 		// Rebase invariant L18's lock order: the document rows above, then
 		// the knowledgebase row, then the fork rows (InsertDocument takes the
 		// knowledgebase row before the profile row), then the task rows.
@@ -835,10 +924,22 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		if err := deleteDatasetChunkRuntimeTxEE(ctx, tx, kb.ID); err != nil {
 			return fmt.Errorf("delete dataset content history for %s: %w", kb.ID, err)
 		}
+		// Last: the scheduling row, the last lock of the transaction. A lease
+		// that was lost or lapsed refuses the commit; otherwise the scheduling
+		// rows go with the dataset, in the scheduler's order.
+		if err := knowledge_compile.CheckDatasetLeaseTx(tx, kb.ID, leaseToken); err != nil {
+			return stepErr("check the delete lease", err)
+		}
+		for _, model := range []any{&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}} {
+			if err := tx.Where("dataset_id = ?", kb.ID).Delete(model).Error; err != nil {
+				return stepErr("delete the compile scheduling rows", err)
+			}
+		}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
+	committed = true
 	messages := d.dropVisionCollectionsAfterDelete(ctx, kb)
 	if forkProfile != nil {
 		d.wipeVisualGraphAfterDelete(ctx, kb)
@@ -854,6 +955,39 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	cancelMetadata()
 	common.Info("Deleted dataset", zap.String("dataset", datasetNameID), zap.String("kb_id", kb.ID))
 	return messages, nil
+}
+
+// deleteIDBatch bounds the ids of one statement of a dataset delete.
+const deleteIDBatch = 1000
+
+// idBatches splits ids into sorted batches of deleteIDBatch.
+func idBatches(ids []string) [][]string {
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	var batches [][]string
+	for len(sorted) > 0 {
+		n := min(deleteIDBatch, len(sorted))
+		batches = append(batches, sorted[:n])
+		sorted = sorted[n:]
+	}
+	return batches
+}
+
+// deleteByIDs deletes rows by primary key, sorted and in batches; no ids is no
+// statement.
+func deleteByIDs(tx *gorm.DB, model any, ids []string) error {
+	return deleteByColumn(tx, model, "id", ids)
+}
+
+// deleteByColumn deletes rows whose key column is in ids, sorted and in
+// batches; no ids is no statement.
+func deleteByColumn(tx *gorm.DB, model any, column string, ids []string) error {
+	for _, batch := range idBatches(ids) {
+		if err := tx.Where(column+" IN ?", batch).Delete(model).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dropVisionCollectionsAfterDelete drops every vision collection the deleted

@@ -31,6 +31,7 @@ func openOrderMySQL(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(&entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}); err != nil {
 		t.Fatal(err)
 	}
+	seedKnowledgebases(t, db, orderKB)
 	return db
 }
 
@@ -177,6 +178,7 @@ func TestRC649O10LeftoverDatasetNotStarvedOnMySQL(t *testing.T) {
 	db := openOrderMySQL(t)
 	s := newScheduler(db, nil, "worker", time.Minute)
 	const a, b = "kb-a", "kb-b"
+	seedKnowledgebases(t, db, a, b)
 	if err := s.Publish(t.Context(), "tenant", a, "a1", string(EventTypeDeleted), []string{"wiki"}, nil); err != nil {
 		t.Fatal(err)
 	}

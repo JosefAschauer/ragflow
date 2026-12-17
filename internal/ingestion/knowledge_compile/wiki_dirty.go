@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -178,6 +179,130 @@ func BumpWikiDocumentDirtyRevision(ctx context.Context, documentID string) error
 		UpdateColumn("revision", gorm.Expr("revision + 1")).Error
 }
 
+// dirtyBatch bounds the ids of one IN list the delete fence locks.
+const dirtyBatch = 1000
+
+// dirtyDocumentIDs reads the document ids of the datasets' dirty rows without a
+// lock, sorted.
+func dirtyDocumentIDs(tx *gorm.DB, datasetIDs []string) ([]string, error) {
+	var ids []string
+	if err := tx.Model(&entity.WikiDocumentDirty{}).Where("dataset_id IN ?", datasetIDs).
+		Order("document_id").Pluck("document_id", &ids).Error; err != nil {
+		return nil, err
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// lockDirtyRows locks the rows by primary key, in sorted order and batches, and
+// returns what it read under the lock.
+func lockDirtyRows(tx *gorm.DB, ids []string) ([]entity.WikiDocumentDirty, error) {
+	var locked []entity.WikiDocumentDirty
+	for start := 0; start < len(ids); start += dirtyBatch {
+		end := min(start+dirtyBatch, len(ids))
+		var batch []entity.WikiDocumentDirty
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("document_id", "dataset_id", "state", "claim_expires_at").
+			Where("document_id IN ?", ids[start:end]).Order("document_id").Find(&batch).Error; err != nil {
+			return nil, err
+		}
+		locked = append(locked, batch...)
+	}
+	return locked, nil
+}
+
+// RevokeWikiDirtyClaims puts every running wiki-dirty row of the dataset back to
+// pending. A delete calls it once its lease has committed: the worker whose claim
+// is reset fails its owner check, and writes and publishes nothing.
+//
+// The rows are locked by primary key, in sorted order, after a plain read of the
+// ids: record locks on existing keys, and no dependence on the planner's index
+// choice. A row deleted between the read and the locking read leaves a gap lock
+// on its key; the wait is bounded and no lock cycle was found. The lock waits for an in-flight
+// claim or product write of the dataset, so the reset sees what that transaction
+// committed. A lock conflict is ErrDatasetLeaseBusy.
+func RevokeWikiDirtyClaims(ctx context.Context, datasetID string) error {
+	db := dao.DB
+	if db == nil || datasetID == "" {
+		return nil
+	}
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ids, err := dirtyDocumentIDs(tx, []string{datasetID})
+		if err != nil {
+			return err
+		}
+		locked, err := lockDirtyRows(tx, ids)
+		if err != nil {
+			return err
+		}
+		var running []string
+		for _, row := range locked {
+			if row.DatasetID == datasetID && row.State == entity.WikiDirtyStateRunning {
+				running = append(running, row.DocumentID)
+			}
+		}
+		for start := 0; start < len(running); start += dirtyBatch {
+			end := min(start+dirtyBatch, len(running))
+			if err := tx.Model(&entity.WikiDocumentDirty{}).
+				Where("document_id IN ? AND state = ?", running[start:end], entity.WikiDirtyStateRunning).
+				Updates(map[string]any{
+					"state":            entity.WikiDirtyStatePending,
+					"claim_owner":      "",
+					"claim_expires_at": nil,
+				}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		if dao.IsLockConflict(err) {
+			return fmt.Errorf("%w: revoke the wiki dirty claims of %s: %v", ErrDatasetLeaseBusy, datasetID, err)
+		}
+		return fmt.Errorf("knowledge_compile: revoke the wiki dirty claims of %s: %w", datasetID, err)
+	}
+	return nil
+}
+
+// LockWikiDirtyForDeleteTx is the commit-time dirty check of a delete, run in
+// its row transaction. It reads the dirty document ids of the datasets without a
+// lock, locks those rows by primary key in sorted order, and refuses with
+// ErrDatasetLeaseLost when one still belonging to the set is running under a
+// live claim: after the revoke a claim taken after a lapse can be, and so can one
+// whose claim statement's snapshot predates the lease; the check then returns a
+// retryable ErrDatasetLeaseLost under a live lease. It returns the sorted keys it locked whose dataset is
+// still in the set; the dataset route deletes by them.
+func LockWikiDirtyForDeleteTx(tx *gorm.DB, datasetIDs []string) ([]string, error) {
+	if len(datasetIDs) == 0 {
+		return nil, nil
+	}
+	ids, err := dirtyDocumentIDs(tx, datasetIDs)
+	if err != nil {
+		return nil, err
+	}
+	locked, err := lockDirtyRows(tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	inSet := make(map[string]struct{}, len(datasetIDs))
+	for _, id := range datasetIDs {
+		inSet[id] = struct{}{}
+	}
+	now := leaseNow()
+	var keys []string
+	for _, row := range locked {
+		if _, ok := inSet[row.DatasetID]; !ok {
+			continue
+		}
+		if row.State == entity.WikiDirtyStateRunning && row.ClaimExpiresAt != nil && row.ClaimExpiresAt.After(now) {
+			return nil, fmt.Errorf("%w: the wiki dirty row of document %s in %s is running under a live claim", ErrDatasetLeaseLost, row.DocumentID, row.DatasetID)
+		}
+		keys = append(keys, row.DocumentID)
+	}
+	sort.Strings(keys)
+	return keys, nil
+}
+
 func runWikiDirtyWorker(ctx context.Context, db *gorm.DB, owner string) {
 	ticker := time.NewTicker(wikiDirtyPoll)
 	defer ticker.Stop()
@@ -201,28 +326,37 @@ func runWikiDirtyWorker(ctx context.Context, db *gorm.DB, owner string) {
 	}
 }
 
+// wikiDirtyClaimHook, when set by a test, runs inside claimWikiDirty's
+// transaction after the row is locked and before it is marked running. It is nil
+// in production.
+var wikiDirtyClaimHook func()
+
 // claimWikiDirty takes one row whose debounce has elapsed.
 //
-// A dataset under a restore lease is skipped: this worker is a separate path from
+// A dataset under a restore or delete lease is skipped: this worker is a separate path from
 // the compile scheduler (SKIP LOCKED on its own table), so it would otherwise
 // regenerate pages and publish events against a dataset whose content is being
-// rewritten. The rows keep pending and are picked up once the lease is gone.
+// rewritten or removed. The rows keep pending and are picked up once the lease is gone.
 func claimWikiDirty(ctx context.Context, db *gorm.DB, owner string) (entity.WikiDocumentDirty, bool, error) {
 	var claimed entity.WikiDocumentDirty
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
 		leaseTable := (entity.KnowledgeCompileDataset{}).TableName()
 		dirtyTable := (entity.WikiDocumentDirty{}).TableName()
-		underRestore := tx.Table(leaseTable).Select("1").
+		liveLease, liveArgs := liveLeaseSQL(now)
+		underLease := tx.Table(leaseTable).Select("1").
 			Where(leaseTable+".dataset_id = "+dirtyTable+".dataset_id").
-			Where("claim_owner LIKE ? AND claim_expires_at > ?", RestoreLeaseOwnerPrefix+"%", now)
+			Where(liveLease, liveArgs...)
 		query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Where("run_after <= ? AND (state = ? OR (state = ? AND claim_expires_at <= ?))",
 				now, entity.WikiDirtyStatePending, entity.WikiDirtyStateRunning, now).
-			Where("NOT EXISTS (?)", underRestore).
+			Where("NOT EXISTS (?)", underLease).
 			Order("run_after ASC").Limit(1)
 		if err := query.First(&claimed).Error; err != nil {
 			return err
+		}
+		if wikiDirtyClaimHook != nil {
+			wikiDirtyClaimHook()
 		}
 		expires := now.Add(wikiDirtyLease)
 		return tx.Model(&entity.WikiDocumentDirty{}).Where("document_id = ? AND revision = ?", claimed.DocumentID, claimed.Revision).

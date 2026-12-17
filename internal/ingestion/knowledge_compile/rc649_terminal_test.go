@@ -285,6 +285,9 @@ func TestRC649T10TryClaimSkipsAFailedDataset(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if o.sql {
+				seedKnowledgebases(t, o.sched.(*mysqlScheduler).db, "kb-b")
+			}
 			if err := o.sched.Publish(t.Context(), "tenant", "kb-b", "b1", string(EventTypeCompleted), []string{"wiki"}, nil); err != nil {
 				t.Fatal(err)
 			}

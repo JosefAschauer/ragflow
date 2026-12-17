@@ -47,7 +47,7 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	db := mysqltest.Open(t, "forksettings_lock_it", "")
 	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{}, &entity.Task{},
-		&entity.UserTenant{}); err != nil {
+		&entity.UserTenant{}, &entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}, &entity.WikiDocumentDirty{}, &entity.FileCommit{}, &entity.FileCommitItem{}); err != nil {
 		t.Fatal(err)
 	}
 	// The dataset permission check resolves the tenant's active owner.
