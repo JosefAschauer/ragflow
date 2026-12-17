@@ -5,7 +5,7 @@
 # Each subcommand stops at its first failed step and prints `STOP step=<name>: <reason>` plus the log path; on success
 # it prints `ok` lines.
 #
-#   U=u2|u3 BASE=<U1 commit> rc787u23_gate.sh go
+#   U=u2|u3|u5 BASE=<U1 commit> rc787u23_gate.sh go
 #                                     scope (file allowlist of the unit), integration build tag, gofmt; lists the
 #                                     existing test files changed (each needs a reason in the report)
 #   U=… BASE=… rc787u23_gate.sh unit [key]
@@ -30,7 +30,7 @@
 # which is production's Qdrant). Collection names carry u7it<run>; an EXIT trap deletes leftovers of this run only.
 set -uo pipefail
 stop() { echo "STOP step=$1: $2"; exit 1; }
-case "${U:-}" in u2|u3) ;; *) stop env "set U=u2 (dataset route) or U=u3 (user route)" ;; esac
+case "${U:-}" in u2|u3|u5) ;; *) stop env "set U=u2 (dataset route), U=u3 (user route) or U=u5 (both, M0 cross-route cells)" ;; esac
 [ -n "${BASE:-}" ] || stop env "set BASE to U1's final commit"
 WT=${WT:-/home/jo/rf/ragflow_go-rc787$U}
 EV=${EV:-/home/jo/rf/ragflow-go-lab/build-wp17/rc787$U-evidence}
@@ -45,18 +45,21 @@ git -C "$WT" merge-base --is-ancestor "$BASE" HEAD || stop worktree "BASE $BASE 
 # U2 and U3 are disjoint: U2 owns the dataset route, U3 the user route. Existing *_test.go files of the listed
 # packages may change only for fixtures (tables the routes now read: the kc tables, wiki_document_dirty, file_commit*);
 # `go` lists them so the report can give each one its reason.
-if [ "$U" = u2 ]; then
-  # The three service/document MySQL tests reach DeleteDatasets on a fresh database (review F1): fixture-only.
-  ALLOW=(internal/service/dataset/crud.go 'internal/service/dataset/*_test.go'
-    internal/service/document/lock_order_mysql_integration_test.go
-    internal/service/document/dataset_delete_late_insert_mysql_integration_test.go
-    internal/service/document/link_race_mysql_integration_test.go)
-else
-  # The RC-649 U7e2 race pin's P-A must skip the delete-lease transactions (brief_u3 §F2): fixture-only.
-  # internal/admin/handler.go: the admin 409 mapping commit (e6e7978e63, RC-777), in the diff once BASE is fdc92b990e.
-  ALLOW=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go' internal/admin/handler.go
-    internal/service/document/rc649_u7e2_user_delete_race_mysql_integration_test.go)
-fi
+# The three service/document MySQL tests reach DeleteDatasets on a fresh database (review F1): fixture-only.
+ALLOW_U2=(internal/service/dataset/crud.go 'internal/service/dataset/*_test.go'
+  internal/service/document/lock_order_mysql_integration_test.go
+  internal/service/document/dataset_delete_late_insert_mysql_integration_test.go
+  internal/service/document/link_race_mysql_integration_test.go)
+# The RC-649 U7e2 race pin's P-A must skip the delete-lease transactions (brief_u3 §F2): fixture-only.
+# internal/admin/handler.go: the admin 409 mapping commit (e6e7978e63, RC-777), in the diff once BASE is fdc92b990e.
+ALLOW_U3=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go' internal/admin/handler.go
+  internal/service/document/rc649_u7e2_user_delete_race_mysql_integration_test.go)
+case "$U" in
+  u2) ALLOW=("${ALLOW_U2[@]}") ;;
+  u3) ALLOW=("${ALLOW_U3[@]}") ;;
+  # u5 merges u2 and u3 and adds M0's cross-route cells (m0_shape_table.md §6) and RC-805's X5 (rc805_design.md §6).
+  u5) ALLOW=("${ALLOW_U2[@]}" "${ALLOW_U3[@]}" internal/service/document/rc787_cross_route_mysql_integration_test.go) ;;
+esac
 declare -A PKGDIR=(
   [ku]=internal/ingestion/knowledge_compile [tu]=internal/ingestion/task [iu]=internal/ingestion/service
   [ar]=internal/ingestion [su]=internal/service [du]=internal/service/document [dsu]=internal/service/dataset
@@ -69,12 +72,17 @@ U1_KU="L1 L2 L3 L4 L5 L6 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2"
 declare -A CELLS=(
   [ku]="$U1_KU" [tu]="W2 W4 W9" [ki]="L4m L6m L7m K1 W6 W7 G3 G5 G6"
   [iu]="" [ar]="" [du]="" [au]="" [hu]="" [dau]="" [ti]="" [di]="" [su]="" [dsu]="" [si]="" [dsi]="")
-if [ "$U" = u2 ]; then
+if [ "$U" = u2 ] || [ "$U" = u5 ]; then
   CELLS[dsu]="D1 D2 D3 D4 D6 D7 D8 D9 D10 D10x D10k D10a D10cF D10cP D10cR DC D11a D11b D11c W3 D12"
   CELLS[dsi]="D5 D5b K1e G4d W5"
-else
+fi
+if [ "$U" = u3 ] || [ "$U" = u5 ]; then
   CELLS[su]="U1 U2 U3 U4 U6 U7 U8 U9 U10 U10x U10k U10a U10cF U10cP U10cR W8 W8b U11a U11b U11c U12 UR"
   CELLS[si]="U5 U5b G4u"
+fi
+if [ "$U" = u5 ]; then
+  CELLS[di]="X1 X2 X3 X4 X5"
+  CELLS[au]="A1"
 fi
 # Existing tests that pin behaviour the routes keep (lock order of the row transactions, retry of a gap deadlock).
 declare -A CITED=(
@@ -82,6 +90,8 @@ declare -A CITED=(
   [dsi]="TestDatasetDeleteRacingAnEventWriterLeavesNoLogOnMySQL"
   [si]="TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL"
   [tu]="" [iu]="" [ar]="" [su]="" [du]="" [dsu]="" [au]="" [hu]="" [dau]="" [ki]="" [ti]="" [di]="")
+# The admin 409 mapping test exists from u3 on (e6e7978e63); not on u2.
+[ "$U" = u2 ] || CITED[au]="TestDeleteUserErrorCode"
 # Pre-existing failures tolerated by exact name and message: filled from the base dry run (CHECK_NAMES=0) on BASE
 # only, by the lead, before the unit is launched. Dry run 2026-12-17 on 12b7d425a4 (U=u2 CHECK_NAMES=0, EV
 # build-wp17/rc787u23-basedry): unit ku tu iu ar su du dsu au hu dau and it ki ti si di dsi all ok, so none.
@@ -102,7 +112,10 @@ declare -A ALL_MUT=(
   [su-u3-no-kc-check]="U10a U10cF U10cP" [su-u3-no-commit-checks]="U10cR" [su-u3-no-dirty-check]="W8"
   [su-u3-dirty-check-all-documents]="W8b" [su-u3-no-release]="U11a U11b" [su-u3-add-after-revoke]="U11c"
   [su-u3-checks-outside-retry]="UR" [su-u3-no-deletetx-release]="U12"
-  [si-u3-no-lease-take]="U5 U5b")
+  [si-u3-no-lease-take]="U5 U5b"
+  # u5: M0 (m0_shape_table.md §4) and RC-805 (rc805_design.md §4). X3 and X4 are pinned by the RC-805 gone branches.
+  [di-u5-delete-ignores-live-delete]="X1 X2" [au-u5-handler-server-error]="A1"
+  [di-u5-take-creates-without-kb]="X5" [di-u5-user-gone-not-skipped]="X3" [di-u5-dataset-gone-not-consumed]="X4")
 declare -A MUT_CELLS=()
 for id in "${!ALL_MUT[@]}"; do [[ "$id" == *"-$U-"* ]] && MUT_CELLS[$id]=${ALL_MUT[$id]}; done
 
@@ -263,5 +276,5 @@ mutants)
   [ $bad -eq 0 ] || stop mutants "a mutant survived, is partial or invalid; table $tsv"
   echo "ok   step=mutants ${#sel[@]}/${#sel[@]} killed by every listed cell"
   ;;
-*) echo "usage: U=u2|u3 BASE=<sha> rc787u23_gate.sh go|unit [ku|tu|iu|ar|su|du|dsu|au|hu|dau]|it [ki|ti|si|di|dsi]|mutants" >&2; exit 2 ;;
+*) echo "usage: U=u2|u3|u5 BASE=<sha> rc787u23_gate.sh go|unit [ku|tu|iu|ar|su|du|dsu|au|hu|dau]|it [ki|ti|si|di|dsi]|mutants" >&2; exit 2 ;;
 esac
