@@ -94,3 +94,12 @@ Append a section `## RC-805 (stage u3)` to `u3_impl_report.md` in this directory
 - every failure in the fixed shape: UNIT, VERDICT, REASON, EVIDENCE (file:line or command output), SCOPE.
 
 Return a short summary.
+
+## Lead amendment A1 (2026-12-17, after the step-3 STOP on `it-si`)
+
+`TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL` paused on U1's phase-2 `SELECT id FROM knowledgebase … FOR
+SHARE` (the take), outside the row transaction, so the run request never waited (`rc787u3-evidence/it_si.log:6759-6762`).
+**Fallout case 4 (harness pause point):** arm the pause after the lease loop through `userDeleteLeasedSeam` (precedent
+`rc787_user_delete_mysql_integration_test.go:75`), no assertion change. Before the merge the take's only locking read
+was on the kc table, which is not in `lockOrderRanked`, so this restores the old pause point. The same fix is allowed
+for another test of the same shape inside the allowlist; anything else is a STOP. Commit the fix on its own.
