@@ -475,6 +475,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `rc787/u3@e6e7978e63` (RC-777).
     - New 17o: RC-804 (lab Go, C, existed before this branch): a busy fork run lease answers 500 on both delete
       routes. The tally includes it.
+    - New 17p: RC-805 (lab Go, **A**, made reachable by RC-787's route callers, unmerged): a delete lease on a
+      dataset that is already gone creates a kc row, and a failed delete leaves it unowned and claimable. To be
+      fixed in U1's lease API before the merge. The tally includes it.
 
     The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -488,15 +491,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | State | Count |
 |---|---|
 | DONE in the lab | 172 |
-| A | 3 |
+| A | 4 |
 | B | 9 |
 | C | 177 |
 | D | 117 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **482** |
+| **all records** | **483** |
 
-- **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
+- **A:** RC-805 (registered A on 2026-12-17, RC-787 branch, unmerged): a delete lease on a gone dataset leaves a
+  claimable kc row; fixed in U1's lease API before the merge (see the entry).
+  RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
   the entry records it as fixed and deployed in the lab on 2026-12-06 (R1).
   RC-417 (UNSETTLED → A, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
@@ -15025,7 +15030,42 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod: not read (prod's delete has no Go lease).
     - Lab: **C**. Fix both mappers together (one more `errors.Is` clause each, plus pins) so the routes agree. Trigger:
       the next unit that touches either mapper.
-    - Next free register number: **RC-805**.
+  - **RC-805 (lab Go, class A: made reachable by RC-787's route callers, unmerged; found by the M0 shape table
+    read, 17p 2026-12-17; confirmed by the Terra r1 F4 re-check; lead-read at `rc787/u5@aeb3d0f4a7`, static, not
+    reproduced): a delete lease taken on a dataset that is already gone creates a kc row for it, and a failed delete
+    then leaves that row behind, unowned and claimable.**
+    - Where: `beginDatasetLease` (`knowledge_compile/restore_lease.go:167-231`) creates a missing kc row
+      (`OnConflict DoNothing`, `:186-202`) with no knowledgebase check and an empty tenant_id. The create was already
+      in the shared body at `6bcf7caf16`, but only `BeginRestoreLease` used it there, and nothing in this tree calls
+      that. RC-787 added the first route callers: `crud.go:656` (u2) and `user_delete.go:322` (u3).
+    - Trigger: a stale route leases a gone dataset.
+      - The user route's `datasetIDs` are fixed at `loadUserDeletionData` (`user_delete.go:456`).
+      - The dataset route's kb was loaded by `LoadKBsInOrder` (`crud.go:544`).
+      - The other route's commit can remove the dataset in between (M0 cells X3 and X4).
+    - Outcomes, by route state after the take:
+      - **The stale route commits** (X3, X4): its row transaction deletes the row. Nothing is left.
+      - **The stale route fails after the take**, for example on a second dataset that is busy (sorted after the gone
+        one, `user_delete.go:316-321`), a revoke or pre-stage failure, a lost lease, or a dataset-route failure
+        after the take. `Release` → `EndRestoreLease` (`restore_lease.go:330-379`) then clears the claim and leaves
+        an **idle kc row for a dataset with no knowledgebase row**.
+        - The owner sweep (`user_delete.go:1111`) keys on tenant_id, which stays empty until a publish fills it
+          (`scheduler.go:406-408`). Only the two delete routes delete kc rows.
+        - A crash after the take probably leaves the same row with a lapsed claim. Not read further.
+      - **A later publish:** phase 1 (`scheduler.go:399-414`) and `EnqueueTx` (`:484-497`) append to any existing
+        row with no knowledgebase check, and `findClaimableID` (`:1038-1050`) claims it. That breaks
+        `EnsureScheduled`'s rule that a dataset with no knowledgebase row gets no kc row (`:513-516`, pinned by G1
+        and G2).
+    - Not traced: whether a late publish to a gone dataset happens in practice, and what a worker does after it claims
+      the row.
+    - Residual (stated, not this entry): a kc row that already exists for a gone dataset (an RC-734-class orphan) is
+      still leased. The take does not create it.
+    - Prod: n/a. Prod has no compile scheduler rows and no delete lease; a grep of `ragflow_p1` `api/` and `rag/`
+      finds no delete or restore lease.
+    - Lab: **A** (introduced by this branch; it must be fixed before RC-787 merges). Fix: in U1's lease API, a missing
+      row is created only while the knowledgebase row exists, read under a shared lock as in publish phase 2.
+      Otherwise the take reports the dataset gone, and both routes treat a gone dataset as already deleted. Design:
+      `audits/rc787_kc_delete_fence_20261217/rc805_design.md`. Pin: M0 cell X5 plus a lease-level cell.
+    - Next free register number: **RC-806**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task

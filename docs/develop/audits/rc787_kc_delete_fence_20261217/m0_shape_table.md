@@ -113,6 +113,9 @@ That is not a correctness defect, so the lead proposes to accept it, not registe
      for D, and a late `Publish(D)` creates none.
 - M0's cells X1-X4 and A1 do not depend on the fix. The X3/X4 "no kc row left" assertions must keep passing after
   it.
+- **17q:** RC-805 is registered (A). Its fix design is `rc805_design.md`, Astra pending. With the fix, X3's and
+  X4's late take answers `ErrDatasetGone` and creates no row. The outcomes above are unchanged, but the mechanism
+  text in X3/X4 ("a fresh kc row", "the lease is fresh") describes the tree before the fix.
 
 ## 4. Mutants
 
@@ -148,7 +151,7 @@ fix design.
     (gate:71-77). Otherwise u5 would take the u3 branch (r1 F9).
 - **CELLS.**
   - For u5, the union of the u2 and u3 cells (`dsu`, `dsi`, `su`, `si`).
-  - `CELLS[di]="X1 X2 X3 X4"`, plus `X5` if option (a) is taken.
+  - `CELLS[di]="X1 X2 X3 X4"`, plus `X5` once the RC-805 fix lands (`rc805_design.md` §4).
   - `CELLS[au]="A1"`. `di` and `au` are set only in the u5 branch.
 - **CITED[au]="TestDeleteUserErrorCode"** for u3 and u5 only: the test does not exist on u2.
 - **ALL_MUT:** the two u5 mutants above.
