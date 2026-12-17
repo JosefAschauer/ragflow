@@ -139,3 +139,30 @@ None contradicted by the code. Observations: `document_parse.go` `PublishDeleted
 ## Failures
 
 None (no STOP). Three intermediate fixture failures were fixed in place (missing kb/kc tables in existing fixtures, a log message text); none needed more than one fix-verify cycle.
+
+## Fix round 1
+
+New commit: `12b7d425a4` (on `22f86d6575`, branch `rc787/u1`, worktree `/home/jo/rf/ragflow_go-rc787`). Round-0 evidence kept in `/home/jo/rf/ragflow-go-lab/build-wp17/rc787u1-evidence-r0`.
+
+Impact (codegraph, in the worktree): `armTimer` callers `renew`, `run`, `Add` (+K2-K6, D10b, K1 tests); `lost` callers `renew`, `run`, `armTimer`, `Add`; `halt` callers `Finish`, `Release`. No other package reaches them.
+
+Changes: F1 `expire(datasetID)` method (takes `k.mu`, returns if `stopped`, else `lost`), used by `armTimer`; new K7 `TestRC787K7_ExpiryAfterHaltDoesNotCancelTheLeaseContext` (control: `expire` before halt cancels with ErrDatasetLeaseLost; after `Finish`, `expire` leaves `context.Cause(leaseCtx)` nil). F2 G6 rival `Exec` and `Commit` errors captured through a channel, `t.Error` after `rivalDone`. F3 W9 worker subtest: new `rc787PublishState` (backlog count, scheduling row last_queue_position/state/claim_attempts) snapshotted inside the compiler right after `BeginDeleteLease`, compared after the refusal; vacuous `publisher.calls` dropped from that subtest only (the first subtest keeps it). F5/F6 comments reworded in `wiki_dirty.go`.
+
+F1 deadlock check: `leaseCtx` has no `context.AfterFunc` or callback that takes `k.mu` (only `tickCtx.Done()` selects in `run`/`renew`, which do not take `k.mu` on cancel); `lost`/`cancel` takes no `k.mu`. Cancelling under `k.mu` cannot deadlock.
+
+Gate lines:
+- `ok   step=scope+gofmt 26 files` (also lists the 17 existing test files changed vs base, unchanged set from round 0)
+- `ok   step=unit-ku whole package ok, cells PASS: L1 L2 L3 L4 L5 C1 C2 K2 K3 K4 K5 K6 K7 D10b W1 G1 G2, cited PASS: 8`
+- `ok   step=unit-tu whole package ok, cells PASS: W2 W4 W9, cited PASS: 3`
+- `ok   step=it-ki whole package ok (tag integration, mysql runner + qdrant-go), cells PASS: L4m K1 W6 W7 G3 G5 G6, 0 SKIP`
+- `ok   step=it-ti whole package ok (tag integration, mysql runner + qdrant-go), cells PASS: none, 2 SKIP` (2 SKIP also in round 0 log)
+- `ok   step=mutants 28/28 killed by every listed cell`
+
+One failed cycle (cycle 1, test-file compile error `declared and not used: publisher` at `rc787_dirty_fence_test.go:129`, STOP on unit-tu and it-ti); fixed by `eng, _, request`, rerun green. Not a third cycle.
+
+Mutants: all 28 KILLED; table in `rc787u1-evidence/mutants.tsv`. New: `ku-u1-expiry-ignores-stopped` -> K7 KILLED. Regenerated: `ku-u1-no-expiry-timer.patch` (no longer applied at the moved line; same semantics: the timer is not created, `_, _ = wait, datasetID`). All other patches passed `git apply --check`.
+
+F3 subtest under `tu-u1-fence-no-lease-check` (mutant_tu-u1-fence-no-lease-check.log:30-32):
+`--- FAIL: TestRC787W9_FenceRefusesUnderALiveDeleteLease/through_the_worker's_error_path (1.01s)` (and `/the_fence`).
+
+UNVERIFIED: F2 (G6 error capture) has no dedicated mutant; it is only observed green (G6 PASS in it-ki). `git status --short` shows no tracked change (only untracked `.codegraph/`, `.serena/`).
