@@ -468,9 +468,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       residual list).
     - Residuals attached to existing entries: R2 → RC-792; R8 and the admin 500 mapping → RC-777; R10 → RC-751;
       R12 → RC-734; R6 → RC-697/RC-715 (line correction only); R11 and R7 → RC-668 (narrowed).
-    - New: RC-803 (lab Go, introduced by the U1 kc-row guard, unmerged; lab C provisional): a late completion
-      inside RC-773's window (user route; unstamped task with compile variants) is nacked and redelivered up to
-      MaxDeliver instead of completing.
+    - New: RC-803 (lab Go, introduced by the U1 kc-row guard, unmerged): a late completion inside RC-773's window
+      (user route; unstamped task with compile variants) is nacked once. The redelivery then fails at task-context
+      load and ends FAILED.
+    - Decided 17o: RC-803 is C, accepted with RC-773 and closed by RC-773's fix. The admin 500 mapping is fixed on
+      `rc787/u3@e6e7978e63` (RC-777).
 
     The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
@@ -486,11 +488,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 172 |
 | A | 3 |
 | B | 9 |
-| C | 176 |
+| C | 177 |
 | D | 117 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **481** |
+| **all records** | **482** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -13987,6 +13989,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - RC-787 update (17n, 2026-12-17; `rc787/u1`-`u3`, unmerged): the late document's kc-row recreate is closed by
       U1's knowledgebase-row guard. Its engine rows stay (residual R1). Its completion now nacks instead of
       completing (RC-803, this window's second effect).
+    - 17o: the lab fix must also delete the late document's task rows, as prod's second pass does. That closes
+      RC-803 too.
   - **RC-774 (prod, pre-existing; relayed by the prod session 2026-12-16, found in the RC-765 live smoke): every K4
     DataFlow debug run binds the tenant's default embedding model, with a real `encode(["ok"])`, before it dispatches
     the pipeline.**
@@ -14203,6 +14207,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         therefore reach the admin as a 500 with the wrapped message. The dataset route maps the same errors to
         `CodeConflict` (`deleteDatasetErrorCode`, `crud.go:66-72` on U2). The plan asks for 409 only on the dataset
         route (S10e) and "the refusal" on the user route (S10), so this is a residual of the plan, not a U3 defect.
+        Fixed 17o on `rc787/u3@e6e7978e63` (unmerged): `deleteUserErrorCode` maps those three to `CodeConflict`, and
+        the not-found, active and admin refusals stay 500. Pin `TestDeleteUserErrorCode`, with mutants M1 (lost lease)
+        and M2 (lock conflict) killed.
         `DeleteTx`'s only production caller is `internal/admin/service.go:328` (`review_u23_diff_r1.md`). Effect:
         the wrong status class on an admin-only route; nothing is committed on these errors. Fix shape: map the
         three to `CodeConflict` in the admin handler, as the dataset route does. To decide before the merge.
@@ -14984,18 +14991,38 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         `ingestionTasks` `:850-858`), and RUNNING tasks are refused. Only a task row committed after that pluck
         survives: RC-773's window. If its pipeline log survived too, `ReloadAndValidateRunIdentity` passes and each
         redelivery re-runs the pipeline, up to `MaxDeliver` = 16 (`engine/nats/nats.go:354`, the ingestion lane
-        consumer). The message is then dropped with the task row still RUNNING. Not read: whether a re-run fails
-        earlier on the missing knowledgebase row (that would end FAILED and ack). If its log was deleted, the run
-        is FAILED with `pipeline_log_not_found` and acked.
-    - Effect: worst case up to 16 pipeline runs (parse and embedding spend) for an orphan document of a deleted
-      user, and a RUNNING orphan task row. No wrong answer: the dataset and its stores are gone.
+        consumer). If its log was deleted, the run is FAILED with `pipeline_log_not_found` and acked.
+      - Read 17o (lead, static, at `12b7d425a4`): the redelivered run fails before any parse.
+        `defaultRunDocumentTask` (`ingestion_service.go:1600-1603`) loads the task context first, and
+        `LoadFromIngestionTask` (`ingestion/task/task_context.go:131-133`) errors on the gone knowledgebase row.
+        `runTask`'s generic error branch then marks the task FAILED and returns its result (`ingestion_service.go:1070`,
+        `:1105-1111`), so the second delivery acks. The 16-run bound above does not apply.
+    - Effect: one nacked completion and one redelivery that fails at task-context load and ends FAILED. No re-parse
+      and no embedding spend after the first run. No wrong answer: the dataset and its stores are gone.
     - Reach: only the user route, inside RC-773's window (an upload committed during an admin user delete), and
       only for unstamped tasks with compile variants; admin-only and rare.
     - Prod: n/a (prod has no compile scheduler rows).
-    - Lab: **C, provisional** (branch-introduced, unmerged). Fix shape (not designed): treat
-      `errDatasetNotScheduled` for a missing knowledgebase row as terminal in the completion (fail and ack), or
-      close RC-773's window (then this effect has no entry path). To decide before the RC-787 merge.
-    - Next free register number: **RC-804**.
+    - Lab: **C** (decided 17o, lead under the autonomy rule; branch-introduced, merges with RC-787). Accepted with
+      RC-773: one extra delivery ending FAILED is the whole effect. The trigger is RC-773's lab fix. That fix must
+      also delete the late document's task rows, as the prod fix does, so the completion then fails at
+      `MarkCompleted`'s `GetTask` before the hook, and this entry closes with it. A completion-side terminal branch
+      was not chosen: `errDatasetNotScheduled` means "no kc row", not "dataset gone", and would need its own
+      knowledgebase check.
+  - **RC-804 (lab Go, pre-existing on the dataset route; found by the admin 409 Terra review r1 F1, 17o
+    2026-12-17, lead-verified): a busy fork run lease on a delete answers 500, although its message tells the caller to
+    retry.**
+    - Where: `forkrun.GuardForkDocuments` (`internal/ingestion/forkrun/purge.go:507-511`) wraps
+      `ErrLeaseUnavailable` (`forkrun/lease.go:19`) as "document … is busy …; stop any running parse and retry".
+      Neither `deleteDatasetErrorCode` (`service/dataset/crud.go:62-72`, already present at `6bcf7caf16`) nor
+      `deleteUserErrorCode` (`admin/handler.go`, `rc787/u3@e6e7978e63`) maps it, so both delete routes answer
+      `CodeServerError`. The dataset route reaches it through `crud.go:617`, and the user route through
+      `guardForkDocuments` (`user_delete.go:302`, `:788`).
+    - Effect: a retriable refusal is reported as a server error. No data effect.
+    - Reach: fork-profile datasets with a parse or purge running during the delete.
+    - Prod: not read (prod's delete has no Go lease).
+    - Lab: **C**. Fix both mappers together (one more `errors.Is` clause each, plus pins) so the routes agree. Trigger:
+      the next unit that touches either mapper.
+    - Next free register number: **RC-805**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
