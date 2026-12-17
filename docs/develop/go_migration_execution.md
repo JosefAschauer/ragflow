@@ -1,5 +1,31 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-17 (17n): RC-787 U1-U3 implemented and reviewed (unmerged); U4 register record
+
+- **State:** RC-787's delete fence is implemented on three unmerged branches:
+  - U1 `rc787/u1@12b7d425a4`: delete lease, keeper, kc-row KB guard, dirty revoke;
+  - U2 `rc787/u2@4f0e056e2a`: dataset route, on U1;
+  - U3 `rc787/u3@1597ecc188`: user route, on U1.
+
+  Plan r3 and the reviews are in `audits/rc787_kc_delete_fence_20261217/`. The U1 diff passed after the Neon r2
+  round. The U2/U3 Astra diff r1 returned SHIP with no fixes. The U2 and U3 production files are disjoint.
+- **U4 register** (this checkpoint's commit): the fix status is on RC-787, RC-777 and RC-792. Residuals are
+  attached to RC-751 (R10, G4u measured), RC-734 (R12), RC-697/RC-715 (R6, line fix), RC-668 (narrowed, R7/R11)
+  and RC-773. New: RC-803 (lab C provisional, branch-introduced), a late completion inside RC-773's window that
+  is nacked and redelivered up to MaxDeliver. Tally 481. Next free: RC-804.
+- **Before the merge (operator or next session decides):**
+  - RC-803: a terminal completion on `errDatasetNotScheduled` for a missing knowledgebase row, or accept it with
+    RC-773.
+  - The admin user-delete handler maps the new busy and lost-lease refusals to 500 (RC-777 residual). The fix
+    shape is `CodeConflict`, like the dataset route.
+  - The merge of `rc787/u2` and `rc787/u3` onto the integration branch needs a plan. Push only with the operator's
+    OK.
+- **Not verified:**
+  - The populated-table lock plans.
+  - The U11c fork-guard release (holds by code, no pin).
+  - The K3/K4/D10b timing margins (~200 ms).
+  - RC-803's per-route claims are static reads (no reproduction).
+
 ## 2026-12-16 (16g): prod relays registered (RC-777..RC-784); F3 scan fix; worktree cleanup
 
 - **Operator pick:** both candidates, F3 first, then the cleanup.

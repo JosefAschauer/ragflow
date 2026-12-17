@@ -461,6 +461,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       lab D, one bucket per dataset, removed by both delete paths).
 
     The tally below includes them.
+  - **RC-787 lab fix record and U4 residuals (17n, 2026-12-17, lead-read on the unit commits):**
+    - RC-787, RC-777 and RC-792 are implemented on `rc787/u1@12b7d425a4`, `rc787/u2@4f0e056e2a` (dataset route)
+      and `rc787/u3@1597ecc188` (user route), **unmerged**. Lab classes do not change until the merge. Each entry
+      carries the fix status and its residuals (`audits/rc787_kc_delete_fence_20261217/plan.md` §2.5 and the
+      residual list).
+    - Residuals attached to existing entries: R2 → RC-792; R8 and the admin 500 mapping → RC-777; R10 → RC-751;
+      R12 → RC-734; R6 → RC-697/RC-715 (line correction only); R11 and R7 → RC-668 (narrowed).
+    - New: RC-803 (lab Go, introduced by the U1 kc-row guard, unmerged; lab C provisional): a late completion
+      inside RC-773's window is nacked and redelivered up to MaxDeliver instead of completing.
+
+    The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -474,11 +485,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 | DONE in the lab | 172 |
 | A | 3 |
 | B | 9 |
-| C | 175 |
+| C | 176 |
 | D | 117 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **480** |
+| **all records** | **481** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). **DONE (moved 2026-12-13):**
@@ -12574,6 +12585,16 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     delete can write staging rows into the deleted dataset's store. No `doc_deleted` is published, and there never was
     a consumer sweep for this path, so a0 does not widen it. Not read: whether the write fails on the dropped store or
     recreates it. Lab: **C**. Trigger: go-live wiki use with dataset deletes.
+    - **Narrowed by RC-787 (17n, 2026-12-17; `rc787/u1@12b7d425a4` + `rc787/u2@4f0e056e2a`, unmerged; plan.md
+      writer table).** The dataset delete now revokes the dirty claims under its lease and fences the dirty write
+      (U1/U2). It deletes the dirty rows it locked. Left:
+      - MAP-cache writes made during a dirty compile before its fence are unfenced. On qdrant, the post-commit
+        compile-store drop removes them, and `AdmitCreate` refuses a recreate once the knowledgebase row is gone.
+        On a non-qdrant engine they stay (residual R7; `engine/compile_store.go:19-27` has no admit guard).
+      - Residual R11: a `pending` dirty row inserted after the delete's plain read stays. After the commit its
+        document is gone, `compileDirtyWikiDocument` returns nil and the worker deletes the row (self-cleaning).
+      - Not pinned: no U2 pin writes staging rows from an in-flight dirty compile. Class stays C; after the merge
+        it narrows to R7 (non-qdrant engines).
   - **RC-669 (lab Go, pre-existing; found by the RC-649 U1 fold, candidate C8, 2026-12-11; lead-read
     `internal/service/chunk/chunk.go:2130-2133`, `:2275`): a chunk added while its document is being deleted outlives
     the delete.** `AddChunk` resolves the document row and does not take `lockDocumentParse`. A chunk that lands
@@ -12793,6 +12814,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       that touches the publishers.
     - Fix shape (not designed): resolve the variants from the compiled rows before the delete, the way
       `deleteDocEngineData`'s callers do.
+    - Line update (17n, 2026-12-17, RC-787 residual R6; lead-read at `12b7d425a4`): the call is
+      `user_delete.go:326`, and the drop is `event.go:130-132` (`len(variants) == 0` returns nil). Unchanged by
+      RC-787 U1-U3; class unchanged.
   - RC-649 U3a record (implementer finding, not a defect yet): `RebuildDataset` (`consumer.go:456`) republishes
     `doc_completed`. That does not re-arm a `failed` row (OQ8 (b)), so a rebuild of a failed dataset would clear its
     products and stay failed. `RebuildDataset` has no in-tree callers. Recorded for the U3 review; to be decided
@@ -13051,6 +13075,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     for upstream-kind datasets. Prod twin not read. Lab: **C**: upstream-kind datasets have no prod census use, and
     fork datasets have no compile bindings today. Trigger: the next change to `user_delete.go`'s per-document cleanup,
     or the first fork compile binding. Record: `audits/rc650_fix_design_20261213.md` X8 "Not changed, reported".
+    - Line update (17n, 2026-12-17): same as RC-697 (the call is `user_delete.go:326` at `12b7d425a4`). RC-715 and
+      RC-697 describe one defect.
   - **RC-716 (lab Go, pre-existing; RC-650 fix design X5, 2026-12-13, design-read): an upstream-kind pipeline run
     that settles STOPPED keeps its compiled rows, and a later status toggle can merge them.** The STOPPED settle clears
     the staged compile event (`ingestion_service.go:1116-1120`) but does not delete the rows the run already wrote. A
@@ -13359,6 +13385,15 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - Live (14q, `audits/rc737_live_compile_smoke_20261214.txt`): after `DELETE /datasets` of a throwaway compiled
         fork dataset, its `knowledge_compile_docs` row stays (`completed`, 0 attempts), and its backlog and inflight
         are 0, so it is not claimable. The compile collection is gone (404).
+    - **Lab fix status (17n, 2026-12-17): implemented on `rc787/u1@12b7d425a4` + `rc787/u2@4f0e056e2a`, unmerged**
+      (RC-787's fix record). U2 deletes the kc row and its backlog and inflight rows in the dataset delete's row
+      transaction. A fenced worker's `WithDatasetLock` `FirstOrCreate` is rolled back with its refused closure, and
+      U1 adds the knowledgebase-row guard to the kc-row creators `EnsureScheduled` and `PublishCompleted`.
+      - Residual R12 (plan.md §2.5 R3-8): `BeginDeleteLease` itself creates a missing kc row without checking the
+        knowledgebase row. A second delete that takes the lease after the first committed and then fails before its
+        row transaction leaves an idle orphan kc row (`EndRestoreLease` keeps it). Accepted in the plan: idle, and
+        nothing claims it. Same class C.
+      - The "dataset compile log" leaked row is RC-792's residual R2.
   - **RC-735 (lab Go, found by the RC-650 X6 fence review, Sol r1 F3, lead-verified 2026-12-14): a chunk remove whose
     engine delete landed skips the Wiki dirty mark when the stats or version step then errors.**
     `RemoveChunks` (`internal/service/chunk/chunk.go:1834-1878`) returns at the `decrementChunkStats` error or the
@@ -13648,6 +13683,13 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       retryable failure, no data loss). Closing options: an index leading on `file_commit_item.file_id` (shared schema:
       both sides, AGENTS.md), or delete by primary keys read first.
     - Prod: twin not checked.
+    - **RC-787 U3 update (17n, 2026-12-17, residual R10; `rc787/u3@1597ecc188`, unmerged).** Line correction: at
+      `12b7d425a4` the `commit_id` delete is `user_delete.go:1186` and the `file_id` delete is `:1189` (the entry's
+      `:1184` is stale). U3 leases the user's datasets, so a live claim on them is refused at the kc check and the
+      cycle above needs a lost lease: a fenced worker's `RecordPageEdit` on another connection holds
+      `file_commit_item` while the delete waits. Measured by pin G4u (MySQL tier, `innodb_lock_wait_timeout=1`): 3
+      attempts, then `Error 1205` surfaces before the kc check refuses (`u3_impl_report.md`, "G4u"). Bounded and
+      retryable; class unchanged.
   - **RC-752 (lab Go, pre-existing; RC-649 U7 Sol r1 F9, 2026-12-14, lead-read): a status event can merge a running
     fork attempt's tentative compiled rows.** A status winner loads the document's products by `doc_id` only
     (`kc/reader.go:190-194`, no generation filter), which includes rows a fork compile attempt has written but not
@@ -13941,6 +13983,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - The review found four pre-existing prod defects, registered as RC-777 to RC-780.
     - Lab: **C**. Trigger: the next unit that touches `loadUserDeletionData` or the dataset-delete late-insert guard
       (`dataset_delete_late_insert_mysql_integration_test.go` is that guard's precedent).
+    - RC-787 update (17n, 2026-12-17; `rc787/u1`-`u3`, unmerged): the late document's kc-row recreate is closed by
+      U1's knowledgebase-row guard. Its engine rows stay (residual R1). Its completion now nacks instead of
+      completing (RC-803, this window's second effect).
   - **RC-774 (prod, pre-existing; relayed by the prod session 2026-12-16, found in the RC-765 live smoke): every K4
     DataFlow debug run binds the tenant's default embedding model, with a real `encode(["ok"])`, before it dispatches
     the pipeline.**
@@ -14145,6 +14190,21 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
           - Trigger for this half: a non-qdrant engine in the lab or go-live, or qdrant gaining memory support.
       - The post-commit drops (`:707-735`) still remove the dataset stores and vision collections a late write
         recreated.
+    - **Lab fix status (17n, 2026-12-17): the compile half is implemented on `rc787/u3@1597ecc188` (on U1
+      `12b7d425a4`), unmerged.** The user delete takes a delete lease per dataset in `data.datasetIDs`, revokes the
+      dirty claims and checks the leases at commit (RC-787's fix record). Residuals:
+      - R8 (pre-existing): `ownerCompileIDs` (`user_delete.go:1014` at `12b7d425a4`) is every kc row of the owner
+        tenant. The delete removes those outside `data.datasetIDs` without leasing them, so a live claim on one of
+        them is not fenced (plan.md residual list). Same class C.
+      - Admin 500 mapping (lead-read 17n): `Handler.DeleteUser` (`internal/admin/handler.go:346`, unchanged from
+        base) answers every `DeleteUser` error with `CodeServerError`. U3 adds retryable refusals
+        (`ErrDatasetLeaseBusy`, `ErrDatasetLeaseLost`, and a lock conflict after `DeleteTx`'s retries), which
+        therefore reach the admin as a 500 with the wrapped message. The dataset route maps the same errors to
+        `CodeConflict` (`deleteDatasetErrorCode`, `crud.go:66-72` on U2). The plan asks for 409 only on the dataset
+        route (S10e) and "the refusal" on the user route (S10), so this is a residual of the plan, not a U3 defect.
+        `DeleteTx`'s only production caller is `internal/admin/service.go:328` (`review_u23_diff_r1.md`). Effect:
+        the wrong status class on an admin-only route; nothing is committed on these errors. Fix shape: map the
+        three to `CodeConflict` in the admin handler, as the dataset route does. To decide before the merge.
   - **RC-778 (prod, pre-existing; same relay): an upload's storage object leaks when its row insert fails on a
     dataset deleted in between.**
     - Where: `upload_document` calls `STORAGE_IMPL.put` (`file_service.py` ~1149) before `insert_document_with_file`,
@@ -14483,6 +14543,19 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - `delete_dataset_rows` re-checks a pointer snapshot under the lock.
       - Lab: Go's `run_index` is retired (above). The Go visual-graph auto-start publishes nothing and keeps no
         pointer; it is fenced by token instead (traced 2026-12-17, above).
+    - **Lab fix status (17n, 2026-12-17): implemented, unmerged.** Plan and reviews:
+      `audits/rc787_kc_delete_fence_20261217/` (plan r3, Sol/Astra reviews).
+      - U1 `rc787/u1@12b7d425a4`: delete lease, lease keeper, KB-row guard on kc-row creation (`EnsureScheduled`,
+        `PublishCompleted`), dirty-claim revoke. U2 `rc787/u2@4f0e056e2a`: the dataset delete under the lease, with
+        commit-time checks, and the kc, dirty and page-commit rows deleted in the row transaction. U3
+        `rc787/u3@1597ecc188`: the user route (RC-777).
+      - Astra diff review of U2/U3 (`review_u23_diff_r1.md`): SHIP, no fix. Static only: the populated-table lock
+        plans were not measured, and the U11c fork-guard release holds by code with no pin.
+      - Residuals: R1 (RC-773's window, engine rows only), R2 (RC-792), R3 (shutdown-only `pool.go` path), R4 (EE
+        paths), R5 (page-edit handler), R7/R11 (RC-668), R8 (RC-777), R9 (pre-existing 1213, retried), R10
+        (RC-751), R12 (RC-734), R13 (RC-803), the admin 500 mapping (RC-777).
+      - Class stays C until the merge. Then: C → DONE for the delete routes, with the residuals carried by the
+        named entries.
   - **RC-788 (prod, pre-existing, active-latent; relayed 2026-12-16 from prod's unit B plan r1, Sol r1 F7): the
     executor acks a message even when its settle write raised, so the row stays in [0,1) forever.**
     - Where:
@@ -14645,6 +14718,12 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Lab: **C** (Low; a leak, no wrong answer). Trigger: the RC-787 fix, or a go-live unit that writes
       `deleteDataset`. Fix shape: delete the rows by `dataset_id` / `folder_id` in the row transaction, after the
       RC-787 claim cancel.
+    - **Lab fix status (17n, 2026-12-17): the kc and page-commit half is implemented on `rc787/u2@4f0e056e2a`,
+      unmerged** (RC-787's fix record). The trigger fired with it.
+      - Residual R2 (the other half): the dataset compile log is unfenced, and `deleteDataset` never removes
+        `pipeline_operation_log` rows by `kb_id` (no `PipelineOperationLog` reference in `crud.go`; the user delete
+        does, `user_delete.go:1240` at `12b7d425a4`). Every dataset delete with compile history leaves orphan log
+        rows. Same class C. RC-734's "dataset compile log" leaked-row item is this half.
   - **RC-793 (prod, pre-existing, prod-reachable through the public API; relayed 2026-12-17 from prod's unit B plan
     r3, prod `1261ed985e`, candidate N1): a visual_graph index pause or wipe raises ValueError.**
     - Where: `delete_index` (`api/apps/services/dataset_api_service.py:1728`, `:1852`) writes
@@ -14873,7 +14952,40 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `internal/service/user_delete.go:527`), and `MinioStorage.RemoveBucket` empties it first, versions and the
       single-bucket prefix included (`internal/storage/minio.go:323-348`). A body put by a compile that outlives the
       delete re-creates the bucket (`MinioStorage.Put` calls `MakeBucket`); that late writer is RC-787's scope.
-    - Next free register number: **RC-803**.
+  - **RC-803 (lab Go, introduced by the RC-787 U1 kc-row guard on `rc787/u1@12b7d425a4`, unmerged; found by the U1
+    brief (residual R13), traced 17n 2026-12-17, lead-read, static only, not reproduced): a late ingestion
+    completion on a deleted dataset is nacked and redelivered instead of completing.**
+    - Mechanism (lines identical at `12b7d425a4` and `rc787/u2@4f0e056e2a`):
+      - `EnsureScheduled` creates no kc row when the knowledgebase row is gone and returns nil
+        (`knowledge_compile/scheduler.go:518-548`), so `runTask`'s ensure branch (`ingestion_service.go:1122-1126`)
+        does not fire.
+      - The completion hook's `EnqueueTx` then finds no kc row and returns `errDatasetNotScheduled`
+        (`scheduler.go:492`), wrapped as `COMPLETE-ENQUEUE-FAILED` (`ingestion_service.go:1279`). The completion
+        transaction rolls back, `completeTask` gives up after 3 tries (`:1250-1257`), and `runTask` returns false
+        (`:1135-1139`).
+      - `settleMessage` (`:1384`) reads the task: RUNNING, so it nacks (`:1437-1440`, `ackOrNack` `:1464-1476`).
+        Before U1 the completion committed and left an orphan kc row (RC-734's class).
+    - Per route:
+      - Dataset delete (U2, lines at `4f0e056e2a`): `stopDatasetIngestionTasks` runs first (`crud.go:613`), and the row transaction
+        deletes the dataset's task rows (`:824-835`). A completion after the commit finds its task row gone; the
+        next delivery gets `ErrTaskNotFound` and acks (`ingestion_service.go:660-665`). At most one redelivery, no
+        re-run.
+      - User delete (U3, lines at `1597ecc188`): the task ids are plucked inside the row transaction (`user_delete.go:1146`,
+        `ingestionTasks` `:850-858`), and RUNNING tasks are refused. Only a task row committed after that pluck
+        survives: RC-773's window. If its pipeline log survived too, `ReloadAndValidateRunIdentity` passes and each
+        redelivery re-runs the pipeline, up to `MaxDeliver` = 16 (`engine/nats/nats.go:354`, the ingestion lane
+        consumer). The message is then dropped with the task row still RUNNING. Not read: whether a re-run fails
+        earlier on the missing knowledgebase row (that would end FAILED and ack). If its log was deleted, the run
+        is FAILED with `pipeline_log_not_found` and acked.
+    - Effect: worst case up to 16 pipeline runs (parse and embedding spend) for an orphan document of a deleted
+      user, and a RUNNING orphan task row. No wrong answer: the dataset and its stores are gone.
+    - Reach: only inside RC-773's window (an upload committed during an admin user delete); admin-only and rare.
+      The dataset route is bounded to one redelivery.
+    - Prod: n/a (prod has no compile scheduler rows).
+    - Lab: **C, provisional** (branch-introduced, unmerged). Fix shape (not designed): treat
+      `errDatasetNotScheduled` for a missing knowledgebase row as terminal in the completion (fail and ack), or
+      close RC-773's window (then this effect has no entry path). To decide before the RC-787 merge.
+    - Next free register number: **RC-804**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
