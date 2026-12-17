@@ -177,3 +177,23 @@ table (`rc787u3-evidence/mutants.tsv`) and, for every KILLED row, the failing as
 (review F10); "Impact checked" with the callers' error mapping; every existing test file
 changed, each with a one-line reason; G4u's measured attempts and wall time; any fact you challenged; anything
 UNVERIFIED; failures in the fixed shape UNIT, VERDICT, REASON, EVIDENCE (file:line or command output), SCOPE.
+
+## F. Lead decision after the step-6 STOP (2026-12-17, session 17l)
+
+- **STOP:** `unit-su` hung in `TestDeleteUserTxDefersExternalCleanupUntilCommit`
+  (`user_delete_postcommit_test.go:47`). The test calls `DeleteTx` with an outer SQLite transaction on a
+  one-connection pool, and `preStage`'s `BeginDeleteLease` waits on `dao.DB`.
+- **Decision:** rewrite that test on `dao.DB` (call it
+  `TestDeleteUserTxLeavesExternalCleanupToTheCaller`).
+  - Keep the assertions that are still valid:
+    - `DeleteTx` alone removes no storage object and no bucket;
+    - the snapshot carries the document IDs and a non-empty location;
+    - the rows are gone after `DeleteTx` returns.
+  - Drop the outer-transaction assertions: visibility of the caller's uncommitted row, and rollback.
+- **Reason:** `DeleteTx`'s contract says "an outer transaction handle is not supported" (`user_delete.go:167-170`,
+  since `b69712df5b`). The CE caller passes `dao.DB`. Under AGENTS.md, a test that only protects obsolete
+  behaviour is dropped, and this does not count as weakening a live pin.
+  `TestDeleteUserTxThenCleanupUserExternal` already pins the cleanup after commit.
+- This is the only existing test file U3 changes for a reason other than fixtures. List it in the report with
+  this reason.
+- **Next:** go back to §D at step 5 (`go`), then run the remaining steps in order.
