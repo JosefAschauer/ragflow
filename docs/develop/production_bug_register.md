@@ -492,6 +492,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     total 487. The tally below includes it.
   - **RC-787 deployed to the lab (17w, 2026-12-17):** binary `4e5dd488…` (`6805668b33`). RC-810 (lab C) registered
     from the deploy smoke. Recount: C +1, total 488. The tally below includes it.
+  - **RC-804 + RC-810 fixed (17x, 2026-12-17):** both C → DONE on spike (unpushed, not deployed). RC-809 and RC-810
+    prod twins: none. Recount: DONE +2, C -2, total 488. The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -502,10 +504,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 
 | State | Count |
 |---|---|
-| DONE in the lab | 176 |
+| DONE in the lab | 178 |
 | A | 3 |
 | B | 9 |
-| C | 176 |
+| C | 174 |
 | D | 120 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -15052,6 +15054,12 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   - **RC-804 (lab Go, pre-existing on the dataset route; found by the admin 409 Terra review r1 F1, 17o
     2026-12-17; lead-verified: lease.go:19, purge.go:507-511, crud.go:647 on u2): a busy fork run lease on a delete answers 500, although its message tells the caller to
     retry.**
+    - **Lab: DONE (17x, 2026-12-17, with RC-810; on spike, unpushed, not deployed).** Both mappers map
+      `forkrun.ErrLeaseUnavailable` to `CodeConflict`. That also covers the visual-graph fence (`purge.go:223`) and
+      detach mutex (`purge.go:267-269`) reached through the guard's purge on both routes; a rerun of a partial purge is
+      a no-op on what is done (Sol r1 F1). Pins: `TestRC804_BusyRunLeaseAnswersConflict` (real `deleteDataset`), the
+      admin `TestDeleteUserErrorCode/busy_run_lease` (real `HoldGuard`); mutants killed. Sol r1: SHIP. Residual
+      (F4): no handler-level pin drives the busy run lease through `Handler.DeleteUser` or `DeleteDatasets`.
     - Where: `forkrun.GuardForkDocuments` (`internal/ingestion/forkrun/purge.go:507-511`) wraps
       `ErrLeaseUnavailable` (`forkrun/lease.go:19`) as "document … is busy …; stop any running parse and retry".
       Neither `deleteDatasetErrorCode` (`service/dataset/crud.go:62-72`, already present at `6bcf7caf16`) nor
@@ -15204,6 +15212,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       keeper: a grep of that file for `lease|keeper|renew` finds none. Basis: that one file. No relay.
   - **RC-810 (lab, 2026-12-17, RC-787 deploy smoke): the admin user delete answers a refused precondition with code
     500.**
+    - **Lab: DONE (17x, 2026-12-17, with RC-804; on spike, unpushed, not deployed).** `Service.DeleteUser` returns a
+      code-carrying `userDeleteRefusal`: unknown user 404, duplicate email 400 (both as prod), active user 400, admin
+      account 403 (prod answers HTTP 400 with body code -1 for the last two; the lab keeps HTTP 200 with the body code,
+      and no client branches on 400/403). Messages unchanged; a failed lookup stays 500. Pins: the real service in
+      `TestDeleteUserPreservesAdminRestrictions` (five cases); mutant killed. Sol r1: SHIP.
     - Where: `DELETE /api/v1/admin/users/:username` on an active user. `Service.DeleteUser`
       (`internal/admin/service.go:303-325`) refuses an active user (and an admin account, and an unknown or
       duplicate email) with a plain `fmt.Errorf`. `deleteUserErrorCode` (`internal/admin/handler.go:364-367`) maps

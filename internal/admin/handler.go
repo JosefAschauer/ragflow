@@ -361,8 +361,9 @@ func (h *Handler) DeleteUser(c *gin.Context) {
 
 // deleteUserErrorCode answers a failed user delete: a refused precondition
 // carries its own code; a dataset another writer holds or whose delete lease
-// was lost, a document a parse run or purge holds, and a lock conflict can be
-// repeated; anything else is a server error.
+// was lost, a fork lease another holder has (a document's run lease, the
+// visual-graph fence or detach mutex: forkrun.ErrLeaseUnavailable), and a lock
+// conflict can be repeated; anything else is a server error.
 func deleteUserErrorCode(err error) common.ErrorCode {
 	var refusal *userDeleteRefusal
 	if errors.As(err, &refusal) {
