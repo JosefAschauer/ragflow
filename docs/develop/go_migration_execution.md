@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-17 (17y): RC-810 + RC-804 deployed to the lab
+
+- **Build:** `wp17run.sh build --go` from the main checkout at `19d8469f25`; the code is identical to `4c696639ef`
+  (only the 17x handover differs). Binary `2174879f…`, LLD 20.1.8, copied to `build-wp17/bin-rc810`. Help exits 0
+  for `--api`, `--ingestor` and `--admin`.
+- **Preflight (read-only, re-run just before the stop):** 0 active `ingestion_task` rows. Open `task` rows: only 4
+  `visual_graph_due`, all at progress 0 (idle markers).
+- **Swap:**
+  - DB dump: `ragflow-go-lab/backups/ragflow_go.pre-rc810-20261217T221053Z.sql`.
+  - The old binary `4e5dd488…` is backed up to `backups/ragflow_server.pre-rc810-20261217T221053Z`.
+  - Install: `.new` + rename, then a recreate of api, ingestor and admin. No `--migrate`.
+  - All three containers hash `2174879f…`. RestartCount is 0.
+- **Smoke:** the rc787 `deploy_smoke.sh`, unedited. Output: `audits/rc810_804_deploy_20261217/deploy_smoke_out.txt`.
+  - Retrieval: music, Psychology and TCM each returned code 0 with 30 chunks.
+  - Throwaway dataset delete: code 0. Its kb, kc, backlog and inflight rows are all 0.
+  - Throwaway user delete while active: refused with body code 400, HTTP 200 (the shared `RespondError` envelope).
+    In 17w this was 500. Deactivate, then delete: code 0. The user, kb and kc rows are all 0.
+  - Log scan of api, ingestor and admin: 0 hits, 0 error lines, 0 restarts.
+  - Live coverage is the active-user 400 only. The 404 (unknown user), 403 (admin account) and 409 (busy run lease)
+    answers rest on the 17x pins.
+- **Next:** push only with the operator's OK. Optional Sol F4 handler-level pin.
+
 ## 2026-12-17 (17w): RC-787 deployed to the lab
 
 - **Preflight (read-only):**
