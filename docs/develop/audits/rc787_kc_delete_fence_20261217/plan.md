@@ -6,6 +6,12 @@ N1-N8, then run one narrow round 3 on the r2 deltas only.
 - §2.2/§2.3: an expiry check and a locking dirty check (N4), the busy error code (N5), the `file_commit*` order and
   deletes by primary key (N6).
 - §3: fixtures and touch precision (N7); §4: P-W5 and P-G4 assigned (N8); §5: R9.
+- Lead and advisor additions in r2, all checked against code:
+  - **An internal `touchDatasetLease`.** `TouchRestoreLease` re-arms a lapsed lease and answers a false "lost" on
+    a same-second touch (changed-rows semantics).
+  - **Primary-key locking for the dirty reads.** The lab EXPLAIN on an empty table proves no index choice.
+  - **A lease check in the dirty-write fence.** It closes the claim-statement window.
+  - **The cause fallback.**
 
 r1 applied Sol review r1 (SHIP WITH FIXES, F1-F8, `review_r1.md` in this directory): §1 gains the dirty
 MAP-cache writer (F1); §2 gains lease renewal (F3, closes F4), a KB-row guard on kc-row creation (F2, also R1),
@@ -120,19 +126,41 @@ and the row transaction checks it and deletes the scheduling rows.**
 - The wiki-dirty claim (`claimWikiDirty`) skips a dataset under a live `restore:` **or** `delete:` lease (one
   predicate, both prefixes).
 - New `RevokeWikiDirtyClaims(ctx, datasetID)`: one transaction, run after the lease has committed.
-  - **Locking read on `dataset_id` only** (r2, N1): `SELECT document_id, state FROM wiki_document_dirty WHERE
-    dataset_id = ? FOR UPDATE`. The predicate names no other column, so the planner has only the `dataset_id`
-    index (F5: no scan over the `state` or `claim_expires_at` index).
-  - Rows in state `running` are filtered in Go. Then `UPDATE ... SET state=pending, claim_owner='',
-    claim_expires_at=NULL WHERE document_id IN ? AND state=running` by primary key.
+  - **Locks by primary key only** (r2, N1, plus the locking-read design checks). Step 1 is a plain read of the
+    dataset's `document_id`s by `dataset_id`. Step 2 is `SELECT document_id, dataset_id, state FROM
+    wiki_document_dirty WHERE document_id IN ? ORDER BY document_id FOR UPDATE`: record locks on existing primary
+    keys, no gap lock, and no dependence on the planner's index choice.
+    - Lab EXPLAIN (2026-12-17, empty table): `dataset_id = ?` → `ref` on `idx_wiki_document_dirty_dataset_id`.
+      On a populated table a full scan is possible, and a `FOR UPDATE` full scan would lock every dataset's rows.
+      Hence the primary-key lock (F5).
+  - Rows that still belong to the dataset and are `running` are filtered in Go. Then `UPDATE ... SET
+    state=pending, claim_owner='', claim_expires_at=NULL WHERE document_id IN ? AND state=running` by primary key.
+  - A row inserted after the plain read is a new `pending` row (`MarkWikiDocumentDirty`), and a new claim skips
+    it under the lease.
   - 1205/1213 map to busy.
-  - The locking read waits for both kinds of transaction that hold a dirty row of the dataset:
+  - The primary-key lock waits for both kinds of transaction that hold a dirty row of the dataset:
     - an in-flight `claimWikiDirty`. Its `NOT EXISTS` lease subquery is a non-locking read, so it may have missed
       the lease. The r1 plain read did not wait for it and let the claim commit `running` after the revoke.
     - an in-progress dirty write, which holds its row from its no-op update to commit.
   - Afterwards the revoke sees the committed `running` row and resets it. The worker then fails its owner check,
     and neither writes nor publishes.
-  - A claim that starts after the revoke sees the committed `delete:` lease and skips the dataset.
+  - A claim **statement** that started before the lease committed can still reach a row after the revoke. Its
+    `NOT EXISTS` subquery reads a snapshot taken at statement start, while its `SKIP LOCKED` scan reads the latest
+    rows. The dirty-write fence closes that window:
+  - **Dirty-write fence gains a lease check (r2).** `replaceDirtyWikiProducts` (`knowledge_compiler_wiring.go:
+    451-473`) holds its dirty row from its no-op update. After that update, inside the same transaction, it reads
+    the kc row of the dataset with a **plain** read. It refuses (no products, no publish, row back to pending) when
+    the row carries a live `delete:` or `restore:` lease.
+    - It refuses by returning a sentinel error, not nil. `processWikiDirty` then puts the row back to `pending`
+      through its error path (`wiki_dirty.go:271-279`), so the mark survives a delete that later fails. A nil
+      return would make the worker delete its dirty row (`:263-266`).
+    - The plain read's snapshot is taken after the dirty-row lock: the fence's existing `First(&dirty)` at
+      `:458` is the transaction's first consistent read, and it comes after the no-op update.
+    - A lease that committed before that point is seen.
+    - A lease that commits later is followed by a revoke. That revoke waits on this dirty row and resets it, and
+      this write precedes the delete's step 3, which removes its products.
+    - No new lock edge (no kc lock in the dirty write).
+    - Pin P-W9.
   - Lossless if the delete later fails: the rows are pending again.
 - **Lease keeper (review F3; r2 lifecycle, N3).** A new `deleteLeaseKeeper` in `knowledge_compile` owns a set of
   (dataset, token) pairs and the context `leaseCtx, cancel := context.WithCancelCause(parent)`.
@@ -140,14 +168,25 @@ and the row transaction checks it and deletes the scheduling rows.**
     external work, so the fork guard's held context (`forkrun.HoldGuard`, `purge.go:492`, used by `Purge`
     `:596`) and `cleanupCtx` both derive from `leaseCtx`.
   - **Renewal.** `Add(dataset, token)` registers a lease as soon as it is taken. A goroutine renews every
-    registered lease with `TouchRestoreLease` every `RestoreLeaseTTL/3`.
+    registered lease every `RestoreLeaseTTL/3` with a new internal `touchDatasetLease`, not
+    `TouchRestoreLease`:
+    - It is one transaction. It reads the kc row `FOR UPDATE` by primary key and compares in Go: the token matches
+      **and** `claim_expires_at > now`. Only then does it write `now + RestoreLeaseTTL`.
+    - **It does not re-arm a lapsed lease.** `TouchRestoreLease` matches the token only (`restore_lease.go:161-163`).
+      A lapse followed by a wiki-dirty claim leaves the token unchanged, so it would re-arm the lease and the
+      commit-time expiry check would pass.
+    - **It does not rely on `RowsAffected`.** MySQL reports changed rows (`restore_lease.go:214`) and the column is
+      second-precision. A take and a touch within the same second would answer 0, a false "lost": a spurious 409
+      on a small, fast delete.
+    - The exported `TouchRestoreLease` stays unchanged (EE contract).
   - **Touch outcomes:**
-    - `(false, nil)` means the token is gone: cancel with cause `ErrDatasetChanged`.
-    - `(false, err)` is retried with a short backoff. The keeper cancels with cause `ErrDatasetChanged` only once
+    - Token gone or lease expired: cancel with cause `ErrDatasetChanged`.
+    - A DB error is retried with a short backoff. The keeper cancels with cause `ErrDatasetChanged` only once
       the last confirmed expiry minus a margin (`RestoreLeaseTTL/6`) has passed. One transient DB error does not
       abort the delete; a lapse is still impossible without a cancel first.
-  - **`Finish(ctx)`.** It stops and joins the goroutine, then performs one synchronous touch of every lease and
-    returns `ErrDatasetChanged` if any touch is false. The route calls it after its last external step, **before**
+  - **`Finish(ctx)`.** It stops and joins the goroutine, then performs one synchronous `touchDatasetLease` of every
+    lease. It returns `ErrDatasetChanged` if any lease has a different token or is already expired: a lapse is
+    refused here, never re-armed. The route calls it after its last external step, **before**
     the row transaction. The keeper never runs while the row transaction deletes the kc row: a touch that waited on
     that X lock would see 0 rows after the commit and cancel a committed delete.
     - After `Finish`, the leases have a fresh `RestoreLeaseTTL` (30 min). The row transaction with
@@ -198,8 +237,11 @@ Order (new steps in bold; current row-transaction order from `crud.go:722-838`):
    - **Error codes (N5):** `deleteDatasetErrorCode` (`crud.go:47-52`) gains `errors.Is(err,
      knowledge_compile.ErrDatasetLeaseBusy)` → `CodeConflict`. `BeginRestoreLease` wraps the MySQL error with `%v`
      (`restore_lease.go:137`), so `dao.IsLockConflict` does not see it. A keeper cancel surfaces as
-     `context.Cause(leaseCtx)` = `ErrDatasetChanged` → `CodeConflict`. The route returns the cause, not
-     `context.Canceled`.
+     `context.Cause(leaseCtx)` = `ErrDatasetChanged` → `CodeConflict`.
+     - When a step fails and `context.Cause(leaseCtx)` is non-nil, the route returns that cause (wrapped with the
+       step), not `context.Canceled`.
+     - Otherwise, for example on `cleanupCtx`'s own 5-minute timeout, the cause is nil and the step's error is
+       returned unchanged, as today.
 3. `forkGuard.Purge`, object removals, bucket removal, engine data, vision, compile store drop (unchanged, all on
    `cleanupCtx` or `leaseCtx`);
 4. **`keeper.Finish`** (one synchronous touch; false → `ErrDatasetChanged`);
@@ -211,12 +253,18 @@ Order (new steps in bold; current row-transaction order from `crud.go:722-838`):
      insert on another connection.
      - An item inserted after the plain read needs a worker past the fence. That worker's token check fails once
        the lease is held; after a lapse, the commit-time check refuses.
-   - **dirty check (N4):** `SELECT document_id, state, claim_expires_at FROM wiki_document_dirty WHERE dataset_id
-     = ? FOR UPDATE` (`dataset_id` only, as in the revoke).
-     - Refuse `ErrDatasetChanged` if any row is `running` with `claim_expires_at > now`. After the revoke, such a
-       row can only be a claim taken after a lapse.
-     - Then `DELETE ... WHERE document_id IN ?` by primary key.
-     - MySQL `DELETE` has no `RETURNING`, so the check is this locking read, not the delete.
+   - **dirty check (N4):**
+     1. a plain read of the dataset's dirty `document_id`s by `dataset_id`. It is the first consistent read of the
+        transaction, so its snapshot is current.
+     2. `SELECT document_id, dataset_id, state, claim_expires_at ... WHERE document_id IN ? ORDER BY document_id
+        FOR UPDATE`, by primary key as in the revoke. No gap lock, and no dependence on the index choice.
+     3. Refuse `ErrDatasetChanged` if a row of the dataset is `running` with `claim_expires_at > now`. After the
+        revoke, such a row can only be a claim taken after a lapse.
+     4. `DELETE FROM wiki_document_dirty WHERE dataset_id = ?`, as the user route does today (`:1234`). This also
+        removes a pending row inserted after step 1. Its next-key locks on that dataset's range of the
+        `dataset_id` index can make a neighbouring dataset's dirty insert wait until this transaction commits:
+        bounded, no cycle, since the dirty inserter takes no kc lock.
+     - MySQL `DELETE` has no `RETURNING`, so the check is the locking read, not the delete.
    - the knowledgebase delete and the rest of the current transaction, unchanged;
    - **last: the kc row `FOR UPDATE` by primary key.** Refuse `ErrDatasetChanged` when:
      - its `claim_token` is not this delete's token (the lease was lost, or an EE rebuild's `CancelInflight`
@@ -248,8 +296,9 @@ Order (new steps in bold; current row-transaction order from `crud.go:722-838`):
   - keeps the caller's `ctx` for the row transaction (§2.1).
 - `deleteDatabaseRows`:
   - **Dirty check (N4), before the first dirty delete.** It runs before `:1231`, which deletes by `document_id`
-    ahead of `:1234` (by `dataset_id`): `SELECT document_id, dataset_id, state, claim_expires_at FROM
-    wiki_document_dirty WHERE dataset_id IN ? FOR UPDATE`, over the leased dataset ids, sorted.
+    ahead of `:1234` (by `dataset_id`). Same shape as the dataset route:
+    - a plain read of the dirty `document_id`s with `dataset_id IN` the leased dataset ids;
+    - then `FOR UPDATE` by primary key, in sorted order.
     - Refuse `ErrDatasetChanged` if any row is `running` with a live claim.
     - Rows of datasets the user delete does not lease (a surviving team dataset's documents in
       `data.documentIDs`) are not checked: they are not this delete's to fence.
@@ -311,6 +360,16 @@ Wiki-dirty cells:
 | W6 | revoke racing a member delete of the same dirty row | 1213 → busy, no hang (F5) | P-W6 |
 | W7 | `claimWikiDirty` holding a pending row `FOR UPDATE` (lease not yet visible to it) when the revoke starts | the revoke waits, then resets the now-`running` row; the worker neither writes nor publishes (N1; MySQL, pause seam inside the claim transaction) | P-W7 |
 | W8 | user route: a dirty row of a leased dataset, `running` with a live claim, reached through `data.documentIDs` | the dirty check before `:1231` refuses (N4c) | P-W8 |
+| W9 | a claim whose lease subquery predates the lease reaches its row after the revoke; its write transaction runs under the live `delete:` lease | the dirty-write fence refuses: no products, no publish, the row back to `pending` (not deleted) | P-W9 |
+
+Keeper touch cells (U1):
+- **P-K1:** a take, then `Finish`, in the same wall-clock second gives no false "lost". MySQL; also run the delete
+  end to end on an empty dataset.
+- **P-K2:** a lease lapsed through the real path (TTL elapsed under a test clock or a short-TTL seam, before
+  `Finish`), then `Finish`, returns `ErrDatasetChanged`; the expiry is not re-armed.
+- **P-K3:** the keeper goroutine sees a lapsed lease and cancels; it does not re-arm it.
+- The S10c pins create the lapse **before** `Finish` through the same path. Editing the expiry after `Finish` would
+  pass without covering the re-arm.
 
 Guard and lock cells:
 - **P-G1/P-G2:** kc-row creation is refused without a knowledgebase row, for `publishEntry` (P-G1) and
@@ -346,7 +405,7 @@ Every pin gets one mutant (remove the step it guards) that must turn it red.
 | Unit | Job | Input | Output | Depends on | Failure state |
 |---|---|---|---|---|---|
 | U0 | writer + recreator enumeration | this plan §1 | reviewed table | — | a reviewer finds an unfenced engine/storage write → design adds a fence there before U1 |
-| U1 | lease primitive, keeper (`Add`/`Finish`/`Release`, touch policy), dirty skip + locking revoke, two-phase kc-row creation guard, test fixtures | §2.1 | API + P-L*, P-W1, P-W2, P-W4, P-W6, P-W7, P-G1-G3, P-G5, P-G6, P-D10b | U0 reviewed | a pin cannot be made red by its mutant → stop, report |
+| U1 | lease primitive, keeper (`Add`/`Finish`/`Release`, `touchDatasetLease`, touch policy), dirty skip + primary-key revoke, dirty-write fence lease check (`internal/ingestion/task/knowledge_compiler_wiring.go`), two-phase kc-row creation guard, test fixtures | §2.1 | API + P-L*, P-K1-K3, P-W1, P-W2, P-W4, P-W6, P-W7, P-W9, P-G1-G3, P-G5, P-G6, P-D10b | U0 reviewed | a pin cannot be made red by its mutant → stop, report |
 | U2 | dataset route | U1 API, §2.2 | `crud.go` change + P-D*, P-W3, P-W5, P-G4 (dataset) | U1 | integration pins red → back to U2 alone |
 | U3 | user route | U1 API, §2.3 | `user_delete.go` change + P-U*, P-W8, P-G4 (user) | U1 (parallel with U2: disjoint files) | same |
 | U4 | register + ledger | merged U1-U3 | RC-787/777/792 → DONE lab-side with evidence; residuals registered | U2, U3 | — |
