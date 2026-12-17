@@ -80,7 +80,8 @@ declare -A CITED=(
   [si]="TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL"
   [tu]="" [iu]="" [ar]="" [su]="" [du]="" [dsu]="" [au]="" [hu]="" [dau]="" [ki]="" [ti]="" [di]="")
 # Pre-existing failures tolerated by exact name and message: filled from the base dry run (CHECK_NAMES=0) on BASE
-# only, by the lead, before the unit is launched.
+# only, by the lead, before the unit is launched. Dry run 2026-12-17 on 12b7d425a4 (U=u2 CHECK_NAMES=0, EV
+# build-wp17/rc787u23-basedry): unit ku tu iu ar su du dsu au hu dau and it ki ti si di dsi all ok, so none.
 declare -A KNOWN_FAIL=()
 # One mutant per pin: <key>-<U>-<name> -> the cells that must fail. The patch removes the step the pin guards.
 # G4u (residual R10) and W5 (F1 closure; AdmitCreate and the post-commit drop both refuse, review F11) are

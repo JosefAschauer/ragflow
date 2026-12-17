@@ -1,6 +1,6 @@
 # Implementer brief: RC-787 U3 (user route: delete leases, keeper, commit-time checks)
 
-Worktree `/home/jo/rf/ragflow_go-rc787u3`, branch `rc787/u3`, base `<U1>` = U1's final commit (the lead fills it in at
+Worktree `/home/jo/rf/ragflow_go-rc787u3`, branch `rc787/u3`, base `12b7d425a4` = U1's final commit (the lead fills it in at
 launch; `codegraph init` and `index` have run there). U2 runs in parallel in `/home/jo/rf/ragflow_go-rc787u2` on the
 same base; the two units touch disjoint files.
 
@@ -11,12 +11,26 @@ The plan is binding: `/home/jo/rf/ragflow_go/docs/develop/audits/rc787_kc_delete
 - Where this brief and the plan differ, this brief wins: §A lists every lead correction with its reason.
 
 Gate: `/home/jo/rf/ragflow_go/docs/develop/audits/scripted_steps_20261212/rc787u23_gate.sh`, run as
-`U=u3 BASE=<U1> bash $G …`. Read its header, `ALLOW`, `CELLS`, `CITED` and `ALL_MUT`.
+`U=u3 BASE=12b7d425a4 bash $G …`. Read its header, `ALLOW`, `CELLS`, `CITED` and `ALL_MUT`.
 
 ## A. Hard facts (verified by the lead on `6bcf7caf16`; U1 does not touch these files)
 
 - **Repo rules** are in `/home/jo/rf/ragflow_go/.claude/CLAUDE.md`. Go tests run only through the gate, never raw
   `go test`/`go build`. Leave `.codegraph/` and `.serena/` alone and never stage them.
+- **U1 contracts as shipped** (`12b7d425a4`; Sol r1 `review_u1_diff_r1.md` "Checked and clean", Neon r2 SHIP):
+  - `CheckDatasetLeaseTx` takes `FOR UPDATE` by primary key in the caller's transaction. A missing row, an empty or
+    different token, or a NULL or elapsed expiry returns a wrapped `ErrDatasetLeaseLost`. Query errors, 1205/1213
+    included, come back unwrapped: U2 maps them through `dao.IsLockConflict`, U3 through `RetryLockConflicts`.
+    `token == ""` (no `dao.DB`) always refuses, so every fixture that reaches the route must set `dao.DB` to its
+    test database.
+  - `LockWikiDirtyForDeleteTx`: empty input returns `nil, nil`. It does a plain id read, then a primary-key
+    `FOR UPDATE` in sorted batches of 1000. Rows that vanished or moved to another dataset are left out of the
+    returned keys. A live running claim returns a wrapped `ErrDatasetLeaseLost`, and lock errors are returned raw.
+    The locks are not always gap-free (Sol F5): a key deleted between the two reads takes a gap lock, which gives
+    a bounded wait and no cycle. Do not cite "no gap lock".
+  - The refusal on a live claim can also fire in the W9 window (Sol F6). There, a claim whose snapshot predates
+    the lease commit is `running` under a live lease until the fence resets it. A refusal there (a 409 with rows
+    kept) is intended, not a lapse, and a pin must not treat it as a defect.
 - **Code lookup.** CodeGraph first, run in the worktree (`codegraph explore|callers|impact <symbol>`); Serena
   `find_referencing_symbols` for callbacks and method values; grep/read for literals and prose.
 - **Runner.** Unit tier: SQLite, no services; SQLite ignores `FOR UPDATE`/`FOR SHARE`, so lock behaviour is pinned
@@ -131,7 +145,7 @@ run log; don't loosen the pin and don't change the mutant.
 ## D. Fixed command list (stop on the first failure; reason only on a STOP)
 
 Set `G=/home/jo/rf/ragflow_go/docs/develop/audits/scripted_steps_20261212/rc787u23_gate.sh`, export `U=u3
-BASE=<U1>`, and run every command from `/home/jo/rf/ragflow_go-rc787u3`.
+BASE=12b7d425a4`, and run every command from `/home/jo/rf/ragflow_go-rc787u3`.
 
 1. **Impact first.** `codegraph impact` on `DeleteTx`, `preStage`, `preStageExternal` and `deleteDatabaseRows`;
    `codegraph callers DeleteTx`. Record every production caller and test reached in "Impact checked", and how each
