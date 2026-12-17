@@ -197,3 +197,21 @@ UNVERIFIED; failures in the fixed shape UNIT, VERDICT, REASON, EVIDENCE (file:li
 - This is the only existing test file U3 changes for a reason other than fixtures. List it in the report with
   this reason.
 - **Next:** go back to §D at step 5 (`go`), then run the remaining steps in order.
+
+### F2. Lead decision after the step-7 STOP (`it di`, `TestRC649U7e2P7bc_UserDeleteRacingACompletionOnMySQL`)
+
+- **Cause.** `u7e2Race`'s P-A pauses after the first query of any transaction on the marked context
+  (`rc649_u7e2_user_delete_race_mysql_integration_test.go:161-164`). Its design says that query is in the row
+  transaction (`:29-37`). `DeleteTx` now runs the delete-lease transactions (`BeginDeleteLease`, then `Finish`)
+  on that context first. P-A therefore fires in the lease take, before the pre-stage, and the late RUNNING task
+  lands before the pre-stage's task read.
+- **Decision.** Make a fixture-only change in that file.
+  - `pauseA` skips statements whose `tx.Statement.Table` starts with `knowledge_compile_docs` (the lease
+    transactions), so P-A again fires on the row transaction's first query.
+  - P-B and every assertion stay unchanged.
+  - Show in the report that the logged `delete paused at P-A after …` statement is the row transaction's first
+    query, for P7bc and for P7bd.
+- The gate's U3 `ALLOW` now includes this file. List it in the report with this reason.
+- Do not register this as a defect. The race the pin covers did not change, because the pre-stage read comes
+  before the row transaction as it did on the base.
+- **Next:** go back to §D step 5, then run the remaining steps in order.

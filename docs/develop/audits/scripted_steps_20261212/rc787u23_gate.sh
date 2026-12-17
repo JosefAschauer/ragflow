@@ -52,7 +52,9 @@ if [ "$U" = u2 ]; then
     internal/service/document/dataset_delete_late_insert_mysql_integration_test.go
     internal/service/document/link_race_mysql_integration_test.go)
 else
-  ALLOW=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go')
+  # The RC-649 U7e2 race pin's P-A must skip the delete-lease transactions (brief_u3 §F2): fixture-only.
+  ALLOW=(internal/service/user_delete.go 'internal/service/*_test.go' 'internal/admin/*_test.go'
+    internal/service/document/rc649_u7e2_user_delete_race_mysql_integration_test.go)
 fi
 declare -A PKGDIR=(
   [ku]=internal/ingestion/knowledge_compile [tu]=internal/ingestion/task [iu]=internal/ingestion/service
