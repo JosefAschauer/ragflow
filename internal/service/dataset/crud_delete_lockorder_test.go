@@ -73,8 +73,9 @@ func TestDeleteDatasetFollowsTheLockOrder(t *testing.T) {
 	// paths take them).
 	// RC-787: the delete lease is taken and confirmed in transactions of their
 	// own, around the purge token bump; the scheduling row is the last lock of
-	// the row transaction.
-	locks.AssertSequences(t, []string{"knowledge_compile_docs"}, []string{"task"}, []string{"knowledge_compile_docs"},
+	// the row transaction. RC-805: the take is phase 1 (kc) and, on a miss,
+	// phase 2 (knowledgebase shared, then kc), each in its own transaction.
+	locks.AssertSequences(t, []string{"knowledge_compile_docs"}, []string{"knowledgebase", "knowledge_compile_docs"}, []string{"task"}, []string{"knowledge_compile_docs"},
 		[]string{"document", "ingestion_task", "knowledgebase", "fork_dataset_profile", "fork_object_inventory", "fork_document_config", "task", "knowledge_compile_docs"})
 	var tasks int64
 	if err := db.Table("task").Where("doc_id IN ?", []string{"doc-1", "kb-1"}).Count(&tasks).Error; err != nil || tasks != 0 {
