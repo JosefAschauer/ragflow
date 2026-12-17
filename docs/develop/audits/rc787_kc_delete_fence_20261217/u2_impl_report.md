@@ -152,3 +152,31 @@ and the integration file. It now maps `ErrDatasetChanged`, `knowledge_compile.Er
   knowledge_compile_docs]], want [[task] [document ...]]`, SCOPE: that test's expectation (fixed, "Facts challenged" 2).
 - UNIT: `it dsi` (first run), VERDICT: STOP, REASON: K1e premise (second-precision column) false on the AutoMigrate schema,
   EVIDENCE: `take and Finish stored the same expiry in 0 of 10 tries`, SCOPE: K1e fixture only (fixed, "Facts challenged" 1).
+
+## RC-805 (stage u2)
+
+Status: STOPPED at step 3 (fallout classification). No route edit, no seed commit, no mutants run.
+
+- Merge SHA (rc787/u2): `7359ea5398` (clean, no conflict). Pre-state evidence copy: `/home/jo/rf/ragflow-go-lab/build-wp17/rc787u2-evidence-pre-rc805` (made after the merge command, before any gate run; the merge touches no evidence).
+- Impact (before edit, partial): `codegraph impact deleteDataset` = 88 affected symbols (DeleteDatasets + the crud_*_test files); `codegraph callers BeginDeleteLease` = 13 (U1 tests, W9 fence tests, take site crud.go:656).
+- Gate (step 3): go ok (scope+gofmt, 5 existing test files listed); unit ku tu iu ar su du ok; unit dsu STOP; au hu dau ok; it ki ti si di ok; it dsi STOP.
+
+UNIT: u2 step 3, key unit-dsu and it-dsi (same two tests in both)
+VERDICT: STOP, case 3 (assertion change needed)
+REASON: U1's take now reads the knowledgebase row in its own transactions. Seeding cannot help: the rows exist.
+1. `TestDeleteDatasetsBatchesDatasetQueries`: `crud_delete_batch_test.go:59` knowledgebase SELECTs = 7 for 5 datasets, want <= 2 (limit `1+DatasetPermissionQueryCount(n)`). The take adds one `SELECT id FROM knowledgebase WHERE id = ? LIMIT 1` per dataset (the take's existence read).
+2. `TestDeleteDatasetFollowsTheLockOrder`: `crud_delete_lockorder_test.go:77` got `[[kcd] [knowledgebase kcd] [task] [kcd] [document ingestion_task knowledgebase ...]]`, want `[[kcd] [task] [kcd] [document ...]]`. The take is now two transactions: the second locks `knowledgebase` then `knowledge_compile_docs`.
+EVIDENCE: `$EV/unit_dsu.log` lines 218-219, 299, 312; `$EV/it_dsi.log` lines 225, 308 (fail=2).
+SCOPE: fixing needs a changed expectation in `internal/service/dataset/crud_delete_batch_test.go` (limit +N for the take's per-dataset read) and `crud_delete_lockorder_test.go` (insert `[knowledgebase knowledge_compile_docs]` after the first sequence). The brief forbids assertion changes in step 3; the lead decides whether to authorize them.
+Note: `it-ki` passed with L4m L6m L7m K1 W6 W7 G3 G5 G6; the gate's `it` default run printed only part of its output when chained after a failing `unit` in one shell line, so keys were rerun one at a time.
+UNVERIFIED: step 5-9 (route edit, mutants 17/17, status) not run.
+
+### Update after lead authorization (fallout case 4, design-driven assertion update, lead-authorized)
+
+- Seed commit: none. Test commit `d0579a6b01`; fix commit `db1987420a`; merge `7359ea5398`.
+- `TestDeleteDatasetsBatchesDatasetQueries` (`crud_delete_batch_test.go`): old: knowledgebase SELECTs <= 1+DatasetPermissionQueryCount(n). New: the take's existence reads (`SELECT \`id\` FROM \`knowledgebase\` WHERE id = ... LIMIT 1`) == len(ids), and the remaining knowledgebase SELECTs <= the old bound. The capture is classified in the test; the shared helper in `search_batch_test.go` is untouched. Adds the `strings` import.
+- `TestDeleteDatasetFollowsTheLockOrder` (`crud_delete_lockorder_test.go`): old: [kcd] [task] [kcd] [row tx]. New: [kcd] [knowledgebase kcd] [task] [kcd] [row tx]. The observed log had phase 1 as the first [kcd], as described.
+- Gate after the route edit: go ok (11 files); unit ku tu iu ar su du dsu au hu dau ok; it ki ti si di dsi ok (all verbatim in the gate's output).
+- Mutants: `dsu-u2-no-lease-take` and `dsi-u2-no-lease-take` no longer applied; regenerated (same semantics: the take, with its gone branch, replaced by `leaseToken := ""`; both files are now identical). `step=mutants 17/17 killed by every listed cell`; no-lease-take dsu killed by D1 D2 D3 D4 D6 D7, dsi by D5 D5b.
+- Not mutation-tested: the two new assertions (the lead authorized them; their bite was not separately mutated). The gone branch itself is pinned on u5 per the brief.
+- `git status --short`: no tracked change.

@@ -235,3 +235,13 @@ all keys ok (same cells); `it-ki`, `it-ti`, `it-si` ok; then
 - Still UNVERIFIED: fork guard release in U11c (no fork lease in the fixture); the two accepted deviations (U11c
   `AddError` hook, U10k qdrant-typed engine) pending review. The runner's trailing `internal/deepdoc/native` block
   prints FAIL lines in `mysql` mode (not judged by the gate; same on the base).
+
+## RC-805 (stage u3)
+
+- Merge `c2d47af52d` (rc787/u1 `fdc92b990e`, clean; lacks the Claude-Session trailer, left as the lead decided). Harness fix `3df6576ff9`. Route fix `fce80dcfdf`. No seed commit (no case 1).
+- Impact: `preStage` is reached by `DeleteTx` and the user-delete tests; `BeginDeleteLease` callers are the L5/L6m/K1 cells plus the user route and the dataset route. `leasedDatasetIDs` ranges the keys of `leaseTokens`, so a skipped id is absent from `CheckDatasetLeaseTx` and `LockWikiDirtyForDeleteTx`.
+- Fallout (step 3): only `TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL` (it-si). Case 4 (harness pause point), approved by the lead. Evidence, `it_si.log:6759-6762`: `delete paused after "SELECT id FROM knowledge base WHERE id = ? LIMIT ? FOR SHARE"`; `innodb_trx: [map[trx_query:<nil> trx_state:RUNNING]]`; `the run request never waited on the delete's locks (delete = <nil>, run = <nil>)`. Fix: the pause is armed through `userDeleteLeasedSeam` after the takes (`armed atomic.Bool`, seam restored in `t.Cleanup`); no assertion changed. Reruns `it si`, `it di`, `it dsi`: ok.
+- Step 6 gate lines: `ok step=scope+gofmt 9 files`; unit-ku (L1-L6 C1 C2 K2-K7 D10b W1 G1 G2), unit-tu (W2 W4 W9), unit-iu/ar/du/dsu/au/hu/dau ok, unit-su (U1-U4 U6-U12 UR W8 W8b ...) ok; it-ki (L4m L6m L7m K1 W6 W7 G3 G5 G6) ok, it-ti ok, it-si (U5 U5b G4u) ok, it-di ok, it-dsi ok. Full text in `$EV/*.log`.
+- Existing test files changed: `rc649_u7e2_user_delete_race_mysql_integration_test.go` and `user_delete_postcommit_test.go` are the earlier u3 commits' (reasons in the earlier u3 report above); `user_delete_mysql_integration_test.go` is the harness fix above.
+- Mutants: `git apply --check` failed for `su-u3-no-lease-take` and `si-u3-no-lease-take` (comment context moved); regenerated with the same semantics (`ids = nil` after `sort.Strings(ids)` in `preStage`). `su-u3-add-after-revoke` still applied. `step=mutants 13/13 killed by every listed cell` (no-lease-take: su U1 U2 U3 U4 U6 U7 U8 U9, si U5 U5b).
+- UNVERIFIED: the gone branch itself has no u3 pin; it is pinned on u5 (X3, `di-u5-user-gone-not-skipped`). No case-2 test existed, so green gates say nothing about it here.
