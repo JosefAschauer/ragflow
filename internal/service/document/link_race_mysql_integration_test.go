@@ -128,7 +128,7 @@ func linkRaceMySQL(t *testing.T, database string) *linkRaceFixture {
 		&entity.FileCommit{}, &entity.FileCommitItem{}, &entity.Task{}, &entity.IngestionTask{}, &entity.User{},
 		&entity.Tenant{}, &entity.UserTenant{}, &entity.Connector{}, &entity.Connector2Kb{}, &entity.SyncLogs{},
 		&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}, &entity.UserCanvas{},
-		&entity.UserCanvasVersion{}); err != nil {
+		&entity.UserCanvasVersion{}, &entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}, &entity.WikiDocumentDirty{}); err != nil {
 		t.Fatal(err)
 	}
 	previousDB := dao.DB

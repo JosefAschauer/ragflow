@@ -46,7 +46,7 @@ func testInsertAfterDatasetDeleteLockedItsDocuments(t *testing.T, populated bool
 	db := mysqltest.Open(t, "rc172_late_insert_it", "")
 	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{}, &entity.Task{},
-		&entity.IngestionTask{}, &entity.UserTenant{}); err != nil {
+		&entity.IngestionTask{}, &entity.UserTenant{}, &entity.KnowledgeCompileDataset{}, &entity.KnowledgeCompileBacklog{}, &entity.KnowledgeCompileInflight{}, &entity.WikiDocumentDirty{}, &entity.FileCommit{}, &entity.FileCommitItem{}); err != nil {
 		t.Fatal(err)
 	}
 	active := string(entity.StatusValid)
