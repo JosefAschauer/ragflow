@@ -116,22 +116,14 @@ func (s *Service) Logout(ctx context.Context, user interface{}) error {
 	return nil
 }
 
-// GetUserByToken get user by access token
-func (s *Service) GetUserByToken(ctx context.Context, token string) (*entity.User, error) {
-	user, err := s.userDAO.GetByAccessToken(ctx, dao.DB, token)
-	if err != nil {
-		return nil, common.ErrInvalidToken
-	}
+// userWriteHook, when set by a test, runs in the admin user writers right
+// after their read and before their write. It is nil in production.
+var userWriteHook func()
 
-	if user.IsSuperuser == nil || !*user.IsSuperuser {
-		return nil, common.ErrNotAdmin
-	}
-
-	if user.IsActive != "1" {
-		return nil, fmt.Errorf("user inactive")
-	}
-
-	return user, nil
+// updateUserColumns writes only the given columns of the user row, so a writer
+// never puts back columns it read but did not change (RC-813).
+func updateUserColumns(ctx context.Context, userID string, columns map[string]any) error {
+	return dao.DB.WithContext(ctx).Model(&entity.User{}).Where("id = ?", userID).Updates(columns).Error
 }
 
 // generateRandomHex generate random hex string
@@ -379,6 +371,9 @@ func (s *Service) ChangePassword(ctx context.Context, actorID, username, newPass
 	}
 
 	user := userList[0]
+	if userWriteHook != nil {
+		userWriteHook()
+	}
 
 	if err := checkAdminPasswordChangeTarget(actorID, user.ID); err != nil {
 		return err
@@ -398,9 +393,7 @@ func (s *Service) ChangePassword(ctx context.Context, actorID, username, newPass
 		return fmt.Errorf("failed to hash password: %w", err)
 	}
 
-	user.Password = &hashedPassword
-
-	if err = s.userDAO.Update(ctx, dao.DB, user); err != nil {
+	if err = updateUserColumns(ctx, user.ID, map[string]any{"password": hashedPassword}); err != nil {
 		return fmt.Errorf("failed to update user: %w", err)
 	}
 
@@ -425,6 +418,9 @@ func (s *Service) UpdateUserActivateStatus(ctx context.Context, username string,
 	}
 
 	user := userList[0]
+	if userWriteHook != nil {
+		userWriteHook()
+	}
 
 	targetStatus := "0"
 	if isActive {
@@ -435,13 +431,12 @@ func (s *Service) UpdateUserActivateStatus(ctx context.Context, username string,
 		return nil
 	}
 
-	user.IsActive = targetStatus
+	columns := map[string]any{"is_active": targetStatus}
 	if !isActive {
-		invalidToken := "INVALID_" + common.GenerateToken()
-		user.AccessToken = &invalidToken
+		columns["access_token"] = "INVALID_" + common.GenerateToken()
 	}
 
-	if err = s.userDAO.Update(ctx, dao.DB, user); err != nil {
+	if err = updateUserColumns(ctx, user.ID, columns); err != nil {
 		return fmt.Errorf("failed to update user: %w", err)
 	}
 
@@ -465,15 +460,15 @@ func (s *Service) GrantAdmin(ctx context.Context, username string) error {
 	}
 
 	user := userList[0]
+	if userWriteHook != nil {
+		userWriteHook()
+	}
 
 	if user.IsSuperuser != nil && *user.IsSuperuser {
 		return nil
 	}
 
-	isSuperuser := true
-	user.IsSuperuser = &isSuperuser
-
-	if err = s.userDAO.Update(ctx, dao.DB, user); err != nil {
+	if err = updateUserColumns(ctx, user.ID, map[string]any{"is_superuser": true}); err != nil {
 		return fmt.Errorf("failed to update user: %w", err)
 	}
 
@@ -497,15 +492,15 @@ func (s *Service) RevokeAdmin(ctx context.Context, username string) error {
 	}
 
 	user := userList[0]
+	if userWriteHook != nil {
+		userWriteHook()
+	}
 
 	if user.IsSuperuser == nil || !*user.IsSuperuser {
 		return nil
 	}
 
-	isSuperuser := false
-	user.IsSuperuser = &isSuperuser
-
-	if err = s.userDAO.Update(ctx, dao.DB, user); err != nil {
+	if err = updateUserColumns(ctx, user.ID, map[string]any{"is_superuser": false}); err != nil {
 		return fmt.Errorf("failed to update user: %w", err)
 	}
 

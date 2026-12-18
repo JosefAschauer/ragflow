@@ -65,6 +65,18 @@ func TestAPITokenUserMySQL(t *testing.T) {
 	checkAPITokenUser(t, db)
 }
 
+// RC-798 P4 on MySQL: the API key of an inactive owner answers no user.
+func TestRC798P4m_APIKeyOfInactiveOwnerAnswersNoUserMySQL(t *testing.T) {
+	db := mysqlTestDB(t)
+	checkRC798APITokenOwner(t, db, "0", "")
+}
+
+// RC-798 C4 on MySQL: the API key of an active owner answers the owner.
+func TestRC798C4m_APIKeyOfActiveOwnerAnswersTheOwnerMySQL(t *testing.T) {
+	db := mysqlTestDB(t)
+	checkRC798APITokenOwner(t, db, "1", "rc798-user")
+}
+
 // What MySQL does that SQLite does not, and the shell relies on.
 func TestDBStoreMySQLCollation(t *testing.T) {
 	db := mysqlTestDB(t)

@@ -92,12 +92,6 @@ type UpdateSettingsRequest struct {
 	NewPassword *string `json:"new_password,omitempty"`
 }
 
-// ChangePasswordRequest change password request
-type ChangePasswordRequest struct {
-	Password    *string `json:"password,omitempty"`
-	NewPassword *string `json:"new_password,omitempty"`
-}
-
 // UserResponse user response
 type UserResponse struct {
 	ID        string  `json:"id"`
@@ -333,9 +327,10 @@ func (s *UserService) LoginByEmail(ctx context.Context, req *EmailLoginRequest) 
 func completePasswordLogin(ctx context.Context, user *entity.User) (*entity.User, common.ErrorCode, error) {
 	token := common.GenerateToken()
 	now := time.Now().Truncate(time.Second)
-	// A login that checked the old password must not issue a session after a password change.
+	// A login that checked the old password must not issue a session after a
+	// password change or a deactivation (RC-798).
 	result := dao.DB.WithContext(ctx).Model(&entity.User{}).
-		Where("id = ? AND password = ?", user.ID, user.Password).
+		Where("id = ? AND password = ? AND is_active = ?", user.ID, user.Password, "1").
 		Updates(map[string]any{"access_token": token, "last_login_time": now})
 	if result.Error != nil {
 		return nil, common.CodeServerError, fmt.Errorf("failed to update user: %w", result.Error)
@@ -547,6 +542,9 @@ func (s *UserService) ResolveAccessToken(ctx context.Context, authorization stri
 	user, err := s.userDAO.GetByAccessToken(ctx, dao.DB, tokenContext.AccessToken)
 	if err != nil {
 		return nil, common.CodeUnauthorized, err
+	}
+	if user.IsActive != "1" {
+		return nil, common.CodeUnauthorized, fmt.Errorf("user is disabled")
 	}
 
 	tenantID, err := resolveUserAuthTenant(ctx, user, tokenContext.TenantID)
@@ -761,33 +759,6 @@ func (s *UserService) UpdateUserSettings(ctx context.Context, user *entity.User,
 	return common.CodeSuccess, nil
 }
 
-// ChangePassword changes user password
-func (s *UserService) ChangePassword(ctx context.Context, user *entity.User, req *ChangePasswordRequest) (common.ErrorCode, error) {
-	// If password is provided, verify current password
-	if req.Password != nil {
-		if user.Password == nil || !s.VerifyPassword(*user.Password, *req.Password) {
-			return common.CodeBadRequest, fmt.Errorf("current password is incorrect")
-		}
-	}
-
-	// If new password is provided, update password
-	if req.NewPassword != nil {
-		hashedPassword, err := common.GenerateWerkzeugPasswordHash(*req.NewPassword)
-		if err != nil {
-			return common.CodeServerError, fmt.Errorf("failed to hash new password: %w", err)
-		}
-		user.Password = &hashedPassword
-		invalidToken := "INVALID_" + common.GenerateToken()
-		user.AccessToken = &invalidToken
-	}
-
-	// Save updated user
-	if err := s.userDAO.Update(ctx, dao.DB, user); err != nil {
-		return common.CodeServerError, err
-	}
-	return common.CodeSuccess, nil
-}
-
 // ResolveAPIToken validates an API key and resolves its authentication identity.
 func (s *UserService) ResolveAPIToken(ctx context.Context, authorization string) (*AuthIdentity, common.ErrorCode, error) {
 	token, err := parseAuthorizationToken(authorization)
@@ -825,6 +796,9 @@ func (s *UserService) resolveAPITokenIdentity(ctx context.Context, apiToken *ent
 	user, err := s.userDAO.GetByID(ctx, dao.DB, *apiToken.UserID)
 	if err != nil {
 		return nil, common.CodeUnauthorized, fmt.Errorf("user not found for API token")
+	}
+	if user.IsActive != "1" {
+		return nil, common.CodeUnauthorized, fmt.Errorf("user is disabled")
 	}
 	if user.AccessToken == nil || *user.AccessToken == "" {
 		return nil, common.CodeUnauthorized, fmt.Errorf("user has empty access_token in database")
