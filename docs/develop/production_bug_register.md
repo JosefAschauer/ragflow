@@ -498,6 +498,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     active-user delete now answers body code 400 (was 500). No recount.
   - **RC-811 registered and fixed (18a, 2026-12-18):** lab DONE on spike (`801d7f980c`, unpushed, not deployed);
     prod twin: none. Recount: DONE +1, total 489. The tally below includes it.
+  - **RC-809 fixed (18b, 2026-12-18):** lab C → DONE on spike (unpushed, not deployed); prod twin: none (17x).
+    Recount: DONE +1, C -1, total 489. The tally below includes it. The "all records" cell is also corrected from
+    488 to 489: 18a moved DONE to 179 but left that cell unchanged.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -508,14 +511,14 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 
 | State | Count |
 |---|---|
-| DONE in the lab | 179 |
+| DONE in the lab | 180 |
 | A | 3 |
 | B | 9 |
-| C | 174 |
+| C | 173 |
 | D | 120 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **488** |
+| **all records** | **489** |
 
 - **A:** RC-805 (registered A on 2026-12-17): a delete lease on a gone dataset leaves a claimable kc row. **DONE
   (moved 2026-12-17):** fixed in U1's lease API and merged as `6805668b33` (see the entry).
@@ -15204,6 +15207,15 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         gives `/` or `<prefixPath>//`, which matches no object (RC-806 F1 twin).
   - **RC-809 (lab, 2026-12-17, RC-805/u5 Terra review r1, finding 1): a panic in the user delete's pre-stage leaves
     its delete leases renewing.**
+    - **Lab: DONE (18b, 2026-12-18, on spike, unpushed, not deployed).** `preStage` installs one success-flag defer
+      right after `newDeleteLeaseKeeper`. On any exit before it returns the guard, a panic included, the defer releases
+      the fork guard (nil-checked) and then the keeper. `fail` now only wraps the error, and error values are
+      unchanged. This is the dataset route's shape (`internal/service/dataset/crud.go:636-653`, no twin gap). Pins are
+      in `rc809_user_delete_panic_test.go`: a panic in the leased seam, and a panic in the external pre-stage's
+      chunk-store drop. Both fail on the old code ("kb-1 still holds a lease"). `./internal/service/`,
+      `./internal/service/dataset/` and `./internal/admin/` pass. Sol r1: SHIP. Residual (Low, coverage only): the
+      fixture has no fork-profile dataset, so neither pin releases a real fork guard. Deleting the guard release from
+      the defer would not fail them. This is carried with the U11c fork-guard release pin.
     - Where (lab, `rc787/u3` @ `fce80dcfdf`): in `preStage` (`internal/service/user_delete.go:301-346`), a panic
       after `keeper.Add` skips the `fail` closure. `DeleteTx` installs its `leases.Release` defer only after
       `preStage` returns (`:222`), so in that case the keeper keeps renewing the `delete:` leases. Until the process
