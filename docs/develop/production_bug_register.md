@@ -15301,7 +15301,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod: no twin (18a, read-only at `ragflow_p1@84ef07d5f6`). The fork child admission is lab Go only: a grep of
       `rag/ api/ common/` for `host_pressure|no progress|MemAvailable` finds only unrelated text
       (`rag/prompts/generator.py:167`, `api/db/services/task_service.py:298`). No relay.
-  - Next free register number: **RC-812**.
+  - **RC-812 (prod, relayed 18f 2026-12-18 from prod's RC-807 enumeration Sol r1 F8): the GaussDB and Infinity
+    doc-store `delete` swallows failures, so the dataset delete's pre-row text deletes never refuse.**
+    - Where (prod): the dataset delete's text deletes (`dataset_api_service.py:725-726`, try/continue at `:721-730`).
+      GaussDB `delete` logs and returns 0 on any exception (`rag/utils/gaussdb_conn.py:460-462`). Infinity `delete`
+      returns 0 on any `get_table` exception, not only a missing table (`common/doc_store/infinity_conn_base.py:787-791`).
+    - Reach (prod): none. The prod engine is Qdrant, whose delete raises. Prod **C** (proposed by prod).
+    - Lab: **D**. The lab engine is Qdrant (see RC-807). Go twin checked (lead-read): the Go Infinity
+      `DeleteChunks` has the same shape. Any `GetTable` error answers `0, nil` with a "does not exist" warning
+      (`internal/engine/infinity/chunk.go:863-867`). It is latent, because no lab deployment runs Infinity. The Go
+      openGauss `DeleteChunks` returns its errors (`internal/engine/opengauss/crud.go:354-372`). Not fixed now.
+  - Next free register number: **RC-813**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
