@@ -165,10 +165,12 @@ are not on their branches. Not chosen.
 - **Not addressed:** `BeginRestoreLease`/`TouchRestoreLease` have no non-test caller in this tree. Whether that is
   dead API is a separate question, not this fix.
   - **Settled 2026-12-18 (18e): not dead, keep.** Both came in with upstream's `ee-sync` commit `72ea8b06dd`
-    (#23136, wiki-page version restore). Dataset version restore is an enterprise feature: the `!ee` `stub.go`
-    states that this build has no restore. The restore caller therefore lives in the enterprise repository's
-    `*_ee.go` (inferred: that repository is not visible from here), so these are the exported seam it links against. Deleting them would break the `ee` build and diverge from
-    upstream. `plan.md` §touch already treats `TouchRestoreLease` as the EE contract.
+    (#23136, wiki-page version restore). The whitelist entry that commit added to `internal/ingestion/arch_test.go`
+    names the only production caller: "the content restore in internal/service/datasetcontent". That package is
+    absent from this tree and from upstream (`origin/main` `a319f41ec0`: 0 paths). The `!ee` `stub.go` states that
+    this build has no restore, so the caller is out of tree. That it lives in the enterprise build is inferred.
+    Upstream still carries both functions (`origin/main`, `v1.1.0`), so deleting them here would only diverge from
+    upstream at the next release merge. `plan.md` §touch already treats `TouchRestoreLease` as the EE contract.
 - **Failure states:**
   - L6m cannot observe the take waiting (for example, sqlite semantics leak into the MySQL runner): stop and report
     the statement log.
