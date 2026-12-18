@@ -291,7 +291,9 @@ var _ AuthStore = DBStore{}
 
 // authScan is the user row _load_user reads; the queries carry the fork's
 // status condition (upstream's user DAO filters no status) and no ORDER BY,
-// as the fork's ORM query() does.
+// as the fork's ORM query() does. They also require is_active = "1": this
+// deliberately departs from _load_user, which reads no is_active, so a
+// deactivated user's API keys and sessions answer no user (RC-798).
 type authScan struct {
 	ID          string
 	AccessToken *string
@@ -300,7 +302,7 @@ type authScan struct {
 func (s DBStore) authUsers(ctx context.Context, where string, arg string) (*AuthUser, error) {
 	var rows []authScan
 	err := s.DB.WithContext(ctx).Model(&entity.User{}).Select("id, access_token").
-		Where(where+" AND status = ?", arg, string(entity.StatusValid)).Limit(1).Scan(&rows).Error
+		Where(where+" AND status = ? AND is_active = ?", arg, string(entity.StatusValid), "1").Limit(1).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}

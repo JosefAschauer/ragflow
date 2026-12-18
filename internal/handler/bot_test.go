@@ -1073,7 +1073,7 @@ func TestDownloadAttachment_Unauth(t *testing.T) {
 	g := r.Group("/api/v1/agents")
 	// Emulate the production /agents auth middleware: an
 	// Authorization header is required, and the token must
-	// resolve via GetUserByToken. Both branches must reject
+	// resolve to a user. Both branches must reject
 	// with 401.
 	g.Use(func(c *gin.Context) {
 		auth := c.GetHeader("Authorization")

@@ -118,11 +118,6 @@ func (dao *UserDAO) GetByAccessToken(ctx context.Context, db *gorm.DB, token str
 	return &user, nil
 }
 
-// Update update user
-func (dao *UserDAO) Update(ctx context.Context, db *gorm.DB, user *entity.User) error {
-	return db.WithContext(ctx).Save(user).Error
-}
-
 // UpdateAccessToken update user's access token
 func (dao *UserDAO) UpdateAccessToken(ctx context.Context, db *gorm.DB, user *entity.User, token string) error {
 	return db.WithContext(ctx).Model(user).Update("access_token", token).Error

@@ -20,7 +20,8 @@ import (
 
 // AuthStore is every read the fork's _load_user makes (the request user
 // loader of the sidecar's vendored API app), each with the fork's status
-// condition. A lookup that finds nothing answers nil without an error.
+// condition. DBStore's user reads also require is_active = "1" (RC-798). A
+// lookup that finds nothing answers nil without an error.
 type AuthStore interface {
 	// UserByAccessToken is UserService.query(access_token=…, status=VALID):
 	// the first matching row in the database's own order.
