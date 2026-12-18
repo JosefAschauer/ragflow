@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1176,6 +1177,52 @@ func TestAdmissionWaitsOnHostPressure(t *testing.T) {
 		t.Fatalf("admit line fields %v; want host_avail 5 GiB", fields)
 	}
 	w.grant.Release()
+}
+
+// RC-811: the host frees at each read of the first pass (1 classify, 2
+// decide, 3 the progress rule's admitIdle, 4 its final reading). The head is
+// admitted warm at every one, never cold: the cold branch rests on the one
+// reading it checked. The wake clock is an hour, so no tick adds a read.
+func TestAdmissionAdmitsWarmWhenTheHostFreesDuringTheProgressRule(t *testing.T) {
+	for k := 1; k <= 4; k++ {
+		t.Run(strconv.Itoa(k), func(t *testing.T) {
+			logs := observeLogs(t, zap.NewAtomicLevelAt(zap.InfoLevel))
+			signal := &fakeSignal{reading: MemReading{Limit: 10 * gib, Used: 1 * gib, TmpAvail: 1 << 40, Tasks: 1, HostAvail: 2 * gib}}
+			signal.onRead = func() {
+				if signal.reads == k { // f.mu is held: set the reading directly
+					signal.reading.HostAvail = 5 * gib
+				}
+			}
+			a, err := NewChildAdmission(signal, 10*time.Millisecond, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.live, a.foreign, a.gc = func() int64 { return 0 }, func() int64 { return 0 }, func() {}
+			t.Cleanup(func() {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				if a.clockStop != nil {
+					close(a.clockStop)
+					a.clockStop = nil
+				}
+			})
+			a.record.observe("canonical", 100, 3*gib, 0)
+			w := admitAsync(a, context.Background(), warmTake("canonical", "w", 100))
+			if !returned(w.done) || w.err != nil || w.grant.res.cold {
+				t.Fatalf("w: %v (cold %v); want admitted warm", w.err, w.grant != nil && w.grant.res.cold)
+			}
+			if n := len(logLines(logs, admissionColdLine)); n != 0 {
+				t.Fatalf("%d cold lines; want none", n)
+			}
+			signal.mu.Lock()
+			reads := signal.reads
+			signal.mu.Unlock()
+			if reads < k {
+				t.Fatalf("%d reads; the host never freed at read %d", reads, k)
+			}
+			w.grant.Release()
+		})
+	}
 }
 
 // cgroup tighter than the host: with host memory to spare the rule is the

@@ -525,6 +525,12 @@ func (a *ChildAdmission) progressRule(head *reservation) {
 		common.Warn(admissionUnreadableLine, zap.String("kind", head.take.Kind), zap.String("doc_id", head.take.DocID), zap.Error(err))
 		return
 	}
+	// The host may have freed since admitIdle's reading. The branches below
+	// rest on this one reading, so what fits it is admitted warm, never cold
+	// (RC-811).
+	if a.admitFitting(snap) {
+		return
+	}
 	// Foreign: another live process resident in the container, or host
 	// pressure from other processes (the head would fit the cgroup's headroom
 	// and does not fit the host's). Either ends on its own; the head waits on
@@ -548,8 +554,8 @@ func (a *ChildAdmission) progressRule(head *reservation) {
 	a.admit(head, reading)
 }
 
-// admitIdle re-reads and admits the head, else the first later waiter that
-// fits (allowed only while nothing is in flight). mu is held.
+// admitIdle re-reads and admits what fits that reading (admitFitting). mu is
+// held.
 func (a *ChildAdmission) admitIdle(head *reservation) bool {
 	if len(a.inflight) > 0 || len(a.pending) > 0 || len(a.waiters) == 0 || a.waiters[0] != head {
 		return true // the state changed under the GC step; decide takes over
@@ -558,6 +564,12 @@ func (a *ChildAdmission) admitIdle(head *reservation) bool {
 	if err != nil {
 		return false
 	}
+	return a.admitFitting(snap)
+}
+
+// admitFitting admits the head, else the first later waiter that fits snap
+// (allowed only while nothing is in flight). mu is held.
+func (a *ChildAdmission) admitFitting(snap memSnapshot) bool {
 	for _, res := range a.waiters {
 		if a.fits(snap, res) {
 			a.waiters = without(a.waiters, res)
