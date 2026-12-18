@@ -29,10 +29,15 @@ const (
 type rc787uEngine struct {
 	engine.DocEngine
 	dropped []string
+	// dropPanic, when set, is what a chunk-store drop panics with.
+	dropPanic any
 }
 
 func (e *rc787uEngine) GetType() string { return "qdrant" }
 func (e *rc787uEngine) DropChunkStore(ctx context.Context, name, datasetID string) error {
+	if e.dropPanic != nil {
+		panic(e.dropPanic)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

@@ -295,21 +295,27 @@ func (data *userDeletionData) preStage(ctx context.Context, db *gorm.DB, user *e
 		return nil, fmt.Errorf("user owns memories, which the qdrant document engine does not support")
 	}
 	// The keeper context comes first: the fork guard's purge and the engine
-	// drops stop when a lease is lost. DeleteTx returns before its own guard
-	// release when this fails, so every failure below releases the guard and
-	// the leases itself.
+	// drops stop when a lease is lost. DeleteTx installs its own releases only
+	// once this returns the guard, so until then any exit, a panic included,
+	// releases the guard and the leases here (RC-809).
 	keeper, leaseCtx := newDeleteLeaseKeeper(ctx)
+	var forkGuard *forkrun.Guard
+	staged := false
+	defer func() {
+		if staged {
+			return
+		}
+		if forkGuard != nil {
+			forkGuard.Release()
+		}
+		_ = keeper.Release(ctx)
+	}()
 	forkGuard, err := data.guardForkDocuments(leaseCtx, db, docEngine, store)
 	if err != nil {
-		err = leaseStepError(leaseCtx, "hold the fork run leases", err)
-		_ = keeper.Release(ctx)
-		return nil, err
+		return nil, leaseStepError(leaseCtx, "hold the fork run leases", err)
 	}
 	fail := func(step string, err error) (*forkrun.Guard, error) {
-		err = leaseStepError(leaseCtx, step, err)
-		forkGuard.Release()
-		_ = keeper.Release(ctx)
-		return nil, err
+		return nil, leaseStepError(leaseCtx, step, err)
 	}
 	data.leases = keeper
 	data.leaseTokens = make(map[string]string, len(data.datasetIDs))
@@ -343,6 +349,7 @@ func (data *userDeletionData) preStage(ctx context.Context, db *gorm.DB, user *e
 	if err := data.preStageExternal(leaseCtx, db, docEngine, forkGuard); err != nil {
 		return fail("external pre-stage", err)
 	}
+	staged = true
 	return forkGuard, nil
 }
 
