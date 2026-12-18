@@ -1,6 +1,7 @@
 # RC-798 plan: deactivating a user revokes API-key, beta-token and login access
 
-Status: r0, draft for review (TIER regular, plan). The operator decided on 2026-12-18 that the lab session plans this,
+Status: r1 (adds the writer table, F4/RC-813, the Python reader row and the upstream check), for review
+(TIER regular, plan). The implementer follows the `production-change` skill. The operator decided on 2026-12-18 that the lab session plans this,
 not `Mythos_session`. Lab class **A** (fix before go-live). Branch `spike/go-qdrant-rc1`.
 
 ## Hard facts (checked this session)
@@ -30,6 +31,38 @@ not `Mythos_session`. Lab class **A** (fix before go-live). Branch `spike/go-qdr
 `api_token.go:62` and `:151` are writes that are scoped to the authenticated caller. They are reached only after
 R1 or R4 has authenticated the caller, so F1 covers them. The enterprise router was not read; see "Not addressed".
 
+| # | Python reader | Lab reach |
+|---|---|---|
+| R6 | vendored `_load_user` (`vision_sidecar/vendor/api/apps/__init__.py`) | none. No lab mode serves `api.apps`: the compose services run only the Go binary (`--api`, `--ingestor`, `--admin`, `docker/compose.go-app.yml:82,156,193`). The canonical query mode refuses to load `api.apps` (`canonical_answer.py:308`, `canonical_bootstrap.py:766`). The q1e oracle harness imports it offline and sets `g.user` through its own `before_request` hook (`harness/q1e_prod_retrieval.py:702`), so no token is resolved there. |
+
+## Impact: every writer of `is_active` and `access_token`
+
+F1–F3 make `is_active` the only gate on API and beta keys. A writer that puts a stale `is_active = "1"` back
+therefore reopens the defect.
+
+| # | Writer | Statement | Routed | Stale write-back possible | In scope |
+|---|---|---|---|---|---|
+| W1 | `admin.UpdateUserActivateStatus` (`admin/service.go:418-447`) | `ListByEmail` read, then `UserDAO.Update` = `Save(user)`, a full row by id (`dao/user.go:122-123`) | `PUT /users/:username/activate` (`admin/router.go:72`) | yes: it writes back the `password` it read, which undoes a concurrent password change | **yes (F4)** |
+| W2 | `admin.GrantAdmin` (`:476`), `admin.RevokeAdmin` (`:508`) | read, then `Save(user)` | `admin/router.go:73-74` | **yes**: a grant that read before a deactivation commits writes `is_active = "1"` and the old `access_token` back. That re-activates the user and revives their JWT. | **yes (F4)** |
+| W3 | `admin.ChangePassword` (`:403`) | read, then `Save(user)` | `admin/router.go:71` | **yes**, as in W2 | **yes (F4)** |
+| W4 | `UserService.ChangePassword` (`service/user.go:764-789`) | `Save(user)` of the request's user | no route in this tree (`UserHandler.ChangePassword`, `handler/user.go:407`, is not mounted) | yes, if mounted | **yes (F4)**: same DAO call; deleted together |
+| W5 | `completePasswordLogin` (`service/user.go:333-345`) | `Updates(access_token, last_login_time)` WHERE `id, password` | `/auth/login` | writes only the token | F3 |
+| W6 | `UserService.UpdateUserSettings` (`:749`) | `Updates(fields)` WHERE `id` | settings route | `fields` is built from the request; `is_active` is not among them (to be confirmed by the implementer, cite the line) | no change |
+| W7 | `UserDAO.UpdateAccessToken` (`dao/user.go:127`), from `admin/service.go:114` and `service/user.go:562` | `Update("access_token")` by primary key | admin token reset, logout | token column only | no change |
+| W8 | `admin.CreateUser` / registration (`service/user.go:170`) | `Create` with `"1"` | yes | new row | no change |
+
+W2/W3 are a lost-update race between admin actions. Registered as **RC-813** (lab C, pre-existing). It is fixed in
+this unit because it reopens RC-798.
+
+- **F4**: W1–W3 write only the columns they change, with `Model(&entity.User{}).Where("id = ?", id).Updates(map…)`:
+  - W1: `is_active`, plus `access_token` when deactivating. The deactivation writes `access_token`
+    unconditionally by id, which F3's race argument needs.
+  - W2: `is_superuser`.
+  - W3: `password` and `access_token`.
+- W4 has no route. Delete it with its handler, or convert it the same way if a current caller needs it; the
+  implementer cites which.
+- `UserDAO.Update` (`Save`) then has no caller and is deleted.
+
 ## Fix
 
 - **F1**: in `resolveAPITokenIdentity`, after the user load, refuse when `user.IsActive != "1"`
@@ -45,7 +78,10 @@ R1 or R4 has authenticated the caller, so F1 covers them. The enterprise router 
   password = ?`. With `RowsAffected != 1` it refuses as it does today. This closes the race:
   - If the deactivation commits first, the login's update matches no row.
   - If the login commits first, the deactivation's `INVALID_` rewrite revokes the new token.
-- No change to deactivation itself. Revoking at read time also covers a key that a deactivated user's in-flight
+- Upstream has no fix. `origin/main` and `v1.1.0` read `IsActive` only in the email login (`user.go:315` and
+  `:321`). F1, F3 and F4 edit upstream-owned code, and F2 departs from the fork's `_load_user`. Record all four in
+  `docs/develop/go_lab_rebase_prompt.md` in the same commit as the code.
+- Deactivation keeps its effect (F4 changes only its write form). Revoking at read time also covers a key that a deactivated user's in-flight
   request mints, and reactivation restores the keys without re-issuing them.
 
 ## Pins (one per cell; each mutation-tested by removing its guard)
@@ -57,6 +93,8 @@ R1 or R4 has authenticated the caller, so F1 covers them. The enterprise router 
 | P3 | `chatChannelExecutionKey`: the first key's owner is inactive, the second key's owner is active and permitted | returns the second key |
 | P4 | forkquery `DBStore` + `Authenticate`, API token of an inactive user (SQLite, the `api_token_user_test.go` harness) | `""` |
 | P5 | `completePasswordLogin` when the row turned `is_active = "0"` after the read | refused; `access_token` unchanged in the DB |
+| P7 | F4: W2 (`GrantAdmin`) after the row turned `is_active = "0"` and `access_token = INVALID_x` between its read and write. Use a test hook, or call with a stale in-memory user if the refactor takes the user as input. | the row keeps `is_active = "0"` and `INVALID_x`; `is_superuser` changed |
+| P8 | F4: W1 deactivation after a concurrent password change | the new `password` hash survives |
 | P6 | Controls: P1, P2 and P4 with an active owner still resolve. P5 with an active row logs in. | unchanged behaviour |
 
 P3 needs the permission checker on SQLite. If its fixture is heavier than the unit, P3 may instead pin the narrower
@@ -76,6 +114,8 @@ claim: `resolveAPITokenIdentity` errors and the loop does `continue`. Report whi
 ## Not addressed
 
 - The enterprise router and enterprise auth (`*_ee.go`) are in the downstream repository.
+- A deactivated user's beta share links, bots and chat channels stop working. This is intended:
+  `chatChannelExecutionKey` falls through to another member's key, if there is one.
 - A request authenticated before the deactivation finishes under the old identity. Auth is request-scoped.
 - Prod twin: prod fixes it in its Mythos security plan, including prod's worse login race (`user.save()` writes the
   whole row and re-activates the user). Relay this plan's shape to prod once it has landed.

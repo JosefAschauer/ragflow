@@ -14958,6 +14958,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Lab: **A (operator, 2026-12-17: fix before go-live; was C provisional).** Its reach is an ordinary admin
       action, not a race. The fix plan is a security plan and goes to `Mythos_session`.
       - Trigger: the first deactivated user who holds an API key or beta token.
+      - **Operator 18e (2026-12-18): plan it in the lab session** (`Mythos_session` not live). Plan
+        `audits/rc798_deactivation_revocation_20261218/plan.md` (F1–F4; F4 is RC-813).
       - It closes RC-779's and RC-791's only Go writer.
   - **RC-799 (prod, pre-existing, latent; relayed 2026-12-17 from prod's B4 Sol r1 code review,
     `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_code_review_sol_r1.md`, verified by the prod lead): a
@@ -15311,7 +15313,21 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `DeleteChunks` has the same shape. Any `GetTable` error answers `0, nil` with a "does not exist" warning
       (`internal/engine/infinity/chunk.go:863-867`). It is latent, because no lab deployment runs Infinity. The Go
       openGauss `DeleteChunks` returns its errors (`internal/engine/opengauss/crud.go:354-372`). Not fixed now.
-  - Next free register number: **RC-813**.
+  - **RC-813 (lab Go, 2026-12-18, found while planning RC-798; lead-read, source only, not exercised): the admin
+    user writes save the whole row, so a stale read can re-activate a deactivated user.**
+    - Where: `UserDAO.Update` is `Save(user)`, a full row by id (`internal/dao/user.go:122-123`). Callers:
+      `admin.UpdateUserActivateStatus` (`admin/service.go:444`), `GrantAdmin` (`:476`), `RevokeAdmin` (`:508`),
+      admin `ChangePassword` (`:403`), and `UserService.ChangePassword` (`service/user.go:785`, no route in this
+      tree).
+    - Shape: a grant, revoke or password change that read the user before a concurrent deactivation commits writes
+      `is_active = "1"` and the old `access_token` back. That re-activates the user and revives the JWT. A
+      deactivation that read before a concurrent password change writes the old password hash back.
+    - Reach: the admin routes `admin/router.go:71-74`, as a race between two admin actions. Upstream has the same
+      shape.
+    - Prod twin: prod's login `user.save()` re-activation is recorded under RC-798.
+    - Lab: **C**. Fixed in RC-798's unit (plan `audits/rc798_deactivation_revocation_20261218/plan.md`, F4),
+      because it reopens RC-798 once `is_active` gates the keys.
+  - Next free register number: **RC-814**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
