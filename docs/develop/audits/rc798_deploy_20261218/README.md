@@ -1,4 +1,4 @@
-# RC-798 lab deploy (staged 2026-12-18, awaiting the operator's OK)
+# RC-798 lab deploy (2026-12-18, operator OK for deploy + push; DEPLOYED)
 
 Binary `ragflow-go-lab/build-wp17/bin-rc798/ragflow_server`, sha256
 `1d8af6cecf452853138a51e599d5f11580f22acb51ebc28ecbe279a7e888bd27`, built from merge `56d58ebb9f`.
@@ -41,6 +41,20 @@ window runs no `--migrate`.
   --force-recreate api ingestor admin`, check sha `546d0133…`, running and RestartCount 0 in each. No migrate ran,
   so the rollback is complete; the dump is only for damaged data.
 
-## Result
+## Result (PASS, 2026-12-18)
 
-(pending)
+- Step 1: the diff was empty. Window `20261218T113017Z` → `WINDOW_DONE 11:30:50Z`, exit 0. Preflight active 0, open
+  task rows 0, wiki_dirty 0. Dump `backups/ragflow_go.pre-rc798-20261218T113017Z.sql.gz` (27M, `Dump completed`).
+  Old binary `546d0133ba5839c2` backed up to `backups/ragflow_server.pre-rc798-20261218T113017Z`. api, ingestor and
+  admin each run `1d8af6cecf452853`, restart 0, running. Log
+  `build-wp17/rc798-evidence/deploy/window_20261218T113017Z.log`.
+- Smoke (11:30:53Z):
+  - retrieval returned http 200 / code 0 / 30 chunks on all three datasets: music (7 docs), Psychology (7) and TCM
+    (10);
+  - the chunk list returned 200 / code 0, with 30 rows, all with an image;
+  - both image routes returned 200 `image/jpeg` (85125 bytes);
+  - the graph returned 200 / code 0 with 0 nodes, the same as the earlier smokes.
+- Log scan: 0 `byte drift|traceback|panic` in api, ingestor and admin; restarts 0. The warn lines are "Admin server is
+  available" and the known "embedding tokenizers unavailable", which the ingestor has logged since 2026-11-04. The
+  script exits 1 because of its last `grep` (admin has no warn line, and the script runs under `pipefail`); this is
+  not a failure. Log `build-wp17/rc798-evidence/deploy/smoke_*.log`.

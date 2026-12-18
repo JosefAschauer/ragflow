@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-18 (18i): RC-798 (with RC-813) deployed to the lab; spike pushed
+
+- **Operator OK (18i):** deploy and push.
+- **Binary:** `bin-rc798`, `1d8af6ce…`, built from merge `56d58ebb9f`. Linked with LLD 20.1.8; help exits 0. The
+  diff to HEAD under `cmd internal tools docker build.sh` is empty. No schema or template change, so no
+  `--migrate`.
+- **Window:** `audits/rc798_deploy_20261218/window.sh`, which is the RC-649 U7 window minus its queue and migrate
+  steps.
+  - Preflight: 0 active rows, 0 open task rows.
+  - Dump: `pre-rc798-20261218T113017Z`. The old binary `546d0133…` is backed up.
+  - All three containers run `1d8af6ce…`, restart 0.
+- **Smoke:**
+  - retrieval on music, Psychology and TCM returned 200 / code 0 / 30 chunks;
+  - the chunk list, both image routes and the graph returned 200;
+  - the log scan of api, ingestor and admin found 0 hits.
+  - Record: `audits/rc798_deploy_20261218/README.md`.
+- **Next:** handover 18h "Next" items 2 and 3; the RC-807 Go twin check (prod relay 18i).
+
 ## 2026-12-18 (18c): RC-811 + RC-809 deployed to the lab; spike pushed
 
 - **Push (operator OK, 18c):** `spike/go-qdrant-rc1` pushed to `fork` for the first time, at `a2a8176bad`. It now

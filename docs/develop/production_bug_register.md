@@ -14961,6 +14961,10 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       - **Operator 18e (2026-12-18): plan it in the lab session** (`Mythos_session` not live). Plan
         `audits/rc798_deactivation_revocation_20261218/plan.md` (F1–F4; F4 is RC-813).
       - It closes RC-779's and RC-791's only Go writer.
+    - **Lab: FIXED and deployed (2026-12-18).** Merge `56d58ebb9f`, binary `1d8af6ce…`; record
+      `audits/rc798_deploy_20261218/README.md`. Live smoke: an active API key gets 200 on the fork retrieval route
+      (R2) and on the `AuthMiddleware` routes (R1). The refusal of a deactivated user's key, and F4, are covered by
+      the unit's pins only; they were not exercised live. RC-814 and RC-815 remain open.
   - **RC-799 (prod, pre-existing, latent; relayed 2026-12-17 from prod's B4 Sol r1 code review,
     `docs/develop/audits/aftermath_cleanup_20261204/rc788_b4_code_review_sol_r1.md`, verified by the prod lead): a
     raise after `finish_cb` sets a finished task row back to -1.**
