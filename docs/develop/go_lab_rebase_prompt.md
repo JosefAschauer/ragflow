@@ -5648,13 +5648,14 @@ U14 records (2026-12-09; `audits/wp17_merge_plan_v110_20261207/inputs/u14/`; tip
 
 ## L114 — Deactivation revokes API keys, beta keys and login; admin user writers are column-scoped (register RC-798, RC-813; 2026-12-18)
 
-- Upstream (`origin/main`, `v1.1.0`) reads `IsActive` only in the email login. F1, F3, F4 and F5 below edit
+- Upstream (`origin/main`, `v1.1.0`) uses `IsActive` as an auth gate only in the email login. F1, F3, F4 and F5 below edit
   upstream-owned code; a rebase that takes upstream's version of these functions keeps each change.
 - F1 `internal/service/user.go` `resolveAPITokenIdentity`: right after the user load, `IsActive != "1"` answers
   `CodeUnauthorized`, "user is disabled". It serves `ResolveAPIToken`, `ResolveBetaAPIToken` and
   `chatChannelExecutionKey` (which skips the key and tries the tenant's next one).
 - F3 `completePasswordLogin`: the token write is `WHERE id = ? AND password = ? AND is_active = ?` with `"1"`; no
-  matched row refuses the login as before, so a login racing a deactivation issues no session.
+  matched row refuses the login as before, so a login racing a deactivation leaves no live session (if the login's write commits first,
+  the deactivation's `INVALID_` rewrite revokes the token it returned).
 - F5 `ResolveAccessToken`: right after the user load, `IsActive != "1"` answers `CodeUnauthorized`. It also gates the
   admin auth (`admin/stub.go` `resolveAdminIdentity`) and the user logout.
 - F4 `internal/admin/service.go`: `UpdateUserActivateStatus` writes `is_active` (and an `INVALID_` `access_token` when
