@@ -15200,6 +15200,17 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       `doc_engine: qdrant`; only `qdrant-go` runs). Go twin: the dataset delete removes engine data per snapshot
       document (`deleteDatasetEngineData(ctx, kb, docIDs)`) before its row transaction, so a late document keeps its
       chunks; the hollowed-on-refusal shape is the residual already recorded under RC-172 (open, Low).
+    - **Update (prod relay 18d, 2026-12-18; enumeration on prod main `fb65e06788`,
+      `docs/develop/audits/aftermath_cleanup_20261204/rc807_enumeration.md`): prod class C proposed.**
+      - The unlocked window is destructive on GaussDB too: `rag/utils/gaussdb_conn.py:201-210` runs
+        `DELETE FROM <tenant table> WHERE kb_id=%s` for a non-empty dataset id. ES, OpenSearch, OB, SereneDB and
+        Qdrant are inert.
+      - The trigger is narrower than the entry above says: a loss needs a late document's chunk write inside the gap
+        between the two store deletes. An Infinity insert recreates a dropped table (`infinity_conn.py:475-500`,
+        fallback schema; equal to `init_kb`'s schema is UNVERIFIED).
+      - The legacy tenant-wide vision delete (`:740`) is not a late-document path: no current writer targets the
+        legacy name.
+      - Prod reach: none (Qdrant). Prod **C** (proposed by prod). Lab **D** stands.
   - **RC-808 (prod, relayed 17r 2026-12-17 from prod's RC-806 enumeration): MinIO `remove_bucket` swallows every
     exception.**
     - Where (prod): `RAGFlowMinio.remove_bucket` (`minio_conn.py:257-281`) catches every exception and only calls
