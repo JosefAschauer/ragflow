@@ -1,0 +1,19 @@
+== Retrieval smoke 2026-12-18T08:59:08Z
+music: http/time 200 6.469513; code 0 chunks 30 docs 7
+Psychology: http/time 200 4.589227; code 0 chunks 30 docs 7
+TCM: http/time 200 8.053662; code 0 chunks 30 docs 10
+== Dataset delete (throwaway, tcm-copy tenant)
+create rc787-smoke-ds-085928: http/time 200 0.009569; code 0 ; id 9f27521c75234f3a91690752791299f9
+delete: http/time 200 0.069586; code 0 message success data {"errors": [], "success_count": 1}
+rows left (kb, kc, backlog, inflight): 0	0	0	0
+== Inactive-user delete (throwaway user owning one dataset)
+admin create user: http/time 200 0.062181; code 0 User created successfully
+user login OK; create dataset: http/time 200 0.004904; code 0 ; id 66239bd2f46a4232abf327e4076653ea
+delete while active (expect refusal): http/time 200 0.001258; code 400 message user 'rc787-smoke-085928@example.invalid' is active and can't be deleted. Please deactivate the user first
+deactivate: http/time 200 0.004200; code 0 Activation status updated
+delete inactive: http/time 200 0.068478; code 0 message Successfully deleted user. Details: | Drop user: rc787-smoke-085928@example.invalid | - Deleted 1 files records. | - Deleted 1 datasets records. | - Deleted 1 fork dataset profiles records. | - Deleted 1 tenant memberships records. | - Deleted 1 tenants records. | - Deleted 1 users records. | - Deleted 1 knowledge 
+rows left (user, kb, kc): 0	0	0
+== Log scan (byte drift|traceback|panic) 2026-12-18T08:59:29Z
+api: lines=65 hits=0 errors=0 restarts=0
+ingestor: lines=57 hits=0 errors=0 restarts=0
+admin: lines=52 hits=0 errors=0 restarts=0

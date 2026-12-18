@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-18 (18c): RC-811 + RC-809 deployed to the lab; spike pushed
+
+- **Push (operator OK, 18c):** `spike/go-qdrant-rc1` pushed to `fork` for the first time, at `a2a8176bad`. It now
+  tracks `fork/spike/go-qdrant-rc1`.
+- **Build:** `wp17run.sh build --go` from the main checkout at `a2a8176bad`. Binary `546d0133…`, LLD 20.1.8, copied
+  to `build-wp17/bin-rc811`. Help exits 0 for `--api`, `--ingestor` and `--admin`. Since the live `4c696639ef`, no
+  templates, entities or sidecar files changed, so there was no `--migrate`.
+- **Preflight (read-only, re-run just before the stop):** 0 active `ingestion_task` rows. Open `task` rows: only 4
+  `visual_graph_due`, all at progress 0.
+- **Swap:**
+  - DB dump: `ragflow-go-lab/backups/ragflow_go.pre-rc811-20261218T085814Z.sql`.
+  - The old binary `2174879f…` (17y) is backed up to `backups/ragflow_server.pre-rc811-20261218T085814Z`.
+  - Install: `.new` + rename, then a recreate of api, ingestor and admin.
+  - All three containers hash `546d0133…`. RestartCount is 0.
+- **Smoke:** the rc787 `deploy_smoke.sh`, unedited. Output: `audits/rc811_809_deploy_20261218/deploy_smoke_out.txt`.
+  - Retrieval: music, Psychology and TCM each returned code 0 with 30 chunks.
+  - Throwaway dataset delete: code 0, with 0 kb, kc, backlog and inflight rows left.
+  - Throwaway user: the delete while active is refused (body code 400). After deactivation the delete returns code 0,
+    with 0 user, kb and kc rows left.
+  - Log scan of api, ingestor and admin: 0 hits, 0 error lines, 0 restarts.
+  - Live coverage is the routine paths only. The RC-811 admission race and the RC-809 panic path rest on their pins.
+- **Next:** the carried list in handover 18c.
+
 ## 2026-12-17 (17y): RC-810 + RC-804 deployed to the lab
 
 - **Build:** `wp17run.sh build --go` from the main checkout at `19d8469f25`; the code is identical to `4c696639ef`

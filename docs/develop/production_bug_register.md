@@ -501,6 +501,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
   - **RC-809 fixed (18b, 2026-12-18):** lab C → DONE on spike (unpushed, not deployed); prod twin: none (17x).
     Recount: DONE +1, C -1, total 489. The tally below includes it. The "all records" cell is also corrected from
     488 to 489: 18a moved DONE to 179 but left that cell unchanged.
+  - **RC-811 + RC-809 deployed to the lab (18c, 2026-12-18):** binary `546d0133…` (`a2a8176bad`); spike pushed to
+    `fork`. Prod relay the same day: RC-806 and RC-777 B1 are live on prod (main `16209f5c85`). RC-808 is unchanged
+    (prod C, open). No recount.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -14158,6 +14161,9 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       user's documents that is still running writes its chunks afterwards, and nothing deletes them.
     - Reach: admin user delete of an inactive user while one of their documents is parsing.
     - Prod: **C** (prod's suggestion).
+    - **Prod status (relay 18c, 2026-12-18): B1 live.** Prod's RC-777 B1 fix (invariant 341, with the RC-779 and
+      RC-780 admin path) went live in the prod cutover of 2026-12-18 (main `16209f5c85`, one `ragflow_test` restart
+      at 08:57:27Z), together with RC-806.
     - Lab: **C** since 2026-12-17 (was D; the KB-level trace below). Light, lead-read. The Go delete refuses a
       running parse:
       - `refuseBlockedTasks` refuses RUNNING or STOPPING ingestion tasks before the pre-stage
@@ -15156,7 +15162,16 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         found; Go reaches the sidecar by process exec only.
       - The single-bucket `TypeError` (17r update) is in the sidecar copy too (`use_default_bucket` `:53-62`,
         `bucket_exists(self, bucket)` `:232`). It is reached through the same wrapper callers, so D stands.
-    - **Prod status (relay 17v, 2026-12-17): fixed on branch, awaiting merge.**
+    - **Prod status (relay 18c, 2026-12-18): FIXED and live.** Prod main `16209f5c85`, one `ragflow_test` restart
+      at 08:57:27Z, in the same cutover as RC-777 B1.
+      - Before the merge, Sol r2 gap C2 was closed. The invariant 342 gate now checks the shape of `bucket_exists`'s
+        body: no `else` or `finally` on the try, and nothing around it. Pin P16 was added: single-bucket mode with
+        `prefix_path` and `AccessDenied` raises. Full gate EXIT=0 on `b6c10af166` (161 steps).
+      - Live check (plan §3.2) PASS. A throwaway owner with 1 dataset and 1 upload was set inactive, then deleted
+        through `UserMgr.delete_user`: success, no bucket warning in the message or the log. The physical bucket's
+        `<kb_id>/` prefix lists 0 objects afterwards. The admin HTTP route itself was not exercised.
+      - The lab class stays D. No recount.
+    - Prod status (relay 17v, 2026-12-17; superseded by 18c above): fixed on branch, awaiting merge.
       - Branch: `rc806/bucket-exists`, a child of `rc788/b1`; not merged and not live.
       - Commits: `3d9a653574` (fix, pins, invariant 342), `4a209489e1` (Sol r1 fixes), `bb96f472db` (gate record).
       - Fix: `bucket_exists(self, bucket, _orig_bucket=None)` asks about the physical bucket. A not-found code
