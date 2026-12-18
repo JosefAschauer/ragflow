@@ -1,4 +1,4 @@
-# Handover 2026-12-18g (lab session): RC-798 implementer launched
+# Handover 2026-12-18g (lab session): RC-798 implemented, review next
 
 This replaces 18f. **The next free register number is RC-814.** The 12c rules still apply. Run
 `python3 ~/.claude/tools/daily_budget.py` before every launch (18g: weekly 93 %, exit 0).
@@ -18,14 +18,24 @@ This replaces 18f. **The next free register number is RC-814.** The 12c rules st
   - New step `compile` (all tags, `-run XXX_none` over `cmd`, `internal` and `tools`):
     - `./test/...` is excluded because its TestMain dials a live server, and `test/` imports nothing from `internal`;
     - `go test -c` over `./...` is refused because several packages share a base name.
-- The implementer (Sonnet) was launched in the background around 18:xx. Its report goes to
-  `audits/rc798_deactivation_revocation_20261218/impl_report.md`.
+- **The implementer finished.** Commit `408c8029f5` on `rc798/fix`. Report: `audits/rc798_deactivation_revocation_20261218/impl_report.md`.
+  - Lead check: `mutants.tsv` shows 9/9 KILLED, each by its own pin. The code diff matches plan F1-F5 and the deletions.
+  - The gate is green: go, unit su/fu/au/hu/dau/apu, wide, compile, it fi (P4m/C4m on MySQL).
+  - Size: 177k subagent tokens, 79 tool calls, 17.6 min. It ran as Opus despite the Sonnet default. The trial log is
+    still to be written (`tx_stats.py`, 10 pins + 6 controls, 9 mutants, 0 STOPs).
+  - **The implementer's open points, for the reviewer brief:**
+    - F5 also gates `admin/stub.go:37` `resolveAdminIdentity`, `handler/user.go:325` `Logout` and
+      `BetaAuthMiddleware`. The implementer judged this intended.
+    - P3 covers only an agent binding, because chats are owner-only. It calls `chatChannelExecutionKey` directly.
+    - An F4 writer whose row is gone between read and write now updates 0 rows and returns nil, where `Save` used to
+      re-insert the row.
+    - Follow-ups: the `AuthStore` doc in `forkquery/route/auth.go:20-31` doesn't mention `is_active`;
+      `common.ErrNotAdmin` is now unused (check it; delete it if it is dead).
 
 ## Next
 
-1. If the implementer is gone (session cut), read `impl_report.md` and `git -C /home/jo/rf/ragflow_go-rc798 log`.
-   Re-run `bash rc798_gate.sh go|unit|wide|compile|it|mutants` as needed.
-2. Verify its claims: re-run the gate's `mutants` or check `rc798-evidence/mutants.tsv`, and read the diff.
+1. Done (see above).
+2. Done (see above).
 3. Sol code-diff review: `codex-code-reviewer`, TIER regular. Use one narrow Astra pass only if the F3/F4 race code
    warrants it.
 4. Merge to spike, run the `--api`/`--admin` help after a build, and run the pre-deploy read-only count
