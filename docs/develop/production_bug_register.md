@@ -496,6 +496,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     prod twins: none. Recount: DONE +2, C -2, total 488. The tally below includes it.
   - **RC-804 + RC-810 deployed to the lab (17y, 2026-12-17):** binary `2174879f…` (`4c696639ef`). The smoke's
     active-user delete now answers body code 400 (was 500). No recount.
+  - **RC-811 registered and fixed (18a, 2026-12-18):** lab DONE on spike (`801d7f980c`, unpushed, not deployed);
+    prod twin: none. Recount: DONE +1, total 489. The tally below includes it.
   - The `7.vlm1` candidate (91 documents stamped while the VLM host was dead) is not a defect, per prod's read-only
     reach read:
     - the three datasets are ungrouped by config, so the lane guard makes no VLM call;
@@ -506,7 +508,7 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
 
 | State | Count |
 |---|---|
-| DONE in the lab | 178 |
+| DONE in the lab | 179 |
 | A | 3 |
 | B | 9 |
 | C | 174 |
@@ -15235,7 +15237,28 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       active and superuser refusals of `delete_user_data` through `error_response(res["message"])` (HTTP 400, body
       code -1). An unknown user raises `UserNotFoundError` (404), and a duplicate email an `AdminException` (400).
       Only an unexpected exception gives 500. No relay.
-  - Next free register number: **RC-811**.
+  - **RC-811 (lab, 2026-12-18, the carried `TestAdmissionWaitsOnHostPressure` flake): the fork child admission's
+    progress rule could run a fitting head cold.**
+    - **Lab: DONE (18a, 2026-12-18; on spike `801d7f980c`, unpushed, not deployed).** The final reading of
+      `progressRule` first admits what fits it (`admitFitting`, split out of `admitIdle`), so the no-progress and cold
+      branches rest on the one reading their fit check used. Pin:
+      `TestAdmissionAdmitsWarmWhenTheHostFreesDuringTheProgressRule` (host frees at each of the four reads of the
+      first pass, no clock tick); the mutant that skips `admitFitting` fails cell 4 5/5. Sol r1: SHIP. Residual (Sol
+      notes, Low): no cell for "foreign resident + head fits the final reading" (now admitted warm instead of a
+      no-progress wait) or "a later waiter fits only the final reading"; the file-wide test pattern reads `w.err` /
+      `w.grant` after a timed-out `returned` (a data race on the failure path only, about 70 sites).
+    - Where: `ChildAdmission.progressRule` (`internal/ingestion/forkrun/admission.go`, pre-fix `:516-548`) read the
+      signal in `admitIdle`, then again before the branch. If the host's MemAvailable rose in between, the head fit
+      the second reading: `hostPressure` (`fitsCgroup && !fits`) was false, nothing was foreign, and the head was
+      admitted cold (exclusive, estimate dropped) instead of warm.
+    - Observed: one failure in a 4-package unit run (17x, `admission_test.go:1173: w: <nil> (cold true)`). Proof: a
+      50 ms sleep before the final read failed the test 10/10 with that message (0/20 without it); 10/10 green with
+      the fix under the same overlay.
+    - Lab: was **C**, Low. A fitting head ran alone, and later takes waited behind it; nothing over-admitted.
+    - Prod: no twin (18a, read-only at `ragflow_p1@84ef07d5f6`). The fork child admission is lab Go only: a grep of
+      `rag/ api/ common/` for `host_pressure|no progress|MemAvailable` finds only unrelated text
+      (`rag/prompts/generator.py:167`, `api/db/services/task_service.py:298`). No relay.
+  - Next free register number: **RC-812**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
