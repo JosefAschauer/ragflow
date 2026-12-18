@@ -15327,7 +15327,29 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
     - Prod twin: prod's login `user.save()` re-activation is recorded under RC-798.
     - Lab: **C**. Fixed in RC-798's unit (plan `audits/rc798_deactivation_revocation_20261218/plan.md`, F4),
       because it reopens RC-798 once `is_active` gates the keys.
-  - Next free register number: **RC-814**.
+  - **RC-814 (lab Go, 2026-12-18, RC-798 code review r1 finding 2; source only, not exercised): an admin user
+    writer reports success when the row was deleted between its read and its write.**
+    - Where: `updateUserColumns` (`internal/admin/service.go:125-128` at `rc798/fix` `408c8029f5`) returns the
+      `Updates` error only; 0 matched rows is nil, so `PUT /users/:username/activate` answers "Activation status
+      updated" (`admin/handler.go:444`). The old full-row `Save` re-inserted the deleted row instead (worse).
+    - Not fixed in RC-798: a `RowsAffected == 0` guard misfires on MySQL. The lab DSN has no `clientFoundRows`, and
+      `update_time` is millisecond-granular, so an identical write in the same millisecond affects 0 rows of an
+      existing row (the same reason as `dao/fork_profile.go:113`). The admin pins run on SQLite, where they could
+      not see that. A fix needs an existence re-check on 0 rows and a MySQL-tier pin.
+    - Lab: **C**, Low (admin-only race with a user delete; no data written).
+  - **RC-815 (lab Go, 2026-12-18, RC-798 code review r1 finding 1; source only, not exercised): reactivation keeps a
+    live `access_token` of a row that was deactivated outside `UpdateUserActivateStatus`.**
+    - Shape: after RC-798 F5, an inactive row with a live token is refused (`service/user.go:546`), including its
+      logout (`handler/user.go:325`), so the token is never rotated. Reactivation writes `is_active` only
+      (`admin/service.go:434`), and the old session works again.
+    - Reach: such a row comes only from a manual DB edit (the `bootstrap.go:232` hint) or a pre-F3 login race. The
+      admin deactivation and the settings password change (`service/user.go:708-711`) both write `INVALID_`. The
+      pre-deploy count `SELECT COUNT(*) FROM user WHERE is_active <> '1' AND access_token NOT LIKE 'INVALID_%'`
+      measures it.
+    - Fix shape: reactivation also writes an `INVALID_` `access_token`. Lab: **C**, Low.
+  - Follow-up (not a defect): `common.ErrNotAdmin` (`internal/common/error_code.go:131`) has no reference left after
+    RC-798 deleted `GetUserByToken`. Delete it once the enterprise repository is checked.
+  - Next free register number: **RC-816**.
   - **RC-606: a stale CANCEL can land over a newer parse.** Stop routes read state and write `run=CANCEL` as two
     plain autocommits; a newer start can swap rows in between. U2's exit is bound to the stop's pre-read ids
     (`stop_ids`), and the stale CANCEL itself is unchanged. Prod: the RC-575/577/578 plan. Lab: **D**; Go has one task
