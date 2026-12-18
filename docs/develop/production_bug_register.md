@@ -14602,7 +14602,8 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
         commit-time checks, and the kc, dirty and page-commit rows deleted in the row transaction. U3
         `rc787/u3@1597ecc188`: the user route (RC-777).
       - Astra diff review of U2/U3 (`review_u23_diff_r1.md`): SHIP, no fix. Static only: the populated-table lock
-        plans were not measured, and the U11c fork-guard release holds by code with no pin.
+        plans were not measured, and the U11c fork-guard release held by code with no pin (pinned 18c,
+        `rc809_fork_guard_release_test.go`).
       - Residuals: R1 (RC-773's window, engine rows only), R2 (RC-792), R3 (shutdown-only `pool.go` path), R4 (EE
         paths), R5 (page-edit handler), R7/R11 (RC-668), R8 (RC-777), R9 (pre-existing 1213, retried), R10
         (RC-751), R12 (RC-734), R13 (RC-803), the admin 500 mapping (RC-777).
@@ -15215,7 +15216,11 @@ RC-649 U7 close 2026-12-16 (16b). This paragraph wins over the 14z lines for the
       chunk-store drop. Both fail on the old code ("kb-1 still holds a lease"). `./internal/service/`,
       `./internal/service/dataset/` and `./internal/admin/` pass. Sol r1: SHIP. Residual (Low, coverage only): the
       fixture has no fork-profile dataset, so neither pin releases a real fork guard. Deleting the guard release from
-      the defer would not fail them. This is carried with the U11c fork-guard release pin.
+      the defer would not fail them. Closed in 18c: `rc809_fork_guard_release_test.go` gives one fixture dataset
+      the fork profile and records the document run leases. Its two cells are the U11c revoke failure and the
+      leased-seam panic. Each asserts that the guard took `doc-kb-1`'s run lease and that a fork run can take it
+      again. Deleting the guard release from the defer fails both cells, and no earlier pin catches that.
+      `./internal/service/`, `./internal/service/dataset/` and `./internal/admin/` pass. Sol r1: SHIP.
     - Where (lab, `rc787/u3` @ `fce80dcfdf`): in `preStage` (`internal/service/user_delete.go:301-346`), a panic
       after `keeper.Add` skips the `fail` closure. `DeleteTx` installs its `leases.Release` defer only after
       `preStage` returns (`:222`), so in that case the keeper keeps renewing the `delete:` leases. Until the process
