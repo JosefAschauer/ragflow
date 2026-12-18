@@ -503,3 +503,19 @@ pin blocks `ok`). Transcript: `tx_stats.py` on the subagent jsonl.
   - About 106k reviewer tokens, 3 min.
 - **Lesson:** when a design adds a lock or a query to a shared path, the brief should list the existing lock-order,
   query-count and pause-predicate pins as expected fallout.
+
+## RC-798 (with RC-813) (2026-12-18, lab sessions 18f-18h)
+
+- **Implementer** (`a249e8734f..408c8029f5`, gate `rc798_gate.sh`): ran as Opus despite the Sonnet default. 177k
+  subagent tokens, 79 tool calls, 17.6 min, 0 STOPs (figures from the 18g handover). 10 pins + 6 controls; mutants
+  9/9 KILLED, each by its own pin.
+  - The pre-launch advisor pass added the `P4m`/`C4m` MySQL twins, the `apu` key and the `wide` and `compile` steps.
+    The base dry run was green on every key before launch.
+- **Review** (Sol r1, `rc798_deactivation_revocation_20261218/review_code_r1.md`): ACCEPT-WITH-FIXES, 0 blocking.
+  - 76k reviewer tokens, 21 tool calls, 2.7 min.
+  - Finding 3 (rebase-prompt wording) was fixed in `010b427055`, with two stale comments refreshed. Unit keys `fu`
+    and `hu` were re-run green.
+  - Findings 1 and 2 were registered as RC-815 and RC-814. Finding 2's proposed `RowsAffected == 0` guard was not
+    taken: it misfires on MySQL without `clientFoundRows`, and the SQLite admin pins could not show that.
+- **Lesson:** a reviewer's affected-rows guard needs the DSN's found-rows semantics checked before it is accepted;
+  SQLite pins cannot test it.
