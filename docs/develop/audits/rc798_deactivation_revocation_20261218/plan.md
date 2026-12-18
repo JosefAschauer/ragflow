@@ -1,7 +1,14 @@
 # RC-798 plan: deactivating a user revokes API-key, beta-token and login access
 
-Status: r1 (adds the writer table, F4/RC-813, the Python reader row and the upstream check), for review
-(TIER regular, plan). The implementer follows the `production-change` skill. The operator decided on 2026-12-18 that the lab session plans this,
+Status: **r2, accepted.** Review r1 (Codex gpt-6.2-sol, ACCEPT-WITH-FIXES) raised six findings, all applied:
+1. F4/W3 writes the password only.
+2. Pins P7a–c, P8 and the verification scope.
+3. F5 plus a pre-deploy check.
+4. P3 in full form.
+5. Table corrections.
+6. Controls split from the mutation pins.
+
+The findings are in `review_r1.md`. The implementer follows the `production-change` skill. The operator decided on 2026-12-18 that the lab session plans this,
 not `Mythos_session`. Lab class **A** (fix before go-live). Branch `spike/go-qdrant-rc1`.
 
 ## Hard facts (checked this session)
@@ -9,8 +16,11 @@ not `Mythos_session`. Lab class **A** (fix before go-live). Branch `spike/go-qdr
 - The defect: `resolveAPITokenIdentity` (`internal/service/user.go:820-840`) checks that the user exists and has a
   non-empty `access_token`. It never checks `is_active`. Deactivation (`internal/admin/service.go:418-440`) sets
   `is_active = "0"` and rewrites `access_token` to `INVALID_…`. That revokes JWT sessions but not API or beta keys.
-- `entity.User.IsActive` is a `string`, `not null; default:1` (`internal/entity/user.go:35`). Only
-  `LoginByEmail` reads it (`user.go:323`, `== "0"`).
+- `entity.User.IsActive` is a `string`, `not null; default:1` (`internal/entity/user.go:35`). It is read
+  by `LoginByEmail` (`user.go:323`, `== "0"`), by `admin/service.go:130` and `:328`, and by `bootstrap.go:226`.
+  None of these is a credential resolver.
+- `admin.GetUserByToken` (`admin/service.go:121`) resolves a token to a user, but it has 0 callers. Delete it with
+  this unit.
 - The lab MySQL (17j, read-only) has 4 users, all active, and 2 API tokens owned by active users. The defect is
   latent there.
 - The unit tests use in-memory SQLite (`newAPITokenTestDB`, `user_resolve_api_token_test.go:38`). The forkquery
@@ -48,8 +58,8 @@ therefore reopens the defect.
 | W4 | `UserService.ChangePassword` (`service/user.go:764-789`) | `Save(user)` of the request's user | no route in this tree (`UserHandler.ChangePassword`, `handler/user.go:407`, is not mounted) | yes, if mounted | **yes (F4)**: same DAO call; deleted together |
 | W5 | `completePasswordLogin` (`service/user.go:333-345`) | `Updates(access_token, last_login_time)` WHERE `id, password` | `/auth/login` | writes only the token | F3 |
 | W6 | `UserService.UpdateUserSettings` (`:749`) | `Updates(fields)` WHERE `id` | settings route | `fields` is built from the request; `is_active` is not among them (to be confirmed by the implementer, cite the line) | no change |
-| W7 | `UserDAO.UpdateAccessToken` (`dao/user.go:127`), from `admin/service.go:114` and `service/user.go:562` | `Update("access_token")` by primary key | admin token reset, logout | token column only | no change |
-| W8 | `admin.CreateUser` / registration (`service/user.go:170`) | `Create` with `"1"` | yes | new row | no change |
+| W7 | `UserDAO.UpdateAccessToken` (`dao/user.go:127`), from `admin/service.go:114` and `service/user.go:562` | `Update("access_token")` by primary key | the admin logout and the user logout; both write `INVALID_` values only | token column only | no change |
+| W8 | `admin.CreateUser` / registration (`service/user.go:170`, `admin/service.go:187`), `bootstrap.go:298`, labdata `columns.go:354` | `Create` with `"1"` | yes | new row | no change |
 
 W2/W3 are a lost-update race between admin actions. Registered as **RC-813** (lab C, pre-existing). It is fixed in
 this unit because it reopens RC-798.
@@ -58,7 +68,15 @@ this unit because it reopens RC-798.
   - W1: `is_active`, plus `access_token` when deactivating. The deactivation writes `access_token`
     unconditionally by id, which F3's race argument needs.
   - W2: `is_superuser`.
-  - W3: `password` and `access_token`.
+  - W3: `password` only. The admin password change does not rotate the token today (`admin/service.go:401-403`).
+    Writing the loaded `access_token` would put an old token back over a concurrent deactivation's `INVALID_`
+    rewrite, which is review r1 finding 1.
+- **F5** (review r1 finding 3): `ResolveAccessToken` (`service/user.go:529-557`) also refuses `IsActive != "1"`
+  after its user load. Before F3, the login race could leave an inactive row with a live token. A repeat
+  deactivation cannot clear it, because it returns early when the status is unchanged (`admin/service.go:434`).
+  F2 already gates the forkquery JWT the same way.
+  - Pre-deploy read-only check: `SELECT COUNT(*) FROM user WHERE is_active <> '1' AND access_token NOT LIKE
+    'INVALID_%'`. Record the count.
 - W4 has no route. Delete it with its handler, or convert it the same way if a current caller needs it; the
   implementer cites which.
 - `UserDAO.Update` (`Save`) then has no caller and is deleted.
@@ -93,21 +111,35 @@ this unit because it reopens RC-798.
 | P3 | `chatChannelExecutionKey`: the first key's owner is inactive, the second key's owner is active and permitted | returns the second key |
 | P4 | forkquery `DBStore` + `Authenticate`, API token of an inactive user (SQLite, the `api_token_user_test.go` harness) | `""` |
 | P5 | `completePasswordLogin` when the row turned `is_active = "0"` after the read | refused; `access_token` unchanged in the DB |
-| P7 | F4: W2 (`GrantAdmin`) after the row turned `is_active = "0"` and `access_token = INVALID_x` between its read and write. Use a test hook, or call with a stale in-memory user if the refactor takes the user as input. | the row keeps `is_active = "0"` and `INVALID_x`; `is_superuser` changed |
-| P8 | F4: W1 deactivation after a concurrent password change | the new `password` hash survives |
-| P6 | Controls: P1, P2 and P4 with an active owner still resolve. P5 with an active row logs in. | unchanged behaviour |
+| P7a, P7b, P7c | F4: `GrantAdmin`, `RevokeAdmin` and admin `ChangePassword`, each after the row turned `is_active = "0"` and `access_token = INVALID_x` between the writer's read and its write | the row keeps `is_active = "0"` and `INVALID_x`; only the writer's own column changed |
+| P8 | F4: W1 deactivation after a concurrent password change | the new `password` hash survives, `is_active = "0"`, `access_token` starts with `INVALID_` |
+| P9 | F5: `ResolveAccessToken` for an inactive row whose `access_token` is still live | `CodeUnauthorized` |
 
-P3 needs the permission checker on SQLite. If its fixture is heavier than the unit, P3 may instead pin the narrower
-claim: `resolveAPITokenIdentity` errors and the loop does `continue`. Report which form was used.
+The mutation for each pin removes its guard. For P7 and P8 that means restoring `Save(user)`. P7 and P8 need a
+seam between the writer's read and its write. Use a package-level test hook called after the read, like
+`beginLeasePhase2Hook` in `knowledge_compile/restore_lease.go`, or split each writer into a read and a
+`write(ctx, id, …)` that the test calls with stale input. The implementer names the form used.
+
+P3 uses the full form on the existing `TestChatChannelRESTExecution` SQLite harness
+(`service/chat_channel_rest_test.go:14-40`). It includes a control where both owners are active, to show which
+key `GetByTenantID` returns first: it has no ORDER BY (`dao/api_token.go:82-85`).
+
+Controls (not mutation-tested, behaviour kept):
+
+- P1, P2, P4 and P9 with an active owner still resolve.
+- P5 with an active row logs in.
+- An inactive owner in P1, P2 and P4 keeps a non-empty `access_token`, as a real deactivation leaves it. That way
+  the existing empty-token check cannot mask the guard.
 
 ## Verification
 
 - `WT=/home/jo/rf/ragflow_go bash docs/develop/audits/wp17_merge_plan_v110_20261207/inputs/u3/wp17run.sh test
-  ./internal/service/... ./internal/forkquery/route/... ./internal/handler/...` green.
-- One mutation per guard (F1, F2, F3) fails its pin.
-- Integration (`store_mysql_integration_test.go` tier): the F2 query runs on MySQL, where `is_active` is
-  `varchar(1)`. Add one inactive-user cell there if the harness takes one cheaply. Otherwise record it as
-  UNVERIFIED on MySQL.
+  ./internal/service/... ./internal/forkquery/route/... ./internal/handler/... ./internal/admin/... ./internal/dao/...`
+  green.
+- One mutation per fix (F1, F2, F3, F5 and each F4 writer) fails its pin.
+- Integration: build P4 on `openTestDB` (`forkquery/route/golden_test.go:512`) and migrate `user`.
+  `store_mysql_integration_test.go:23-34` swaps that harness to MySQL, so P4 also runs there in the `integration`
+  tier.
 - After the build, run the `--api` help. A lab deploy needs the operator's OK. Then smoke the route (one active key
   answers 200) and scan the logs.
 
